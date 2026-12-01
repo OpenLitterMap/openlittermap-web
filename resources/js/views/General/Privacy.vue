@@ -191,7 +191,8 @@
                                 <tr>
                                     <td class="py-3 pr-4">Tracking cookies</td>
                                     <td class="py-3">
-                                        Not used. Only essential session, CSRF, and authentication cookies
+                                        Not used. Only essential session, CSRF, and authentication cookies, plus
+                                        the security cookie Google reCAPTCHA sets on the sign-up page
                                     </td>
                                 </tr>
                                 <tr>
@@ -216,7 +217,8 @@
                         </table>
                     </div>
                     <p>
-                        We load Stripe to process optional payments and Font Awesome for icons. We do not use these
+                        We load Stripe to process optional payments and Font Awesome for icons. On the sign-up page
+                        only, we load Google reCAPTCHA to stop automated account creation. We do not use these
                         services for advertising, analytics, or behavioural profiling.
                     </p>
                     <p>We use only essential cookies needed to operate the service.</p>
@@ -473,6 +475,14 @@
                                 <td class="py-3 pr-4">Payment processing via Stripe</td>
                                 <td class="py-3">Contract performance (Art. 6(1)(b))</td>
                             </tr>
+                            <tr>
+                                <td class="py-3 pr-4">
+                                    Checking that a sign-up is not automated (Google reCAPTCHA)
+                                </td>
+                                <td class="py-3">
+                                    Legitimate interest (Art. 6(1)(f)) — protecting the service from abuse
+                                </td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -510,8 +520,12 @@
                 <div class="space-y-4 text-gray-700 leading-relaxed">
                     <p>We do not sell, rent, or share personal data with any third party.</p>
                     <p>
-                        The only external service that receives user data is Stripe, which processes optional payments.
-                        Stripe's privacy policy applies to payment data.
+                        Two external services receive data about users. Stripe processes optional payments; Stripe's
+                        privacy policy applies to payment data. Google reCAPTCHA runs on the sign-up page: your browser
+                        connects directly to Google to load and complete the check, so Google receives your IP address
+                        and browser information and may set a cookie, under Google's privacy policy. Our server then
+                        asks Google whether the check was passed; that request does not include your IP address, email,
+                        or any account detail.
                     </p>
                     <p>
                         The open dataset (geographic data, tags, timestamps) is shared with the world under ODbL. It
@@ -625,7 +639,7 @@
 import { computed } from 'vue';
 
 defineProps({
-    lastUpdated: { type: String, default: '17 March 2026' },
+    lastUpdated: { type: String, default: '1 December 2026' },
     dataController: { type: String, default: 'Se\u00e1n Lynch, Cork, Ireland' },
     orgUrl: { type: String, default: 'https://github.com/OpenLitterMap' },
     contactEmail: { type: String, default: 'info@openlittermap.com' },

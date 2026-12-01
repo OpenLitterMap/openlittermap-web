@@ -142,6 +142,48 @@ Session is regenerated after login. `remember` sets 2-week persistent cookie.
 }
 ```
 
+**Refused (422) — obsolete browser:** before validation, the request is refused when its `User-Agent` matches `config('auth.signup.blocked_user_agents')` (default: desktop browsers from the 2000s — `Windows; U;` / `X11; U;` / `Macintosh; U;` platform strings, `Gecko/200x`, `MSIE` 10 and below, AOL). Applies to both routes. A missing `User-Agent` is not refused. Nothing is created and no email is sent. Set `SIGNUP_BLOCKED_USER_AGENTS` to an empty value to switch the rule off.
+```json
+{
+  "message": "We could not create your account. Please update your browser and try again.",
+  "errors": { "general": ["We could not create your account. Please update your browser and try again."] }
+}
+```
+Each refusal logs `signup.blocked` with `{"reason": "user_agent"}` (no IP, email or user agent).
+
+**reCAPTCHA (`g-recaptcha-response`, optional body field):** applied after the field rules, on both routes, according to `SIGNUP_CAPTCHA_MODE` (`config('auth.signup.captcha_mode')`):
+
+| Mode | Behaviour |
+|---|---|
+| `off` | Token ignored, Google not called |
+| `report` | Token verified and the result logged; nobody is refused |
+| `enforce` | A valid reCAPTCHA v2 token is required |
+
+When the variable is unset or empty, the mode is `enforce` if `APP_ENV=production` and `off` in every other environment (local, testing). Any unrecognised value is treated as `enforce`, so a typo cannot switch the rule off. In `enforce`, a missing secret or an empty hostname list gives the 503 below without calling Google, and the web form shows "Sign up is temporarily unavailable" when it receives no site key.
+
+Verification is done by `App\Services\RecaptchaVerifier` against Google `siteverify` (2s connect, 5s total, no `remoteip` sent, never retried). A token is valid when Google answers `success: true` with no error code and a hostname listed in `config('auth.signup.captcha_hostnames')` (`SIGNUP_CAPTCHA_HOSTNAMES`, comma-separated; default: the host of `APP_URL`).
+
+**Refused (422) — token missing, malformed, expired, reused, or issued for another hostname** (`enforce` only):
+```json
+{
+  "message": "Create your account at https://openlittermap.com/signup, then sign in to the app.",
+  "errors": { "g-recaptcha-response": ["Create your account at https://openlittermap.com/signup, then sign in to the app."] }
+}
+```
+The URL is built from `APP_URL`. The mobile app shows `message`; the web form shows its own "Please complete the reCAPTCHA" text and resets the widget.
+
+**Unavailable (503) — Google unreachable, non-200 or unreadable reply, rejected secret, quota error, or any unrecognised error code** (`enforce` only). Nothing is created:
+```json
+{
+  "message": "We could not verify you right now. Please try again in a moment.",
+  "errors": { "general": ["We could not verify you right now. Please try again in a moment."] }
+}
+```
+
+Logging (no IP, email or user agent): `signup.captcha` with `{"mode", "result"}` where result is `missing`, `valid`, `invalid` or `unavailable`, on every signup in `report` and `enforce`; `recaptcha.unavailable` with `{"reason"}`; `signup.blocked` with reason `captcha_missing`, `captcha_invalid` or `captcha_unavailable` on each refusal.
+
+The web page receives `window.signupCaptcha = { mode, siteKey }` from `app.blade.php`; the site key is `config('captcha.sitekey')` and is only sent when the mode is not `off`.
+
 Side effects: welcome email (`WelcomeToOpenLitterMap`) sent, `Registered` and `UserSignedUp` events fired. `name` is always set to NULL regardless of input. Auto-generated usernames use pattern `{adjective}-{noun}-{number}` (e.g. `violently-enthusiastic-bin-overlord-5432`). Token created with name `mobile`.
 
 ---

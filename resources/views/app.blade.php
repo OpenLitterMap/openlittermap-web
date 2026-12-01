@@ -13,6 +13,11 @@
             'user'           => $user ?? null,
             'impersonating'  => $impersonating ?? false,
         ]) !!};
+
+        window.signupCaptcha = {!! json_encode([
+            'mode'    => config('auth.signup.captcha_mode'),
+            'siteKey' => config('auth.signup.captcha_mode') === 'off' ? null : config('captcha.sitekey'),
+        ]) !!};
     </script>
 
     <script src="https://js.stripe.com/v3"></script>

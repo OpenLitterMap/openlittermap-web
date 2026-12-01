@@ -213,15 +213,24 @@
                             </div>
 
                             <!-- reCAPTCHA -->
-                            <div class="mb-3 flex justify-center">
+                            <div v-if="showRecaptcha" class="mb-3 flex justify-center">
                                 <RecaptchaV2
-                                    v-if="showRecaptcha"
-                                    :sitekey="recaptchaSiteKey"
+                                    :key="recaptchaAttempt"
+                                    @widgetId="onRecaptchaReady"
                                     @loadCallback="onRecaptchaVerify"
                                     @expiredCallback="onRecaptchaExpired"
                                     @errorCallback="onRecaptchaError"
                                 />
                             </div>
+                            <p v-if="recaptchaUnavailable" class="mb-2 text-center text-xs text-red-400" role="alert">
+                                {{ $t('Sign up is temporarily unavailable. Please try again later.') }}
+                            </p>
+                            <p v-if="recaptchaLoadFailed" class="mb-2 text-center text-xs text-red-400" role="alert">
+                                {{ $t('The reCAPTCHA check could not load.') }}
+                                <button type="button" class="text-emerald-400 hover:underline" @click="retryRecaptcha">
+                                    {{ $t('Try again') }}
+                                </button>
+                            </p>
                             <p
                                 v-if="serverErrors['g-recaptcha-response']"
                                 class="mb-2 text-center text-xs text-red-400"
@@ -282,7 +291,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import { useUserStore } from '@/stores/user';
@@ -342,9 +351,17 @@ const isSubmitting = ref(false);
 const showPassword = ref(false);
 const fieldErrors = ref({});
 const activeField = ref(null);
-const showRecaptcha = ref(!!import.meta.env.VITE_RECAPTCHA_SITE_KEY);
 
-const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '6Le9FtwcAAAAAMOImuwEoOYssOVdNf7dfI2x8XZh';
+// reCAPTCHA: the server supplies the mode and the site key it verifies against
+const RECAPTCHA_LOAD_TIMEOUT_MS = 10000;
+const recaptchaMode = window.signupCaptcha?.mode ?? 'off';
+const showRecaptcha = recaptchaMode !== 'off' && !!window.signupCaptcha?.siteKey;
+const recaptchaRequired = recaptchaMode === 'enforce';
+const recaptchaUnavailable = recaptchaRequired && !showRecaptcha;
+const recaptchaAttempt = ref(0);
+const recaptchaLoadFailed = ref(false);
+let recaptchaDrawn = false;
+let recaptchaLoadTimer = null;
 
 // Server errors from store
 const serverErrors = computed(() => userStore.errors || {});
@@ -364,7 +381,7 @@ function errorFor(field) {
 const canSubmit = computed(() => {
     const basicRequirements = email.value && password.value && acceptedTerms.value && !isSubmitting.value;
 
-    if (showRecaptcha.value) {
+    if (recaptchaRequired) {
         return basicRequirements && g_recaptcha_response.value;
     }
 
@@ -455,7 +472,7 @@ function inputClass(field) {
 async function submit() {
     ['email', 'password'].forEach(validateField);
 
-    if (Object.keys(fieldErrors.value).length > 0) {
+    if (Object.keys(fieldErrors.value).length > 0 || !canSubmit.value) {
         return;
     }
 
@@ -487,6 +504,8 @@ async function submit() {
                 sessionStorage.removeItem('intended_route');
                 await router.push(intended || '/upload');
             }
+        } else if (showRecaptcha) {
+            retryRecaptcha();
         }
     } finally {
         isSubmitting.value = false;
@@ -496,6 +515,7 @@ async function submit() {
 // reCAPTCHA handlers
 function onRecaptchaVerify(token) {
     g_recaptcha_response.value = token || '';
+    userStore.clearError('g-recaptcha-response');
 }
 
 function onRecaptchaExpired() {
@@ -504,11 +524,50 @@ function onRecaptchaExpired() {
 
 function onRecaptchaError() {
     g_recaptcha_response.value = '';
-    console.error('reCAPTCHA failed to load');
-    showRecaptcha.value = false;
+    recaptchaLoadFailed.value = true;
 }
 
+/**
+ * The widget has drawn. Its id can be 0, so the event alone is the signal.
+ */
+function onRecaptchaReady() {
+    recaptchaDrawn = true;
+    recaptchaLoadFailed.value = false;
+    clearTimeout(recaptchaLoadTimer);
+}
+
+/**
+ * The package does not report a failed script load, so treat a widget that
+ * has not drawn in time as failed. A late arrival clears the warning.
+ */
+function watchRecaptchaLoad() {
+    clearTimeout(recaptchaLoadTimer);
+    recaptchaLoadTimer = setTimeout(() => {
+        if (!recaptchaDrawn) {
+            recaptchaLoadFailed.value = true;
+        }
+    }, RECAPTCHA_LOAD_TIMEOUT_MS);
+}
+
+/**
+ * Redraw the widget. Also used after a failed submit, because a token works once.
+ */
+function retryRecaptcha() {
+    g_recaptcha_response.value = '';
+    recaptchaDrawn = false;
+    recaptchaLoadFailed.value = false;
+    recaptchaAttempt.value++;
+    watchRecaptchaLoad();
+}
+
+onMounted(() => {
+    if (showRecaptcha) {
+        watchRecaptchaLoad();
+    }
+});
+
 onUnmounted(() => {
+    clearTimeout(recaptchaLoadTimer);
     userStore.clearErrors();
 });
 </script>
