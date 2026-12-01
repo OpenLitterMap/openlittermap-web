@@ -113,31 +113,8 @@ return [
 
     'password_timeout' => 10800,
 
-    /*
-    |--------------------------------------------------------------------------
-    | Signup Abuse Protection
-    |--------------------------------------------------------------------------
-    |
-    | Registration is refused when the User-Agent header matches this regular
-    | expression. The default matches desktop browsers from the 2000s, which
-    | cannot run the app and were used by the automated signups logged in
-    | November 2026. Set the env value to an empty string to switch it off.
-    |
-    | captcha_mode: "off" ignores the reCAPTCHA token, "report" verifies and
-    | logs it without refusing anyone, "enforce" refuses any signup without a
-    | valid token. Unset means "enforce" in production and "off" elsewhere.
-    | An unrecognised value is treated as "enforce".
-    | captcha_hostnames lists the sites a token may come from.
-    |
-    */
-
     'signup' => [
-        'blocked_user_agents' => env(
-            'SIGNUP_BLOCKED_USER_AGENTS',
-            '/\((Windows|X11|Macintosh); U;|Gecko\/200\d|MSIE [1-9]\.|MSIE 10\.|AOL \d/i'
-        ),
-
-        'captcha_mode' => \App\Services\RecaptchaVerifier::mode(env('SIGNUP_CAPTCHA_MODE'), env('APP_ENV')),
+        'captcha' => env('SIGNUP_CAPTCHA', env('APP_ENV') === 'production') !== false,
 
         'captcha_hostnames' => array_values(array_filter(array_map('trim', explode(
             ',',

@@ -15,8 +15,8 @@
         ]) !!};
 
         window.signupCaptcha = {!! json_encode([
-            'mode'    => config('auth.signup.captcha_mode'),
-            'siteKey' => config('auth.signup.captcha_mode') === 'off' ? null : config('captcha.sitekey'),
+            'enabled' => config('auth.signup.captcha'),
+            'siteKey' => config('auth.signup.captcha') ? config('captcha.sitekey') : null,
         ]) !!};
     </script>
 

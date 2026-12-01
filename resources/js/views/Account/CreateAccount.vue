@@ -218,11 +218,11 @@
                                     :key="recaptchaAttempt"
                                     @widgetId="onRecaptchaReady"
                                     @loadCallback="onRecaptchaVerify"
-                                    @expiredCallback="onRecaptchaExpired"
+                                    @expiredCallback="g_recaptcha_response = ''"
                                     @errorCallback="onRecaptchaError"
                                 />
                             </div>
-                            <p v-if="recaptchaUnavailable" class="mb-2 text-center text-xs text-red-400" role="alert">
+                            <p v-if="recaptchaRequired && !showRecaptcha" class="mb-2 text-center text-xs text-red-400" role="alert">
                                 {{ $t('Sign up is temporarily unavailable. Please try again later.') }}
                             </p>
                             <p v-if="recaptchaLoadFailed" class="mb-2 text-center text-xs text-red-400" role="alert">
@@ -352,15 +352,12 @@ const showPassword = ref(false);
 const fieldErrors = ref({});
 const activeField = ref(null);
 
-// reCAPTCHA: the server supplies the mode and the site key it verifies against
+// reCAPTCHA: the server says whether it is on and supplies the site key
 const RECAPTCHA_LOAD_TIMEOUT_MS = 10000;
-const recaptchaMode = window.signupCaptcha?.mode ?? 'off';
-const showRecaptcha = recaptchaMode !== 'off' && !!window.signupCaptcha?.siteKey;
-const recaptchaRequired = recaptchaMode === 'enforce';
-const recaptchaUnavailable = recaptchaRequired && !showRecaptcha;
+const recaptchaRequired = !!window.signupCaptcha?.enabled;
+const showRecaptcha = recaptchaRequired && !!window.signupCaptcha?.siteKey;
 const recaptchaAttempt = ref(0);
 const recaptchaLoadFailed = ref(false);
-let recaptchaDrawn = false;
 let recaptchaLoadTimer = null;
 
 // Server errors from store
@@ -518,53 +515,32 @@ function onRecaptchaVerify(token) {
     userStore.clearError('g-recaptcha-response');
 }
 
-function onRecaptchaExpired() {
-    g_recaptcha_response.value = '';
-}
-
 function onRecaptchaError() {
     g_recaptcha_response.value = '';
     recaptchaLoadFailed.value = true;
 }
 
-/**
- * The widget has drawn. Its id can be 0, so the event alone is the signal.
- */
 function onRecaptchaReady() {
-    recaptchaDrawn = true;
-    recaptchaLoadFailed.value = false;
     clearTimeout(recaptchaLoadTimer);
+    recaptchaLoadFailed.value = false;
 }
 
-/**
- * The package does not report a failed script load, so treat a widget that
- * has not drawn in time as failed. A late arrival clears the warning.
- */
+// The wrapper emits no event when the Google script fails to download.
 function watchRecaptchaLoad() {
     clearTimeout(recaptchaLoadTimer);
-    recaptchaLoadTimer = setTimeout(() => {
-        if (!recaptchaDrawn) {
-            recaptchaLoadFailed.value = true;
-        }
-    }, RECAPTCHA_LOAD_TIMEOUT_MS);
+    if (showRecaptcha) {
+        recaptchaLoadTimer = setTimeout(onRecaptchaError, RECAPTCHA_LOAD_TIMEOUT_MS);
+    }
 }
 
-/**
- * Redraw the widget. Also used after a failed submit, because a token works once.
- */
 function retryRecaptcha() {
     g_recaptcha_response.value = '';
-    recaptchaDrawn = false;
     recaptchaLoadFailed.value = false;
     recaptchaAttempt.value++;
     watchRecaptchaLoad();
 }
 
-onMounted(() => {
-    if (showRecaptcha) {
-        watchRecaptchaLoad();
-    }
-});
+onMounted(watchRecaptchaLoad);
 
 onUnmounted(() => {
     clearTimeout(recaptchaLoadTimer);

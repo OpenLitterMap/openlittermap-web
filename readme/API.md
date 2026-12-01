@@ -142,33 +142,21 @@ Session is regenerated after login. `remember` sets 2-week persistent cookie.
 }
 ```
 
-**Abuse protection** (both routes; a refused request creates nothing and sends no email):
+**reCAPTCHA** (both routes): when `config('auth.signup.captcha')` is true, the request must carry `g-recaptcha-response`, a reCAPTCHA v2 checkbox token. It is on by default when `APP_ENV=production` and off elsewhere; `SIGNUP_CAPTCHA=true|false` overrides. The check runs after the field rules. A refused request creates nothing and sends no email.
 
-| Check | When | Refusal |
-|---|---|---|
-| Obsolete browser | `User-Agent` matches `SIGNUP_BLOCKED_USER_AGENTS` (default: desktop browsers from the 2000s). Runs before validation. A missing `User-Agent` passes; an empty value switches the check off | 422, error key `general` |
-| reCAPTCHA token invalid | `g-recaptcha-response` is missing, malformed, expired, reused or from another hostname. Runs after the field rules | 422, error key `g-recaptcha-response`, message "Create your account at {APP_URL}/signup, then sign in to the app." |
-| reCAPTCHA unavailable | Google unreachable or replying with an error, or the secret / hostname list is not configured | 503, error key `general`, message "We could not verify you right now. Please try again in a moment." |
+| Case | Response |
+|---|---|
+| Token missing, malformed, expired, reused or from a hostname not in `SIGNUP_CAPTCHA_HOSTNAMES` (default: the `APP_URL` host) | 422, error key `g-recaptcha-response` |
+| Google unreachable or replying with an error, or the secret / hostname list is not configured | 503, error key `general`, message "We could not verify you right now. Please try again in a moment." |
 
-Every refusal has this shape (the mobile app shows `message`; the web form reads `errors`):
 ```json
 {
-  "message": "We could not create your account. Please update your browser and try again.",
-  "errors": { "general": ["We could not create your account. Please update your browser and try again."] }
+  "message": "Create your account at https://openlittermap.com/signup, then sign in to the app.",
+  "errors": { "g-recaptcha-response": ["Create your account at https://openlittermap.com/signup, then sign in to the app."] }
 }
 ```
 
-`SIGNUP_CAPTCHA_MODE` sets how the reCAPTCHA v2 checkbox token is treated:
-
-| Mode | Behaviour |
-|---|---|
-| `off` | Token ignored, Google not called |
-| `report` | Token verified and logged; nobody is refused |
-| `enforce` | A valid token is required |
-
-Unset means `enforce` when `APP_ENV=production` and `off` elsewhere. An unrecognised value means `enforce`. A token is valid when Google confirms it for a hostname in `SIGNUP_CAPTCHA_HOSTNAMES` (default: the `APP_URL` host). The key pair is `MIX_GOOGLE_RECAPTCHA_KEY` / `MIX_GOOGLE_RECAPTCHA_SECRET`; the signup page gets the site key through `window.signupCaptcha = { mode, siteKey }`. The check lives in `App\Services\RecaptchaVerifier`, which sends Google no IP address.
-
-Logs carry no IP, email or user agent: `signup.captcha` `{mode, result}` on each checked signup, `signup.blocked` `{reason}` on each refusal, `recaptcha.unavailable` `{reason}` on a fault.
+The mobile app shows `message`; the web form reads `errors`. The key pair is `MIX_GOOGLE_RECAPTCHA_KEY` / `MIX_GOOGLE_RECAPTCHA_SECRET`; the signup page gets the site key through `window.signupCaptcha = { enabled, siteKey }`. `App\Services\RecaptchaVerifier` does the check and sends Google no IP address. Invalid tokens log `signup.blocked` and provider faults log `recaptcha.unavailable`; neither carries an IP, email or user agent.
 
 Side effects: welcome email (`WelcomeToOpenLitterMap`) sent, `Registered` and `UserSignedUp` events fired. `name` is always set to NULL regardless of input. Auto-generated usernames use pattern `{adjective}-{noun}-{number}` (e.g. `violently-enthusiastic-bin-overlord-5432`). Token created with name `mobile`.
 
