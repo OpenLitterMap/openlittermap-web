@@ -41,6 +41,8 @@ POST /api/validate-token  →  { message: "valid" }  // Only on app resume, NOT 
 
 `AuthTokenController` accepts `identifier`, `email`, or `username` field for backward compatibility.
 
+**Signup:** when the server's `SIGNUP_CAPTCHA_MODE` is `enforce` (the production default), `POST /api/register` needs a reCAPTCHA token the app cannot produce. It returns 422 with a top-level `message` telling the user to create the account at `{APP_URL}/signup` and then sign in to the app. See `readme/API.md` (`POST /api/auth/register`).
+
 **Lean response:** The auth/token response does NOT include `achievements`, `locations`, `global_stats`, or `stats.streak` — these are only returned by `GET /api/user/profile/index` for the SPA. See `readme/API.md` for exact response shape.
 
 ---
