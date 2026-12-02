@@ -215,6 +215,7 @@ class RegisterAbuseProtectionTest extends TestCase
 
     public function test_the_page_receives_the_site_key_only_when_the_captcha_is_on(): void
     {
+        $this->withoutVite();
         config(['captcha.sitekey' => 'public-site-key']);
 
         $this->get('/signup')->assertOk()
