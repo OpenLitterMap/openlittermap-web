@@ -213,15 +213,24 @@
                             </div>
 
                             <!-- reCAPTCHA -->
-                            <div class="mb-3 flex justify-center">
+                            <div v-if="showRecaptcha" class="mb-3 flex justify-center">
                                 <RecaptchaV2
-                                    v-if="showRecaptcha"
-                                    :sitekey="recaptchaSiteKey"
+                                    :key="recaptchaAttempt"
+                                    @widgetId="onRecaptchaReady"
                                     @loadCallback="onRecaptchaVerify"
-                                    @expiredCallback="onRecaptchaExpired"
+                                    @expiredCallback="g_recaptcha_response = ''"
                                     @errorCallback="onRecaptchaError"
                                 />
                             </div>
+                            <p v-if="recaptchaRequired && !showRecaptcha" class="mb-2 text-center text-xs text-red-400" role="alert">
+                                {{ $t('Sign up is temporarily unavailable. Please try again later.') }}
+                            </p>
+                            <p v-if="recaptchaLoadFailed" class="mb-2 text-center text-xs text-red-400" role="alert">
+                                {{ $t('The reCAPTCHA check could not load.') }}
+                                <button type="button" class="text-emerald-400 hover:underline" @click="retryRecaptcha">
+                                    {{ $t('Try again') }}
+                                </button>
+                            </p>
                             <p
                                 v-if="serverErrors['g-recaptcha-response']"
                                 class="mb-2 text-center text-xs text-red-400"
@@ -282,7 +291,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import { useUserStore } from '@/stores/user';
@@ -342,9 +351,14 @@ const isSubmitting = ref(false);
 const showPassword = ref(false);
 const fieldErrors = ref({});
 const activeField = ref(null);
-const showRecaptcha = ref(!!import.meta.env.VITE_RECAPTCHA_SITE_KEY);
 
-const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '6Le9FtwcAAAAAMOImuwEoOYssOVdNf7dfI2x8XZh';
+// reCAPTCHA: the server says whether it is on and supplies the site key
+const RECAPTCHA_LOAD_TIMEOUT_MS = 10000;
+const recaptchaRequired = !!window.signupCaptcha?.enabled;
+const showRecaptcha = recaptchaRequired && !!window.signupCaptcha?.siteKey;
+const recaptchaAttempt = ref(0);
+const recaptchaLoadFailed = ref(false);
+let recaptchaLoadTimer = null;
 
 // Server errors from store
 const serverErrors = computed(() => userStore.errors || {});
@@ -364,7 +378,7 @@ function errorFor(field) {
 const canSubmit = computed(() => {
     const basicRequirements = email.value && password.value && acceptedTerms.value && !isSubmitting.value;
 
-    if (showRecaptcha.value) {
+    if (recaptchaRequired) {
         return basicRequirements && g_recaptcha_response.value;
     }
 
@@ -455,7 +469,7 @@ function inputClass(field) {
 async function submit() {
     ['email', 'password'].forEach(validateField);
 
-    if (Object.keys(fieldErrors.value).length > 0) {
+    if (Object.keys(fieldErrors.value).length > 0 || !canSubmit.value) {
         return;
     }
 
@@ -487,6 +501,8 @@ async function submit() {
                 sessionStorage.removeItem('intended_route');
                 await router.push(intended || '/upload');
             }
+        } else if (showRecaptcha) {
+            retryRecaptcha();
         }
     } finally {
         isSubmitting.value = false;
@@ -496,19 +512,38 @@ async function submit() {
 // reCAPTCHA handlers
 function onRecaptchaVerify(token) {
     g_recaptcha_response.value = token || '';
-}
-
-function onRecaptchaExpired() {
-    g_recaptcha_response.value = '';
+    userStore.clearError('g-recaptcha-response');
 }
 
 function onRecaptchaError() {
     g_recaptcha_response.value = '';
-    console.error('reCAPTCHA failed to load');
-    showRecaptcha.value = false;
+    recaptchaLoadFailed.value = true;
 }
 
+function onRecaptchaReady() {
+    clearTimeout(recaptchaLoadTimer);
+    recaptchaLoadFailed.value = false;
+}
+
+// The wrapper emits no event when the Google script fails to download.
+function watchRecaptchaLoad() {
+    clearTimeout(recaptchaLoadTimer);
+    if (showRecaptcha) {
+        recaptchaLoadTimer = setTimeout(onRecaptchaError, RECAPTCHA_LOAD_TIMEOUT_MS);
+    }
+}
+
+function retryRecaptcha() {
+    g_recaptcha_response.value = '';
+    recaptchaLoadFailed.value = false;
+    recaptchaAttempt.value++;
+    watchRecaptchaLoad();
+}
+
+onMounted(watchRecaptchaLoad);
+
 onUnmounted(() => {
+    clearTimeout(recaptchaLoadTimer);
     userStore.clearErrors();
 });
 </script>

@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Auth;
 use App\Models\Users\User;
 use App\Mail\WelcomeToOpenLitterMap;
 use App\Events\UserSignedUp;
+use App\Services\RecaptchaVerifier;
 use App\Services\UsernameGeneratorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use App\Traits\ResolvesUserProfile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Validation\Rules\Password;
@@ -49,13 +51,20 @@ class RegisterController extends Controller
      *
      * @throws ValidationException
      */
-    public function register(Request $request): JsonResponse
+    public function register(Request $request, RecaptchaVerifier $captcha): JsonResponse
     {
         $this->validate($request, [
             'username' => 'sometimes|nullable|string|min:3|max:255|unique:users|regex:/^[a-zA-Z0-9_-]+$/',
             'email' => 'required|email|max:75|unique:users',
             'password' => ['required', Password::min(8)],
         ]);
+
+        if (config('auth.signup.captcha') && ! $captcha->accepts($request->input('g-recaptcha-response'))) {
+            Log::warning('signup.blocked', ['reason' => 'captcha_invalid']);
+            $message = 'Create your account at '.rtrim((string) config('app.url'), '/').'/signup, then sign in to the app.';
+
+            return response()->json(['message' => $message, 'errors' => ['g-recaptcha-response' => [$message]]], 422);
+        }
 
         event(new Registered($user = $this->create($request->all())));
 

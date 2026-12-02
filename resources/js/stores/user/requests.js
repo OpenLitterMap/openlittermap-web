@@ -127,11 +127,9 @@ export const requests = {
 
             return data;
         } catch (error) {
-            if (error?.response?.status === 422) {
-                this.errors = error.response.data.errors || {};
-            } else {
-                this.errors = { general: ['Something went wrong. Please try again.'] };
-            }
+            this.errors = error?.response?.data?.errors ?? {
+                general: ['Something went wrong. Please try again.'],
+            };
             return false;
         }
     },

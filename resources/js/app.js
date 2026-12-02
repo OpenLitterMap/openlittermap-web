@@ -18,6 +18,7 @@ import Toast from 'vue-toastification';
 import { LoadingPlugin } from 'vue-loading-overlay';
 import { RecycleScroller } from 'vue-virtual-scroller';
 import FloatingVue from 'floating-vue';
+import { install as installRecaptcha } from 'vue3-recaptcha-v2';
 
 // Global global components
 import Nav from './components/Nav.vue';
@@ -45,4 +46,5 @@ app.use(pinia);
 app.use(Toast, { position: 'bottom-right' });
 app.use(LoadingPlugin);
 app.use(FloatingVue);
+app.use(installRecaptcha, { sitekey: window.signupCaptcha?.siteKey ?? '' });
 app.mount('#app');

@@ -1,6 +1,6 @@
 # OpenLitterMap — Privacy Policy
 
-**Last Updated:** 17 March 2026
+**Last Updated:** 1 December 2026
 
 **Data Controller:** Seán Lynch, Cork, Ireland
 **Contact:** info@openlittermap.com
@@ -64,13 +64,13 @@ School photos are always private until a teacher approves them, regardless of an
 | What | Our practice |
 |------|-------------|
 | IP addresses | Not used for user tracking, profiling, or analytics |
-| Tracking cookies | Not used. Only essential session, CSRF, and authentication cookies |
+| Tracking cookies | Not used. Only essential session, CSRF, and authentication cookies, plus the security cookie Google reCAPTCHA sets on the sign-up page |
 | Third-party analytics | None. No Google Analytics, Hotjar, Mixpanel, or equivalent |
 | Advertising pixels | None. No Facebook Pixel or advertising scripts |
 | Referral/destination URLs | Not logged |
 | Clickstream or behavioural data | Not collected |
 
-We load Stripe to process optional payments and Font Awesome for icons. We do not use these services for advertising, analytics, or behavioural profiling.
+We load Stripe to process optional payments and Font Awesome for icons. On the sign-up page only, we load Google reCAPTCHA to stop automated account creation. We do not use these services for advertising, analytics, or behavioural profiling.
 
 We use only essential cookies needed to operate the service.
 
@@ -156,6 +156,7 @@ In practice, the public map displays only photos that are both marked as public 
 | Service emails (password resets, account notices) | Contract performance (Art. 6(1)(b)) |
 | Optional updates or marketing | Consent (Art. 6(1)(a)) |
 | Payment processing via Stripe | Contract performance (Art. 6(1)(b)) |
+| Checking that a sign-up is not automated (Google reCAPTCHA) | Legitimate interest (Art. 6(1)(f)) — protecting the service from abuse |
 
 ---
 
@@ -172,7 +173,7 @@ In practice, the public map displays only photos that are both marked as public 
 
 We do not sell, rent, or share personal data with any third party.
 
-The only external service that receives user data is Stripe, which processes optional payments. Stripe's privacy policy applies to payment data.
+Two external services receive data about users. Stripe processes optional payments; Stripe's privacy policy applies to payment data. Google reCAPTCHA runs on the sign-up page: your browser connects directly to Google to load and complete the check, so Google receives your IP address and browser information and may set a cookie, under Google's privacy policy. Our server then asks Google whether the check was passed; that request does not include your IP address, email, or any account detail.
 
 The open dataset (geographic data, tags, timestamps) is shared with the world under ODbL. It contains no personal information.
 

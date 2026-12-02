@@ -142,6 +142,22 @@ Session is regenerated after login. `remember` sets 2-week persistent cookie.
 }
 ```
 
+**reCAPTCHA** (both routes): when `config('auth.signup.captcha')` is true, the request must carry `g-recaptcha-response`, a reCAPTCHA v2 checkbox token. It is on by default when `APP_ENV=production` and off elsewhere; `SIGNUP_CAPTCHA=true|false` overrides. The check runs after the field rules. A refused request creates nothing and sends no email.
+
+| Case | Response |
+|---|---|
+| Token missing, malformed, expired, reused or from a hostname not in `SIGNUP_CAPTCHA_HOSTNAMES` (default: the `APP_URL` host) | 422, error key `g-recaptcha-response` |
+| Google unreachable or replying with an error, or the secret / hostname list is not configured | 503, error key `general`, message "We could not verify you right now. Please try again in a moment." |
+
+```json
+{
+  "message": "Create your account at https://openlittermap.com/signup, then sign in to the app.",
+  "errors": { "g-recaptcha-response": ["Create your account at https://openlittermap.com/signup, then sign in to the app."] }
+}
+```
+
+The mobile app shows `message`; the web form reads `errors`. The key pair is `MIX_GOOGLE_RECAPTCHA_KEY` / `MIX_GOOGLE_RECAPTCHA_SECRET`; the signup page gets the site key through `window.signupCaptcha = { enabled, siteKey }`. `App\Services\RecaptchaVerifier` does the check and sends Google no IP address. Invalid tokens log `signup.blocked` and provider faults log `recaptcha.unavailable`; neither carries an IP, email or user agent.
+
 Side effects: welcome email (`WelcomeToOpenLitterMap`) sent, `Registered` and `UserSignedUp` events fired. `name` is always set to NULL regardless of input. Auto-generated usernames use pattern `{adjective}-{noun}-{number}` (e.g. `violently-enthusiastic-bin-overlord-5432`). Token created with name `mobile`.
 
 ---

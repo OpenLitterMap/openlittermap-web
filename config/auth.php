@@ -113,4 +113,13 @@ return [
 
     'password_timeout' => 10800,
 
+    'signup' => [
+        'captcha' => env('SIGNUP_CAPTCHA', env('APP_ENV') === 'production') !== false,
+
+        'captcha_hostnames' => array_values(array_filter(array_map('trim', explode(
+            ',',
+            (string) env('SIGNUP_CAPTCHA_HOSTNAMES', parse_url((string) env('APP_URL', ''), PHP_URL_HOST) ?: '')
+        )))),
+    ],
+
 ];
