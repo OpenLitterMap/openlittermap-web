@@ -47,7 +47,7 @@ if (!function_exists('logAdminAction'))
      * @param array|null $tagsDiff
      * @return void
      */
-    function logAdminAction (Photo $photo, string $action, array $tagsDiff = null): void
+    function logAdminAction (Photo $photo, string $action, ?array $tagsDiff = null): void
     {
         /** @var LogAdminVerificationAction $action */
         $logger = app(LogAdminVerificationAction::class);

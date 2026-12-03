@@ -197,7 +197,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
      * safe — not just the ones map() remembers to `->value`. Scalars/dates/null fall
      * through to the default binder unchanged.
      */
-    public function bindValue(Cell $cell, $value): bool
+    public function bindValue(Cell $cell, mixed $value): bool
     {
         if ($value instanceof \BackedEnum) {
             $value = $value->value;
@@ -412,7 +412,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
      *
      * @param Photo $row
      */
-    public function map($row): array
+    public function map(mixed $row): array
     {
         if ($this->layout === 'long') {
             return $this->mapLong($row);
@@ -668,7 +668,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
     /**
      * Create a query which we will loop over in the map function.
      */
-    public function query()
+    public function query(): \Illuminate\Database\Eloquent\Builder
     {
         // Long mode always walks `extraTag` (custom-tag fallback in mapLong);
         // wide mode only walks it when hasCustomTags — skip the JOIN otherwise.

@@ -1,12 +1,12 @@
 # OpenLitterMap Web
 
-Open-source platform for mapping and tagging litter worldwide. Laravel 11 + Vue 3 SPA.
+Open-source platform for mapping and tagging litter worldwide. Laravel 13 + Vue 3 SPA.
 
 ## Quick Reference
 
 ```
-node v20.20.0
-npm v10.8.2
+node v24.22.1
+npm v12.2.1
 ```
 
 ```bash
@@ -21,7 +21,7 @@ npm run dev                # Frontend Vite HMR
 # Build
 npm run build
 
-# Tests (PHPUnit 10)
+# Tests (PHPUnit 11)
 php artisan test                                          # All tests
 php artisan test tests/Feature/Teams/CreateTeamTest.php   # Single file
 php artisan test --filter=test_method_name                # Single test
@@ -39,7 +39,7 @@ php artisan horizon
 
 ## Tech Stack
 
-- **Backend:** PHP 8.2, Laravel 11
+- **Backend:** PHP 8.5, Laravel 13
 - **Frontend:** Vue 3 (Composition API + `<script setup>`), Pinia, Vue Router 4, Tailwind CSS 3.4, Vite 6
 - **Database:** MySQL 5.7+, Redis 7+
 - **Auth:** Laravel Passport (OAuth2) + Sanctum
@@ -110,7 +110,7 @@ tests/
 ## CI (GitHub Actions)
 
 Runs on pushes and PRs targeting `master` or another branch.
-Pipeline: PHP 8.3, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. No Node or frontend build step.
+Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. No Node or frontend build step.
 
 ## Current State (v5 — shipped to `master`)
 
@@ -261,9 +261,9 @@ The Laravel Boost guidelines are specifically curated by Laravel maintainers for
 
 This application is a Laravel application and its main Laravel ecosystems package & versions are below. You are an expert with them all. Ensure you abide by these specific packages & versions.
 
-- php - 8.3.16
-- laravel/cashier (CASHIER) - v15
-- laravel/framework (LARAVEL) - v11
+- php - 8.5.11
+- laravel/cashier (CASHIER) - v16
+- laravel/framework (LARAVEL) - v13
 - laravel/horizon (HORIZON) - v5
 - laravel/passport (PASSPORT) - v12
 - laravel/prompts (PROMPTS) - v0
@@ -273,7 +273,7 @@ This application is a Laravel application and its main Laravel ecosystems packag
 - livewire/livewire (LIVEWIRE) - v4
 - laravel/boost (BOOST) - v2
 - laravel/mcp (MCP) - v0
-- phpunit/phpunit (PHPUNIT) - v10
+- phpunit/phpunit (PHPUNIT) - v11
 - laravel-echo (ECHO) - v1
 - tailwindcss (TAILWINDCSS) - v3
 - vue (VUE) - v3
@@ -466,12 +466,12 @@ protected function isAccessible(User $user, ?string $path = null): bool
 
 - If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
 
-=== laravel/v11 rules ===
+=== laravel/v13 rules ===
 
-# Laravel 11
+# Laravel 13
 
 - CRITICAL: ALWAYS use `search-docs` tool for version-specific Laravel documentation and updated code examples.
-- This project upgraded from Laravel 10 without migrating to the new streamlined Laravel 11 file structure.
+- This project upgraded from Laravel 10 without migrating to the streamlined file structure introduced in Laravel 11.
 - This is perfectly fine and recommended by Laravel. Follow the existing structure from Laravel 10. We do not need to migrate to the Laravel 11 structure unless the user explicitly requests it.
 
 ## Laravel 10 Structure
