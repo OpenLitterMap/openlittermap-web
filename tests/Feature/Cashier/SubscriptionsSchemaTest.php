@@ -96,6 +96,34 @@ class SubscriptionsSchemaTest extends TestCase
         ]);
     }
 
+    public function test_can_create_subscription_item_with_cashier_v16_meter_columns()
+    {
+        $user = User::factory()->create();
+        $sub = Subscription::create([
+            'user_id' => $user->id,
+            'type' => 'default',
+            'stripe_id' => 'sub_test_' . uniqid(),
+            'stripe_status' => 'active',
+            'stripe_price' => 'price_pro',
+            'quantity' => 1,
+        ]);
+
+        $item = $sub->items()->create([
+            'stripe_id' => 'si_test_' . uniqid(),
+            'stripe_product' => 'prod_test',
+            'stripe_price' => 'price_metered',
+            'meter_id' => 'mtr_test',
+            'meter_event_name' => 'api_requests',
+            'quantity' => null,
+        ]);
+
+        $this->assertDatabaseHas('subscription_items', [
+            'id' => $item->id,
+            'meter_id' => 'mtr_test',
+            'meter_event_name' => 'api_requests',
+        ]);
+    }
+
     public function test_subscription_item_quantity_is_nullable()
     {
         // Cashier v13+ allows null quantity for metered prices
