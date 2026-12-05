@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b09b70e238bc587325289528f6fe3a52",
+    "content-hash": "1a098b1e95fbe88360517ce318045647",
     "packages": [
         {
             "name": "abraham/twitteroauth",
@@ -388,64 +388,6 @@
                 "source": "https://github.com/aws/aws-sdk-php/tree/3.411.1"
             },
             "time": "2026-12-02T16:21:07+00:00"
-        },
-        {
-            "name": "benjamincrozat/laravel-dropbox-driver",
-            "version": "3.0.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/benjamincrozat/laravel-dropbox-driver.git",
-                "reference": "849cb420e0dafef4e3dcdfdf8263af2b6afd681f"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/benjamincrozat/laravel-dropbox-driver/zipball/849cb420e0dafef4e3dcdfdf8263af2b6afd681f",
-                "reference": "849cb420e0dafef4e3dcdfdf8263af2b6afd681f",
-                "shasum": ""
-            },
-            "require": {
-                "php": "^7.0|^8.0|^9.0",
-                "spatie/flysystem-dropbox": "^1.2|^2.0"
-            },
-            "require-dev": {
-                "orchestra/testbench": "^6.13",
-                "phpunit/phpunit": "^9.5"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "BC\\Laravel\\DropboxDriver\\ServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "BC\\Laravel\\DropboxDriver\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "WTFPL"
-            ],
-            "authors": [
-                {
-                    "name": "Benjamin Crozat",
-                    "email": "benjamincrozat@me.com"
-                }
-            ],
-            "description": "Dropbox driver for Laravel.",
-            "homepage": "https://github.com/benjamincrozat/laravel-dropbox-driver",
-            "keywords": [
-                "driver",
-                "dropbox",
-                "laravel"
-            ],
-            "support": {
-                "issues": "https://github.com/benjamincrozat/laravel-dropbox-driver/issues",
-                "source": "https://github.com/benjamincrozat/laravel-dropbox-driver/tree/3.0.1"
-            },
-            "time": "2022-12-07T10:45:14+00:00"
         },
         {
             "name": "brick/math",
@@ -1727,71 +1669,6 @@
                 }
             ],
             "time": "2025-12-03T09:33:47+00:00"
-        },
-        {
-            "name": "graham-campbell/guzzle-factory",
-            "version": "v7.0.3",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/GrahamCampbell/Guzzle-Factory.git",
-                "reference": "b0bb92983bef6ead74dc8c9e70a4087694172371"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/GrahamCampbell/Guzzle-Factory/zipball/b0bb92983bef6ead74dc8c9e70a4087694172371",
-                "reference": "b0bb92983bef6ead74dc8c9e70a4087694172371",
-                "shasum": ""
-            },
-            "require": {
-                "guzzlehttp/guzzle": "^7.9.2",
-                "guzzlehttp/psr7": "^2.7.0",
-                "php": "^7.4.15 || ^8.0.2"
-            },
-            "require-dev": {
-                "graham-campbell/analyzer": "^4.2.1 || ^5.1",
-                "phpunit/phpunit": "^9.6.24 || ^10.5.63 || ^11.5.55 || ^12.5.14"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "GrahamCampbell\\GuzzleFactory\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Graham Campbell",
-                    "email": "hello@gjcampbell.co.uk",
-                    "homepage": "https://github.com/GrahamCampbell"
-                }
-            ],
-            "description": "Provides A Simple Guzzle Factory With Good Defaults",
-            "keywords": [
-                "Graham Campbell",
-                "GrahamCampbell",
-                "Guzzle",
-                "Guzzle Factory",
-                "Guzzle-Factory",
-                "http"
-            ],
-            "support": {
-                "issues": "https://github.com/GrahamCampbell/Guzzle-Factory/issues",
-                "source": "https://github.com/GrahamCampbell/Guzzle-Factory/tree/v7.0.3"
-            },
-            "funding": [
-                {
-                    "url": "https://github.com/GrahamCampbell",
-                    "type": "github"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/graham-campbell/guzzle-factory",
-                    "type": "tidelift"
-                }
-            ],
-            "time": "2026-03-19T18:37:40+00:00"
         },
         {
             "name": "graham-campbell/result-type",
@@ -7361,80 +7238,6 @@
             "time": "2026-11-23T14:48:58+00:00"
         },
         {
-            "name": "spatie/dropbox-api",
-            "version": "1.25.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/dropbox-api.git",
-                "reference": "2d4c4a8495af5c41268a1ef2c75af40c9f80326b"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/dropbox-api/zipball/2d4c4a8495af5c41268a1ef2c75af40c9f80326b",
-                "reference": "2d4c4a8495af5c41268a1ef2c75af40c9f80326b",
-                "shasum": ""
-            },
-            "require": {
-                "ext-json": "*",
-                "graham-campbell/guzzle-factory": "^4.0.2|^5.0|^6.0|^7.0",
-                "guzzlehttp/guzzle": "^6.2|^7.0",
-                "php": "^8.1"
-            },
-            "require-dev": {
-                "laravel/pint": "^1.10.1",
-                "pestphp/pest": "^4.0",
-                "phpstan/phpstan": "^1.10.16"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\Dropbox\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Alex Vanderbist",
-                    "email": "alex.vanderbist@gmail.com",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                },
-                {
-                    "name": "Freek Van der Herten",
-                    "email": "freek@spatie.be",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                }
-            ],
-            "description": "A minimal implementation of Dropbox API v2",
-            "homepage": "https://github.com/spatie/dropbox-api",
-            "keywords": [
-                "Dropbox-API",
-                "api",
-                "dropbox",
-                "spatie",
-                "v2"
-            ],
-            "support": {
-                "issues": "https://github.com/spatie/dropbox-api/issues",
-                "source": "https://github.com/spatie/dropbox-api/tree/1.25.0"
-            },
-            "funding": [
-                {
-                    "url": "https://spatie.be/open-source/support-us",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/spatie",
-                    "type": "github"
-                }
-            ],
-            "time": "2026-07-26T11:44:06+00:00"
-        },
-        {
             "name": "spatie/emoji",
             "version": "4.2.0",
             "source": {
@@ -7499,73 +7302,6 @@
                 }
             ],
             "time": "2026-09-18T06:47:19+00:00"
-        },
-        {
-            "name": "spatie/flysystem-dropbox",
-            "version": "2.0.6",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/flysystem-dropbox.git",
-                "reference": "60ac0f929da31aa1321b4b2ac2ca0ba961e4664a"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/flysystem-dropbox/zipball/60ac0f929da31aa1321b4b2ac2ca0ba961e4664a",
-                "reference": "60ac0f929da31aa1321b4b2ac2ca0ba961e4664a",
-                "shasum": ""
-            },
-            "require": {
-                "league/flysystem": "^2.0.4 || ^3.0.0",
-                "php": "^8.0",
-                "spatie/dropbox-api": "^1.17.1"
-            },
-            "require-dev": {
-                "phpspec/prophecy-phpunit": "^2.0.1",
-                "phpunit/phpunit": "^9.5.4"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\FlysystemDropbox\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Alex Vanderbist",
-                    "email": "alex.vanderbist@gmail.com",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                }
-            ],
-            "description": "Flysystem Adapter for the Dropbox v2 API",
-            "homepage": "https://github.com/spatie/flysystem-dropbox",
-            "keywords": [
-                "Flysystem",
-                "api",
-                "dropbox",
-                "flysystem-dropbox",
-                "spatie",
-                "v2"
-            ],
-            "support": {
-                "issues": "https://github.com/spatie/flysystem-dropbox/issues",
-                "source": "https://github.com/spatie/flysystem-dropbox/tree/2.0.6"
-            },
-            "funding": [
-                {
-                    "url": "https://spatie.be/open-source/support-us",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/spatie",
-                    "type": "github"
-                }
-            ],
-            "time": "2022-02-09T16:01:40+00:00"
         },
         {
             "name": "spatie/laravel-backup",

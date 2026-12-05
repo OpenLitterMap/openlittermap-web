@@ -30,7 +30,7 @@ class ChangelogTweet extends Command
         }
 
         $date = $this->argument('date') ?? now()->subDay()->toDateString();
-        $path = base_path("readme/changelog/{$date}.md");
+        $path = $this->webChangelogPath($date);
 
         // Web and mobile are separate repos on separate cadences — read each
         // independently so a mobile-only release still posts when there's no local
@@ -111,6 +111,17 @@ class ChangelogTweet extends Command
         }
 
         return trim(preg_replace('/\s+/', ' ', implode(' ', $collected)));
+    }
+
+    /**
+     * Absolute path of the web changelog for a date:
+     * `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md`.
+     */
+    public function webChangelogPath(string $date): string
+    {
+        [$year, $month] = explode('-', $date);
+
+        return base_path("readme/changelog/{$year}/{$month}/changelog-{$date}.md");
     }
 
     /**
