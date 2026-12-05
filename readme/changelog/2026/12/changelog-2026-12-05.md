@@ -13,3 +13,7 @@ OpenLitterMap update 🔧 Sign-up now has a bot check to stop fake accounts. Beh
 ## Session — Docs folder (v5.13.4)
 
 - Move the 28 top-level `readme/*.md` docs into `readme/docs/` (history kept); update references in `CLAUDE.md`, `README.md`, `.ai/skills`, `.env.example`, one migration comment and the cross-links between docs and `readme/audit`. Past changelog entries keep the old paths as written. — v5.13.4
+
+## Session — Dependency refresh (v5.13.4)
+
+- `composer update` within existing constraints: AWS SDK 3.411 → 3.412, Symfony polyfills 1.43 → 1.44 and filp/whoops 2.19.3 → 2.19.4; `composer audit` still reports zero advisories. — v5.13.4
