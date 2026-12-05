@@ -137,7 +137,7 @@ photo_tag_extra_tags (
 
 > **Denormalisation note:** `category_id` and `litter_object_id` are derived from `category_litter_object_id` and must always match. They are resolved from the CLO on write in `AddTagsToPhotoAction`. They exist because `MetricsService` and Redis keys reference `category_id`/`object_id` directly, avoiding joins in the hottest code path. See [Denormalisation integrity](#denormalisation-integrity).
 
-> **Pending cleanup:** `custom_tag_primary_id` on `photo_tags` and the `brand_id` legacy column are slated for removal. See `readme/PostMigrationCleanup.md`.
+> **Pending cleanup:** `custom_tag_primary_id` on `photo_tags` and the `brand_id` legacy column are slated for removal. See `readme/docs/PostMigrationCleanup.md`.
 
 ### Loose / extra-tag-only PhotoTags
 
@@ -250,7 +250,7 @@ Upload base (added by UploadPhotoController) = 5
 Total photo XP = 24 + 15 + 5 = 44
 ```
 
-XP details and level thresholds: see `readme/XP.md`.
+XP details and level thresholds: see `readme/docs/XP.md`.
 
 ## Tagging Pipeline (`AddTagsToPhotoAction`)
 
@@ -263,7 +263,7 @@ XP details and level thresholds: see `readme/XP.md`.
 2. **Generate summary + XP** — `$photo->generateSummary()` calls `GeneratePhotoSummaryService`, populating `summary`, `xp`, `total_tags`, `total_brands`.
 3. **Verification** — unless `skipVerification` is true, `updateVerification()` runs. For trusted/non-school users it fires `TagsVerifiedByAdmin`, which drives `ProcessPhotoMetrics → MetricsService::processPhoto()`. Admin controllers pass `skipVerification = true` because they handle verification + metrics atomically themselves.
 
-A null summary (zero tags) yields zero metrics. Summary + XP are generated regardless of trust level; metrics processing is what's gated by trust/school status (see `readme/SchoolPipeline.md`).
+A null summary (zero tags) yields zero metrics. Summary + XP are generated regardless of trust level; metrics processing is what's gated by trust/school status (see `readme/docs/SchoolPipeline.md`).
 
 ### Validation rules
 
@@ -381,7 +381,7 @@ Display names are resolved client-side from translation files (`lang/{locale}/ta
 
 Unknown object keys are created on the fly: `LitterObject::firstOrCreate(['key' => …], ['crowdsourced' => true])`.
 
-> The v4→v5 data migration is complete. For the remaining post-migration code cleanup (dropping `custom_tag_primary_id`, the legacy `brand_id` column, orphaned prefixed `litter_object` rows, etc.), see `readme/PostMigrationCleanup.md`. The mobile v4→v5 tag shim (`ConvertV4TagsAction`) is documented in `readme/Mobile.md`.
+> The v4→v5 data migration is complete. For the remaining post-migration code cleanup (dropping `custom_tag_primary_id`, the legacy `brand_id` column, orphaned prefixed `litter_object` rows, etc.), see `readme/docs/PostMigrationCleanup.md`. The mobile v4→v5 tag shim (`ConvertV4TagsAction`) is documented in `readme/docs/Mobile.md`.
 
 ## API
 
@@ -501,7 +501,7 @@ foreach ($summary['tags'] as $tag) {
 }
 ```
 
-Delta calculation fingerprints old vs new and diffs the flattened counts. Redis adds a `types` dimension following the existing pattern (`{prefix}:types`, `{prefix}:rank:types`, per-user `tags → types` sub-hash). Achievements add a `TypesChecker` following the `MaterialsChecker` pattern. See `readme/Metrics.md` and `readme/Achievements.md`.
+Delta calculation fingerprints old vs new and diffs the flattened counts. Redis adds a `types` dimension following the existing pattern (`{prefix}:types`, `{prefix}:rank:types`, per-user `tags → types` sub-hash). Achievements add a `TypesChecker` following the `MaterialsChecker` pattern. See `readme/docs/Metrics.md` and `readme/docs/Achievements.md`.
 
 ## Web Frontend Tagging
 
@@ -598,10 +598,10 @@ The tagging frontend uses the dark-glass design system:
 
 ## Related Docs
 
-- `readme/XP.md` — XP scoring, quantity rules, special objects, levels
-- `readme/Metrics.md` — metrics pipeline and aggregation
-- `readme/Achievements.md` — achievements (incl. types/materials checkers)
-- `readme/Upload.md` — upload/tagging architecture, metrics pipeline, Redis key alignment
-- `readme/Mobile.md` — mobile v4→v5 tag shim (`ConvertV4TagsAction`)
-- `readme/PostMigrationCleanup.md` — remaining post-migration code cleanup (legacy columns, orphaned rows)
-- `readme/API.md` — full API endpoint reference (source of truth for request/response contracts)
+- `readme/docs/XP.md` — XP scoring, quantity rules, special objects, levels
+- `readme/docs/Metrics.md` — metrics pipeline and aggregation
+- `readme/docs/Achievements.md` — achievements (incl. types/materials checkers)
+- `readme/docs/Upload.md` — upload/tagging architecture, metrics pipeline, Redis key alignment
+- `readme/docs/Mobile.md` — mobile v4→v5 tag shim (`ConvertV4TagsAction`)
+- `readme/docs/PostMigrationCleanup.md` — remaining post-migration code cleanup (legacy columns, orphaned rows)
+- `readme/docs/API.md` — full API endpoint reference (source of truth for request/response contracts)

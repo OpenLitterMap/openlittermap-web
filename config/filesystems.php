@@ -87,9 +87,17 @@ return [
             'endpoint' => env('x500_AWS_ENDPOINT')
         ],
 
-        'dropbox' => [
-            'driver' => 'dropbox',
-            'token' => env('DROPBOX_TOKEN'),
+        // Private bucket for database backups (spatie/laravel-backup). Never public.
+        'backups' => [
+            'driver'   => 's3',
+            'key'      => env('AWS_BACKUP_KEY', env('AWS_KEY')),
+            'secret'   => env('AWS_BACKUP_SECRET', env('AWS_SECRET')),
+            'region'   => env('AWS_BACKUP_REGION', env('AWS_REGION')),
+            'bucket'   => env('AWS_BACKUP_BUCKET'),
+            'endpoint' => env('AWS_ENDPOINT'),
+            'use_path_style_endpoint' => env('MINIO_PATH_STYLE_ENDPOINT', false),
+            'visibility' => 'private',
+            'throw'    => true,
         ],
     ],
 

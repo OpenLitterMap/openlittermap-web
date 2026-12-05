@@ -114,7 +114,7 @@ Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUn
 
 ## Current State (v5 — shipped to `master`)
 
-Teams v5, tagging v5.1 (category disambiguation, type pills, level titles), clustering fixes, school facilitator queue (3-panel with tag editing, delete/revoke/safeguarding, member stats), user journey bug fixes, uploads page (delete/edit photos), map popup v5.1 fix, public profiles, leaderboard immediate credit, global stats, translations, lifecycle tests — all merged to `master`. 1010+ tests passing. Post-migration code cleanup pending — see `readme/PostMigrationCleanup.md`.
+Teams v5, tagging v5.1 (category disambiguation, type pills, level titles), clustering fixes, school facilitator queue (3-panel with tag editing, delete/revoke/safeguarding, member stats), user journey bug fixes, uploads page (delete/edit photos), map popup v5.1 fix, public profiles, leaderboard immediate credit, global stats, translations, lifecycle tests — all merged to `master`. 1010+ tests passing. Post-migration code cleanup pending — see `readme/docs/PostMigrationCleanup.md`.
 
 ## OpenLitterMap Context
 UN-endorsed Digital Public Good for environmental citizen science.
@@ -124,7 +124,7 @@ Built by a single developer over 17 years.
 ## Key Architectural Invariants
 - `photos.remaining` is deprecated (drop post-migration) — `picked_up` is now per-tag on `photo_tags.picked_up` (nullable boolean: true/false/null). XP bonus is +5 per object quantity where `picked_up=true` (not photo-level). Brand-only, material-only, and custom-only tags don't get the picked_up bonus.
 - `users.total_images` is deprecated — profile upload counts use `Photo::where('user_id', $id)->count()` as fallback when Redis is empty. Do NOT increment/decrement `total_images` in new code.
-- School team photos: `is_public=false` until teacher approval (see `readme/SchoolPipeline.md`)
+- School team photos: `is_public=false` until teacher approval (see `readme/docs/SchoolPipeline.md`)
 - `users.public_photos` boolean (default true) — user-level default for photo visibility. Precedence: school team override > request `is_public` param > `users.public_photos` > `true`
 - `PATCH /api/v3/photos/{id}/visibility` toggles per-photo visibility (owner only, school photos rejected with 403)
 - Private-by-choice photos (user sets `public_photos=false`) get immediate metrics (XP, leaderboard) — only hidden from map/clusters/points API. Metrics gate checks `team->isSchool()`, NOT `is_public`
@@ -140,8 +140,8 @@ Built by a single developer over 17 years.
 - `photo_tags` table uses FK columns (`category_id`, `litter_object_id`), NOT string columns. All three (`category_litter_object_id`, `category_id`, `litter_object_id`) are **nullable** — extra-tag-only PhotoTags have null CLO
 - `AddTagsToPhotoAction` preserves explicit categories. Without one, prefer an existing `other` CLO, then a sole category; reject ambiguity. Editors should send the recorded category or CLO. Brand-only, material-only, and custom-only tags use `createExtraTagOnly()` with null CLO
 - Replace tags (`PUT /api/v3/tags`) accepts empty `tags: []` to clear all tags from a photo
-- Object retirement uses `litter_objects.retired_at`, `merged_into_id` and `merged_into_type_id`; resolve the object replacement before choosing its CLO. `olm:migrate-tag` needs no source CLO or production seeder. See `readme/PostTagMigrationClean.md`.
-- `LitterObject::active()` delegates to `retired(false)`; `retired()` selects retired objects. Use `active()` explicitly for catalogue/search/top tags. No global scope: stale submissions, migration retries and historical reads need retired records. See `readme/Tags.md#active-and-retired-objects`.
+- Object retirement uses `litter_objects.retired_at`, `merged_into_id` and `merged_into_type_id`; resolve the object replacement before choosing its CLO. `olm:migrate-tag` needs no source CLO or production seeder. See `readme/docs/PostTagMigrationClean.md`.
+- `LitterObject::active()` delegates to `retired(false)`; `retired()` selects retired objects. Use `active()` explicitly for catalogue/search/top tags. No global scope: stale submissions, migration retries and historical reads need retired records. See `readme/docs/Tags.md#active-and-retired-objects`.
 - `TagsConfig` provides helper methods: `buildObjectMap()`, `buildObjectMaps()`, `allMaterialKeys()`, `allTypeKeys()` — use these instead of hardcoding lists
 - Legacy v1/v2 mobile endpoints removed (2026-03-01) — mobile uses v3 endpoints with CLO format only
 - `Photo` model has `SoftDeletes` trait but all delete endpoints use `forceDelete()` for hard deletion. Cascading FKs on `photo_tags` (→ `photo_tag_extras`) handle relationship cleanup
@@ -161,7 +161,7 @@ Built by a single developer over 17 years.
 - `result_string` and `total_litter` columns are write-only — all active endpoints use `summary` and `total_tags`
 - `PhotoTagsController::update()` (replace tags) MUST use `DB::transaction()` — delete+reset+add must be atomic
 - `UsersUploadsController::getNewTags()` returns `litter_object_type_id` — required for edit round-trips
-- `readme/API.md` is the API source of truth — consult before modifying any endpoint, update docs when changing response shapes
+- `readme/docs/API.md` is the API source of truth — consult before modifying any endpoint, update docs when changing response shapes
 - Admin roles: `superadmin` (all access), `admin` (photo review), `helper` (tag editing only) — Spatie Permission on `web` guard
 - Photo deletion must reverse metrics first: call `MetricsService::deletePhoto()` BEFORE `$photo->delete()`
 - Consistent API field naming: all list/leaderboard endpoints use `total_tags`, `total_images`, `total_members`, `created_at`, `updated_at` — never `total_litter`, `tags`, `photos`, `contributors`
@@ -182,7 +182,7 @@ XP-threshold based levels defined in `config/levels.php`. `LevelService::getUser
 - 5 AI_READY: ready for OpenLitterAI training
 
 ## Teams v5 Status
-Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI for school teachers) complete. See `readme/Teams.md` and `readme/SchoolPipeline.md` for architecture.
+Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI for school teachers) complete. See `readme/docs/Teams.md` and `readme/docs/SchoolPipeline.md` for architecture.
 
 ## Code Preferences
 - Do not over-engineer
@@ -190,35 +190,35 @@ Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI fo
 - Do not rename files unless asked
 
 ## Domain Documentation (read the relevant file before working in that area)
-- `readme/Achievements.md` — Achievements system audit and architecture
-- `readme/ArtisanCommands.md` — All custom artisan commands and scheduler config
-- `readme/Clustering.md` — Map clustering system (tile keys, zoom levels, dirty tiles, GeoJSON API)
-- `readme/Leaderboards.md` — Leaderboard system (Redis ZSETs + MySQL per-user metrics)
-- `readme/Locations.md` — Location and geography system
-- `readme/Metrics.md` — Metrics pipeline and aggregation
-- `readme/PostMigrationCleanup.md` — Post-migration cleanup tasks (pending v4 code removal; links the v5 migration tooling)
-- `readme/SchoolPipeline.md` — School approval pipeline (critical data flow)
-- `readme/Tags.md` — Tagging system and categories
-- `readme/Teams.md` — Teams architecture, permissions, safeguarding, API routes
-- `readme/Upload.md` — Photo upload pipeline
-- `readme/Admin.md` — Admin verification system, queue UI, roles/permissions
-- `readme/API.md` — Comprehensive API endpoint reference (source of truth for all request/response contracts)
-- `readme/Mobile.md` — Mobile app (v3 API surface) & removed-endpoint history
-- `readme/Profile.md` — User profile, settings, privacy, public profiles, account deletion
-- `readme/Setup.md` — Local dev setup, HTTPS with Valet, Reverb TLS configuration
-- `readme/Translations.md` — Frontend i18n setup (vue-i18n v9)
-- `readme/Onboarding.md` — New user onboarding flow (Welcome → Upload → Tag → Celebration), GPS instructions, route guards, geolink
-- `readme/XP.md` — XP scoring, quantity rules, special objects, levels, admin XP
-- `readme/Terms.md` — Terms & Conditions source content (Vue component renders this)
-- `readme/Privacy.md` — Privacy Policy source content with GDPR legal basis (Vue component renders this)
-- `readme/Twitter.md` — Automated Twitter/X commands (schedule, data sources, tweet format, Browsershot config)
-- `readme/Email.md` — Email subsystem (campaign send + ledger, SNS bounce/complaint suppression loop, backfill import, subscribe/unsubscribe, resend runbook)
-- `readme/TagSuggestions.md` — Quick tags sync API (mobile presets, bulk-replace, cross-device sync)
-- `readme/ExportData.md` — CSV data export system (user/team/location exports, column layout, date filters, S3 pipeline)
-- `readme/ViteUpgradePlan.md` — Vite 8 / Rolldown upgrade plan (why the 6→8 bump was reverted, CJS/UMD interop root cause, at-risk deps, fix options, de-risk path, readiness checklist)
+- `readme/docs/Achievements.md` — Achievements system audit and architecture
+- `readme/docs/ArtisanCommands.md` — All custom artisan commands and scheduler config
+- `readme/docs/Clustering.md` — Map clustering system (tile keys, zoom levels, dirty tiles, GeoJSON API)
+- `readme/docs/Leaderboards.md` — Leaderboard system (Redis ZSETs + MySQL per-user metrics)
+- `readme/docs/Locations.md` — Location and geography system
+- `readme/docs/Metrics.md` — Metrics pipeline and aggregation
+- `readme/docs/PostMigrationCleanup.md` — Post-migration cleanup tasks (pending v4 code removal; links the v5 migration tooling)
+- `readme/docs/SchoolPipeline.md` — School approval pipeline (critical data flow)
+- `readme/docs/Tags.md` — Tagging system and categories
+- `readme/docs/Teams.md` — Teams architecture, permissions, safeguarding, API routes
+- `readme/docs/Upload.md` — Photo upload pipeline
+- `readme/docs/Admin.md` — Admin verification system, queue UI, roles/permissions
+- `readme/docs/API.md` — Comprehensive API endpoint reference (source of truth for all request/response contracts)
+- `readme/docs/Mobile.md` — Mobile app (v3 API surface) & removed-endpoint history
+- `readme/docs/Profile.md` — User profile, settings, privacy, public profiles, account deletion
+- `readme/docs/Setup.md` — Local dev setup, HTTPS with Valet, Reverb TLS configuration
+- `readme/docs/Translations.md` — Frontend i18n setup (vue-i18n v9)
+- `readme/docs/Onboarding.md` — New user onboarding flow (Welcome → Upload → Tag → Celebration), GPS instructions, route guards, geolink
+- `readme/docs/XP.md` — XP scoring, quantity rules, special objects, levels, admin XP
+- `readme/docs/Terms.md` — Terms & Conditions source content (Vue component renders this)
+- `readme/docs/Privacy.md` — Privacy Policy source content with GDPR legal basis (Vue component renders this)
+- `readme/docs/Twitter.md` — Automated Twitter/X commands (schedule, data sources, tweet format, Browsershot config)
+- `readme/docs/Email.md` — Email subsystem (campaign send + ledger, SNS bounce/complaint suppression loop, backfill import, subscribe/unsubscribe, resend runbook)
+- `readme/docs/TagSuggestions.md` — Quick tags sync API (mobile presets, bulk-replace, cross-device sync)
+- `readme/docs/ExportData.md` — CSV data export system (user/team/location exports, column layout, date filters, S3 pipeline)
+- `readme/docs/ViteUpgradePlan.md` — Vite 8 / Rolldown upgrade plan (why the 6→8 bump was reverted, CJS/UMD interop root cause, at-risk deps, fix options, de-risk path, readiness checklist)
 
 ## Daily Changelog
-After every change in a session, append a one-line entry to `readme/changelog/YYYY-MM-DD.md` (create the file if it doesn't exist for today's date). Group entries by session. This is the running record of all work done each day.
+After every change in a session, append a one-line entry to `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` (create the file, and its year/month folders, if they don't exist for today's date). Group entries by session. This is the running record of all work done each day.
 
 ### `## Public` block (what OLMbot posts)
 A changelog file MAY include a single `## Public` block — curated, plain-language release notes that the `twitter:changelog` bot posts to the social feeds (Bluesky; X gated off). Rules:
@@ -226,8 +226,8 @@ A changelog file MAY include a single `## Public` block — curated, plain-langu
 - **0–3 plain-language points written as tight prose** (not a bullet list). The whole post must fit ONE Bluesky post (300 chars) — write to that ceiling. If it genuinely needs more it threads, but one post under 300 is the default unit.
 - **Lead with what matters most to an observer:** privacy/safeguarding and access changes first, usability/speed after.
 - **One `## Public` per release, on the day the release lands.** A multi-day feature gets a single public post on its completion day — do NOT fragment it across each day the work spanned (that re-buries the headline change). When the release day arrives, consolidate the user-facing story into one block and leave the earlier days' blocks absent.
-- **Silence is correct and expected.** Most days are internal-only — leave the block absent and the bot posts nothing. Only add it when something is genuinely user-facing. The detailed session entries above stay as the internal record regardless.
-- The block runs from the `## Public` heading to the next heading; place it directly under the `# YYYY-MM-DD` title. See `readme/changelog/2026-06-27.md`, `2026-06-28.md`, `2026-05-04.md` for worked examples.
+- **Every BOOP gets a `## Public` block.** A BOOP is a release, so it always adds or extends the day's block — including maintenance, security and infrastructure work, described in plain language by what it means for users (safer, faster, more reliable) rather than what changed in the code. Days with no BOOP stay silent: leave the block absent and the bot posts nothing. The detailed session entries above stay as the internal record regardless.
+- The block runs from the `## Public` heading to the next heading; place it directly under the `# YYYY-MM-DD` title. See `readme/changelog/2026/06/changelog-2026-06-27.md`, `changelog-2026-06-28.md` and `2026/05/changelog-2026-05-04.md` for worked examples.
 
 The mobile app (react-native) repo follows the same `## Public` convention in its own changelog; the bot fetches that file and adds a second post on days both have content (mobile after web). Mobile blocks self-label (e.g. "OpenLitterMap app update 📱…").
 
@@ -239,16 +239,16 @@ The mobile app (react-native) repo follows the same `## Public` convention in it
 - **Minor bump** (`5.0.25` → `5.1.0`): new user-facing features (new page, new command, new API endpoint, new UI component, new email campaign, new integration). Resets patch to 0
 - **Major bump**: reserved for full platform rewrites (v5 → v6). Only bump on explicit user request
 - If unsure whether a change is patch or minor, **ask the user**
-- Include the version number in each `readme/changelog/YYYY-MM-DD.md` entry
+- Include the version number in each `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` entry
 
 ## BOOP
 When the user says "BOOP", perform all of the following:
 1. Determine if the change is a new feature (minor bump) or a fix/improvement (patch bump). Ask if unsure
-2. Bump the appropriate version in `package.json`
-3. Append a one-line entry to `readme/changelog/YYYY-MM-DD.md` (today's date). If the work is user-facing, also add/extend the day's `## Public` block (see Daily Changelog) — otherwise leave it absent
-4. Update any readme docs (`readme/*.md`) affected by the changes
-5. Update any skills files affected by the changes
-4. Update any skills files affected by the changes
+2. Bump the appropriate version in `package.json` (and the matching `version` fields at the top of `package-lock.json`)
+3. Append a one-line entry, ending with the version, to today's changelog at `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` (e.g. `readme/changelog/2026/12/changelog-2026-12-03.md`). Create the year and month folders and the file if they don't exist. Never write to the old flat `readme/changelog/YYYY-MM-DD.md` path — the bot no longer reads it
+4. Add or extend that file's `## Public` block, directly under the `# YYYY-MM-DD` title (see Daily Changelog). Every BOOP is posted by OLMbot, so internal-only work still gets a plain-language line; keep the whole block within one Bluesky post (300 chars)
+5. Update any readme docs (`readme/docs/*.md`) affected by the changes
+6. Update any skills files affected by the changes
 
 <laravel-boost-guidelines>
 === foundation rules ===

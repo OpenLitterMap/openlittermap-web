@@ -154,4 +154,4 @@ These 4 category/object pairs should retain their keys. Their CLO entries are ab
 
 Refresh this list after each verified mapping. Recount `photo_tags` by category/object, compare those pairs with `category_litter_object`, and inspect recorded retirements plus saved quick tags. Keep the September audit as historical evidence; this list records the current local backlog.
 
-Before another apply, reconcile Redis, approve the mapping, review application and translation references, and follow the [migration runbook](../PostTagMigrationClean.md#rehearsal-and-production-window). Preview with `php artisan olm:migrate-tag OLD NEW` and add `--type=TYPE` where listed. Add `--apply` only for the separately reviewed run with writes paused.
+Before another apply, reconcile Redis, approve the mapping, review application and translation references, and follow the [migration runbook](../docs/PostTagMigrationClean.md#rehearsal-and-production-window). Preview with `php artisan olm:migrate-tag OLD NEW` and add `--type=TYPE` where listed. Add `--apply` only for the separately reviewed run with writes paused.

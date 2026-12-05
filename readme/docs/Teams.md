@@ -267,7 +267,7 @@ Both the artisan command and `AdminUsersController::toggleSchoolManager()` queue
 
 **School teams MUST be `is_trusted = false`.** If a school team were trusted, student tags would immediately flow through MetricsService into public aggregate data (country totals, leaderboards) before teacher review. The photo would be hidden from the map (`is_public = false`), but aggregate data would leak.
 
-Teacher approval IS the verification event for school photos. See `readme/SchoolPipeline.md`.
+Teacher approval IS the verification event for school photos. See `readme/docs/SchoolPipeline.md`.
 
 ---
 

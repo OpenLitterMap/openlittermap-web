@@ -43,7 +43,7 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 - `olm:migrate-tag OLD NEW` previews one category-preserving object migration; `--apply` updates observations and records the replacement on the old object.
 - `ResolveLitterObject` follows `retired_at`, `merged_into_id` and `merged_into_type_id` before choosing the destination CLO. No source CLO or global seeder is required.
 - The latest recorded replacement type wins. Without a recorded type, invalid client types return 422. Explicit object-format categories are preserved or rejected.
-- See `readme/PostTagMigrationClean.md` for the write freeze, rehearsal, Redis recovery and follow-up scope.
+- See `readme/docs/PostTagMigrationClean.md` for the write freeze, rehearsal, Redis recovery and follow-up scope.
 
 ## Patterns
 

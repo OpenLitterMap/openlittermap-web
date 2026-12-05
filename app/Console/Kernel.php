@@ -14,6 +14,10 @@ class Kernel extends ConsoleKernel
         $schedule->command('clustering:process-dirty')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('clustering:update --all --all-teams')->dailyAt('00:10');
 
+        $schedule->command('backup:clean')->dailyAt('01:00')->environments(['production']);
+        $schedule->command('backup:run --only-db')->dailyAt('01:30')->environments(['production']);
+        $schedule->command('backup:monitor')->dailyAt('03:00')->environments(['production']);
+
         $schedule->command('twitter:changelog')->dailyAt('07:00');
         $schedule->command('twitter:weekly-impact-report-tweet')->weeklyOn(1, '06:30');
         $schedule->command('twitter:monthly-impact-report-tweet')->monthlyOn(1, '06:30');

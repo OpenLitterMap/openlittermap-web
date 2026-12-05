@@ -397,16 +397,16 @@ Read the relevant file before working in that area:
 
 | Document | Covers |
 |----------|--------|
-| `readme/API.md` | Comprehensive API endpoint reference (source of truth) |
-| `readme/Tags.md` | Tag hierarchy, summary JSON, XP calculation |
-| `readme/Teams.md` | Teams architecture, permissions, safeguarding, facilitator queue |
-| `readme/SchoolPipeline.md` | School approval pipeline (critical data flow) |
-| `readme/Metrics.md` | Metrics pipeline and aggregation |
-| `readme/Leaderboards.md` | Leaderboard system (Redis ZSETs + MySQL) |
-| `readme/Admin.md` | Admin verification system, queue UI, roles |
-| `readme/Upload.md` | Photo upload pipeline |
-| `readme/Clustering.md` | Map clustering system |
-| `readme/Locations.md` | Location and geography system |
-| `readme/Mobile.md` | Mobile app & v4-to-v5 tag conversion shim |
-| `readme/Profile.md` | User profile, settings, privacy, public profiles |
-| `readme/Email.md` | Email subsystem — campaign send + ledger, SNS suppression feedback loop, subscribe/unsubscribe |
+| `readme/docs/API.md` | Comprehensive API endpoint reference (source of truth) |
+| `readme/docs/Tags.md` | Tag hierarchy, summary JSON, XP calculation |
+| `readme/docs/Teams.md` | Teams architecture, permissions, safeguarding, facilitator queue |
+| `readme/docs/SchoolPipeline.md` | School approval pipeline (critical data flow) |
+| `readme/docs/Metrics.md` | Metrics pipeline and aggregation |
+| `readme/docs/Leaderboards.md` | Leaderboard system (Redis ZSETs + MySQL) |
+| `readme/docs/Admin.md` | Admin verification system, queue UI, roles |
+| `readme/docs/Upload.md` | Photo upload pipeline |
+| `readme/docs/Clustering.md` | Map clustering system |
+| `readme/docs/Locations.md` | Location and geography system |
+| `readme/docs/Mobile.md` | Mobile app & v4-to-v5 tag conversion shim |
+| `readme/docs/Profile.md` | User profile, settings, privacy, public profiles |
+| `readme/docs/Email.md` | Email subsystem — campaign send + ledger, SNS suppression feedback loop, subscribe/unsubscribe |

@@ -2045,7 +2045,7 @@ Returns max 5000 points with `id`, `lat`, `lng`, `tags`, `verified`, `is_public`
 - `{ "success": false, "message": "not-a-member" }` — user not on team
 - `{ "success": false, "message": "not-authorized" }` — member but not leader/school_manager
 
-Queues background CSV export (only `verified >= ADMIN_APPROVED` photos). Emails S3 download link when ready. See `readme/ExportData.md` for full CSV column layout.
+Queues background CSV export (only `verified >= ADMIN_APPROVED` photos). Emails S3 download link when ready. See `readme/docs/ExportData.md` for full CSV column layout.
 
 ---
 
@@ -2760,7 +2760,7 @@ The React Native app consumes the **same v3 API** as the web SPA — there is no
 - **Leaderboard `xp`** is an integer — format client-side.
 - **`picked_up`** is per-tag (sent in the `/api/v3/tags` payload). Legacy settings key `items_remaining` is still accepted (remapped + inverted); new code uses `picked_up`.
 
-See `readme/Mobile.md` for mobile removed-endpoint history.
+See `readme/docs/Mobile.md` for mobile removed-endpoint history.
 
 ---
 

@@ -9,3 +9,9 @@
 - CSRF middleware extends `PreventRequestForgery` (Laravel 13 rename); fix PHP 8.5 deprecations in `helpers.php` and `config/database.php`. — v5.13.3
 - `npm audit fix`, `engines` set to Node ≥ 24.22.1 / npm ≥ 12.2.1, override `postcss-selector-parser` under `@tailwindcss/typography`. `composer audit` and `npm audit` both report zero advisories. — v5.13.3
 - Review fixes: backup notification config uses the v10 `*Notification` class names (with a regression test), the meter-columns migration no longer guards on existing columns, `readme/Setup.md` documents the manual Chrome install for `_puptest.cjs`, and the Boost version list in `CLAUDE.md` is refreshed. — v5.13.3
+
+## Session — Backups to private S3 (v5.13.4)
+
+- Backups move from the dead Dropbox destination to a private `backups` S3 disk (`AWS_BACKUP_BUCKET`, optional `AWS_BACKUP_KEY` / `AWS_BACKUP_SECRET` / `AWS_BACKUP_REGION`); remove `benjamincrozat/laravel-dropbox-driver` and the `dropbox` disk. — v5.13.4
+- Backup is database-only, and `backup:clean`, `backup:run --only-db` and `backup:monitor` are scheduled daily in production (nothing scheduled them before). — v5.13.4
+- Backup Slack webhook URL moves from `config/backup.php` to `BACKUP_SLACK_WEBHOOK_URL`. — v5.13.4

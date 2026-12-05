@@ -42,7 +42,7 @@ Uses Spatie Laravel Permission 6 on `web` guard.
 
 ### Authorization boundaries
 
-- Admins **cannot** view or act on school team photos (`is_public = false`). School photos go through teacher approval via the **Facilitator Queue** — a parallel 3-panel UI with the same tagging components, scoped to the teacher's team. See `readme/Teams.md` → Facilitator Queue.
+- Admins **cannot** view or act on school team photos (`is_public = false`). School photos go through teacher approval via the **Facilitator Queue** — a parallel 3-panel UI with the same tagging components, scoped to the teacher's team. See `readme/docs/Teams.md` → Facilitator Queue.
 - Admins **can** re-edit tags on already-approved photos (re-triggers MetricsService via fingerprint delta).
 - Admins **can** delete any photo (including approved), but MetricsService reversal runs first.
 

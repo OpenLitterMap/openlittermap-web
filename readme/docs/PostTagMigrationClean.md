@@ -2,7 +2,7 @@
 
 `olm:migrate-tag OLD NEW` updates one object at a time. This release keeps each observation's category. It does not require a source CLO or run `GenerateTagsSeeder` in production.
 
-See [remaining tag migrations](audit/RemainingTagMigrations.md) for the current local backlog, proposed mappings, disputed destinations and catalogue repairs. The list is a review inventory, not an approved batch execution plan.
+See [remaining tag migrations](../audit/RemainingTagMigrations.md) for the current local backlog, proposed mappings, disputed destinations and catalogue repairs. The list is a review inventory, not an approved batch execution plan.
 
 ## Plastic bags first
 
@@ -60,7 +60,7 @@ Local database check on 2026-10-11: `olm_postmig_7` records two retired objects.
 | `plasticBags` | `plastic_bag` | None | Local retirement recorded on `2026-09-14`; zero old photo-tag records remain. |
 | `energy_can` | `can` | `energy` | Local retirement recorded on `2026-10-11`; zero old photo-tag records remain. SQL checks passed; Redis reconciliation remains outstanding. |
 
-The brand configuration and English translations have been updated for plastic bags. The energy-can run moved 20,498 observations representing 20,931 items locally; its subsequent Redis audit found inconsistent counters. See the [current backlog and completion notes](audit/RemainingTagMigrations.md#completed-locally). Add further completed mappings only after checking their recorded replacements and remaining data, and record any outstanding reconciliation separately.
+The brand configuration and English translations have been updated for plastic bags. The energy-can run moved 20,498 observations representing 20,931 items locally; its subsequent Redis audit found inconsistent counters. See the [current backlog and completion notes](../audit/RemainingTagMigrations.md#completed-locally). Add further completed mappings only after checking their recorded replacements and remaining data, and record any outstanding reconciliation separately.
 
 - **Fresh database:** `GenerateTagsSeeder` reads `TagsConfig`, which already declares `other/plastic_bag`. It creates the current object and CLO without needing to create or migrate `plasticBags`.
 - **Existing database:** run the reviewed `olm:migrate-tag OLD NEW --apply` command separately, with the write freeze and verification described here. The command records the old object's replacement and updates its existing observations.
@@ -135,7 +135,7 @@ The current PR already carries the single-object command, replacement-aware subm
 
 ### Later migrations do not each need a new PR
 
-- Plastic bags and energy cans have been applied locally; production runs still require separate review, rehearsal and reconciliation. Other supported mappings can follow independently from the [remaining migration list](audit/RemainingTagMigrations.md).
+- Plastic bags and energy cans have been applied locally; production runs still require separate review, rehearsal and reconciliation. Other supported mappings can follow independently from the [remaining migration list](../audit/RemainingTagMigrations.md).
 - A mapping needs code changes only when its destination declarations, translations, brand configuration or required command behaviour are missing. Review those references as described above.
 - Confirm meaning before execution: for example, whether a legacy size distinction should be retained. Do not turn an unreviewed inventory into an approved execution list.
 

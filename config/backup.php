@@ -17,19 +17,14 @@ return [
                 /*
                  * The list of directories and files that will be included in the backup.
                  */
-                'include' => [
-                    base_path(),
-                ],
+                'include' => [],
 
                 /*
                  * These directories and files will be excluded from the backup.
                  *
                  * Directories used by the backup process will automatically be excluded.
                  */
-                'exclude' => [
-                    base_path('vendor'),
-                    base_path('node_modules'),
-                ],
+                'exclude' => [],
 
                 /*
                  * Determines if symlinks should be followed.
@@ -116,7 +111,7 @@ return [
              * The disk names on which the backups will be stored.
              */
             'disks' => [
-                'dropbox'
+                'backups',
             ],
         ],
 
@@ -175,7 +170,7 @@ return [
         ],
 
         'slack' => [
-            'webhook_url' => 'https://hooks.slack.com/services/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',
+            'webhook_url' => env('BACKUP_SLACK_WEBHOOK_URL', ''),
 
             /*
              * If this is set to null the default channel of the webhook will be used.
@@ -197,7 +192,7 @@ return [
     'monitor_backups' => [
         [
             'name' => env('BACKUP_NAME'),
-            'disks' => ['dropbox'],
+            'disks' => ['backups'],
             'health_checks' => [
                 \Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays::class => 1,
                 \Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumStorageInMegabytes::class => 5000,
