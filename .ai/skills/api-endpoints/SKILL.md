@@ -10,7 +10,7 @@ All API routes live in `routes/api.php`. The API serves two clients: the Vue 3 S
 ## Key Files
 
 - `routes/api.php` — All route definitions (~146 active routes)
-- `readme/API.md` — **Comprehensive endpoint documentation** with request/response contracts for every endpoint (2080+ lines). READ THIS FIRST before modifying any API endpoint.
+- `readme/docs/API.md` — **Comprehensive endpoint documentation** with request/response contracts for every endpoint (2080+ lines). READ THIS FIRST before modifying any API endpoint.
 - `app/Http/Controllers/Auth/AuthTokenController.php` — Mobile token login (Sanctum)
 - `app/Http/Controllers/Auth/LoginController.php` — SPA session login
 - `app/Http/Controllers/Auth/RegisterController.php` — User registration (both clients)
@@ -56,7 +56,7 @@ All API routes live in `routes/api.php`. The API serves two clients: the Vue 3 S
 1. **Dual auth: session + token.** All `auth:sanctum` routes accept both SPA session cookies and mobile Bearer tokens. The SPA uses `POST /api/auth/login` (session), mobile uses `POST /api/auth/token` (Sanctum token).
 2. **Token name is `mobile`.** `AuthTokenController` creates tokens named `mobile` and revokes previous `mobile` tokens on each login (prevents buildup).
 3. **Registration always sets `name = NULL`.** Ignores any `name` field in the request. Auto-generates username if omitted (pattern: `{adjective}-{noun}-{number}`).
-4. **`readme/API.md` is the source of truth.** Every endpoint's exact request/response contract is documented there. Always consult it before modifying an endpoint.
+4. **`readme/docs/API.md` is the source of truth.** Every endpoint's exact request/response contract is documented there. Always consult it before modifying an endpoint.
 5. **Error responses are inconsistent.** Some controllers return `{ "msg": "..." }`, others return `{ "message": "..." }`. This is a known legacy issue — match the existing pattern for each controller. `UploadPhotoRequest` overrides `failedValidation()` to return `{ success, error, message, errors }` with a typed `error` code field (`no_exif`, `no_gps`, `no_datetime`, `invalid_coordinates`, `validation_error`). Duplicates are no longer a validation error — the controller returns idempotent 200 success with the existing `photo_id`. `Handler::unauthenticated()` returns `{ message: "Unauthenticated." }` without an `error` code (known inconsistency). `PhotoTagsRequest` uses Laravel's default `failedValidation()` (no custom error codes). Admin routes (`/api/admin/*`) require the `admin` middleware which already wraps `auth:sanctum` — do not add a redundant `auth:sanctum` wrapper.
 6. **Public endpoints must filter `is_public = true`.** All map/points/global/community endpoints use `Photo::public()` scope or explicit `where('is_public', true)`.
 7. **v3 is the current API version.** New endpoints go in the v3 group. All legacy v1/v2 endpoints have been removed.
@@ -199,11 +199,11 @@ GET /api/clusters?zoom=5&bbox=-180,-90,180,90
 
 ## Common Mistakes
 
-- **Not reading `readme/API.md` before modifying an endpoint.** The full request/response contract is documented there. Changing a response shape without updating the docs breaks the mobile agent.
+- **Not reading `readme/docs/API.md` before modifying an endpoint.** The full request/response contract is documented there. Changing a response shape without updating the docs breaks the mobile agent.
 - **Using `auth:api` instead of `auth:sanctum`.** Passport guards (`auth:api`) are legacy. New routes use `auth:sanctum` which supports both session and token auth.
 - **Returning `'tags'` instead of `'new_tags'` from UsersUploadsController.** The frontend reads `photo.new_tags` for tag counts. Wrong key = broken UI.
 - **Omitting `litter_object_type_id` from `new_tags` response.** `UsersUploadsController::getNewTags()` must include it so the frontend can preserve the type dimension on edit round-trips.
-- **Forgetting to update `readme/API.md` when changing an endpoint.** The API docs must stay in sync with actual controller behavior.
+- **Forgetting to update `readme/docs/API.md` when changing an endpoint.** The API docs must stay in sync with actual controller behavior.
 - **Adding public endpoints without `is_public` filtering.** Any query that returns photo data to unauthenticated users MUST use `Photo::public()` scope.
 - **Comparing VerificationStatus enum to int in controllers.** Use `->value` for comparisons: `$photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value`.
 - **Including `geom` in API responses.** Binary spatial data — keep it in Photo model's `$hidden` array.

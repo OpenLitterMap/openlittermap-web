@@ -264,7 +264,7 @@ This prevents two concurrent requests (e.g., admin verify + queue retry) from bo
 
 1. **`processed_xp` is INT UNSIGNED** — fixed. Migration and MigrationScript both use `INT UNSIGNED` (0–4,294,967,295). No overflow risk.
 
-2. **Per-user metrics rows** — `buildTimeSeriesRows()` produces TWO rows per timescale × location: aggregate (`user_id=0`) and per-user (`user_id=$photo->user_id`). Per-user rows power time-filtered leaderboards (see `readme/Leaderboards.md`).
+2. **Per-user metrics rows** — `buildTimeSeriesRows()` produces TWO rows per timescale × location: aggregate (`user_id=0`) and per-user (`user_id=$photo->user_id`). Per-user rows power time-filtered leaderboards (see `readme/docs/Leaderboards.md`).
 
 3. ~~`getRedisScopes()` method exists but is unused.~~ **Fixed** — method deleted. `updateRedis()` passes the photo to `RedisMetricsCollector` which computes scopes internally.
 

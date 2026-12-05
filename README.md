@@ -60,7 +60,7 @@ Update `.env`:
 APP_URL=https://olm.test
 ```
 
-See [readme/Setup.md](readme/Setup.md) for Reverb TLS configuration and troubleshooting.
+See [readme/docs/Setup.md](readme/docs/Setup.md) for Reverb TLS configuration and troubleshooting.
 
 ### Start Everything
 
@@ -178,25 +178,25 @@ tests/
 
 ## Documentation
 
-Detailed docs live in `readme/`:
+Detailed docs live in `readme/docs/`:
 
 | Doc | What it covers |
 |-----|---------------|
-| [Setup.md](readme/Setup.md) | Full local dev setup, HTTPS, Reverb TLS, troubleshooting |
-| [API.md](readme/API.md) | API endpoint reference (source of truth for all contracts) |
-| [Tags.md](readme/Tags.md) | Tagging system, categories, litter objects |
-| [Teams.md](readme/Teams.md) | Teams, permissions, safeguarding |
-| [SchoolPipeline.md](readme/SchoolPipeline.md) | School approval pipeline |
-| [Metrics.md](readme/Metrics.md) | Metrics pipeline and aggregation |
-| [Clustering.md](readme/Clustering.md) | Map clustering system |
-| [Leaderboards.md](readme/Leaderboards.md) | Leaderboard system |
-| [XP.md](readme/XP.md) | XP scoring and levels |
-| [Admin.md](readme/Admin.md) | Admin verification system |
-| [Profile.md](readme/Profile.md) | User profile, privacy, account deletion |
-| [Upload.md](readme/Upload.md) | Photo upload pipeline |
-| [Locations.md](readme/Locations.md) | Location and geography system |
-| [Terms.md](readme/Terms.md) | Terms & Conditions |
-| [Privacy.md](readme/Privacy.md) | Privacy Policy (GDPR) |
+| [Setup.md](readme/docs/Setup.md) | Full local dev setup, HTTPS, Reverb TLS, troubleshooting |
+| [API.md](readme/docs/API.md) | API endpoint reference (source of truth for all contracts) |
+| [Tags.md](readme/docs/Tags.md) | Tagging system, categories, litter objects |
+| [Teams.md](readme/docs/Teams.md) | Teams, permissions, safeguarding |
+| [SchoolPipeline.md](readme/docs/SchoolPipeline.md) | School approval pipeline |
+| [Metrics.md](readme/docs/Metrics.md) | Metrics pipeline and aggregation |
+| [Clustering.md](readme/docs/Clustering.md) | Map clustering system |
+| [Leaderboards.md](readme/docs/Leaderboards.md) | Leaderboard system |
+| [XP.md](readme/docs/XP.md) | XP scoring and levels |
+| [Admin.md](readme/docs/Admin.md) | Admin verification system |
+| [Profile.md](readme/docs/Profile.md) | User profile, privacy, account deletion |
+| [Upload.md](readme/docs/Upload.md) | Photo upload pipeline |
+| [Locations.md](readme/docs/Locations.md) | Location and geography system |
+| [Terms.md](readme/docs/Terms.md) | Terms & Conditions |
+| [Privacy.md](readme/docs/Privacy.md) | Privacy Policy (GDPR) |
 
 ---
 

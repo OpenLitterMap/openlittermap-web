@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
  * - The tag picker can exclude retired objects while requests using old IDs can resolve them.
  * - Adding these columns does not retire or move any tags.
  *
- * @see readme/PostTagMigrationClean.md
+ * @see readme/docs/PostTagMigrationClean.md
  */
 return new class extends Migration
 {

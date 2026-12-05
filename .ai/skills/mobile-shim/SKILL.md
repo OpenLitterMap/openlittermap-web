@@ -13,7 +13,7 @@ All legacy v1/v2/v4 mobile endpoints and the `ConvertV4TagsAction` shim have bee
 - `app/Http/Controllers/API/Tags/PhotoTagsController.php` — v3 tag CRUD (CLO format)
 - `app/Http/Controllers/User/Photos/UsersUploadsController.php` — v3 user photos listing
 - `app/Http/Controllers/Auth/AuthTokenController.php` — Mobile token login (Sanctum)
-- `readme/Mobile.md` — Mobile documentation
+- `readme/docs/Mobile.md` — Mobile documentation
 
 ## Active Mobile Endpoints
 

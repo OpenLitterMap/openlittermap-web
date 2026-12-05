@@ -31,7 +31,7 @@ All custom commands registered via `app/Console/Commands/`. Auto-discovered by L
 | `clustering:process-dirty` | Process dirty tiles + teams (incremental, scheduled) |
 | `clustering:check-migration` | Verify clustering migration state |
 
-See `readme/Clustering.md` for full details.
+See `readme/docs/Clustering.md` for full details.
 
 ---
 

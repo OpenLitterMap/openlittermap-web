@@ -23,7 +23,7 @@ which heif-convert       # confirm
 HEIF_CONVERT_PATH=/opt/homebrew/bin/heif-convert
 ```
 
-Then `php artisan config:clear`. Production needs no override — `heif-convert` is on the web user's PATH (`/usr/bin`). See `readme/Upload.md` → "Server dependencies".
+Then `php artisan config:clear`. Production needs no override — `heif-convert` is on the web user's PATH (`/usr/bin`). See `readme/docs/Upload.md` → "Server dependencies".
 
 ## Quick Start
 

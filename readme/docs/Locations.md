@@ -567,6 +567,6 @@ All location aggregate data is served from Redis (fast) with MySQL metrics table
 | `GET /api/countries/{country}` | DB + Redis appends | Single country with full data |
 | `GET /api/countries/{country}/states` | DB + Redis appends | States within country |
 | `GET /api/states/{state}/cities` | DB + Redis appends | Cities within state |
-| `GET /api/leaderboard` | Redis sorted sets | `{scope}:lb:xp` (see `readme/Leaderboards.md`) |
+| `GET /api/leaderboard` | Redis sorted sets | `{scope}:lb:xp` (see `readme/docs/Leaderboards.md`) |
 
 The `$appends` on location models (`total_litter_redis`, `total_photos_redis`, etc.) read directly from Redis hashes, making these endpoints fast without any MySQL aggregate queries.
