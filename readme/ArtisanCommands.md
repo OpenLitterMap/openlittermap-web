@@ -11,6 +11,9 @@ All custom commands registered via `app/Console/Commands/`. Auto-discovered by L
 | `twitter:daily-report` | Daily at 00:00 |
 | `clustering:process-dirty` | Every 5 minutes |
 | `clustering:update --all --all-teams` | Daily at 00:10 |
+| `backup:clean` | Daily at 01:00 (production only) — prunes old archives per `config/backup.php` retention |
+| `backup:run --only-db` | Daily at 01:30 (production only) — MySQL dump to the private `backups` S3 disk (`AWS_BACKUP_BUCKET`) |
+| `backup:monitor` | Daily at 03:00 (production only) — emails if the newest backup is older than 1 day or storage exceeds 5 GB |
 | `twitter:weekly-impact-report-tweet` | Weekly (Monday 06:30) |
 | `twitter:monthly-impact-report-tweet` | Monthly (1st at 06:30) |
 

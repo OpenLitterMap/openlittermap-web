@@ -20,6 +20,31 @@ class ChangelogTweetTest extends TestCase
         $this->command = new ChangelogTweet();
     }
 
+    protected function tearDown(): void
+    {
+        File::deleteDirectory("{$this->changelogDir}/2099");
+
+        parent::tearDown();
+    }
+
+    /** Path the command reads for a date, with its year/month folder created. */
+    private function changelogPath(string $date): string
+    {
+        $path = $this->command->webChangelogPath($date);
+
+        File::ensureDirectoryExists(dirname($path));
+
+        return $path;
+    }
+
+    public function test_web_changelog_lives_in_year_and_month_folders(): void
+    {
+        $this->assertSame(
+            base_path('readme/changelog/2026/12/changelog-2026-12-03.md'),
+            $this->command->webChangelogPath('2026-12-03')
+        );
+    }
+
     /** A mobile changelog body carrying a `## Public` block in the house style. */
     private function mobilePublicBody(string $text): string
     {
@@ -31,7 +56,7 @@ class ChangelogTweetTest extends TestCase
     public function test_parses_public_block_as_prose(): void
     {
         $date = '2099-01-01';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, implode("\n", [
             '# Changes',
@@ -56,7 +81,7 @@ class ChangelogTweetTest extends TestCase
     public function test_absent_public_block_returns_empty_string(): void
     {
         $date = '2099-01-02';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, implode("\n", [
             '# Changes',
@@ -75,7 +100,7 @@ class ChangelogTweetTest extends TestCase
     public function test_empty_public_block_returns_empty_string(): void
     {
         $date = '2099-01-03';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, implode("\n", [
             '# Changes',
@@ -96,7 +121,7 @@ class ChangelogTweetTest extends TestCase
     public function test_strips_leading_bullet_markers_and_joins_lines(): void
     {
         $date = '2099-01-04';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, implode("\n", [
             '# Changes',
@@ -119,7 +144,7 @@ class ChangelogTweetTest extends TestCase
     public function test_block_stops_at_next_heading(): void
     {
         $date = '2099-01-05';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, implode("\n", [
             '# Changes',
@@ -229,7 +254,7 @@ class ChangelogTweetTest extends TestCase
         Http::fake(['raw.githubusercontent.com/*' => Http::response('', 404)]);
 
         $date = '2099-01-10';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, "# Changes\n\n## Session: internal\n- refactored something\n");
 
@@ -247,7 +272,7 @@ class ChangelogTweetTest extends TestCase
         Http::fake(['raw.githubusercontent.com/*' => Http::response('', 404)]);
 
         $date = '2099-01-11';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, implode("\n", [
             '# Changes',
@@ -288,7 +313,7 @@ class ChangelogTweetTest extends TestCase
         Http::fake(['raw.githubusercontent.com/*' => Http::response('', 404)]);
 
         $yesterday = now()->subDay()->toDateString();
-        $path = "{$this->changelogDir}/{$yesterday}.md";
+        $path = $this->changelogPath($yesterday);
         $existed = File::exists($path);
 
         if (! $existed) {
@@ -316,7 +341,7 @@ class ChangelogTweetTest extends TestCase
         ]);
 
         $date = '2099-01-13';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, "# Changes\n\n## Public\nWeb public note here. #openlittermap\n");
 
@@ -340,7 +365,7 @@ class ChangelogTweetTest extends TestCase
         ]);
 
         $date = '2099-01-14';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         // Web file exists but has no `## Public` block — mobile is the only source.
         File::put($path, "# Changes\n\n## Session: internal\n- internal only\n");
@@ -364,7 +389,7 @@ class ChangelogTweetTest extends TestCase
         ]);
 
         $date = '2099-01-15';
-        $path = "{$this->changelogDir}/{$date}.md";
+        $path = $this->changelogPath($date);
 
         File::put($path, "# Changes\n\n## Public\nWeb public note. #openlittermap\n");
 

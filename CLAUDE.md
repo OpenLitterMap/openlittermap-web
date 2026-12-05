@@ -218,7 +218,7 @@ Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI fo
 - `readme/ViteUpgradePlan.md` — Vite 8 / Rolldown upgrade plan (why the 6→8 bump was reverted, CJS/UMD interop root cause, at-risk deps, fix options, de-risk path, readiness checklist)
 
 ## Daily Changelog
-After every change in a session, append a one-line entry to `readme/changelog/YYYY-MM-DD.md` (create the file if it doesn't exist for today's date). Group entries by session. This is the running record of all work done each day.
+After every change in a session, append a one-line entry to `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` (create the file, and its year/month folders, if they don't exist for today's date). Group entries by session. This is the running record of all work done each day.
 
 ### `## Public` block (what OLMbot posts)
 A changelog file MAY include a single `## Public` block — curated, plain-language release notes that the `twitter:changelog` bot posts to the social feeds (Bluesky; X gated off). Rules:
@@ -226,8 +226,8 @@ A changelog file MAY include a single `## Public` block — curated, plain-langu
 - **0–3 plain-language points written as tight prose** (not a bullet list). The whole post must fit ONE Bluesky post (300 chars) — write to that ceiling. If it genuinely needs more it threads, but one post under 300 is the default unit.
 - **Lead with what matters most to an observer:** privacy/safeguarding and access changes first, usability/speed after.
 - **One `## Public` per release, on the day the release lands.** A multi-day feature gets a single public post on its completion day — do NOT fragment it across each day the work spanned (that re-buries the headline change). When the release day arrives, consolidate the user-facing story into one block and leave the earlier days' blocks absent.
-- **Silence is correct and expected.** Most days are internal-only — leave the block absent and the bot posts nothing. Only add it when something is genuinely user-facing. The detailed session entries above stay as the internal record regardless.
-- The block runs from the `## Public` heading to the next heading; place it directly under the `# YYYY-MM-DD` title. See `readme/changelog/2026-06-27.md`, `2026-06-28.md`, `2026-05-04.md` for worked examples.
+- **Every BOOP gets a `## Public` block.** A BOOP is a release, so it always adds or extends the day's block — including maintenance, security and infrastructure work, described in plain language by what it means for users (safer, faster, more reliable) rather than what changed in the code. Days with no BOOP stay silent: leave the block absent and the bot posts nothing. The detailed session entries above stay as the internal record regardless.
+- The block runs from the `## Public` heading to the next heading; place it directly under the `# YYYY-MM-DD` title. See `readme/changelog/2026/06/changelog-2026-06-27.md`, `changelog-2026-06-28.md` and `2026/05/changelog-2026-05-04.md` for worked examples.
 
 The mobile app (react-native) repo follows the same `## Public` convention in its own changelog; the bot fetches that file and adds a second post on days both have content (mobile after web). Mobile blocks self-label (e.g. "OpenLitterMap app update 📱…").
 
@@ -239,16 +239,16 @@ The mobile app (react-native) repo follows the same `## Public` convention in it
 - **Minor bump** (`5.0.25` → `5.1.0`): new user-facing features (new page, new command, new API endpoint, new UI component, new email campaign, new integration). Resets patch to 0
 - **Major bump**: reserved for full platform rewrites (v5 → v6). Only bump on explicit user request
 - If unsure whether a change is patch or minor, **ask the user**
-- Include the version number in each `readme/changelog/YYYY-MM-DD.md` entry
+- Include the version number in each `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` entry
 
 ## BOOP
 When the user says "BOOP", perform all of the following:
 1. Determine if the change is a new feature (minor bump) or a fix/improvement (patch bump). Ask if unsure
-2. Bump the appropriate version in `package.json`
-3. Append a one-line entry to `readme/changelog/YYYY-MM-DD.md` (today's date). If the work is user-facing, also add/extend the day's `## Public` block (see Daily Changelog) — otherwise leave it absent
-4. Update any readme docs (`readme/*.md`) affected by the changes
-5. Update any skills files affected by the changes
-4. Update any skills files affected by the changes
+2. Bump the appropriate version in `package.json` (and the matching `version` fields at the top of `package-lock.json`)
+3. Append a one-line entry, ending with the version, to today's changelog at `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` (e.g. `readme/changelog/2026/12/changelog-2026-12-03.md`). Create the year and month folders and the file if they don't exist. Never write to the old flat `readme/changelog/YYYY-MM-DD.md` path — the bot no longer reads it
+4. Add or extend that file's `## Public` block, directly under the `# YYYY-MM-DD` title (see Daily Changelog). Every BOOP is posted by OLMbot, so internal-only work still gets a plain-language line; keep the whole block within one Bluesky post (300 chars)
+5. Update any readme docs (`readme/*.md`) affected by the changes
+6. Update any skills files affected by the changes
 
 <laravel-boost-guidelines>
 === foundation rules ===

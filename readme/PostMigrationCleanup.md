@@ -219,10 +219,4 @@ composer remove laravel/ui doctrine/dbal laravel/helpers spatie/emoji youthage/l
 
 ### DPG license note
 
-`benjamincrozat/laravel-dropbox-driver` (WTFPL) is the only non-OSI-licensed dependency. It's used as the backup disk in `config/backup.php`. To achieve full OSI compliance, switch backups to S3 disk and remove it:
-
-```bash
-composer remove benjamincrozat/laravel-dropbox-driver
-```
-
-Then update `config/backup.php` to use `'disks' => ['s3']` instead of `'disks' => ['dropbox']`.
+Done (2026-12-03, v5.13.4): `benjamincrozat/laravel-dropbox-driver` (WTFPL) was the only non-OSI-licensed dependency. It has been removed and backups now go to the private `backups` S3 disk.
