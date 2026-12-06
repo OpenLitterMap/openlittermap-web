@@ -153,6 +153,15 @@ Long-running processes (queue workers, Reverb) cache config in memory. After `.e
 2. Trust the CA in Keychain Access (System keychain → Always Trust)
 3. Fully quit browser (`Cmd+Q`) — closing tabs is not enough
 
+### MinIO exits with "Specified port is already in use"
+Homebrew PHP ships a default php-fpm pool (`/opt/homebrew/etc/php/<version>/php-fpm.d/www.conf`) that listens on `127.0.0.1:9000`, the same port as MinIO. Valet only needs `valet-fpm.conf`, but a PHP install or upgrade can recreate `www.conf`. The php-fpm master runs as root, so `lsof` without `sudo` shows nothing on the port. Rename the file (e.g. to `www.conf-disabled`), then run `sudo brew services restart php` and start `composer dev` again. Uploads fail while MinIO is down because `AWS_ENDPOINT` points at port 9000.
+
+### Photos uploaded locally don't display on a physical device
+With `AWS_URL` unset, new photos are stored with URLs built from `AWS_ENDPOINT` (`http://127.0.0.1:9000/...`), which a phone cannot reach. Set `AWS_URL=http://<your-local-ip>:9000/olm-public` in `.env`; it applies to new uploads only and must change when the Mac's IP does.
+
+### Mobile uploads fail with nothing in `laravel.log`
+Upload validation failures (422) and server errors (500) are always logged. A 401 or 429 is not. If the log is empty, watch the `[serve]` output for `POST /api/v3/upload`: no line means the request never arrived.
+
 ## Test Database
 
 See CLAUDE.md for test database setup (`olm_test` with `GenerateTagsSeeder`).
