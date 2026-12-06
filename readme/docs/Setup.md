@@ -38,70 +38,33 @@ This will run migrations and seed the database with 3 test users.
 
 ## Running the App
 
-The app requires several processes running simultaneously. We recommend creating an `olm.sh` startup script.
-
-### Startup Script
-
-Create `~/scripts/olm.sh` and add `~/scripts` to your `PATH` in `.zshrc`:
+The app requires several processes running simultaneously. One command starts them all:
 
 ```bash
-export PATH=$PATH:~/scripts
+composer dev
 ```
 
-The script opens a terminal tab for each process and launches the browser:
-
-```bash
-#!/bin/zsh
-
-PROJECT_DIR="/Users/<you>/Code/openlittermap-web"
-
-open_new_tab() {
-  local command="$1"
-  osascript <<EOF
-  tell application "Terminal"
-    activate
-    tell application "System Events"
-      tell process "Terminal"
-        keystroke "t" using command down
-        delay 0.2
-      end tell
-    end tell
-    do script "cd $PROJECT_DIR && $command" in front window
-  end tell
-EOF
-}
-
-open_new_tab "npm run dev"
-open_new_tab "php artisan reverb:start"
-open_new_tab "php artisan queue:work"
-open_new_tab "php artisan horizon"
-open_new_tab "php artisan tinker"
-open_new_tab "php artisan serve --host=0.0.0.0 --port=8000"
-
-# Open browser
-if [ -x "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" ]; then
-  open -a "Brave Browser" "https://olm.test"
-elif [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]; then
-  open -a "Google Chrome" "https://olm.test"
-fi
-```
-
-Then run `olm.sh` from any terminal to start everything.
+The `dev` script in `composer.json` runs them with `concurrently` (an npm dev dependency).
 
 ### Processes
 
-| Tab | Command | Purpose |
-|-----|---------|---------|
-| Vite | `npm run dev` | Frontend HMR at `https://olm.test` |
-| Reverb | `php artisan reverb:start` | WebSocket server (wss://olm.test:8080) |
-| Queue | `php artisan queue:work` | Background job processing |
-| Horizon | `php artisan horizon` | Queue dashboard |
-| Tinker | `php artisan tinker` | PHP REPL for debugging |
-| Mobile | `php artisan serve --host=0.0.0.0 --port=8000` | HTTP server for React Native dev |
+| Name | Command | Purpose |
+|------|---------|---------|
+| vite | `npm run dev` | Frontend HMR at `https://olm.test` |
+| reverb | `php artisan reverb:start` | WebSocket server (wss://olm.test:8080) |
+| horizon | `php artisan horizon` | Queue workers and dashboard |
+| serve | `php artisan serve --host=0.0.0.0 --port=8000` | HTTP server for mobile dev |
+| minio | `minio server ~/Code/minio-data --console-address :9001` | Local S3 storage (API on 9000, console on 9001) |
+
+Output from all five is interleaved in one terminal, prefixed by name. `Ctrl+C` stops them all.
+
+MinIO stores its data in `~/Code/minio-data`. Set `MINIO_DATA_DIR` in your shell to use another folder.
+
+Tinker is interactive, so it is not part of the script. Run `php artisan tinker` in its own terminal when you need it.
 
 ### Mobile Development
 
-The browser uses `https://olm.test` (Valet + HTTPS), but React Native rejects self-signed certificates. The `php artisan serve` tab provides a plain HTTP endpoint for mobile:
+The browser uses `https://olm.test` (Valet + HTTPS), but React Native rejects self-signed certificates. The `serve` process provides a plain HTTP endpoint for mobile:
 
 - **iOS Simulator:** `http://localhost:8000`
 - **Android Emulator:** `http://10.0.2.2:8000`

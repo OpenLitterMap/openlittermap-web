@@ -64,75 +64,25 @@ See [readme/docs/Setup.md](readme/docs/Setup.md) for Reverb TLS configuration an
 
 ### Start Everything
 
-The app needs several processes running at once. Create a startup script:
-
-**1. Create the script:**
+The app needs several processes running at once. One command starts them all:
 
 ```bash
-mkdir -p ~/scripts
-cat > ~/scripts/olm.sh << 'SCRIPT'
-#!/bin/zsh
-
-# Update this to your project directory
-PROJECT_DIR="/Users/youruser/Code/openlittermap-web"
-
-open_new_tab() {
-  local command="$1"
-  osascript <<EOF
-  tell application "Terminal"
-    activate
-    tell application "System Events"
-      tell process "Terminal"
-        keystroke "t" using command down
-        delay 0.2
-      end tell
-    end tell
-    do script "cd $PROJECT_DIR && $command" in front window
-  end tell
-EOF
-}
-
-open_new_tab "npm run dev"
-open_new_tab "php artisan reverb:start"
-open_new_tab "php artisan queue:work"
-open_new_tab "php artisan horizon"
-open_new_tab "php artisan tinker"
-open_new_tab "php artisan serve --host=0.0.0.0 --port=8000"
-
-# Open browser
-if [ -x "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" ]; then
-  open -a "Brave Browser" "https://olm.test"
-elif [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]; then
-  open -a "Google Chrome" "https://olm.test"
-else
-  open "https://olm.test"
-fi
-SCRIPT
-chmod +x ~/scripts/olm.sh
+composer dev
 ```
 
-**2. Add to your PATH** (in `~/.zshrc`):
+| Name | Command | Purpose |
+|------|---------|---------|
+| vite | `npm run dev` | Frontend HMR |
+| reverb | `php artisan reverb:start` | WebSocket server |
+| horizon | `php artisan horizon` | Queue workers and dashboard |
+| serve | `php artisan serve --host=0.0.0.0 --port=8000` | HTTP server for mobile dev |
+| minio | `minio server ~/Code/minio-data --console-address :9001` | Local S3 storage (API on 9000, console on 9001) |
 
-```bash
-export PATH=$PATH:~/scripts
-```
+Output from all five is interleaved in one terminal, prefixed by name. `Ctrl+C` stops them all.
 
-**3. Run it:**
+MinIO stores its data in `~/Code/minio-data`. Set `MINIO_DATA_DIR` in your shell to use another folder.
 
-```bash
-olm.sh
-```
-
-This opens a terminal tab for each process and launches the browser:
-
-| Tab | Command | Purpose |
-|-----|---------|---------|
-| Vite | `npm run dev` | Frontend HMR |
-| Reverb | `php artisan reverb:start` | WebSocket server |
-| Queue | `php artisan queue:work` | Background jobs |
-| Horizon | `php artisan horizon` | Queue dashboard |
-| Tinker | `php artisan tinker` | PHP REPL for debugging |
-| Serve | `php artisan serve --host=0.0.0.0 --port=8000` | HTTP server for mobile dev |
+Tinker is interactive, so it is not part of the script. Run `php artisan tinker` in its own terminal when you need it.
 
 ---
 

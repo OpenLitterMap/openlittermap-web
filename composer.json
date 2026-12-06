@@ -90,6 +90,10 @@
         "post-create-project-cmd": [
             "@php artisan key:generate --ansi"
         ],
+        "dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "npx concurrently -c \"#93c5fd,#c4b5fd,#fdba74,#86efac,#fb7185\" \"npm run dev\" \"php artisan reverb:start\" \"php artisan horizon\" \"php artisan serve --host=0.0.0.0 --port=8000\" \"minio server ${MINIO_DATA_DIR:-$HOME/Code/minio-data} --console-address :9001\" --names=vite,reverb,horizon,serve,minio"
+        ],
         "seed:tags": "php artisan db:seed --class='Database\\Seeders\\Tags\\CreateAllTagsSeeder'"
     }
 }
