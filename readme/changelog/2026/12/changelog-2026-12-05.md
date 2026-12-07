@@ -17,3 +17,7 @@ OpenLitterMap update 🔧 Sign-up now has a bot check to stop fake accounts. Beh
 ## Session — Dependency refresh (v5.13.4)
 
 - `composer update` within existing constraints: AWS SDK 3.411 → 3.412, Symfony polyfills 1.43 → 1.44 and filp/whoops 2.19.3 → 2.19.4; `composer audit` still reports zero advisories. — v5.13.4
+
+## Session — `composer dev` (v5.13.4)
+
+- Add a `dev` Composer script that starts Vite, Reverb, Horizon, `artisan serve` (mobile, port 8000) and MinIO in one terminal via `concurrently` (new npm dev dependency); replaces the per-developer `olm.sh` tab script in `README.md` and `readme/docs/Setup.md`. — v5.13.4

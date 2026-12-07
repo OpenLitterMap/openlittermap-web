@@ -1,6 +1,6 @@
 {
   "name": "openlittermap-web",
-  "version": "5.13.4",
+  "version": "5.13.5",
   "type": "module",
   "author": "Seán Lynch",
   "license": "GPL v3",
@@ -65,6 +65,7 @@
     "@tailwindcss/typography": "^0.5.15",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vue/eslint-config-prettier": "^10.1.0",
+    "concurrently": "^10.1.0",
     "laravel-vite-plugin": "^1.1.1",
     "postcss-nesting": "^13.0.1",
     "prettier": "^3.4.2",
