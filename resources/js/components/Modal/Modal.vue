@@ -41,11 +41,13 @@ import { useModalStore } from '@/stores/modal';
 
 /* Auth */
 import Login from './Auth/Login.vue'
+import TwoFactor from './Auth/TwoFactor.vue'
 
 export default defineComponent({
     name: "Modal",
     components: {
         Login,
+        TwoFactor,
     },
     setup() {
         const modalStore = useModalStore();

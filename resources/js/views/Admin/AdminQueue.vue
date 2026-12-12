@@ -37,6 +37,14 @@
             </svg>
             <h2 class="text-white text-xl font-semibold mb-2">{{ $t('Queue is clear!') }}</h2>
             <p class="text-gray-400">{{ $t('No pending photos match the current filters.') }}</p>
+            <button
+                v-if="Object.keys(adminStore.activeFilters).length > 0"
+                type="button"
+                class="mt-4 px-4 py-2 text-sm bg-gray-700 text-white rounded hover:bg-gray-600"
+                @click="resetFilters"
+            >
+                {{ $t('Clear filters') }}
+            </button>
         </div>
 
         <!-- Main content -->
@@ -387,6 +395,8 @@ const handleSaveEdits = async () => {
     if (success) {
         cleanupPhotoState(photoId);
         clampIndex();
+        // A photo that was saved but not approved is still selected, so show its saved tags.
+        hydrateCurrentPhoto();
     }
 };
 

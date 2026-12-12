@@ -85,7 +85,7 @@ class AdminQueueTest extends TestCase
     {
         $photo = $this->createPendingPhoto();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos');
 
         $response->assertOk()
@@ -107,7 +107,7 @@ class AdminQueueTest extends TestCase
     {
         $this->createPendingPhoto();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos');
 
         $response->assertOk();
@@ -125,7 +125,7 @@ class AdminQueueTest extends TestCase
             'verified' => VerificationStatus::ADMIN_APPROVED->value,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos');
 
         $response->assertOk()
@@ -144,7 +144,7 @@ class AdminQueueTest extends TestCase
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos');
 
         $response->assertOk()
@@ -162,7 +162,7 @@ class AdminQueueTest extends TestCase
             'summary' => null,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos');
 
         $response->assertOk()
@@ -174,7 +174,7 @@ class AdminQueueTest extends TestCase
         $photo = $this->createPendingPhoto();
         $photo->delete(); // soft delete
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos');
 
         $response->assertOk()
@@ -188,7 +188,7 @@ class AdminQueueTest extends TestCase
         $this->createPendingPhoto(['country_id' => $this->country->id]);
         $this->createPendingPhoto(['country_id' => $this->countryB->id]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos?country_id=' . $this->country->id);
 
         $response->assertOk()
@@ -200,7 +200,7 @@ class AdminQueueTest extends TestCase
         $photo = $this->createPendingPhoto();
         $this->createPendingPhoto();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos?photo_id=' . $photo->id);
 
         $response->assertOk()
@@ -213,7 +213,7 @@ class AdminQueueTest extends TestCase
         $this->createPendingPhoto(['created_at' => '2025-01-15 12:00:00']);
         $this->createPendingPhoto(['created_at' => '2025-06-15 12:00:00']);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos?date_from=2025-06-01&date_to=2025-07-01');
 
         $response->assertOk()
@@ -228,7 +228,7 @@ class AdminQueueTest extends TestCase
             $this->createPendingPhoto();
         }
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos?per_page=2&page=1');
 
         $response->assertOk()
@@ -237,7 +237,7 @@ class AdminQueueTest extends TestCase
             ->assertJsonPath('photos.total', 5);
 
         // Page 2
-        $page2 = $this->actingAs($this->admin)
+        $page2 = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/photos?per_page=2&page=2');
 
         $page2->assertOk()
@@ -246,10 +246,10 @@ class AdminQueueTest extends TestCase
 
     // ─── Auth ─────────────────────────────────────────────
 
-    public function test_non_admin_gets_redirected(): void
+    public function test_non_admin_is_forbidden(): void
     {
         $this->actingAs($this->regularUser)
             ->getJson('/api/admin/photos')
-            ->assertRedirect('/');
+            ->assertForbidden();
     }
 }

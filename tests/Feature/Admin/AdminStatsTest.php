@@ -45,7 +45,7 @@ class AdminStatsTest extends TestCase
 
     public function test_admin_can_fetch_stats(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/stats');
 
         $response->assertOk()
@@ -64,17 +64,17 @@ class AdminStatsTest extends TestCase
             ]);
     }
 
-    public function test_non_admin_gets_redirected(): void
+    public function test_non_admin_is_forbidden(): void
     {
         $this->actingAs($this->regularUser)
             ->getJson('/api/admin/stats')
-            ->assertRedirect('/');
+            ->assertForbidden();
     }
 
-    public function test_unauthenticated_gets_redirected(): void
+    public function test_guest_is_unauthorized(): void
     {
         $this->getJson('/api/admin/stats')
-            ->assertRedirect('/');
+            ->assertUnauthorized();
     }
 
     public function test_queue_total_counts_pending_public_photos(): void
@@ -119,7 +119,7 @@ class AdminStatsTest extends TestCase
             'summary' => null,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/stats');
 
         $response->assertOk()
@@ -148,7 +148,7 @@ class AdminStatsTest extends TestCase
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/stats');
 
         $response->assertOk();
@@ -178,7 +178,7 @@ class AdminStatsTest extends TestCase
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/stats');
 
         $response->assertOk();
@@ -193,7 +193,7 @@ class AdminStatsTest extends TestCase
         User::factory()->count(2)->create(['username_flagged' => true]);
         User::factory()->create(['username_flagged' => false]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/stats');
 
         $response->assertOk()
@@ -204,7 +204,7 @@ class AdminStatsTest extends TestCase
     {
         $totalBefore = User::count();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/stats');
 
         $response->assertOk();
@@ -216,7 +216,7 @@ class AdminStatsTest extends TestCase
     public function test_stats_are_cached(): void
     {
         // First request populates cache
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/stats')
             ->assertOk();
 
@@ -226,5 +226,44 @@ class AdminStatsTest extends TestCase
         $cached = Cache::get('admin:dashboard:stats');
         $this->assertArrayHasKey('queue_total', $cached);
         $this->assertArrayHasKey('total_users', $cached);
+    }
+
+    public function test_queue_total_matches_what_the_queue_lists(): void
+    {
+        $photo = fn (array $attributes = []) => Photo::factory()->awaitingAdminReview()->create($attributes + [
+            'user_id' => $this->regularUser->id,
+            'country_id' => $this->country->id,
+            'state_id' => $this->state->id,
+        ]);
+
+        $photo();
+        $photo(['verified' => VerificationStatus::VERIFIED->value]);
+        $photo(['summary' => null]);
+        $photo(['user_id' => User::factory()->create(['prevent_others_tagging_my_photos' => true])->id]);
+
+        $listed = $this->actingAsAdmin($this->admin)->getJson('/api/admin/photos')->assertOk();
+
+        $this->assertSame(2, $listed->json('photos.total'));
+        $this->assertSame(2, $listed->json('stats.total_pending'));
+
+        $this->getJson('/api/admin/stats')
+            ->assertOk()
+            ->assertJsonPath('stats.queue_total', 2)
+            ->assertJsonPath('stats.users_with_pending', 1)
+            ->assertJsonPath('stats.by_country.Ireland', 2);
+    }
+
+    public function test_user_stats_are_returned(): void
+    {
+        User::query()->update(['verified' => true, 'created_at' => now()->subDays(40)]);
+        User::factory()->create(['verified' => false, 'created_at' => now()->subDays(10)]);
+        User::factory()->create(['verified' => true]);
+
+        $this->actingAsAdmin($this->admin)
+            ->getJson('/api/admin/stats')
+            ->assertOk()
+            ->assertJsonPath('stats.unverified_users', 1)
+            ->assertJsonPath('stats.users_last_7_days', 1)
+            ->assertJsonPath('stats.users_last_30_days', 2);
     }
 }

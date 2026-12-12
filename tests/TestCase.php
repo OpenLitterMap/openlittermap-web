@@ -2,7 +2,9 @@
 
 namespace Tests;
 
+use App\Models\Users\User;
 use App\Services\Achievements\Tags\TagKeyCache;
+use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,10 @@ abstract class TestCase extends BaseTestCase
 {
     use CreatesApplication;
     use RefreshDatabase;
+
+    public const TWO_FACTOR_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+    public const TWO_FACTOR_RECOVERY_CODE = 'recovery-code-one';
 
     /**
      * Set up the test environment and flush Redis.
@@ -53,6 +59,37 @@ abstract class TestCase extends BaseTestCase
         }
 
         return parent::actingAs($user, $guard);
+    }
+
+    /**
+     * Give the user an authenticator secret and one recovery code.
+     */
+    protected function enrolTwoFactor(User $user): User
+    {
+        $user->forceFill([
+            'two_factor_secret' => self::TWO_FACTOR_SECRET,
+            'two_factor_recovery_codes' => [AdminTwoFactor::hashRecoveryCode(self::TWO_FACTOR_RECOVERY_CODE)],
+            'two_factor_confirmed_at' => now(),
+            'two_factor_last_used_step' => 0,
+        ])->save();
+
+        return $user;
+    }
+
+    /**
+     * Authenticate as an admin who is enrolled in two-factor and has just passed the challenge.
+     */
+    public function actingAsAdmin(User $user): static
+    {
+        if ($user->two_factor_confirmed_at === null) {
+            $this->enrolTwoFactor($user);
+        }
+
+        $this->actingAs($user);
+
+        app(AdminTwoFactor::class)->confirm($user, 'totp');
+
+        return $this;
     }
 
     /**

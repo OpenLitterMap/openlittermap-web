@@ -29,7 +29,7 @@ class AdminRoleTest extends TestCase
 
         $this->assertTrue($user->hasRole('superadmin'));
 
-        $this->actingAs($user)
+        $this->actingAsAdmin($user)
             ->getJson('/api/admin/photos')
             ->assertOk();
     }
@@ -41,7 +41,7 @@ class AdminRoleTest extends TestCase
 
         $this->assertTrue($user->hasRole('admin'));
 
-        $this->actingAs($user)
+        $this->actingAsAdmin($user)
             ->getJson('/api/admin/photos')
             ->assertOk();
     }
@@ -55,7 +55,7 @@ class AdminRoleTest extends TestCase
 
         $this->actingAs($user)
             ->getJson('/api/admin/photos')
-            ->assertStatus(302);
+            ->assertForbidden();
     }
 
     public function test_model_type_matches_user_class(): void

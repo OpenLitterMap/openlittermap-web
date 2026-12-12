@@ -40,7 +40,7 @@ class AdminImpersonateTest extends TestCase
 
     public function test_superadmin_can_impersonate_regular_user(): void
     {
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate");
 
         $response->assertOk()
@@ -51,7 +51,7 @@ class AdminImpersonateTest extends TestCase
 
     public function test_impersonation_switches_auth_session(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
             ->assertOk();
 
@@ -60,7 +60,7 @@ class AdminImpersonateTest extends TestCase
 
     public function test_impersonation_stores_original_admin_in_session(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->withSession([])
             ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
             ->assertOk();
@@ -70,7 +70,7 @@ class AdminImpersonateTest extends TestCase
 
     public function test_cannot_impersonate_admin_user(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->admin->id}/impersonate")
             ->assertForbidden()
             ->assertJsonPath('message', 'Cannot impersonate admin users.');
@@ -81,7 +81,7 @@ class AdminImpersonateTest extends TestCase
         $otherSuperadmin = User::factory()->create();
         $otherSuperadmin->assignRole('superadmin');
 
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$otherSuperadmin->id}/impersonate")
             ->assertForbidden()
             ->assertJsonPath('message', 'Cannot impersonate admin users.');
@@ -89,7 +89,7 @@ class AdminImpersonateTest extends TestCase
 
     public function test_cannot_impersonate_yourself(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->superadmin->id}/impersonate")
             ->assertStatus(422)
             ->assertJsonPath('message', 'Cannot impersonate yourself.');
@@ -97,7 +97,7 @@ class AdminImpersonateTest extends TestCase
 
     public function test_non_superadmin_cannot_impersonate(): void
     {
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
             ->assertForbidden();
     }
@@ -105,7 +105,7 @@ class AdminImpersonateTest extends TestCase
     public function test_unauthenticated_cannot_impersonate(): void
     {
         $this->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
-            ->assertRedirect('/');
+            ->assertUnauthorized();
     }
 
     // ─── Stop impersonation ──────────────────────────────
@@ -113,7 +113,7 @@ class AdminImpersonateTest extends TestCase
     public function test_can_stop_impersonation(): void
     {
         // Start impersonating
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->withSession([])
             ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
             ->assertOk();
@@ -130,13 +130,28 @@ class AdminImpersonateTest extends TestCase
 
     public function test_stop_clears_session_key(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->withSession([])
             ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
             ->assertOk();
 
         $this->postJson('/api/impersonate/stop')->assertOk();
 
+        $this->assertNull(session('impersonating_from'));
+    }
+
+    public function test_a_failed_stop_signs_the_session_out(): void
+    {
+        $this->actingAsAdmin($this->superadmin)
+            ->withSession([])
+            ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
+            ->assertOk();
+
+        $this->superadmin->removeRole('superadmin');
+
+        $this->postJson('/api/impersonate/stop')->assertForbidden();
+
+        $this->assertGuest('web');
         $this->assertNull(session('impersonating_from'));
     }
 

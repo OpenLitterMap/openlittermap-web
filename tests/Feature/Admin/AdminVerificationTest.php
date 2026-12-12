@@ -115,7 +115,7 @@ class AdminVerificationTest extends TestCase
 
         $photo = $this->createTaggedPhoto();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id]);
 
         $response->assertOk()
@@ -144,14 +144,14 @@ class AdminVerificationTest extends TestCase
         $photo = $this->createTaggedPhoto();
 
         // First approve
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id])
             ->assertJsonPath('approved', true);
 
         Event::assertDispatched(TagsVerifiedByAdmin::class, 1);
 
         // Second approve — same photo
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id])
             ->assertJsonPath('approved', false);
 
@@ -170,11 +170,36 @@ class AdminVerificationTest extends TestCase
             'summary' => null,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id]);
 
         $response->assertStatus(422)
             ->assertJsonPath('success', false);
+    }
+
+    public function test_a_photo_with_no_country_is_not_approved(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $photo = $this->createTaggedPhoto();
+        Photo::whereKey($photo->id)->update(['country_id' => null]);
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson('/api/admin/verify', ['photoId' => $photo->id])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->postJson('/api/admin/contentsupdatedelete', [
+            'photoId' => $photo->id,
+            'tags' => [['category' => 'smoking', 'object' => 'cigarette_butt', 'quantity' => 3]],
+        ])
+            ->assertOk()
+            ->assertJsonPath('approved', false);
+
+        $photo->refresh();
+        $this->assertNotSame(VerificationStatus::ADMIN_APPROVED, $photo->verified);
+        $this->assertEquals(3, $photo->photoTags()->first()->quantity);
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
     }
 
     // ─── FIX 2: destroy() ────────────────────────────────
@@ -196,7 +221,7 @@ class AdminVerificationTest extends TestCase
             'processed_xp' => 5,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/destroy', ['photoId' => $photo->id]);
 
         $response->assertOk()
@@ -214,7 +239,7 @@ class AdminVerificationTest extends TestCase
 
         $photo = $this->createTaggedPhoto();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/contentsupdatedelete', [
                 'photoId' => $photo->id,
                 'tags' => [
@@ -256,7 +281,7 @@ class AdminVerificationTest extends TestCase
         $photo = $this->createTaggedPhoto();
 
         // Approve it
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id])
             ->assertJsonPath('approved', true);
 
@@ -278,7 +303,7 @@ class AdminVerificationTest extends TestCase
         $originalFp = $photo->processed_fp;
 
         // Now re-tag with different tags
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/contentsupdatedelete', [
                 'photoId' => $photo->id,
                 'tags' => [
@@ -321,7 +346,7 @@ class AdminVerificationTest extends TestCase
             'processed_xp' => 3,
         ]);
 
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/contentsupdatedelete', [
                 'photoId' => $photo->id,
                 'tags' => [
@@ -348,15 +373,15 @@ class AdminVerificationTest extends TestCase
         // Non-admin user — IsAdmin middleware returns redirect for web guard
         $this->actingAs($this->regularUser)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id])
-            ->assertRedirect('/');
+            ->assertForbidden();
 
         $this->actingAs($this->regularUser)
             ->postJson('/api/admin/destroy', ['photoId' => $photo->id])
-            ->assertRedirect('/');
+            ->assertForbidden();
 
         $this->actingAs($this->regularUser)
             ->postJson('/api/admin/contentsupdatedelete', ['photoId' => $photo->id])
-            ->assertRedirect('/');
+            ->assertForbidden();
     }
 
     // ─── School exclusion ────────────────────────────────
@@ -376,7 +401,7 @@ class AdminVerificationTest extends TestCase
             'xp' => 1,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id]);
 
         $response->assertOk()

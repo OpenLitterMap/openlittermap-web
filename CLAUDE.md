@@ -201,7 +201,8 @@ Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI fo
 - `readme/docs/Tags.md` — Tagging system and categories
 - `readme/docs/Teams.md` — Teams architecture, permissions, safeguarding, API routes
 - `readme/docs/Upload.md` — Photo upload pipeline
-- `readme/docs/Admin.md` — Admin verification system, queue UI, roles/permissions
+- `readme/docs/Admin.md` — Admin verification system, queue UI, roles/permissions (local only, gitignored — `readme/docs/Admin*.md` must never be committed)
+- `readme/docs/AdminTwoFactor.md` — Admin 2FA spec (local only, gitignored)
 - `readme/docs/API.md` — Comprehensive API endpoint reference (source of truth for all request/response contracts)
 - `readme/docs/Mobile.md` — Mobile app (v3 API surface) & removed-endpoint history
 - `readme/docs/Profile.md` — User profile, settings, privacy, public profiles, account deletion
@@ -216,6 +217,14 @@ Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI fo
 - `readme/docs/TagSuggestions.md` — Quick tags sync API (mobile presets, bulk-replace, cross-device sync)
 - `readme/docs/ExportData.md` — CSV data export system (user/team/location exports, column layout, date filters, S3 pipeline)
 - `readme/docs/ViteUpgradePlan.md` — Vite 8 / Rolldown upgrade plan (why the 6→8 bump was reverted, CJS/UMD interop root cause, at-risk deps, fix options, de-risk path, readiness checklist)
+
+## Admin Docs Are Local Only
+This is an open-source repo. Documentation about the admin system and its security must never be published.
+- `readme/docs/Admin*.md` is gitignored. Never commit, force-add (`git add -f`) or un-ignore these files
+- New admin or security docs (specs, audits, runbooks) go in `readme/docs/` with an `Admin` filename prefix so the ignore rule covers them
+- Do not describe admin security design (auth flows, 2FA, middleware behaviour, audit logging, known gaps) in tracked files: changelog entries, `## Public` blocks, `README.md`, other docs, commit messages or PR descriptions. Say only that admin security work was done
+- These files are not backed up by git and do not exist in a fresh clone. If one is missing, ask the user rather than recreating it from memory
+- `Admin.md` remains in public git history from before 2026-12-11. Do not rewrite history unless the user asks
 
 ## Daily Changelog
 After every change in a session, append a one-line entry to `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` (create the file, and its year/month folders, if they don't exist for today's date). Group entries by session. This is the running record of all work done each day.

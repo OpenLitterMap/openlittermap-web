@@ -103,6 +103,7 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password', 'remember_token',
+        'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', 'two_factor_last_used_step',
     ];
 
     protected $guarded = [
@@ -124,6 +125,9 @@ class User extends Authenticatable
         'prevent_others_tagging_my_photos' => 'boolean',
         'settings' => 'array',
         'onboarding_completed_at' => 'datetime',
+        'two_factor_secret' => 'encrypted',
+        'two_factor_recovery_codes' => 'array',
+        'two_factor_confirmed_at' => 'datetime',
     ];
 
     protected $appends = [];
@@ -350,6 +354,17 @@ class User extends Authenticatable
     public function payments (): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    /**
+     * Flag the username for admin review.
+     *
+     * Written on its own rather than with save(): if the flag was already set when this model was loaded,
+     * save() would not write it, and a review that cleared it in the meantime would leave a new name unflagged.
+     */
+    public function flagUsernameForReview(): void
+    {
+        static::withoutGlobalScopes()->whereKey($this->id)->update(['username_flagged' => true]);
     }
 
     /**

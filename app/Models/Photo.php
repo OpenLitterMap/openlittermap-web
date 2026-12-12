@@ -97,21 +97,28 @@ class Photo extends Model
 
     // ─── Scopes ───
 
-    public function scopeOnlyFromUsersThatAllowTagging(Builder $query): void
-    {
-        $query->whereNotIn('user_id', function ($q) {
-            $q->select('id')
-                ->from('users')
-                ->where('prevent_others_tagging_my_photos', true);
-        });
-    }
-
     /**
      * Only public photos — excludes school team photos not yet approved by teacher.
      */
     public function scopePublic(Builder $query): Builder
     {
         return $query->where('is_public', true);
+    }
+
+    /**
+     * Photos the admin verification queue lists. Every "pending" count and bulk approval must use this.
+     *
+     * TODO: Delete all photos from user 5292 then remove this exclusion
+     */
+    public function scopeAwaitingAdminReview(Builder $query): Builder
+    {
+        return $query->where('photos.is_public', true)
+            ->where('photos.verified', '<', VerificationStatus::ADMIN_APPROVED->value)
+            ->whereNotNull('photos.summary')
+            ->where('photos.user_id', '!=', 5292)
+            ->whereIn('photos.user_id', function ($q) {
+                $q->select('id')->from('users')->where('prevent_others_tagging_my_photos', false);
+            });
     }
 
     /**

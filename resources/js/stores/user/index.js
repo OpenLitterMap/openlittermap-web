@@ -28,6 +28,10 @@ export const useUserStore = defineStore('user', {
 
     getters: {
         onboardingCompleted: (state) => !!state.user?.onboarding_completed_at,
+        hasRole:
+            (state) =>
+            (...names) =>
+                (state.user?.roles || []).some((role) => names.includes(role.name)),
     },
 
     actions: {
