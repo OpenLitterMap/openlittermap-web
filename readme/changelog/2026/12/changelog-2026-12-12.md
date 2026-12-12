@@ -1,5 +1,9 @@
 # 2026-12-12
 
+## Public
+
+Stronger protection for the admin accounts that look after your data, and better tools for our team to review photos and help members faster. The site also loads a little quicker for everyone. 🛡️
+
 ## Session 1
 
 - Admin users panel UI: pending counts link to that user in the queue, all columns fit on a laptop, in-app confirmation dialog for row actions, removable filter chips, paging at the top, clearer sortable headers, clear-filters shortcut on the empty state. (v5.13.5)
@@ -9,3 +13,4 @@
 - Admin approval of a photo with no country is now refused cleanly instead of failing part-way; the leaderboard no longer counts each member's photos on every load. Test added. (v5.13.5)
 - Admin queue: a photo whose tags were saved but which could not be approved keeps showing its saved tags, and the reason is shown. (v5.13.5)
 - Admin docs are tracked again (`Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md`); sensitive notes stay in one local-only file. `CLAUDE.md`, `.gitignore` and the leaderboard entry in `API.md` updated. (v5.13.5)
+- BOOP: admin dashboard update released — Users panel, review queue fixes, admin security work, superadmin leaderboard details, admin docs tracked again; `CLAUDE.md`, docs and skills updated. (v5.13.6)

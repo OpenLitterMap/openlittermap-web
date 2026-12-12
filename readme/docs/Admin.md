@@ -18,7 +18,7 @@ Uses Spatie Laravel Permission 6 on `web` guard.
 |----|------|-------------|
 | 1 | `superadmin` | Full access — all admin actions + trust management + Horizon |
 | 2 | `admin` | Photo review — approve, edit tags, delete |
-| 3 | `helper` | Tag editing only — `update tags` permission, no delete/trust |
+| 3 | `helper` | No admin pages — holds the `update tags` permission only; the admin middleware and nav admit `admin` and `superadmin` |
 
 ### Existing permissions
 
@@ -391,6 +391,8 @@ School photos bypass admin entirely (teacher approval via facilitator queue). Co
 
 | Document | Covers |
 |----------|--------|
+| **AdminUsersPanel.md** | Users panel, the shared pending-review scope, review history |
+| **AdminTwoFactor.md** | Admin two-factor spec |
 | **Upload.md** | TagsVerifiedByAdmin pipeline, EventServiceProvider |
 | **SchoolPipeline.md** | Teacher approval (separate from admin) |
 | **Teams.md** | Trust model, is_trusted flag |

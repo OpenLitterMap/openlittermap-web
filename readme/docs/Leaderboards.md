@@ -84,6 +84,8 @@ Privacy is respected via two levels:
 - **Safeguarding override:** School teams with safeguarding enabled always null out name/username/social/flag regardless of pivot settings.
 - Team name shows only if the user has leaderboard visibility enabled on their team pivot.
 
+**Superadmin view:** for a superadmin signed in on the web session, each entry also carries an `account` object (`name`, `username`, `email`, `joined`, `verified`) that ignores the privacy settings above. The public fields are unchanged and no other caller receives the key. The leaderboard page shows it as an amber line under the entry.
+
 `user_id` and `public_profile` are included so the frontend can link to public profiles (`/profile/{user_id}`). Users with `public_profile=true` are clickable in the leaderboard list.
 
 ---

@@ -114,7 +114,7 @@ Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUn
 
 ## Current State (v5 — shipped to `master`)
 
-Teams v5, tagging v5.1 (category disambiguation, type pills, level titles), clustering fixes, school facilitator queue (3-panel with tag editing, delete/revoke/safeguarding, member stats), user journey bug fixes, uploads page (delete/edit photos), map popup v5.1 fix, public profiles, leaderboard immediate credit, global stats, translations, lifecycle tests — all merged to `master`. 1010+ tests passing. Post-migration code cleanup pending — see `readme/docs/PostMigrationCleanup.md`.
+Teams v5, tagging v5.1 (category disambiguation, type pills, level titles), clustering fixes, school facilitator queue (3-panel with tag editing, delete/revoke/safeguarding, member stats), user journey bug fixes, uploads page (delete/edit photos), map popup v5.1 fix, public profiles, leaderboard immediate credit, global stats, translations, lifecycle tests — all merged to `master`. Admin dashboard update (v5.13.6): Users panel with filters and URL state, admin two-factor, shared pending-review scope, superadmin leaderboard details. 1500+ tests passing. Post-migration code cleanup pending — see `readme/docs/PostMigrationCleanup.md`.
 
 ## OpenLitterMap Context
 UN-endorsed Digital Public Good for environmental citizen science.
@@ -153,7 +153,7 @@ Built by a single developer over 17 years.
 - Teacher delete/revoke MUST call `MetricsService::deletePhoto()` before state change to reverse metrics
 - PointsController masks student identity on global map when `team.hasSafeguarding()` (name/username/social = null)
 - Points API returns `page` (not `current_page`) at root level — frontend normalizes to `current_page`
-- Nav.vue `isAdmin` check includes `'superadmin'` role (not just `'admin'` and `'helper'`)
+- Nav.vue `isAdmin` is `userStore.hasRole('admin', 'superadmin')` — helpers see no admin links (every admin page refuses them); the Horizon link is superadmin only
 - `MetricsService` is the SINGLE WRITER for all metrics (MySQL `metrics` table + Redis). Never use `DB::table('metrics')->increment()` or `Redis::hincrby()` directly
 - Redis is a derived cache; per-object counts rebuild from processed photo snapshots, not the totals-only `metrics` table. Never treat Redis as source of truth
 - Location tables store identity only (no aggregate counters). Stats live in Redis + `metrics` table
@@ -162,7 +162,12 @@ Built by a single developer over 17 years.
 - `PhotoTagsController::update()` (replace tags) MUST use `DB::transaction()` — delete+reset+add must be atomic
 - `UsersUploadsController::getNewTags()` returns `litter_object_type_id` — required for edit round-trips
 - `readme/docs/API.md` is the API source of truth — consult before modifying any endpoint, update docs when changing response shapes
-- Admin roles: `superadmin` (all access), `admin` (photo review), `helper` (tag editing only) — Spatie Permission on `web` guard
+- Admin roles: `superadmin` (all access), `admin` (photo review + user list), `helper` (no admin pages) — Spatie Permission on `web` guard
+- `Photo::scopeAwaitingAdminReview()` is the SINGLE definition of "pending admin review" (queue list, stats, per-user counts, Approve All, single approve). Never re-write its conditions inline. Factory state: `Photo::factory()->awaitingAdminReview()`
+- A photo with no `country_id` cannot be admin-approved (`TagsVerifiedByAdmin` requires one): `verify()` returns 422, edit-and-approve saves tags and leaves it pending, Approve All skips it
+- Admin feature tests sign in with `actingAsAdmin($user)` (seeds a valid two-factor proof), not `actingAs()`
+- `GET /api/leaderboard` adds an `account` object per entry for a web-session superadmin only. Never add account fields to the public entry shape
+- Admin Users page keeps filters, sort and page in the URL; free-text search stays out of the URL (it may contain an email)
 - Photo deletion must reverse metrics first: call `MetricsService::deletePhoto()` BEFORE `$photo->delete()`
 - Consistent API field naming: all list/leaderboard endpoints use `total_tags`, `total_images`, `total_members`, `created_at`, `updated_at` — never `total_litter`, `tags`, `photos`, `contributors`
 - `GET /api/global/stats-data` is public (no auth) — returns `total_tags`, `total_images`, `total_users`, `new_users_last_24_hours`, `new_users_last_7_days`, `new_users_last_30_days`, `new_tags_last_24_hours`, `new_tags_last_7_days`, `new_tags_last_30_days`, `new_photos_last_24_hours`, `new_photos_last_7_days`, `new_photos_last_30_days` from metrics table + users table. Also returns legacy `*_today` aliases (`new_users_today`, `new_tags_today`, `new_photos_today`) for pre-v5.7 mobile compat
@@ -182,7 +187,7 @@ XP-threshold based levels defined in `config/levels.php`. `LevelService::getUser
 - 5 AI_READY: ready for OpenLitterAI training
 
 ## Teams v5 Status
-Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI for school teachers) complete. See `readme/docs/Teams.md` and `readme/docs/SchoolPipeline.md` for architecture.
+Fully deployed. 1500+ tests passing. Facilitator queue (3-panel admin-like UI for school teachers) complete. See `readme/docs/Teams.md` and `readme/docs/SchoolPipeline.md` for architecture.
 
 ## Code Preferences
 - Do not over-engineer

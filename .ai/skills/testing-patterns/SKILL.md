@@ -259,6 +259,8 @@ DB_DATABASE=olm_test DB_USERNAME=root DB_PASSWORD=secret php artisan db:seed --c
 
 ## Common Mistakes
 
+- **Using `actingAs()` on admin routes.** `/api/admin/*` needs a two-factor proof in tests; use `actingAsAdmin($user)` from the base `TestCase`. For pending photos use `Photo::factory()->awaitingAdminReview()`.
+
 - **Forgetting `PermissionRegistrar::forgetCachedPermissions()` in setUp.** Spatie caches permissions across tests. Reset explicitly.
 - **Not providing `'price' => 0` for TeamType.** Column has no default — insert fails.
 - **Faking events when you need side effects.** `Event::fake()` prevents all listeners. If you need MetricsService to run, don't fake `TagsVerifiedByAdmin`.
