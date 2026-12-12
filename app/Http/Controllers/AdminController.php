@@ -86,6 +86,14 @@ class AdminController extends Controller
             ], 422);
         }
 
+        // The approval event cannot carry a photo with no country
+        if ($photo->country_id === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Photo has no country, so it cannot be approved.',
+            ], 422);
+        }
+
         // Atomic update — only affects photos not yet admin-approved and public
         $affected = Photo::query()->awaitingAdminReview()->whereKey($photo->id)
             ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
@@ -176,8 +184,8 @@ class AdminController extends Controller
 
         $photo->refresh();
 
-        // Atomic approve — same pattern as verify()
-        $affected = Photo::query()->awaitingAdminReview()->whereKey($photo->id)
+        // Atomic approve — same pattern as verify(). A photo with no country keeps its new tags but stays pending.
+        $affected = Photo::query()->awaitingAdminReview()->whereKey($photo->id)->whereNotNull('country_id')
             ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());

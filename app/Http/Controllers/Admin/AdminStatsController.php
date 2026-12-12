@@ -65,8 +65,8 @@ class AdminStatsController extends Controller
                 'total_users' => $totalUsers,
                 'users_today' => $usersToday,
                 'flagged_usernames' => $flaggedUsernames,
-                'users_last_7_days' => User::where('created_at', '>=', now()->subDays(7)->startOfDay())->count(),
-                'users_last_30_days' => User::where('created_at', '>=', now()->subDays(30)->startOfDay())->count(),
+                'users_last_7_days' => User::where('created_at', '>=', now()->subDays(7))->count(),
+                'users_last_30_days' => User::where('created_at', '>=', now()->subDays(30))->count(),
                 'unverified_users' => User::where('verified', false)->count(),
                 'users_with_pending' => User::whereHas('photos', fn ($q) => $q->awaitingAdminReview())->count(),
             ];

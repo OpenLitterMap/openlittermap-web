@@ -453,6 +453,21 @@ class AdminUsersTest extends TestCase
         $this->assertSame(0, collect($listed)->firstWhere('id', $this->userA->id)['pending_photos']);
     }
 
+    public function test_filter_by_joined_period_counts_back_from_now(): void
+    {
+        $this->userA->forceFill(['created_at' => now()->subHours(23)])->save();
+        $this->userB->forceFill(['created_at' => now()->subHours(25)])->save();
+        $this->userC->forceFill(['created_at' => now()->subDays(29)])->save();
+        $this->admin->forceFill(['created_at' => now()->subDays(400)])->save();
+
+        $this->assertSame([$this->userA->id], $this->listedIds('joined=24h'));
+        $this->assertSame([$this->userA->id, $this->userB->id], $this->listedIds('joined=7d'));
+        $this->assertCount(3, $this->listedIds('joined=30d'));
+        $this->assertCount(3, $this->listedIds('joined=1y'));
+
+        $this->actingAsAdmin($this->admin)->getJson('/api/admin/users?joined=2w')->assertStatus(422);
+    }
+
     public function test_filter_by_joined_range_is_inclusive(): void
     {
         $this->assertSame([$this->userC->id], $this->listedIds('joined_from=2025-02-01&joined_to=2025-03-01'));

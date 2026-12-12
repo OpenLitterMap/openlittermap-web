@@ -177,6 +177,31 @@ class AdminVerificationTest extends TestCase
             ->assertJsonPath('success', false);
     }
 
+    public function test_a_photo_with_no_country_is_not_approved(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $photo = $this->createTaggedPhoto();
+        Photo::whereKey($photo->id)->update(['country_id' => null]);
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson('/api/admin/verify', ['photoId' => $photo->id])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->postJson('/api/admin/contentsupdatedelete', [
+            'photoId' => $photo->id,
+            'tags' => [['category' => 'smoking', 'object' => 'cigarette_butt', 'quantity' => 3]],
+        ])
+            ->assertOk()
+            ->assertJsonPath('approved', false);
+
+        $photo->refresh();
+        $this->assertNotSame(VerificationStatus::ADMIN_APPROVED, $photo->verified);
+        $this->assertEquals(3, $photo->photoTags()->first()->quantity);
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+    }
+
     // ─── FIX 2: destroy() ────────────────────────────────
 
     public function test_admin_can_delete_photo_with_metrics_reversal(): void

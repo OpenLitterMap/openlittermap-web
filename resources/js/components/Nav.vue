@@ -50,9 +50,9 @@
                             <div class="border-t border-white/10 my-2 md:hidden"></div>
                             <span class="block px-3 py-1 text-[10px] uppercase tracking-wider text-white/30 md:hidden">{{ t('Admin') }}</span>
                             <router-link to="/admin/queue" class="nav-item" @click="closeMenu">{{ t('Admin - Queue') }}</router-link>
-                            <router-link v-if="canManageUsers" to="/admin/users" class="nav-item" @click="closeMenu">{{ t('Admin - Users') }}</router-link>
-                            <router-link v-if="canManageUsers" to="/admin/redis" class="nav-item" @click="closeMenu">{{ t('Admin - Redis') }}</router-link>
-                            <a href="/horizon" target="_blank" class="nav-item" @click="closeMenu">{{ t('Admin - Horizon') }}</a>
+                            <router-link to="/admin/users" class="nav-item" @click="closeMenu">{{ t('Admin - Users') }}</router-link>
+                            <router-link to="/admin/redis" class="nav-item" @click="closeMenu">{{ t('Admin - Redis') }}</router-link>
+                            <a v-if="isSuperadmin" href="/horizon" target="_blank" class="nav-item" @click="closeMenu">{{ t('Admin - Horizon') }}</a>
                         </template>
 
                         <div class="border-t border-white/10 my-2 md:hidden"></div>
@@ -117,18 +117,17 @@
                                     @click="webDropdownOpen = false"
                                 >{{ t('Queue') }}</router-link>
                                 <router-link
-                                    v-if="canManageUsers"
                                     to="/admin/users"
                                     class="block px-4 py-2 text-white/70 hover:bg-white/5 hover:text-amber-400 transition-colors"
                                     @click="webDropdownOpen = false"
                                 >{{ t('Users') }}</router-link>
                                 <router-link
-                                    v-if="canManageUsers"
                                     to="/admin/redis"
                                     class="block px-4 py-2 text-white/70 hover:bg-white/5 hover:text-amber-400 transition-colors"
                                     @click="webDropdownOpen = false"
                                 >{{ t('Redis') }}</router-link>
                                 <a
+                                    v-if="isSuperadmin"
                                     href="/horizon"
                                     target="_blank"
                                     class="block px-4 py-2 text-white/70 hover:bg-white/5 hover:text-amber-400 transition-colors"
@@ -203,14 +202,9 @@ const mobileNavOpen = ref(false);
 const webDropdownOpen = ref(false);
 const auth = computed(() => userStore.auth);
 const onboardingCompleted = computed(() => userStore.onboardingCompleted);
-const isAdmin = computed(() => {
-    if (userStore.admin) return true;
-    const roles = userStore.user?.roles || [];
-    return roles.some((r) => ['admin', 'helper', 'superadmin'].includes(r.name));
-});
-
-// The Users and Redis pages refuse helpers, so do not offer them the links.
-const canManageUsers = computed(() => userStore.hasRole('admin', 'superadmin'));
+// Helpers are not let into any admin page, and only superadmins into Horizon.
+const isAdmin = computed(() => userStore.hasRole('admin', 'superadmin'));
+const isSuperadmin = computed(() => userStore.hasRole('superadmin'));
 
 const showTeamSetupDot = computed(() => {
     const roles = userStore.user?.roles || [];

@@ -6,8 +6,9 @@ const toast = useToast();
 // Bumped whenever admin access is lost: a response that started before then must not touch the store.
 let generation = 0;
 
-// Only the latest user-list request may touch the store.
+// Only the latest request for each list may touch the store.
 let usersRequest = 0;
+let photosRequest = 0;
 
 const emptyPage = () => ({ data: [], current_page: 1, last_page: 1, total: 0 });
 
@@ -54,10 +55,10 @@ export const useAdminStore = defineStore('admin', {
 
     actions: {
         async fetchPhotos(page = 1) {
+            const request = ++photosRequest;
             this.loading = true;
 
             try {
-                const startedIn = generation;
                 const { data } = await axios.get('/api/admin/photos', {
                     params: {
                         ...this.activeFilters,
@@ -66,15 +67,21 @@ export const useAdminStore = defineStore('admin', {
                     },
                 });
 
-                if (data.success && startedIn === generation) {
+                if (request === photosRequest && data.success) {
                     this.photos = data.photos;
                     Object.assign(this.stats, data.stats);
                 }
             } catch (e) {
-                console.error('fetchPhotos', e);
-                toast.error('Failed to load photos');
+                // Photos from the previous filters must not stay on screen, where they can be acted on.
+                if (request === photosRequest) {
+                    console.error('fetchPhotos', e);
+                    this.photos = emptyPage();
+                    toast.error('Failed to load photos');
+                }
             } finally {
-                this.loading = false;
+                if (request === photosRequest) {
+                    this.loading = false;
+                }
             }
         },
 
@@ -98,7 +105,9 @@ export const useAdminStore = defineStore('admin', {
                 const { data } = await axios.post('/api/admin/verify', { photoId });
 
                 if (data.success) {
-                    toast.success('Photo approved');
+                    data.approved
+                        ? toast.success('Photo approved')
+                        : toast.warning('Not approved: this photo is no longer in the queue');
                     await this.fetchPhotos(this.photos.current_page);
                     return true;
                 }
@@ -106,7 +115,7 @@ export const useAdminStore = defineStore('admin', {
                 return false;
             } catch (e) {
                 console.error('approvePhoto', e);
-                toast.error('Failed to approve photo');
+                toast.error(e.response?.data?.message || 'Failed to approve photo');
                 return false;
             } finally {
                 this.submitting = false;
@@ -145,7 +154,7 @@ export const useAdminStore = defineStore('admin', {
                 });
 
                 if (data.success) {
-                    toast.success('Tags updated and photo approved');
+                    toast.success(data.approved ? 'Tags updated and photo approved' : 'Tags updated');
                     await this.fetchPhotos(this.photos.current_page);
                     return true;
                 }
@@ -190,6 +199,7 @@ export const useAdminStore = defineStore('admin', {
         clear() {
             generation++;
             usersRequest++;
+            photosRequest++;
             this.$reset();
         },
 
@@ -311,6 +321,16 @@ export const useAdminStore = defineStore('admin', {
 
         setFilter(key, value) {
             this.filters[key] = value || null;
+        },
+
+        /**
+         * Point the queue at one user's photos. Photos from an earlier visit are dropped first,
+         * so nothing from another user can be acted on while, or if, the new list fails to load.
+         */
+        showQueueForUser(userId) {
+            this.resetFilters();
+            this.filters.user_id = userId;
+            this.photos = emptyPage();
         },
 
         resetFilters() {

@@ -14,6 +14,7 @@ use App\Services\Redis\RedisKeys;
 use App\Services\Redis\RedisMetricsCollector;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class LeaderboardTest extends TestCase
@@ -542,5 +543,92 @@ class LeaderboardTest extends TestCase
         $this->assertEquals(2, $response['total']);
         $this->assertEquals(500, $response['users'][0]['xp']);
         $this->assertEquals(300, $response['users'][1]['xp']);
+    }
+
+    public function test_superadmin_sees_the_account_behind_every_entry(): void
+    {
+        Role::firstOrCreate(['name' => 'superadmin', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+
+        $hidden = User::factory()->create([
+            'name' => 'Hidden Person',
+            'username' => 'hidden-person',
+            'email' => 'hidden@example.com',
+            'show_name' => false,
+            'show_username' => false,
+        ]);
+        $this->seedRedisXp($hidden->id, 100);
+
+        $superadmin = User::factory()->create();
+        $superadmin->assignRole('superadmin');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        config(['auth.owner_id' => $superadmin->id]);
+
+        $entry = $this->actingAsAdmin($superadmin)->getJson('/api/leaderboard')->assertOk()->json('users.0');
+
+        $this->assertSame('', $entry['name']);
+        $this->assertSame('', $entry['username']);
+        $this->assertSame('Hidden Person', $entry['account']['name']);
+        $this->assertSame('hidden-person', $entry['account']['username']);
+        $this->assertSame('hidden@example.com', $entry['account']['email']);
+
+        // Time-filtered boards are built by the same formatter
+        $this->seedMetric($hidden->id, 50, 4, 0, 0, now()->utc()->year, 0);
+        $this->assertSame(
+            'hidden@example.com',
+            $this->getJson('/api/leaderboard?timeFilter=this-year')->json('users.0.account.email')
+        );
+    }
+
+    public function test_nobody_else_sees_account_details(): void
+    {
+        Role::firstOrCreate(['name' => 'superadmin', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+
+        $member = User::factory()->create(['email' => 'member@example.com']);
+        $this->seedRedisXp($member->id, 100);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $superadmin = User::factory()->create();
+        $superadmin->assignRole('superadmin');
+
+        $guest = $this->getJson('/api/leaderboard')->assertOk();
+        $this->assertArrayNotHasKey('account', $guest->json('users.0'));
+        $this->assertStringNotContainsString('member@example.com', $guest->getContent());
+
+        foreach ([$member, $admin] as $viewer) {
+            $response = $this->actingAs($viewer)->getJson('/api/leaderboard')->assertOk();
+            $this->assertArrayNotHasKey('account', $response->json('users.0'));
+        }
+
+        $this->assertArrayNotHasKey(
+            'account',
+            $this->actingAsAdmin($admin)->getJson('/api/leaderboard')->json('users.0')
+        );
+
+        // A second superadmin is not the owner, and with no owner configured nobody qualifies
+        $other = User::factory()->create();
+        $other->assignRole('superadmin');
+        config(['auth.owner_id' => $superadmin->id]);
+        $this->assertArrayNotHasKey(
+            'account',
+            $this->actingAsAdmin($other)->getJson('/api/leaderboard')->json('users.0')
+        );
+        config(['auth.owner_id' => null]);
+        $this->assertArrayNotHasKey(
+            'account',
+            $this->actingAsAdmin($superadmin)->getJson('/api/leaderboard')->json('users.0')
+        );
+        config(['auth.owner_id' => $superadmin->id]);
+
+        // A superadmin who has not passed the admin sign-in check is treated like anyone else
+        $this->flushSession();
+        $this->assertArrayNotHasKey(
+            'account',
+            $this->actingAs($superadmin)->getJson('/api/leaderboard')->json('users.0')
+        );
     }
 }

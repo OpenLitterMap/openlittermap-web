@@ -72,17 +72,19 @@ class AdminImpersonateController extends Controller
 
         $admin = User::find($adminId);
 
-        if (! $admin) {
-            session()->forget('impersonating_from');
+        // If the original account cannot be restored, end the session: staying signed in as the
+        // impersonated user, with nothing left to show it, would be worse.
+        if (! $admin || ! $admin->hasRole('superadmin')) {
+            Auth::guard('web')->logout();
+            session()->invalidate();
+            session()->regenerateToken();
 
-            return response()->json(['message' => 'Original admin account not found.'], 404);
+            return $admin
+                ? response()->json(['message' => 'Original account is no longer a superadmin.'], 403)
+                : response()->json(['message' => 'Original admin account not found.'], 404);
         }
 
         session()->forget('impersonating_from');
-
-        if (! $admin->hasRole('superadmin')) {
-            return response()->json(['message' => 'Original account is no longer a superadmin.'], 403);
-        }
 
         AdminActionLog::record('impersonate.stop', Auth::id(), [], $admin->id);
 

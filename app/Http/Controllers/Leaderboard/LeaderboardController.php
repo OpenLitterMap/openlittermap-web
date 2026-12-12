@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Leaderboard;
 use App\Enums\LocationType;
 use App\Http\Controllers\Controller;
 use App\Models\Users\User;
+use App\Services\Auth\AdminTwoFactor;
 use App\Services\Redis\RedisKeys;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -220,11 +221,13 @@ class LeaderboardController extends Controller
         }
 
         $users = User::query()
+            ->withoutGlobalScope('photosCount')
             ->with(['team:id,name,safeguarding', 'teams:id,name'])
             ->whereIn('id', $userIds)
             ->get()
             ->keyBy('id');
 
+        $showAccounts = $this->viewerMaySeeAccounts();
         $result = [];
         $displayRank = $start;
 
@@ -258,7 +261,7 @@ class LeaderboardController extends Controller
             // Mask identity for safeguarded school teams
             $hasSafeguarding = $user->team && $user->team->safeguarding;
 
-            $result[] = [
+            $entry = [
                 'user_id' => $data['id'],
                 'public_profile' => (bool) $user->public_profile,
                 'name' => $hasSafeguarding ? null : ($showName ? $user->name : ''),
@@ -269,8 +272,36 @@ class LeaderboardController extends Controller
                 'team' => $showTeamName && $user->team ? $user->team->name : '',
                 'rank' => $displayRank,
             ];
+
+            if ($showAccounts) {
+                $entry['account'] = [
+                    'name' => $user->name,
+                    'username' => $user->username,
+                    'email' => $user->email,
+                    'joined' => $user->created_at?->toDateString(),
+                    'verified' => (bool) $user->verified,
+                ];
+            }
+
+            $result[] = $entry;
         }
 
         return $result;
+    }
+
+    /**
+     * Account details behind each entry are for the site owner only, whatever the member's privacy settings.
+     */
+    private function viewerMaySeeAccounts(): bool
+    {
+        $viewer = auth('web')->user();
+
+        $ownerId = config('auth.owner_id');
+
+        return $viewer !== null
+            && $ownerId !== null
+            && $viewer->id === (int) $ownerId
+            && $viewer->hasRole('superadmin')
+            && app(AdminTwoFactor::class)->passes($viewer);
     }
 }

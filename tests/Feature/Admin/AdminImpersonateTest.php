@@ -140,6 +140,21 @@ class AdminImpersonateTest extends TestCase
         $this->assertNull(session('impersonating_from'));
     }
 
+    public function test_a_failed_stop_signs_the_session_out(): void
+    {
+        $this->actingAsAdmin($this->superadmin)
+            ->withSession([])
+            ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
+            ->assertOk();
+
+        $this->superadmin->removeRole('superadmin');
+
+        $this->postJson('/api/impersonate/stop')->assertForbidden();
+
+        $this->assertGuest('web');
+        $this->assertNull(session('impersonating_from'));
+    }
+
     public function test_stop_fails_when_not_impersonating(): void
     {
         $this->actingAs($this->regularUser)

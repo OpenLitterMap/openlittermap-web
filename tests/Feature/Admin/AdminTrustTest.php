@@ -324,6 +324,50 @@ class AdminTrustTest extends TestCase
         );
     }
 
+    public function test_approve_all_leaves_photos_with_no_country(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $this->pendingPhoto();
+        $noCountry = $this->pendingPhoto(['country_id' => null]);
+
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
+            ->assertOk()
+            ->assertJsonPath('approved_count', 1)
+            ->assertJsonPath('remaining', 1);
+
+        $this->assertSame(VerificationStatus::UNVERIFIED, $noCountry->fresh()->verified);
+    }
+
+    public function test_approve_all_accounts_for_what_it_approved_when_a_later_photo_fails(): void
+    {
+        $this->pendingPhoto();
+        $this->pendingPhoto();
+        $this->pendingPhoto();
+        $xpBefore = (int) $this->superadmin->xp;
+
+        $handled = 0;
+        Event::forget(TagsVerifiedByAdmin::class);
+        Event::listen(TagsVerifiedByAdmin::class, function () use (&$handled) {
+            if (++$handled === 2) {
+                throw new \RuntimeException('Listener failed.');
+            }
+        });
+
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
+            ->assertStatus(500);
+
+        $approved = Photo::where('user_id', $this->regularUser->id)
+            ->where('verified', VerificationStatus::ADMIN_APPROVED->value)
+            ->count();
+
+        $this->assertSame(2, $approved);
+        $this->assertSame($xpBefore + 2, (int) $this->superadmin->fresh()->xp);
+        $this->assertSame(['approved' => 2], AdminActionLog::where('action', 'user.photos_approved')->sole()->meta);
+    }
+
     public function test_approve_all_skips_photos_the_queue_hides(): void
     {
         Event::fake([TagsVerifiedByAdmin::class]);

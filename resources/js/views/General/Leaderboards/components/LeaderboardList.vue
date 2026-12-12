@@ -5,6 +5,10 @@
             {{ t('Nobody has uploaded yet!') }}
         </p>
 
+        <p v-if="leaders.some((leader) => leader.account)" class="text-amber-300/80 text-xs text-center mb-4">
+            Superadmin view: the account details in amber are shown only to you.
+        </p>
+
         <!-- Leaderboard Cards -->
         <component
             :is="leader.public_profile ? 'router-link' : 'div'"
@@ -43,6 +47,9 @@
                 </div>
                 <div v-if="leader.team" class="text-white/40 text-xs truncate">
                     {{ t('Team') }} {{ leader.team }}
+                </div>
+                <div v-if="leader.account" class="text-amber-300/80 text-xs break-words">
+                    {{ accountLine(leader) }}
                 </div>
             </div>
 
@@ -83,6 +90,19 @@ defineProps({
         required: true,
     },
 });
+
+// Superadmin only: the API sends `account` to nobody else.
+const accountLine = ({ user_id, account }) =>
+    [
+        `#${user_id}`,
+        `@${account.username}`,
+        account.name,
+        account.email,
+        `joined ${account.joined}`,
+        account.verified ? '' : 'not verified',
+    ]
+        .filter(Boolean)
+        .join(' · ');
 
 const getCountryFlag = (country) => {
     return country ? `/assets/icons/flags/${country.toLowerCase()}.png` : '';

@@ -62,8 +62,10 @@ class AdminUsersController extends Controller
             $query->where('username_flagged', true);
         }
 
+        // Both photo filters compare a count rather than use EXISTS: MySQL materialises every photo for the
+        // EXISTS form, and mixing the two forms in one query takes seconds.
         if ($request->boolean('has_pending')) {
-            $query->whereHas('photos', $pending);
+            $query->has('photos', '>', 0, 'and', $pending);
         }
 
         if ($request->filled('verified')) {
@@ -71,7 +73,6 @@ class AdminUsersController extends Controller
         }
 
         if ($request->filled('has_photos')) {
-            // A count comparison, not EXISTS: MySQL materialises every photo for the EXISTS form.
             $query->has('photos', $request->boolean('has_photos') ? '>' : '=', 0);
         }
 
@@ -79,6 +80,10 @@ class AdminUsersController extends Controller
             $role === 'none'
                 ? $query->doesntHave('roles')
                 : $query->whereHas('roles', fn ($q) => $q->where('name', $role));
+        }
+
+        if ($period = $request->input('joined')) {
+            $query->where('created_at', '>=', now()->sub(ListUsersRequest::JOINED_PERIODS[$period]));
         }
 
         if ($from = $request->input('joined_from')) {
@@ -156,32 +161,36 @@ class AdminUsersController extends Controller
         $pending = Photo::query()->awaitingAdminReview()->where('user_id', $user->id);
         $approvedCount = 0;
 
-        $photos = (clone $pending)->limit(self::APPROVE_ALL_LIMIT)
+        // The event cannot carry a photo with no country, so those are left for individual review.
+        $photos = (clone $pending)->whereNotNull('country_id')->limit(self::APPROVE_ALL_LIMIT)
             ->get(['id', 'user_id', 'country_id', 'state_id', 'city_id', 'team_id']);
 
-        foreach ($photos as $photo) {
-            $affected = (clone $pending)->whereKey($photo->id)
-                ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
+        // If one photo fails, the XP and the audit row still cover the ones already approved.
+        try {
+            foreach ($photos as $photo) {
+                $affected = (clone $pending)->whereKey($photo->id)
+                    ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
 
-            if ($affected > 0) {
-                event(new TagsVerifiedByAdmin(
-                    $photo->id,
-                    $photo->user_id,
-                    $photo->country_id,
-                    $photo->state_id,
-                    $photo->city_id,
-                    $photo->team_id,
-                ));
+                if ($affected > 0) {
+                    $approvedCount++;
 
-                $approvedCount++;
+                    event(new TagsVerifiedByAdmin(
+                        $photo->id,
+                        $photo->user_id,
+                        $photo->country_id,
+                        $photo->state_id,
+                        $photo->city_id,
+                        $photo->team_id,
+                    ));
+                }
             }
-        }
+        } finally {
+            if ($approvedCount > 0) {
+                rewardXpToAdmin($approvedCount);
+            }
 
-        if ($approvedCount > 0) {
-            rewardXpToAdmin($approvedCount);
+            AdminActionLog::record('user.photos_approved', $user->id, ['approved' => $approvedCount], auth()->id());
         }
-
-        AdminActionLog::record('user.photos_approved', $user->id, ['approved' => $approvedCount], auth()->id());
 
         return response()->json([
             'approved_count' => $approvedCount,

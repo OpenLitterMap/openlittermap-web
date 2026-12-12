@@ -55,16 +55,23 @@
             <div class="text-xs text-white/40">
                 #{{ user.id }}<span v-if="user.name"> · {{ user.name }}</span>
             </div>
+            <div class="text-xs text-white/60 break-all">{{ user.email }}</div>
         </td>
-        <td class="px-4 py-3 text-sm text-white/70">{{ user.email }}</td>
-        <td class="px-4 py-3 text-sm text-white/60 whitespace-nowrap">{{ user.created_at }}</td>
+        <td class="px-4 py-3 text-sm text-white/60 whitespace-nowrap" :title="user.created_at">{{ joined }}</td>
         <td class="px-4 py-3 text-sm text-right text-white/70">{{ (user.photos_count ?? 0).toLocaleString() }}</td>
         <td class="px-4 py-3 text-sm text-right text-yellow-400 font-mono">{{ (user.xp ?? 0).toLocaleString() }}</td>
         <td class="px-4 py-3 text-sm text-center">
             <div class="flex items-center justify-center gap-2">
-                <span :class="user.pending_photos > 0 ? 'text-amber-400 font-semibold' : 'text-white/30'">
+                <button
+                    v-if="user.pending_photos > 0"
+                    type="button"
+                    class="text-amber-400 font-semibold underline decoration-amber-400/40 underline-offset-2 hover:decoration-amber-400"
+                    :title="`Review ${user.username}'s pending photos in the queue`"
+                    @click="openInQueue"
+                >
                     {{ user.pending_photos }}
-                </span>
+                </button>
+                <span v-else class="text-white/30">0</span>
 
                 <button
                     v-if="isSuperadmin && user.pending_photos > 0"
@@ -128,7 +135,8 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, inject, nextTick } from 'vue';
+import { useRouter } from 'vue-router';
 import { useAdminStore } from '@stores/admin.js';
 import { useUserStore } from '@stores/user/index.js';
 
@@ -146,6 +154,8 @@ const emit = defineEmits(['refresh']);
 
 const adminStore = useAdminStore();
 const userStore = useUserStore();
+const router = useRouter();
+const confirm = inject('confirm');
 
 // Busy state belongs to this row, so acting on one user does not disable the others.
 const busy = ref(false);
@@ -157,6 +167,19 @@ const usernameInput = ref(null);
 const isSuperadmin = computed(() => userStore.hasRole('superadmin'));
 const isSchoolManager = computed(() => props.user.roles.includes('school_manager'));
 const isAdminUser = computed(() => props.user.roles.some((r) => ['admin', 'superadmin'].includes(r)));
+
+const joined = computed(() =>
+    new Date(`${props.user.created_at}T00:00:00`).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    })
+);
+
+const openInQueue = () => {
+    adminStore.showQueueForUser(props.user.id);
+    router.push('/admin/queue');
+};
 
 const approveLabel = computed(() =>
     props.user.pending_photos > APPROVE_ALL_LIMIT ? `Approve up to ${APPROVE_ALL_LIMIT}` : 'Approve All'
@@ -190,6 +213,10 @@ const cancelEditUsername = () => {
 };
 
 const saveUsername = async () => {
+    if (busy.value) {
+        return;
+    }
+
     if (!newUsername.value || newUsername.value === props.user.username) {
         cancelEditUsername();
         return;
@@ -202,28 +229,46 @@ const saveUsername = async () => {
 
 const markReviewed = () => run(() => adminStore.markUsernameReviewed(props.user.id, props.user.username));
 
-const handleTrustToggle = () => {
+const handleTrustToggle = async () => {
     const trusted = !props.user.is_trusted;
-    const consequence = trusted
-        ? 'Their future uploads will be auto-approved.'
-        : 'Their future uploads will require admin review.';
 
-    if (window.confirm(`${trusted ? 'Trust' : 'Untrust'} this user? ${consequence}`)) {
+    const confirmed = await confirm({
+        title: `${trusted ? 'Trust' : 'Untrust'} ${props.user.username}?`,
+        message: trusted
+            ? 'Their future uploads will be approved automatically. Photos already in the queue are not approved.'
+            : 'Their future uploads will need admin review.',
+        confirmLabel: trusted ? 'Trust user' : 'Untrust user',
+    });
+
+    if (confirmed) {
         run(() => adminStore.toggleTrust(props.user.id, trusted));
     }
 };
 
-const handleToggleSchoolManager = () => {
+const handleToggleSchoolManager = async () => {
     const enabling = !isSchoolManager.value;
-    const action = enabling ? 'Grant school manager role to' : 'Remove school manager role from';
 
-    if (window.confirm(`${action} ${props.user.username}?`)) {
+    const confirmed = await confirm({
+        title: `${enabling ? 'Grant school manager role to' : 'Remove school manager role from'} ${props.user.username}?`,
+        message: enabling
+            ? 'They will be able to create a school team, and they will be sent an invitation email.'
+            : 'They will no longer be able to create school teams.',
+        confirmLabel: enabling ? 'Grant role' : 'Remove role',
+    });
+
+    if (confirmed) {
         run(() => adminStore.toggleSchoolManager(props.user.id, enabling));
     }
 };
 
 const handleImpersonate = async () => {
-    if (!window.confirm(`Login as ${props.user.username}? You will be redirected to the homepage as this user.`)) {
+    const confirmed = await confirm({
+        title: `Log in as ${props.user.username}?`,
+        message: 'You will leave the admin area and be taken to the homepage as this user.',
+        confirmLabel: 'Log in as user',
+    });
+
+    if (!confirmed) {
         return;
     }
 
@@ -232,12 +277,16 @@ const handleImpersonate = async () => {
     busy.value = false;
 };
 
-const handleApproveAll = () => {
-    const message =
-        `Approve every photo ${props.user.username} has in the queue, up to ${APPROVE_ALL_LIMIT}? ` +
-        `${props.user.pending_photos} were pending when this page loaded.`;
+const handleApproveAll = async () => {
+    const confirmed = await confirm({
+        title: `Approve ${props.user.username}'s pending photos?`,
+        message:
+            `Every photo they have in the queue is approved, up to ${APPROVE_ALL_LIMIT} at a time. ` +
+            `${props.user.pending_photos} were pending when this page loaded. This cannot be undone here.`,
+        confirmLabel: approveLabel.value,
+    });
 
-    if (window.confirm(message)) {
+    if (confirmed) {
         run(() => adminStore.approveAllForUser(props.user.id));
     }
 };

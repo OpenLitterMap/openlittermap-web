@@ -18,9 +18,6 @@ import Leaderboard from '../views/General/Leaderboards/Leaderboard.vue';
 import References from '../views/Academic/References.vue';
 import Upload from '../views/Upload/Upload.vue';
 import Welcome from '../views/Welcome/Welcome.vue';
-import Redis from '../views/Admin/Redis.vue';
-import AdminQueue from '../views/Admin/AdminQueue.vue';
-import AdminUsers from '../views/Admin/AdminUsers.vue';
 import Terms from '../views/General/Terms.vue';
 import Privacy from '../views/General/Privacy.vue';
 import Uploads from '../views/User/Uploads/Uploads.vue';
@@ -229,7 +226,7 @@ const routes = [
     {
         path: '/admin/redis/:userId?',
         name: 'AdminRedis',
-        component: Redis,
+        component: () => import('../views/Admin/Redis.vue'),
         meta: {
             middleware: [admin],
         },
@@ -237,7 +234,7 @@ const routes = [
     {
         path: '/admin/queue',
         name: 'AdminQueue',
-        component: AdminQueue,
+        component: () => import('../views/Admin/AdminQueue.vue'),
         meta: {
             middleware: [admin],
         },
@@ -245,7 +242,7 @@ const routes = [
     {
         path: '/admin/users',
         name: 'AdminUsers',
-        component: AdminUsers,
+        component: () => import('../views/Admin/AdminUsers.vue'),
         meta: {
             middleware: [admin],
         },
