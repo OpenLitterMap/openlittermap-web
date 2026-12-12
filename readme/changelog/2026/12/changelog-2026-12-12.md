@@ -8,3 +8,4 @@
 - Leaderboard: extra information for the site owner when signed in; nothing changes for anyone else. Admin security work. Tests added. (v5.13.5)
 - Admin approval of a photo with no country is now refused cleanly instead of failing part-way; the leaderboard no longer counts each member's photos on every load. Test added. (v5.13.5)
 - Admin queue: a photo whose tags were saved but which could not be approved keeps showing its saved tags, and the reason is shown. (v5.13.5)
+- Admin docs are tracked again (`Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md`); sensitive notes stay in one local-only file. `CLAUDE.md`, `.gitignore` and the leaderboard entry in `API.md` updated. (v5.13.5)

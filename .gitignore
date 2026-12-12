@@ -21,5 +21,5 @@ yarn-error.log
 /storage/seeders/brands.txt
 readme/audit/TagCleanupReview-2026-09-12.csv
 
-# Admin docs are local only — never commit
-readme/docs/Admin*.md
+# Local-only admin notes (known gaps, production specifics) — never commit
+readme/docs/AdminLocal.md

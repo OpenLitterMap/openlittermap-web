@@ -1222,6 +1222,8 @@ Returns ranked users by XP. Public endpoint (no auth required). Authenticated us
 
 Filters on `xp > 0`. Users with `public_profile=true` have clickable profiles at `/profile/{user_id}`.
 
+**Superadmin view:** when the viewer is a signed-in superadmin on the web session, each entry also carries `account` (`name`, `username`, `email`, `joined`, `verified`), regardless of the member's privacy settings. No other caller receives this key. See `AdminUsersPanel.md`.
+
 ---
 
 ## Achievements
