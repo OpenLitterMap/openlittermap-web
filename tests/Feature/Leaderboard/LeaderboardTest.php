@@ -564,8 +564,6 @@ class LeaderboardTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('admin');
 
-        config(['auth.owner_id' => $superadmin->id]);
-
         $entry = $this->actingAsAdmin($superadmin)->getJson('/api/leaderboard')->assertOk()->json('users.0');
 
         $this->assertSame('', $entry['name']);
@@ -608,21 +606,6 @@ class LeaderboardTest extends TestCase
             'account',
             $this->actingAsAdmin($admin)->getJson('/api/leaderboard')->json('users.0')
         );
-
-        // A second superadmin is not the owner, and with no owner configured nobody qualifies
-        $other = User::factory()->create();
-        $other->assignRole('superadmin');
-        config(['auth.owner_id' => $superadmin->id]);
-        $this->assertArrayNotHasKey(
-            'account',
-            $this->actingAsAdmin($other)->getJson('/api/leaderboard')->json('users.0')
-        );
-        config(['auth.owner_id' => null]);
-        $this->assertArrayNotHasKey(
-            'account',
-            $this->actingAsAdmin($superadmin)->getJson('/api/leaderboard')->json('users.0')
-        );
-        config(['auth.owner_id' => $superadmin->id]);
 
         // A superadmin who has not passed the admin sign-in check is treated like anyone else
         $this->flushSession();

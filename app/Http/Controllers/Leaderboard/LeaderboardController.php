@@ -290,17 +290,13 @@ class LeaderboardController extends Controller
     }
 
     /**
-     * Account details behind each entry are for the site owner only, whatever the member's privacy settings.
+     * Account details behind each entry are for a superadmin only, whatever the member's privacy settings.
      */
     private function viewerMaySeeAccounts(): bool
     {
         $viewer = auth('web')->user();
 
-        $ownerId = config('auth.owner_id');
-
         return $viewer !== null
-            && $ownerId !== null
-            && $viewer->id === (int) $ownerId
             && $viewer->hasRole('superadmin')
             && app(AdminTwoFactor::class)->passes($viewer);
     }

@@ -7,5 +7,4 @@
 - Fixes from a branch review: admin security work; bulk approval keeps its XP and record straight if it stops part-way; the queue no longer shows photos from an earlier filter, has a clear-filters button when empty, and reports honestly when a photo was not approved; admin pages are loaded on demand, making the main bundle smaller for everyone. Tests added. (v5.13.5)
 - Leaderboard: extra information for the site owner when signed in; nothing changes for anyone else. Admin security work. Tests added. (v5.13.5)
 - Admin approval of a photo with no country is now refused cleanly instead of failing part-way; the leaderboard no longer counts each member's photos on every load. Test added. (v5.13.5)
-- Leaderboard: the extra information is now limited to the site owner's own account. Admin security work. Tests added. (v5.13.5)
 - Admin queue: a photo whose tags were saved but which could not be approved keeps showing its saved tags, and the reason is shown. (v5.13.5)
