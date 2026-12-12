@@ -18,9 +18,6 @@ export const useAdminStore = defineStore('admin', {
         stats: {
             total_pending: 0,
             queue_total: 0,
-            queue_today: 0,
-            by_verification: {},
-            by_country: {},
             total_users: 0,
             users_today: 0,
             flagged_usernames: 0,

@@ -33,7 +33,7 @@ class DeleteAccountController extends Controller
     {
         $user = Auth::user();
 
-        app(AdminTwoFactor::class)->ensureAccountChangeAllowed($user);
+        app(AdminTwoFactor::class)->ensureFresh($user);
 
         if (! Hash::check($request->password, $user->password)) {
             return [

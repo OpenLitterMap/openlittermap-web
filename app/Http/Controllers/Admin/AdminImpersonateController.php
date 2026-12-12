@@ -18,16 +18,12 @@ class AdminImpersonateController extends Controller
     /**
      * Start impersonating a user.
      *
-     * Superadmin only. Cannot impersonate other admins/superadmins.
+     * Superadmin only (route middleware). Cannot impersonate other admins/superadmins.
      * Stores original admin ID in session for restoration.
      */
     public function start(User $user): JsonResponse
     {
         $admin = Auth::user();
-
-        if (! $admin->hasRole('superadmin')) {
-            return response()->json(['message' => 'Superadmin role required.'], 403);
-        }
 
         if ($user->id === $admin->id) {
             return response()->json(['message' => 'Cannot impersonate yourself.'], 422);

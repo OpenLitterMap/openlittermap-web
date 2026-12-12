@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Photo;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -106,6 +107,51 @@ class AdminImpersonateTest extends TestCase
     {
         $this->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
             ->assertUnauthorized();
+    }
+
+    // ─── Observer only ───────────────────────────────────
+
+    public function test_an_impersonating_admin_can_look_but_not_change_anything(): void
+    {
+        $photo = Photo::factory()->create(['user_id' => $this->regularUser->id, 'is_public' => true]);
+
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
+            ->assertOk();
+
+        $this->getJson('/api/leaderboard')->assertOk();
+
+        $this->postJson('/api/settings/update', ['key' => 'name', 'value' => 'Changed By Admin'])
+            ->assertForbidden()
+            ->assertJsonPath('code', 'impersonating');
+
+        $this->patchJson("/api/v3/photos/{$photo->id}/visibility", ['is_public' => false])
+            ->assertForbidden()
+            ->assertJsonPath('code', 'impersonating');
+
+        $this->assertSame('test-user', $this->regularUser->fresh()->username);
+        $this->assertNotSame('Changed By Admin', $this->regularUser->fresh()->name);
+        $this->assertTrue((bool) $photo->fresh()->is_public);
+
+        $this->postJson('/api/impersonate/stop')->assertOk();
+    }
+
+    public function test_the_account_owner_is_not_affected(): void
+    {
+        $this->actingAs($this->regularUser)
+            ->postJson('/api/settings/update', ['key' => 'name', 'value' => 'Changed By Owner'])
+            ->assertOk();
+
+        $this->assertSame('Changed By Owner', $this->regularUser->fresh()->name);
+    }
+
+    public function test_an_impersonating_admin_can_log_out(): void
+    {
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
+            ->assertOk();
+
+        $this->postJson('/api/auth/logout')->assertSuccessful();
     }
 
     // ─── Stop impersonation ──────────────────────────────

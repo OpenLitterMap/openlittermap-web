@@ -54,9 +54,6 @@ class AdminStatsTest extends TestCase
                 'success',
                 'stats' => [
                     'queue_total',
-                    'queue_today',
-                    'by_verification',
-                    'by_country',
                     'total_users',
                     'users_today',
                     'flagged_usernames',
@@ -126,68 +123,6 @@ class AdminStatsTest extends TestCase
             ->assertJsonPath('stats.queue_total', 3);
     }
 
-    public function test_by_country_shows_top_countries(): void
-    {
-        $germany = Country::factory()->create(['shortcode' => 'DE', 'country' => 'Germany']);
-
-        Photo::factory()->count(5)->create([
-            'user_id' => $this->regularUser->id,
-            'country_id' => $this->country->id,
-            'state_id' => $this->state->id,
-            'is_public' => true,
-            'verified' => VerificationStatus::VERIFIED->value,
-            'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
-        ]);
-
-        Photo::factory()->count(2)->create([
-            'user_id' => $this->regularUser->id,
-            'country_id' => $germany->id,
-            'state_id' => $this->state->id,
-            'is_public' => true,
-            'verified' => VerificationStatus::VERIFIED->value,
-            'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
-        ]);
-
-        $response = $this->actingAsAdmin($this->admin)
-            ->getJson('/api/admin/stats');
-
-        $response->assertOk();
-
-        $byCountry = $response->json('stats.by_country');
-        $this->assertEquals(5, $byCountry['Ireland']);
-        $this->assertEquals(2, $byCountry['Germany']);
-    }
-
-    public function test_by_verification_groups_statuses(): void
-    {
-        Photo::factory()->count(2)->create([
-            'user_id' => $this->regularUser->id,
-            'country_id' => $this->country->id,
-            'state_id' => $this->state->id,
-            'is_public' => true,
-            'verified' => VerificationStatus::VERIFIED->value,
-            'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
-        ]);
-
-        Photo::factory()->create([
-            'user_id' => $this->regularUser->id,
-            'country_id' => $this->country->id,
-            'state_id' => $this->state->id,
-            'is_public' => true,
-            'verified' => VerificationStatus::ADMIN_APPROVED->value,
-            'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
-        ]);
-
-        $response = $this->actingAsAdmin($this->admin)
-            ->getJson('/api/admin/stats');
-
-        $response->assertOk();
-
-        $byVerification = $response->json('stats.by_verification');
-        $this->assertEquals(2, $byVerification['Verified']);
-        $this->assertEquals(1, $byVerification['Admin Approved']);
-    }
-
     public function test_flagged_usernames_count(): void
     {
         User::factory()->count(2)->create(['username_flagged' => true]);
@@ -249,8 +184,7 @@ class AdminStatsTest extends TestCase
         $this->getJson('/api/admin/stats')
             ->assertOk()
             ->assertJsonPath('stats.queue_total', 2)
-            ->assertJsonPath('stats.users_with_pending', 1)
-            ->assertJsonPath('stats.by_country.Ireland', 2);
+            ->assertJsonPath('stats.users_with_pending', 1);
     }
 
     public function test_user_stats_are_returned(): void

@@ -106,7 +106,8 @@ class AdminTwoFactor
     }
 
     /**
-     * Abort unless an admin-role account holds a fresh proof. Other accounts pass through.
+     * Abort unless an admin-role account confirmed its authenticator code in the last few minutes.
+     * Accounts without an admin role pass straight through.
      */
     public function ensureFresh(User $user): void
     {
@@ -119,18 +120,6 @@ class AdminTwoFactor
         }
 
         abort($this->deny('two_factor_fresh_required', 'Please confirm your authenticator code to continue.'));
-    }
-
-    /**
-     * Security-sensitive account changes are never allowed from an impersonated session.
-     */
-    public function ensureAccountChangeAllowed(User $user): void
-    {
-        if (session()->has('impersonating_from')) {
-            abort($this->deny('impersonating', 'This change is not available while impersonating.'));
-        }
-
-        $this->ensureFresh($user);
     }
 
     /**

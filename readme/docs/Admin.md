@@ -308,18 +308,13 @@ GET /api/admin/stats
 ```json
 {
     "queue_total": 342,
-    "by_country": [
-        { "country_id": 105, "country": "Ireland", "count": 42 },
-        { "country_id": 1, "country": "United States", "count": 128 }
-    ],
-    "by_verification": {
-        "unverified": 50,
-        "verified": 292
-    }
+    "total_users": 5420,
+    "users_today": 3,
+    "flagged_usernames": 7
 }
 ```
 
-`by_verification` uses enum names only — no float values (0.1 etc.).
+Cached for 60 seconds. Full field list in `API.md`.
 
 ---
 

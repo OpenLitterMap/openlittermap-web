@@ -1222,7 +1222,7 @@ Returns ranked users by XP. Public endpoint (no auth required). Authenticated us
 
 Filters on `xp > 0`. Users with `public_profile=true` have clickable profiles at `/profile/{user_id}`.
 
-**Superadmin view:** when the viewer is a signed-in superadmin on the web session, each entry also carries `account` (`name`, `username`, `email`, `joined`, `verified`), regardless of the member's privacy settings. No other caller receives this key. See `AdminUsersPanel.md`.
+**Superadmin view:** when the viewer is a signed-in superadmin on the web session, each entry also carries `account` (`name`, `username`, `email`, `joined`, `verified`), regardless of the member's privacy settings. No other caller receives this key, and a response that carries it is sent with `Cache-Control: no-store, private`. See `AdminUsersPanel.md`.
 
 ---
 
@@ -2618,24 +2618,16 @@ Reverses metrics, deletes PhotoTags, resets `verified=0`, `summary=null`, `xp=0`
   "success": true,
   "stats": {
     "queue_total": 342,
-    "queue_today": 15,
-    "by_verification": {
-      "Unverified": 50,
-      "Verified": 292,
-      "Admin Approved": 0
-    },
-    "by_country": {
-      "United States": 128,
-      "Ireland": 42
-    },
     "total_users": 5420,
     "users_today": 3,
-    "flagged_usernames": 7
+    "flagged_usernames": 7,
+    "users_last_7_days": 21,
+    "users_last_30_days": 85,
+    "unverified_users": 310,
+    "users_with_pending": 12
   }
 }
 ```
-
-`by_verification` uses `VerificationStatus::label()` enum labels. `by_country` shows top 20.
 
 ---
 

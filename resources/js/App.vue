@@ -7,7 +7,7 @@
         >
             <span>
                 Viewing as {{ userStore.user?.username || userStore.user?.name || 'user' }}
-                (#{{ userStore.user?.id }})
+                (#{{ userStore.user?.id }}) · read only
             </span>
             <button
                 @click="stopImpersonating"

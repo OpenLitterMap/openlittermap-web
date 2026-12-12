@@ -1,5 +1,6 @@
 import _ from 'lodash';
 import axios from 'axios';
+import { useToast } from 'vue-toastification';
 import { useModalStore } from '@/stores/modal';
 
 window._ = _;
@@ -23,6 +24,10 @@ axios.interceptors.response.use(
         // Access to admin data is gone, so drop what an earlier visit loaded.
         if (['unauthenticated', 'forbidden', 'two_factor_required', 'two_factor_setup_required'].includes(code)) {
             import('@/stores/admin').then(({ useAdminStore }) => useAdminStore().clear());
+        }
+
+        if (code === 'impersonating') {
+            useToast().warning(error.response.data.message);
         }
 
         if (mode) {

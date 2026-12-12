@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Users\User;
 use App\Services\Auth\AdminTwoFactor;
 use App\Services\Redis\RedisKeys;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -15,7 +16,7 @@ class LeaderboardController extends Controller
 {
     private const PER_PAGE = 100;
 
-    public function __invoke()
+    public function __invoke(): array|JsonResponse
     {
         $timeFilter = request('timeFilter', 'all-time');
         $locationType = request('locationType');
@@ -51,7 +52,8 @@ class LeaderboardController extends Controller
             $result = $this->getTimeFilteredFromMySQL($params, $enumType, (int) ($locationId ?? 0), $start);
         }
 
-        $users = $this->formatUserData($result['ranked'], $start);
+        $showAccounts = $this->viewerMaySeeAccounts();
+        $users = $this->formatUserData($result['ranked'], $start, $showAccounts);
 
         // Global counts (independent of filters)
         $activeUsers = Cache::remember('leaderboard:global:active_users', 300, fn () =>
@@ -60,7 +62,7 @@ class LeaderboardController extends Controller
 
         $totalUsers = Cache::remember('users:count', 3600, fn () => User::count());
 
-        return [
+        $payload = [
             'success' => true,
             'users' => $users,
             'hasNextPage' => $result['total'] > $start + self::PER_PAGE,
@@ -69,6 +71,11 @@ class LeaderboardController extends Controller
             'totalUsers' => $totalUsers,
             'currentUserRank' => $result['currentUserRank'],
         ];
+
+        // Account details must never be written to a browser or proxy cache
+        return $showAccounts
+            ? response()->json($payload)->header('Cache-Control', 'no-store, private')
+            : $payload;
     }
 
     /**
@@ -212,7 +219,7 @@ class LeaderboardController extends Controller
         };
     }
 
-    private function formatUserData($ranked, int $start): array
+    private function formatUserData($ranked, int $start, bool $showAccounts): array
     {
         $userIds = $ranked->pluck('id')->toArray();
 
@@ -227,7 +234,6 @@ class LeaderboardController extends Controller
             ->get()
             ->keyBy('id');
 
-        $showAccounts = $this->viewerMaySeeAccounts();
         $result = [];
         $displayRank = $start;
 

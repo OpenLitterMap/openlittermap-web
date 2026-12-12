@@ -23,10 +23,7 @@
         </div>
 
         <!-- Empty state -->
-        <div
-            v-else-if="photos.length === 0"
-            class="flex-1 flex flex-col items-center justify-center text-center px-4"
-        >
+        <div v-else-if="photos.length === 0" class="flex-1 flex flex-col items-center justify-center text-center px-4">
             <svg class="w-20 h-20 text-green-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
                     stroke-linecap="round"
@@ -132,6 +129,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useAdminStore } from '@stores/admin.js';
 import { useTagsStore } from '@stores/tags/index.js';
 
@@ -141,6 +139,8 @@ import PhotoViewer from '@/views/General/Tagging/v2/components/PhotoViewer.vue';
 import UnifiedTagSearch from '@/views/General/Tagging/v2/components/UnifiedTagSearch.vue';
 import ActiveTagsList from '@/views/General/Tagging/v2/components/ActiveTagsList.vue';
 
+const route = useRoute();
+const router = useRouter();
 const adminStore = useAdminStore();
 const tagsStore = useTagsStore();
 
@@ -157,9 +157,7 @@ const currentPhoto = computed(() => photos.value[currentIndex.value]);
 
 const canGoPrev = computed(() => currentIndex.value > 0 || adminStore.photos.current_page > 1);
 const canGoNext = computed(
-    () =>
-        currentIndex.value < photos.value.length - 1 ||
-        adminStore.photos.current_page < adminStore.photos.last_page
+    () => currentIndex.value < photos.value.length - 1 || adminStore.photos.current_page < adminStore.photos.last_page
 );
 
 const activeTags = computed(() => {
@@ -320,6 +318,11 @@ const hydrateTagsForPhoto = (photo) => {
 // ─── Init ──────────────────────────────────────────────
 
 onMounted(async () => {
+    // The user filter lives in the URL so it survives a reload (the two-factor prompt reloads the page).
+    if (Number(route.query.user_id) > 0) {
+        adminStore.showQueueForUser(Number(route.query.user_id));
+    }
+
     await Promise.all([adminStore.fetchPhotos(), adminStore.fetchCountries()]);
 
     if (tagsStore.objects.length === 0) {
@@ -580,13 +583,13 @@ const handleFilterUpdate = (key, value) => {
 
 const applyFilters = async () => {
     currentIndex.value = 0;
+    router.replace({ query: adminStore.filters.user_id ? { user_id: adminStore.filters.user_id } : {} });
     await adminStore.fetchPhotos(1);
 };
 
 const resetFilters = async () => {
     adminStore.resetFilters();
-    currentIndex.value = 0;
-    await adminStore.fetchPhotos(1);
+    await applyFilters();
 };
 
 // ─── Keyboard Shortcuts ───────────────────────────────

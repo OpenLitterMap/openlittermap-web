@@ -390,17 +390,16 @@ Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function () {
 
     // User management
     Route::get('/users', [AdminUsersController::class, 'index']);
+});
 
-    Route::middleware('admin:superadmin')->group(function () {
-        Route::post('/users/{user}/trust', [AdminUsersController::class, 'trust']);
-        Route::post('/users/{user}/approve-all', [AdminUsersController::class, 'approveAll']);
-        Route::post('/users/{user}/school-manager', [AdminUsersController::class, 'toggleSchoolManager']);
-        Route::patch('/users/{user}/username', [AdminUsersController::class, 'updateUsername']);
-        Route::post('/users/{user}/username-reviewed', [AdminUsersController::class, 'usernameReviewed']);
-    });
-
-    // Impersonation (start requires admin middleware — stop is below, outside this group)
-    Route::post('/users/{user}/impersonate', [AdminImpersonateController::class, 'start']);
+// Superadmin only. Impersonation stop is further down: that session belongs to the impersonated user.
+Route::group(['prefix' => '/admin/users/{user}', 'middleware' => 'admin:superadmin'], function () {
+    Route::post('/trust', [AdminUsersController::class, 'trust']);
+    Route::post('/approve-all', [AdminUsersController::class, 'approveAll']);
+    Route::post('/school-manager', [AdminUsersController::class, 'toggleSchoolManager']);
+    Route::patch('/username', [AdminUsersController::class, 'updateUsername']);
+    Route::post('/username-reviewed', [AdminUsersController::class, 'usernameReviewed']);
+    Route::post('/impersonate', [AdminImpersonateController::class, 'start']);
 });
 
 // Second-factor challenge — outside the admin group, which itself requires the proof this issues

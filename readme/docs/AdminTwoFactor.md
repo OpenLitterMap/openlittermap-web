@@ -209,7 +209,7 @@ IsAdmin
 ### Impersonation
 
 - **Start:** fresh proof required. Audit row with the real admin and the target. The proof is forgotten before `Auth::login($user)`.
-- **While impersonating** (`impersonating_from` in session): email change, password change and account deletion return 403 before any write.
+- **While impersonating** (`impersonating_from` in session): the admin is an observer. The `ObserveOnlyWhileImpersonating` middleware on the `api` group refuses every request that is not a read (403 `impersonating`), except stopping the impersonation and logging out. Only the account owner can change the account.
 - **Stop:** confirm the stored ID still holds `superadmin`, restore the admin, write an audit row. No proof is restored — the next admin request challenges again.
 
 ### Frontend

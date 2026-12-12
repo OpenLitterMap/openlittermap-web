@@ -177,8 +177,7 @@ const joined = computed(() =>
 );
 
 const openInQueue = () => {
-    adminStore.showQueueForUser(props.user.id);
-    router.push('/admin/queue');
+    router.push({ path: '/admin/queue', query: { user_id: props.user.id } });
 };
 
 const approveLabel = computed(() =>

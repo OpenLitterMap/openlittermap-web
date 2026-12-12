@@ -167,6 +167,7 @@ Built by a single developer over 17 years.
 - A photo with no `country_id` cannot be admin-approved (`TagsVerifiedByAdmin` requires one): `verify()` returns 422, edit-and-approve saves tags and leaves it pending, Approve All skips it
 - Admin feature tests sign in with `actingAsAdmin($user)` (seeds a valid two-factor proof), not `actingAs()`
 - `GET /api/leaderboard` adds an `account` object per entry for a web-session superadmin only. Never add account fields to the public entry shape
+- Impersonation is view only: `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. Do not add per-controller impersonation checks
 - Admin Users page keeps filters, sort and page in the URL; free-text search stays out of the URL (it may contain an email)
 - Photo deletion must reverse metrics first: call `MetricsService::deletePhoto()` BEFORE `$photo->delete()`
 - Consistent API field naming: all list/leaderboard endpoints use `total_tags`, `total_images`, `total_members`, `created_at`, `updated_at` — never `total_litter`, `tags`, `photos`, `contributors`

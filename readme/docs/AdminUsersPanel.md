@@ -4,7 +4,7 @@
 
 ## Overview
 
-`/admin/users` is where an admin looks up any account, changes trust, moderates usernames, grants the school-manager role and starts impersonation. It is one page (`AdminUsers.vue`), one row component (`UserRow.vue`), one controller (`AdminUsersController`) and the shared stats endpoint (`AdminStatsController`).
+`/admin/users` is where an admin looks up any account, changes trust, moderates usernames, grants the school-manager role and starts impersonation. It is one page (`AdminUsers.vue`), one row component (`UserRow.vue`), one controller (`AdminUsersController`) and the shared stats endpoint (`AdminStatsController`). Impersonation is view only: while it lasts, every change is refused (see `AdminTwoFactor.md`).
 
 The panel works for finding one user by name. Its headline numbers are wrong, it can only filter by trust and flagged, and "pending" means four different things depending on where you look.
 
@@ -189,7 +189,7 @@ Fix bug 6 and stop. No stored counter. `users.verified` has no index; at 10,097 
 - Approve All awards admin XP once for the batch instead of once per photo, and loads only the columns it needs.
 - `IsAdmin` returns `role_required` (not `forbidden`) when an admin lacks the route's role, so the frontend does not treat it as lost admin access.
 - Frontend role checks go through one `hasRole` getter on the user store. `fetchStats` and `fetchPhotos` also ignore responses that started before access was lost.
-- Left alone: the impersonation route keeps its own inline superadmin check; `by_verification` in the stats endpoint is read by nothing and is the bulk of that endpoint's uncached cost (~440 ms locally), but removing it changes the response and its tests.
+- The impersonation route now sits in the superadmin route group (no inline check). The unused `queue_today`, `by_verification` and `by_country` stats were removed from the stats endpoint.
 
 ### After the implementation review (2026-12-11)
 
@@ -249,22 +249,9 @@ Open, not part of this branch's fixes:
 
 - **Single approval of a photo with no country:** `verify()` returns 422 before the update; `updateDelete()` saves the tags and leaves the photo pending (`approved: false`). Before, the photo was marked approved and the event then threw.
 - **Leaderboard query** drops the `photosCount` global scope (a photo count per entry that nothing read).
-- **Superseded (see below):** restricting the account details to one configured user ID was first not adopted. A superadmin can already see the same fields for every user in the Users panel, so a second superadmin gains nothing from the leaderboard. Revisit if a superadmin role is ever given to someone who should not see emails.
-
-### Owner-only leaderboard details (2026-12-12)
-
-- `viewerMaySeeAccounts()` now also requires the viewer's ID to equal `config('auth.owner_id')` (`ADMIN_OWNER_ID` in `.env`). Unset means nobody sees the details.
-- **Deploy step:** set `ADMIN_OWNER_ID` on production to the owner's user ID, then `php artisan config:cache`. Without it the feature is off.
-- Tests: a second superadmin gets no `account`; an unset owner ID gives nobody `account`.
 
 ### Queue: saved-but-not-approved photo (2026-12-12)
 
 - After "save edits", if the photo stays in the queue (no country), `AdminQueue.vue` re-reads its tags from the refreshed list. Before, the tags panel was left empty and a further edit could overwrite the saved tags.
 - A refused approval shows the server's message (e.g. no country) instead of the generic one.
 - Checked by reading the code and a build only; not reproduced in a browser (no local photo without a country).
-
-### Owner ID removed (2026-12-12)
-
-- `ADMIN_OWNER_ID` / `config('auth.owner_id')` removed at the owner's request. The leaderboard account details go to any superadmin on the session guard who passes the two-factor check, as first built. No deploy step is needed for it.
-- Reason: a superadmin already sees the same fields in the Users panel, and the setting silently disabled the feature when unset.
-

@@ -94,15 +94,36 @@ class AdminController extends Controller
             ], 422);
         }
 
-        // Atomic update — only affects photos not yet admin-approved and public
-        $affected = Photo::query()->awaitingAdminReview()->whereKey($photo->id)
-            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
+        $approved = $this->approve($photo);
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 
-        if ($affected > 0) {
-            $photo->refresh();
+        if ($approved) {
+            rewardXpToAdmin();
+        }
 
+        return response()->json([
+            'success' => true,
+            'approved' => $approved,
+        ]);
+    }
+
+    /**
+     * Approve a photo that is awaiting admin review, and announce it.
+     *
+     * The update is conditional, so a photo is only ever approved (and its event fired) once.
+     * A photo with no country stays pending: the event cannot carry it.
+     */
+    private function approve(Photo $photo): bool
+    {
+        if ($photo->country_id === null) {
+            return false;
+        }
+
+        $approved = Photo::query()->awaitingAdminReview()->whereKey($photo->id)
+            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]) === 1;
+
+        if ($approved) {
             event(new TagsVerifiedByAdmin(
                 $photo->id,
                 $photo->user_id,
@@ -111,14 +132,9 @@ class AdminController extends Controller
                 $photo->city_id,
                 $photo->team_id,
             ));
-
-            rewardXpToAdmin();
         }
 
-        return response()->json([
-            'success' => true,
-            'approved' => $affected > 0,
-        ]);
+        return $approved;
     }
 
     /**
@@ -184,25 +200,13 @@ class AdminController extends Controller
 
         $photo->refresh();
 
-        // Atomic approve — same pattern as verify(). A photo with no country keeps its new tags but stays pending.
-        $affected = Photo::query()->awaitingAdminReview()->whereKey($photo->id)->whereNotNull('country_id')
-            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
+        // First-time approval fires the event for metrics + Littercoin.
+        // A photo with no country keeps its new tags but stays pending.
+        $approved = $this->approve($photo);
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 
-        if ($affected > 0) {
-            // First-time approval — fire event for metrics + Littercoin
-            $photo->refresh();
-
-            event(new TagsVerifiedByAdmin(
-                $photo->id,
-                $photo->user_id,
-                $photo->country_id,
-                $photo->state_id,
-                $photo->city_id,
-                $photo->team_id,
-            ));
-        } elseif ($photo->is_public && $photo->processed_at !== null) {
+        if (! $approved && $photo->is_public && $photo->processed_at !== null) {
             // Re-tag of already-approved photo — update metrics directly
             // (no Littercoin reward on re-tag, only on first approval)
             $this->metricsService->processPhoto($photo);
@@ -212,7 +216,7 @@ class AdminController extends Controller
 
         return response()->json([
             'success' => true,
-            'approved' => $affected > 0,
+            'approved' => $approved,
             'photo' => $photo->fresh(),
         ]);
     }

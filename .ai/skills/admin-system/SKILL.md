@@ -62,6 +62,8 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 15. **Frontend store** (`stores/admin.js`): users and photos lists each apply only the latest request's response; a failed load clears the rows; approve toasts follow the response's `approved`, not `success`.
 16. **Docs.** `readme/docs/Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md` are tracked. Known gaps and production specifics go only in the gitignored `readme/docs/AdminLocal.md` (see `CLAUDE.md` → Admin Docs).
 
+**Impersonation is view only.** `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. Do not add per-controller impersonation checks.
+
 ## Patterns
 
 ### Approve flow
@@ -138,9 +140,6 @@ Photo::query()
 // GET /api/admin/stats — AdminStatsController (cached 60s)
 Cache::remember('admin:dashboard:stats', 60, function () {
     // queue_total: is_public=true, verified=VERIFIED, summary NOT NULL
-    // queue_today: same + created_at >= today
-    // by_verification: grouped by VerificationStatus enum labels
-    // by_country: top 20 countries with pending photos
     // total_users, users_today, flagged_usernames
 });
 ```

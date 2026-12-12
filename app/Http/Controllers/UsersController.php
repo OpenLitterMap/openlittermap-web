@@ -32,7 +32,7 @@ class UsersController extends Controller
         $email_changed = $request->email != $user->email;
 
         if ($email_changed) {
-            app(AdminTwoFactor::class)->ensureAccountChangeAllowed($user);
+            app(AdminTwoFactor::class)->ensureFresh($user);
         }
 
         $user->name = $request->name;
@@ -70,7 +70,7 @@ class UsersController extends Controller
 
         $user = Auth::user();
 
-        app(AdminTwoFactor::class)->ensureAccountChangeAllowed($user);
+        app(AdminTwoFactor::class)->ensureFresh($user);
 
         if (\Hash::check($request->input('oldpassword'), $user->password))
         {
