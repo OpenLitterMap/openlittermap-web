@@ -118,6 +118,7 @@ return [
 
     'middleware' => [
         'web',
+        \App\Http\Middleware\IsAdmin::class.':superadmin',
         Authorize::class,
     ],
 

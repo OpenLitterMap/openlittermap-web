@@ -19,14 +19,10 @@ use Illuminate\Support\Facades\Route;
 
 class AdminController extends Controller
 {
-    /**
-     * Apply IsAdmin middleware to all of these routes
-     */
     public function __construct(
         private MetricsService $metricsService,
         private AddTagsToPhotoAction $addTagsAction,
     ) {
-        $this->middleware('admin');
     }
 
     /**
@@ -91,9 +87,7 @@ class AdminController extends Controller
         }
 
         // Atomic update — only affects photos not yet admin-approved and public
-        $affected = Photo::where('id', $photo->id)
-            ->where('is_public', true)
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
+        $affected = Photo::query()->awaitingAdminReview()->whereKey($photo->id)
             ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
@@ -183,9 +177,7 @@ class AdminController extends Controller
         $photo->refresh();
 
         // Atomic approve — same pattern as verify()
-        $affected = Photo::where('id', $photo->id)
-            ->where('is_public', true)
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
+        $affected = Photo::query()->awaitingAdminReview()->whereKey($photo->id)
             ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
@@ -224,10 +216,8 @@ class AdminController extends Controller
     public function getCountriesWithPhotos(): Collection
     {
         $totalsQuery = Photo::query()
+            ->awaitingAdminReview()
             ->selectRaw('country_id, count(*) as total')
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-            ->where('is_public', true)
-            ->whereNotNull('summary')
             ->groupBy('country_id');
 
         // Using DB to avoid extra appended properties

@@ -21,6 +21,7 @@
         <server name="QUEUE_CONNECTION" value="sync" />
         <server name="SESSION_DRIVER" value="array" />
         <server name="TELESCOPE_ENABLED" value="false" />
+        <server name="ADMIN_2FA_ENFORCED" value="true" />
         <server name="BROADCAST_DRIVER" value="null" />
         <env name="REDIS_DB" value="2" force="true" />
         <server name="REDIS_DB" value="2" force="true" />

@@ -8,6 +8,7 @@ use App\Models\Litter\Tags\Materials;
 use App\Models\Photo;
 use App\Models\Users\User;
 use App\Observers\PhotoObserver;
+use App\Services\Auth\AdminTwoFactor;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
@@ -46,7 +47,7 @@ class AppServiceProvider extends ServiceProvider
         Cashier::useCustomerModel(User::class);
 
         Gate::define('viewPulse', function (User $user) {
-            return $user->hasRole('superadmin');
+            return $user->hasRole('superadmin') && app(AdminTwoFactor::class)->passes($user);
         });
 
         RateLimiter::for('ses-emails', function () {

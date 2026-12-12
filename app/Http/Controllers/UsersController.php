@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Users\User;
+use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +18,6 @@ class UsersController extends Controller
      * Update the users name, username and email.
      *
      * @deprecated Use POST /api/settings/update with key/value pairs instead.
-     *             This endpoint does not flag username changes for admin review.
      */
     public function details (Request $request)
     {
@@ -29,14 +29,17 @@ class UsersController extends Controller
             'username' => ['required', 'min:3', 'max:75', Rule::unique('users')->ignore($user->id)]
         ]);
 
-        $email_changed = false;
+        $email_changed = $request->email != $user->email;
+
+        if ($email_changed) {
+            app(AdminTwoFactor::class)->ensureAccountChangeAllowed($user);
+        }
 
         $user->name = $request->name;
         $user->username = $request->username;
 
-        if ($request->email != $user->email)
+        if ($email_changed)
         {
-            $email_changed = true;
             $user->email = $request->email;
             // todo
             // $user->verified = 0;
@@ -45,6 +48,10 @@ class UsersController extends Controller
         }
 
         $user->save();
+
+        if ($user->wasChanged('username')) {
+            $user->flagUsernameForReview();
+        }
 
         /* If email_changed, we need to tell the user to verify their new email address */
         return ['message' => 'success', 'email_changed' => $email_changed];
@@ -62,6 +69,8 @@ class UsersController extends Controller
         ]);
 
         $user = Auth::user();
+
+        app(AdminTwoFactor::class)->ensureAccountChangeAllowed($user);
 
         if (\Hash::check($request->input('oldpassword'), $user->password))
         {
@@ -110,9 +119,12 @@ class UsersController extends Controller
     /**
      * Log the user out
      */
-    public function logout ()
+    public function logout (Request $request)
     {
-        Auth::logout();
+        Auth::guard('web')->logout();
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
         return redirect('/');
     }

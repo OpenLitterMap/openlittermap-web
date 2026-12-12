@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 // Middleware
 import middlewarePipeline from './middleware/middlewarePipeline';
 import auth from './middleware/auth';
+import admin from './middleware/admin';
 import onboarding from './middleware/onboarding';
 import onboardingNotCompleted from './middleware/onboardingNotCompleted';
 
@@ -230,7 +231,7 @@ const routes = [
         name: 'AdminRedis',
         component: Redis,
         meta: {
-            middleware: [auth],
+            middleware: [admin],
         },
     },
     {
@@ -238,7 +239,7 @@ const routes = [
         name: 'AdminQueue',
         component: AdminQueue,
         meta: {
-            middleware: [auth],
+            middleware: [admin],
         },
     },
     {
@@ -246,7 +247,7 @@ const routes = [
         name: 'AdminUsers',
         component: AdminUsers,
         meta: {
-            middleware: [auth],
+            middleware: [admin],
         },
     },
 ];

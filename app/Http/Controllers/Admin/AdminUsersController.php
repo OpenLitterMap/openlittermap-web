@@ -5,77 +5,94 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\VerificationStatus;
 use App\Events\TagsVerifiedByAdmin;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ListUsersRequest;
 use App\Http\Requests\Admin\UpdateUsernameRequest;
 use App\Mail\SchoolManagerInvite;
+use App\Models\AdminActionLog;
 use App\Models\Photo;
 use App\Models\Users\User;
+use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 
 class AdminUsersController extends Controller
 {
-    public function __construct()
+    /** Mirrored in UserRow.vue for the button label. */
+    private const APPROVE_ALL_LIMIT = 500;
+
+    public function __construct(private AdminTwoFactor $twoFactor)
     {
-        $this->middleware('admin');
     }
 
     /**
      * List users with search, sort, filter, and pagination.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListUsersRequest $request): JsonResponse
     {
-        $request->validate([
-            'search' => 'nullable|string|max:255',
-            'sort_by' => 'nullable|in:created_at,photos_count,xp',
-            'sort_dir' => 'nullable|in:asc,desc',
-            'trust_filter' => 'nullable|in:all,trusted,untrusted',
-            'flagged' => 'nullable|in:true,false,1,0',
-            'per_page' => 'nullable|integer|min:1|max:100',
-            'page' => 'nullable|integer|min:1',
-        ]);
-
-        $sortBy = $request->input('sort_by', 'created_at');
-        $sortDir = $request->input('sort_dir', 'desc');
-        $perPage = min((int) ($request->per_page ?? 25), 100);
+        // Empty query values arrive as null, so a default passed to input() would not apply.
+        $sortBy = $request->input('sort_by') ?? 'created_at';
+        $sortDir = $request->input('sort_dir') ?? 'desc';
+        $pending = fn ($q) => $q->awaitingAdminReview();
 
         $query = User::query()
-            ->withCount(['photos', 'photos as pending_photos_count' => function ($q) {
-                $q->where('is_public', true)
-                    ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value);
-            }])
+            ->withoutGlobalScope('photosCount')
+            ->without('team')
+            ->withCount(['photos', 'photos as pending_photos_count' => $pending])
             ->with('roles:id,name');
 
-        // Search by name, username, or email
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%")
-                    ->orWhere('username', 'LIKE', "%{$search}%")
-                    ->orWhere('email', 'LIKE', "%{$search}%");
+        if ($request->filled('search')) {
+            $like = '%'.addcslashes($request->input('search'), '%_\\').'%';
+
+            $query->where(function ($q) use ($like) {
+                $q->where('name', 'LIKE', $like)
+                    ->orWhere('username', 'LIKE', $like)
+                    ->orWhere('email', 'LIKE', $like);
             });
         }
 
-        // Trust filter
-        $trustFilter = $request->input('trust_filter', 'all');
-        if ($trustFilter === 'trusted') {
-            $query->where('verification_required', false);
-        } elseif ($trustFilter === 'untrusted') {
-            $query->where('verification_required', true);
+        $trustFilter = $request->input('trust_filter');
+
+        if (in_array($trustFilter, ['trusted', 'untrusted'], true)) {
+            $query->where('verification_required', $trustFilter === 'untrusted');
         }
 
-        // Flagged usernames filter
-        if ($request->has('flagged') && $request->input('flagged')) {
+        if ($request->boolean('flagged')) {
             $query->where('username_flagged', true);
         }
 
-        // Sorting
-        if ($sortBy === 'photos_count') {
-            $query->orderBy('photos_count', $sortDir);
-        } else {
-            $query->orderBy($sortBy, $sortDir);
+        if ($request->boolean('has_pending')) {
+            $query->whereHas('photos', $pending);
         }
 
-        $paginated = $query->paginate($perPage);
+        if ($request->filled('verified')) {
+            $query->where('verified', $request->boolean('verified'));
+        }
+
+        if ($request->filled('has_photos')) {
+            // A count comparison, not EXISTS: MySQL materialises every photo for the EXISTS form.
+            $query->has('photos', $request->boolean('has_photos') ? '>' : '=', 0);
+        }
+
+        if ($role = $request->input('role')) {
+            $role === 'none'
+                ? $query->doesntHave('roles')
+                : $query->whereHas('roles', fn ($q) => $q->where('name', $role));
+        }
+
+        if ($from = $request->input('joined_from')) {
+            $query->where('created_at', '>=', Carbon::parse($from)->startOfDay());
+        }
+
+        if ($to = $request->input('joined_to')) {
+            $query->where('created_at', '<=', Carbon::parse($to)->endOfDay());
+        }
+
+        $paginated = $query
+            ->orderBy($sortBy, $sortDir)
+            ->orderBy('users.id', $sortDir)
+            ->paginate((int) ($request->input('per_page') ?? 25));
 
         $paginated->through(function (User $user) {
             return [
@@ -108,9 +125,7 @@ class AdminUsersController extends Controller
      */
     public function trust(Request $request, User $user): JsonResponse
     {
-        if (! auth()->user()->hasRole('superadmin')) {
-            return response()->json(['message' => 'Superadmin role required.'], 403);
-        }
+        $this->twoFactor->ensureFresh(auth()->user());
 
         $request->validate([
             'trusted' => 'required|boolean',
@@ -119,8 +134,7 @@ class AdminUsersController extends Controller
         $trusted = $request->boolean('trusted');
         $user->update(['verification_required' => ! $trusted]);
 
-        // Note: logAdminAction() requires a Photo (photo_id NOT NULL in admin_verification_logs).
-        // Trust actions target users, not photos. Audit log for user actions is a future schema change.
+        AdminActionLog::record('user.trust_changed', $user->id, ['trusted' => $trusted], auth()->id());
 
         return response()->json([
             'user_id' => $user->id,
@@ -132,33 +146,24 @@ class AdminUsersController extends Controller
     /**
      * Approve all pending public photos for a user.
      *
-     * Superadmin only. Max 500 per call.
+     * Superadmin only. Approves what the queue lists for this user, up to the limit per call.
      * Fires TagsVerifiedByAdmin per approved photo.
      */
-    public function approveAll(Request $request, User $user): JsonResponse
+    public function approveAll(User $user): JsonResponse
     {
-        if (! auth()->user()->hasRole('superadmin')) {
-            return response()->json(['message' => 'Superadmin role required.'], 403);
-        }
+        $this->twoFactor->ensureFresh(auth()->user());
 
-        $photos = Photo::where('user_id', $user->id)
-            ->where('is_public', true)
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-            ->whereNotNull('summary')
-            ->limit(500)
-            ->get();
-
+        $pending = Photo::query()->awaitingAdminReview()->where('user_id', $user->id);
         $approvedCount = 0;
 
+        $photos = (clone $pending)->limit(self::APPROVE_ALL_LIMIT)
+            ->get(['id', 'user_id', 'country_id', 'state_id', 'city_id', 'team_id']);
+
         foreach ($photos as $photo) {
-            $affected = Photo::where('id', $photo->id)
-                ->where('is_public', true)
-                ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
+            $affected = (clone $pending)->whereKey($photo->id)
                 ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
 
             if ($affected > 0) {
-                $photo->refresh();
-
                 event(new TagsVerifiedByAdmin(
                     $photo->id,
                     $photo->user_id,
@@ -168,13 +173,19 @@ class AdminUsersController extends Controller
                     $photo->team_id,
                 ));
 
-                rewardXpToAdmin();
                 $approvedCount++;
             }
         }
 
+        if ($approvedCount > 0) {
+            rewardXpToAdmin($approvedCount);
+        }
+
+        AdminActionLog::record('user.photos_approved', $user->id, ['approved' => $approvedCount], auth()->id());
+
         return response()->json([
             'approved_count' => $approvedCount,
+            'remaining' => $pending->count(),
         ]);
     }
 
@@ -185,9 +196,7 @@ class AdminUsersController extends Controller
      */
     public function toggleSchoolManager(Request $request, User $user): JsonResponse
     {
-        if (! auth()->user()->hasRole('superadmin')) {
-            return response()->json(['message' => 'Superadmin role required.'], 403);
-        }
+        $this->twoFactor->ensureFresh(auth()->user());
 
         $request->validate([
             'enabled' => 'required|boolean',
@@ -206,6 +215,8 @@ class AdminUsersController extends Controller
         } else {
             $user->removeRole('school_manager');
         }
+
+        AdminActionLog::record('user.school_manager_changed', $user->id, ['enabled' => $enabled], auth()->id());
 
         return response()->json([
             'user_id' => $user->id,
@@ -228,12 +239,41 @@ class AdminUsersController extends Controller
             'username_flagged' => false,
         ]);
 
-        // Note: logAdminAction() requires a Photo — user-target audit is a future schema change.
+        AdminActionLog::record(
+            'user.username_changed',
+            $user->id,
+            ['from' => $oldUsername, 'to' => $user->username],
+            auth()->id()
+        );
 
         return response()->json([
             'user_id' => $user->id,
             'username' => $user->username,
             'previous_username' => $oldUsername,
         ]);
+    }
+
+    /**
+     * Accept a flagged username as it stands.
+     *
+     * Superadmin only. Clears the flag only if the username is still, to the letter, the one the admin saw.
+     */
+    public function usernameReviewed(Request $request, User $user): JsonResponse
+    {
+        $username = $request->validate(['username' => 'required|string'])['username'];
+
+        $cleared = User::withoutGlobalScopes()
+            ->whereKey($user->id)
+            ->where('username_flagged', true)
+            ->whereRaw('BINARY username = ?', [$username])
+            ->update(['username_flagged' => false]);
+
+        if ($cleared === 0) {
+            return response()->json(['message' => 'This username has changed. Please review it again.'], 409);
+        }
+
+        AdminActionLog::record('user.username_reviewed', $user->id, ['username' => $username], auth()->id());
+
+        return response()->json(['user_id' => $user->id, 'username_flagged' => false]);
     }
 }

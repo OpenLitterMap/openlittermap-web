@@ -11,6 +11,7 @@ use App\Models\Cleanups\Cleanup;
 use App\Models\AdminVerificationLog;
 use App\Http\Controllers\Controller;
 use App\Payment;
+use App\Services\Auth\AdminTwoFactor;
 use App\Services\Redis\RedisKeys;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,6 +32,8 @@ class DeleteAccountController extends Controller
     public function __invoke(Request $request)
     {
         $user = Auth::user();
+
+        app(AdminTwoFactor::class)->ensureAccountChangeAllowed($user);
 
         if (! Hash::check($request->password, $user->password)) {
             return [

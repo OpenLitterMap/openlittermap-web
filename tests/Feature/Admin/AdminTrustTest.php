@@ -7,6 +7,7 @@ use App\Events\TagsVerifiedByAdmin;
 use App\Models\Location\Country;
 use App\Models\Location\State;
 use App\Models\Photo;
+use App\Models\AdminActionLog;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
@@ -54,7 +55,7 @@ class AdminTrustTest extends TestCase
 
     public function test_superadmin_can_trust_user(): void
     {
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/trust", [
                 'trusted' => true,
             ]);
@@ -71,7 +72,7 @@ class AdminTrustTest extends TestCase
     {
         $this->regularUser->update(['verification_required' => false]);
 
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/trust", [
                 'trusted' => false,
             ]);
@@ -85,7 +86,7 @@ class AdminTrustTest extends TestCase
 
     public function test_admin_cannot_toggle_trust(): void
     {
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/trust", [
                 'trusted' => true,
             ])
@@ -101,7 +102,7 @@ class AdminTrustTest extends TestCase
             ->postJson("/api/admin/users/{$this->regularUser->id}/trust", [
                 'trusted' => true,
             ])
-            ->assertRedirect('/');
+            ->assertForbidden();
     }
 
     public function test_trust_does_not_retroactively_approve_photos(): void
@@ -117,7 +118,7 @@ class AdminTrustTest extends TestCase
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
         ]);
 
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/trust", [
                 'trusted' => true,
             ])
@@ -147,7 +148,7 @@ class AdminTrustTest extends TestCase
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
         ]);
 
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all");
 
         $response->assertOk()
@@ -187,7 +188,7 @@ class AdminTrustTest extends TestCase
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
         ]);
 
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all");
 
         $response->assertOk()
@@ -209,7 +210,7 @@ class AdminTrustTest extends TestCase
             'summary' => null,
         ]);
 
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all");
 
         $response->assertOk()
@@ -231,7 +232,7 @@ class AdminTrustTest extends TestCase
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
         ]);
 
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all");
 
         $response->assertOk()
@@ -242,7 +243,7 @@ class AdminTrustTest extends TestCase
 
     public function test_admin_cannot_approve_all(): void
     {
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
             ->assertForbidden();
     }
@@ -260,11 +261,96 @@ class AdminTrustTest extends TestCase
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
         ]);
 
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
             ->assertOk()
             ->assertJsonPath('approved_count', 2);
 
         Event::assertDispatched(TagsVerifiedByAdmin::class, 2);
+    }
+
+    private function pendingPhoto(array $attributes = []): Photo
+    {
+        return Photo::factory()->awaitingAdminReview()->create($attributes + [
+            'user_id' => $this->regularUser->id,
+            'country_id' => $this->country->id,
+            'state_id' => $this->state->id,
+        ]);
+    }
+
+    public function test_approve_all_reports_remaining_and_is_audited(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $this->pendingPhoto();
+        $this->pendingPhoto();
+
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
+            ->assertOk()
+            ->assertJsonPath('approved_count', 2)
+            ->assertJsonPath('remaining', 0);
+
+        $this->assertDatabaseHas('admin_action_logs', [
+            'action' => 'user.photos_approved',
+            'admin_id' => $this->superadmin->id,
+            'target_user_id' => $this->regularUser->id,
+        ]);
+    }
+
+    public function test_approve_all_stops_at_the_limit(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $xpBefore = (int) $this->superadmin->xp;
+
+        Photo::factory()->awaitingAdminReview()->count(501)->create([
+            'user_id' => $this->regularUser->id,
+            'country_id' => $this->country->id,
+            'state_id' => $this->state->id,
+        ]);
+
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
+            ->assertOk()
+            ->assertJsonPath('approved_count', 500)
+            ->assertJsonPath('remaining', 1);
+
+        Event::assertDispatched(TagsVerifiedByAdmin::class, 500);
+        $this->assertSame($xpBefore + 500, (int) $this->superadmin->fresh()->xp);
+        $this->assertSame(
+            ['approved' => 500],
+            AdminActionLog::where('action', 'user.photos_approved')->sole()->meta
+        );
+    }
+
+    public function test_approve_all_skips_photos_the_queue_hides(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $photo = $this->pendingPhoto();
+        $this->regularUser->update(['prevent_others_tagging_my_photos' => true]);
+
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
+            ->assertOk()
+            ->assertJsonPath('approved_count', 0);
+
+        $this->assertSame(VerificationStatus::UNVERIFIED, $photo->fresh()->verified);
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+    }
+
+    public function test_approve_all_needs_a_fresh_code(): void
+    {
+        $photo = $this->pendingPhoto();
+
+        $this->actingAsAdmin($this->superadmin);
+        $this->travel(16)->minutes();
+
+        $this->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'two_factor_fresh_required');
+
+        $this->assertSame(VerificationStatus::UNVERIFIED, $photo->fresh()->verified);
     }
 }

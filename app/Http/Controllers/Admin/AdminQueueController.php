@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\VerificationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Photo;
 use Illuminate\Http\JsonResponse;
@@ -10,22 +9,12 @@ use Illuminate\Http\Request;
 
 class AdminQueueController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('admin');
-    }
-
     public function __invoke(Request $request): JsonResponse
     {
         $perPage = min((int) ($request->per_page ?? 20), 50);
 
-        // TODO: Delete all photos from user 5292 then remove this exclusion
         $query = Photo::query()
-            ->where('is_public', true)
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-            ->whereNotNull('summary')
-            ->where('user_id', '!=', 5292)
-            ->whereHas('user', fn ($q) => $q->where('prevent_others_tagging_my_photos', false))
+            ->awaitingAdminReview()
             ->with([
                 'user:id,name,username',
                 'countryRelation:id,country,shortcode',
@@ -71,11 +60,7 @@ class AdminQueueController extends Controller
         });
 
         // Total pending count (unfiltered)
-        $totalPending = Photo::query()
-            ->where('is_public', true)
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-            ->whereNotNull('summary')
-            ->count();
+        $totalPending = Photo::query()->awaitingAdminReview()->count();
 
         return response()->json([
             'success' => true,

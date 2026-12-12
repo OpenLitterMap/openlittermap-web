@@ -12,11 +12,6 @@ use Illuminate\Support\Facades\DB;
 
 class AdminStatsController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('admin');
-    }
-
     /**
      * Dashboard stats for the admin panel.
      *
@@ -28,14 +23,9 @@ class AdminStatsController extends Controller
             $today = now()->startOfDay();
 
             // Queue totals — public photos awaiting admin approval
-            $queueTotal = Photo::where('is_public', true)
-                ->where('verified', VerificationStatus::VERIFIED->value)
-                ->whereNotNull('summary')
-                ->count();
+            $queueTotal = Photo::query()->awaitingAdminReview()->count();
 
-            $queueToday = Photo::where('is_public', true)
-                ->where('verified', VerificationStatus::VERIFIED->value)
-                ->whereNotNull('summary')
+            $queueToday = Photo::query()->awaitingAdminReview()
                 ->where('created_at', '>=', $today)
                 ->count();
 
@@ -53,9 +43,7 @@ class AdminStatsController extends Controller
                 ->all();
 
             // Top 20 countries by pending photos
-            $byCountry = Photo::where('is_public', true)
-                ->where('verified', VerificationStatus::VERIFIED->value)
-                ->whereNotNull('summary')
+            $byCountry = Photo::query()->awaitingAdminReview()
                 ->join('countries', 'photos.country_id', '=', 'countries.id')
                 ->select('countries.country', DB::raw('COUNT(*) as count'))
                 ->groupBy('countries.country')
@@ -77,6 +65,10 @@ class AdminStatsController extends Controller
                 'total_users' => $totalUsers,
                 'users_today' => $usersToday,
                 'flagged_usernames' => $flaggedUsernames,
+                'users_last_7_days' => User::where('created_at', '>=', now()->subDays(7)->startOfDay())->count(),
+                'users_last_30_days' => User::where('created_at', '>=', now()->subDays(30)->startOfDay())->count(),
+                'unverified_users' => User::where('verified', false)->count(),
+                'users_with_pending' => User::whereHas('photos', fn ($q) => $q->awaitingAdminReview())->count(),
             ];
         });
 

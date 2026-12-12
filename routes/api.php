@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AdminImpersonateController;
 use App\Http\Controllers\Admin\AdminQueueController;
 use App\Http\Controllers\Admin\AdminResetTagsController;
 use App\Http\Controllers\Admin\AdminStatsController;
+use App\Http\Controllers\Admin\AdminTwoFactorController;
 use App\Http\Controllers\Admin\AdminUsersController;
 use App\Http\Controllers\Admin\FindPhotoByIdController;
 use App\Http\Controllers\Admin\GetNextImageToVerifyController;
@@ -389,13 +390,23 @@ Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function () {
 
     // User management
     Route::get('/users', [AdminUsersController::class, 'index']);
-    Route::post('/users/{user}/trust', [AdminUsersController::class, 'trust']);
-    Route::post('/users/{user}/approve-all', [AdminUsersController::class, 'approveAll']);
-    Route::post('/users/{user}/school-manager', [AdminUsersController::class, 'toggleSchoolManager']);
-    Route::patch('/users/{user}/username', [AdminUsersController::class, 'updateUsername']);
+
+    Route::middleware('admin:superadmin')->group(function () {
+        Route::post('/users/{user}/trust', [AdminUsersController::class, 'trust']);
+        Route::post('/users/{user}/approve-all', [AdminUsersController::class, 'approveAll']);
+        Route::post('/users/{user}/school-manager', [AdminUsersController::class, 'toggleSchoolManager']);
+        Route::patch('/users/{user}/username', [AdminUsersController::class, 'updateUsername']);
+        Route::post('/users/{user}/username-reviewed', [AdminUsersController::class, 'usernameReviewed']);
+    });
 
     // Impersonation (start requires admin middleware — stop is below, outside this group)
     Route::post('/users/{user}/impersonate', [AdminImpersonateController::class, 'start']);
+});
+
+// Second-factor challenge — outside the admin group, which itself requires the proof this issues
+Route::prefix('/admin/two-factor')->middleware('auth:web')->group(function () {
+    Route::get('/status', [AdminTwoFactorController::class, 'status']);
+    Route::post('/challenge', [AdminTwoFactorController::class, 'challenge']);
 });
 
 // Impersonate stop — outside admin group since session is the impersonated user

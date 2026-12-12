@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
 
 class ApiSettingsController extends Controller
 {
@@ -149,6 +149,10 @@ class ApiSettingsController extends Controller
             ], 422);
         }
 
+        if ($key === 'email' && $value !== $user->email) {
+            app(AdminTwoFactor::class)->ensureAccountChangeAllowed($user);
+        }
+
         // Unique checks for name/email/username
         if (in_array($key, ['email', 'username'])) {
             $exists = \App\Models\Users\User::where($key, $value)
@@ -165,12 +169,11 @@ class ApiSettingsController extends Controller
 
         $user->$key = $value;
 
-        // Flag username for admin review when user changes it
-        if ($key === 'username') {
-            $user->username_flagged = true;
-        }
-
         $user->save();
+
+        if ($user->wasChanged('username')) {
+            $user->flagUsernameForReview();
+        }
 
         return response()->json(['success' => true]);
     }

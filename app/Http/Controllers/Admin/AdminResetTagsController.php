@@ -15,7 +15,6 @@ class AdminResetTagsController extends Controller
     public function __construct(
         private MetricsService $metricsService,
     ) {
-        $this->middleware('admin');
     }
 
     /**

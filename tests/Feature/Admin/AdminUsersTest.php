@@ -65,7 +65,7 @@ class AdminUsersTest extends TestCase
 
     public function test_admin_can_list_users(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users');
 
         $response->assertOk()
@@ -75,7 +75,7 @@ class AdminUsersTest extends TestCase
 
     public function test_response_includes_expected_fields(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users');
 
         $response->assertOk();
@@ -98,7 +98,7 @@ class AdminUsersTest extends TestCase
     {
         Photo::factory()->count(3)->create(['user_id' => $this->userA->id]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users');
 
         $userData = collect($response->json('users.data'))
@@ -109,11 +109,20 @@ class AdminUsersTest extends TestCase
 
     public function test_includes_pending_photos_count(): void
     {
-        // 2 pending public photos
-        Photo::factory()->count(2)->create([
+        // 2 pending public photos, one at each status below admin approval
+        foreach ([VerificationStatus::UNVERIFIED, VerificationStatus::VERIFIED] as $status) {
+            Photo::factory()->awaitingAdminReview()->create([
+                'user_id' => $this->userA->id,
+                'verified' => $status->value,
+            ]);
+        }
+
+        // 1 untagged photo — nothing to approve, so not pending
+        Photo::factory()->create([
             'user_id' => $this->userA->id,
             'is_public' => true,
-            'verified' => VerificationStatus::VERIFIED->value,
+            'verified' => VerificationStatus::UNVERIFIED->value,
+            'summary' => null,
         ]);
 
         // 1 approved photo — should NOT count as pending
@@ -130,7 +139,7 @@ class AdminUsersTest extends TestCase
             'verified' => VerificationStatus::VERIFIED->value,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users');
 
         $userData = collect($response->json('users.data'))
@@ -143,7 +152,7 @@ class AdminUsersTest extends TestCase
 
     public function test_search_by_name(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?search=Alice');
 
         $response->assertOk()
@@ -153,7 +162,7 @@ class AdminUsersTest extends TestCase
 
     public function test_search_by_username(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?search=bob-jones');
 
         $response->assertOk()
@@ -163,7 +172,7 @@ class AdminUsersTest extends TestCase
 
     public function test_search_by_email(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?search=charlie@example');
 
         $response->assertOk()
@@ -174,7 +183,7 @@ class AdminUsersTest extends TestCase
 
     public function test_filter_trusted_users(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?trust_filter=trusted');
 
         $response->assertOk();
@@ -187,7 +196,7 @@ class AdminUsersTest extends TestCase
 
     public function test_filter_untrusted_users(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?trust_filter=untrusted');
 
         $response->assertOk();
@@ -202,7 +211,7 @@ class AdminUsersTest extends TestCase
 
     public function test_sort_by_xp_desc(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?sort_by=xp&sort_dir=desc');
 
         $response->assertOk();
@@ -216,7 +225,7 @@ class AdminUsersTest extends TestCase
         Photo::factory()->count(5)->create(['user_id' => $this->userC->id]);
         Photo::factory()->count(2)->create(['user_id' => $this->userA->id]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?sort_by=photos_count&sort_dir=desc');
 
         $response->assertOk();
@@ -227,7 +236,7 @@ class AdminUsersTest extends TestCase
 
     public function test_sort_by_created_at_asc(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?sort_by=created_at&sort_dir=asc');
 
         $response->assertOk();
@@ -240,7 +249,7 @@ class AdminUsersTest extends TestCase
 
     public function test_pagination_works(): void
     {
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->getJson('/api/admin/users?per_page=2&page=1');
 
         $response->assertOk()
@@ -250,17 +259,17 @@ class AdminUsersTest extends TestCase
 
     // ─── Auth ────────────────────────────────────────────
 
-    public function test_non_admin_gets_redirected(): void
+    public function test_non_admin_is_forbidden(): void
     {
         $this->actingAs($this->userA)
             ->getJson('/api/admin/users')
-            ->assertRedirect('/');
+            ->assertForbidden();
     }
 
-    public function test_unauthenticated_gets_redirected(): void
+    public function test_guest_is_unauthorized(): void
     {
         $this->getJson('/api/admin/users')
-            ->assertRedirect('/');
+            ->assertUnauthorized();
     }
 
     // ─── School manager role ─────────────────────────────
@@ -272,7 +281,7 @@ class AdminUsersTest extends TestCase
 
         $this->assertFalse($this->userA->hasRole('school_manager'));
 
-        $response = $this->actingAs($superadmin)
+        $response = $this->actingAsAdmin($superadmin)
             ->postJson("/api/admin/users/{$this->userA->id}/school-manager", [
                 'enabled' => true,
             ]);
@@ -290,7 +299,7 @@ class AdminUsersTest extends TestCase
 
         $this->userA->update(['remaining_teams' => 0]);
 
-        $this->actingAs($superadmin)
+        $this->actingAsAdmin($superadmin)
             ->postJson("/api/admin/users/{$this->userA->id}/school-manager", [
                 'enabled' => true,
             ])
@@ -307,7 +316,7 @@ class AdminUsersTest extends TestCase
         Role::firstOrCreate(['name' => 'school_manager', 'guard_name' => 'web']);
         $this->userA->assignRole('school_manager');
 
-        $response = $this->actingAs($superadmin)
+        $response = $this->actingAsAdmin($superadmin)
             ->postJson("/api/admin/users/{$this->userA->id}/school-manager", [
                 'enabled' => false,
             ]);
@@ -320,7 +329,7 @@ class AdminUsersTest extends TestCase
 
     public function test_non_superadmin_cannot_toggle_school_manager(): void
     {
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson("/api/admin/users/{$this->userA->id}/school-manager", [
                 'enabled' => true,
             ])
@@ -334,7 +343,7 @@ class AdminUsersTest extends TestCase
         $superadmin = User::factory()->create();
         $superadmin->assignRole('superadmin');
 
-        $this->actingAs($superadmin)
+        $this->actingAsAdmin($superadmin)
             ->postJson("/api/admin/users/{$this->userA->id}/school-manager", [
                 'enabled' => true,
             ])
@@ -356,12 +365,145 @@ class AdminUsersTest extends TestCase
         Role::firstOrCreate(['name' => 'school_manager', 'guard_name' => 'web']);
         $this->userA->assignRole('school_manager');
 
-        $this->actingAs($superadmin)
+        $this->actingAsAdmin($superadmin)
             ->postJson("/api/admin/users/{$this->userA->id}/school-manager", [
                 'enabled' => false,
             ])
             ->assertOk();
 
         Mail::assertNothingQueued();
+    }
+
+    // ─── Filters ─────────────────────────────────────────
+
+    /**
+     * @return array<int, int>
+     */
+    private function listedIds(string $query): array
+    {
+        return $this->actingAsAdmin($this->admin)
+            ->getJson('/api/admin/users?'.$query)
+            ->assertOk()
+            ->json('users.data.*.id');
+    }
+
+    private function pendingPhotoFor(User $user): Photo
+    {
+        return Photo::factory()->awaitingAdminReview()->create(['user_id' => $user->id]);
+    }
+
+    public function test_flagged_false_does_not_filter(): void
+    {
+        $this->userA->update(['username_flagged' => true]);
+
+        $this->assertCount(4, $this->listedIds('flagged=false'));
+        $this->assertSame([$this->userA->id], $this->listedIds('flagged=true'));
+    }
+
+    public function test_filter_by_role(): void
+    {
+        $this->assertSame([$this->admin->id], $this->listedIds('role=admin'));
+        $this->assertEqualsCanonicalizing(
+            [$this->userA->id, $this->userB->id, $this->userC->id],
+            $this->listedIds('role=none')
+        );
+        $this->assertSame([], $this->listedIds('role=helper'));
+    }
+
+    public function test_filter_by_account_verified(): void
+    {
+        User::query()->update(['verified' => true]);
+        $this->userC->update(['verified' => false]);
+
+        $this->assertSame([$this->userC->id], $this->listedIds('verified=false'));
+        $this->assertNotContains($this->userC->id, $this->listedIds('verified=true'));
+    }
+
+    public function test_filter_by_has_photos_ignores_deleted_photos(): void
+    {
+        Photo::factory()->create(['user_id' => $this->userA->id]);
+        Photo::factory()->create(['user_id' => $this->userB->id])->delete();
+
+        $this->assertSame([$this->userA->id], $this->listedIds('has_photos=true'));
+        $this->assertContains($this->userB->id, $this->listedIds('has_photos=false'));
+        $this->assertNotContains($this->userA->id, $this->listedIds('has_photos=false'));
+    }
+
+    public function test_filter_and_sort_by_pending(): void
+    {
+        $this->pendingPhotoFor($this->userA);
+        $this->pendingPhotoFor($this->userC);
+        $this->pendingPhotoFor($this->userC);
+
+        $this->assertEqualsCanonicalizing([$this->userA->id, $this->userC->id], $this->listedIds('has_pending=true'));
+        $this->assertSame(
+            [$this->userC->id, $this->userA->id],
+            array_slice($this->listedIds('sort_by=pending_photos_count&sort_dir=desc'), 0, 2)
+        );
+    }
+
+    public function test_pending_count_follows_the_queue_exclusions(): void
+    {
+        $this->pendingPhotoFor($this->userA);
+        $this->userA->update(['prevent_others_tagging_my_photos' => true]);
+
+        $this->assertSame([], $this->listedIds('has_pending=true'));
+
+        $listed = $this->actingAsAdmin($this->admin)->getJson('/api/admin/users?per_page=100')->json('users.data');
+        $this->assertSame(0, collect($listed)->firstWhere('id', $this->userA->id)['pending_photos']);
+    }
+
+    public function test_filter_by_joined_range_is_inclusive(): void
+    {
+        $this->assertSame([$this->userC->id], $this->listedIds('joined_from=2025-02-01&joined_to=2025-03-01'));
+    }
+
+    public function test_search_treats_wildcards_literally(): void
+    {
+        $this->assertSame([], $this->listedIds('search=_'));
+        $this->assertSame([], $this->listedIds('search=%25'));
+    }
+
+    public function test_pages_do_not_overlap_when_the_sort_column_ties(): void
+    {
+        User::query()->update(['xp' => 0]);
+
+        $first = $this->listedIds('sort_by=xp&per_page=2&page=1');
+        $second = $this->listedIds('sort_by=xp&per_page=2&page=2');
+
+        $this->assertCount(4, array_unique([...$first, ...$second]));
+
+        $ids = User::query()->orderBy('id')->pluck('id')->all();
+        $this->assertSame($ids, $this->listedIds('sort_by=xp&sort_dir=asc'));
+        $this->assertSame(array_reverse($ids), $this->listedIds('sort_by=xp&sort_dir=desc'));
+    }
+
+    public function test_empty_and_zero_query_values_do_not_widen_or_break_the_list(): void
+    {
+        $this->userA->update(['name' => 'Zed', 'username' => 'zed', 'email' => 'zed@example.com']);
+
+        $everyone = User::query()->count();
+        $containingZero = User::query()->get()
+            ->filter(fn (User $user) => str_contains($user->name.$user->username.$user->email, '0'))
+            ->pluck('id')->all();
+
+        $this->assertEqualsCanonicalizing($containingZero, $this->listedIds('search=0&per_page=100'));
+        $this->assertNotContains($this->userA->id, $containingZero);
+        $this->assertCount($everyone, $this->listedIds('trust_filter=&sort_dir=&sort_by=&search='));
+    }
+
+    public function test_an_inverted_joined_range_is_rejected(): void
+    {
+        $this->actingAsAdmin($this->admin)
+            ->getJson('/api/admin/users?joined_from=2025-03-01&joined_to=2025-02-01')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('joined_to');
+    }
+
+    public function test_unknown_filter_values_are_rejected(): void
+    {
+        $this->actingAsAdmin($this->admin)
+            ->getJson('/api/admin/users?role=owner')
+            ->assertStatus(422);
     }
 }
