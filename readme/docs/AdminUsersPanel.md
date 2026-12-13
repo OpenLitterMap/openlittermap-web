@@ -1,255 +1,148 @@
-# Admin Users Panel — Improvement Proposal
-
-**Status:** BUILT 2026-12-11 (bugs, filters, frontend). Detail panel still deferred. Originally a proposal, written 2026-12-11 against branch `admin/update-dashboard`; revised the same day after external review, with every review claim checked against the code and the local clone.
+# Admin Users Panel
 
 ## Overview
 
-`/admin/users` is where an admin looks up any account, changes trust, moderates usernames, grants the school-manager role and starts impersonation. It is one page (`AdminUsers.vue`), one row component (`UserRow.vue`), one controller (`AdminUsersController`) and the shared stats endpoint (`AdminStatsController`). Impersonation is view only: while it lasts, every change is refused (see `AdminTwoFactor.md`).
+`/admin/users` is where an admin finds an account and a superadmin acts on it: change trust, approve a user's pending photos, moderate a username, grant the school-manager role, or view the site as that user.
 
-The panel works for finding one user by name. Its headline numbers are wrong, it can only filter by trust and flagged, and "pending" means four different things depending on where you look.
+| Piece | File |
+|-------|------|
+| Page | `resources/js/views/Admin/AdminUsers.vue` |
+| Row | `resources/js/views/Admin/components/UserRow.vue` |
+| Store | `resources/js/stores/admin.js` |
+| List and actions | `app/Http/Controllers/Admin/AdminUsersController.php` |
+| List validation | `app/Http/Requests/Admin/ListUsersRequest.php` |
+| Stat cards | `app/Http/Controllers/Admin/AdminStatsController.php` |
 
-> **Every number in this document comes from the local database, which is an out-of-date and inaccurate copy of production.** Treat the counts and timings as illustrations of each bug, not as production figures. The bugs themselves are in the code and do not depend on the data. Re-measure on production before quoting any number or relying on a timing.
-
-Scale, measured on the local clone: 10,097 users, 536,978 photos. 8,496 users (84%) have no photos. 4,824 (48%) have the account `verified` flag off. 34 usernames are flagged.
-
-**Delivery:** one release containing the bug fixes and the filters. The detail panel is deferred. Nothing here needs a migration.
-
----
-
-## The core fix: one definition of "pending"
-
-Four counts exist today for the same idea:
-
-| What is counted | Where | Photos |
-|-----------------|-------|-------:|
-| Public, `verified = VERIFIED (1)`, tagged | Users page Queue card (`AdminStatsController`) | 0 |
-| Public, `verified < ADMIN_APPROVED (2)` | per-user pending count | 19,136 |
-| Same, tagged | Approve All; the queue's own `total_pending` | 15,714 |
-| Same, tagged, minus the queue's owner exclusions | **what the queue actually lists** | **13,875** (277 users) |
-
-The queue list excludes user 5292 and users who set `prevent_others_tagging_my_photos`. Nothing else does, including the queue's own header total. So Approve All can approve photos the queue deliberately hides.
-
-**Decision: the queue list is the source of truth.** Add one scope, `Photo::scopeAwaitingAdminReview()`, holding exactly the queue list's conditions, and use it in:
-
-- the queue list and its `total_pending`
-- the stats endpoint
-- the per-user pending count, the `has_pending` filter and the pending sort
-- Approve All — both the selection **and** the per-photo conditional update, which today rechecks only visibility and status
-
-The user-5292 exclusion moves into the scope with its existing TODO. No queue UI change.
-
-**Tests:** assert against the queue paginator's `total`, with fixtures for each excluded case and for status 0. The existing stats test only uses status-1 photos, which is why it passes while production shows 0.
+Access rules and the audit log are in `AdminTwoFactor.md`.
 
 ---
 
-## Bugs — all ship in this release
+## One definition of "pending"
 
-| # | Bug | Fix |
-|---|-----|-----|
-| 1 | Queue card shows 0 and Top Country is empty | The scope above |
-| 2 | Per-user pending count includes untagged and excluded photos | The scope above |
-| 3 | Approve All ignores the queue's exclusions | The scope above |
-| 4 | `flagged=false` returns only flagged users (the string is truthy) | `$request->boolean('flagged')` |
-| 5 | Pagination can repeat or skip users; 8,397 tie on `xp = 0` | `->orderBy('id', $sortDir)` as tiebreaker |
-| 6 | Photo count is computed twice per row and each user's team is loaded and unused (`photosCount` global scope and `$with = ['team']` on `User`) | `withoutGlobalScope('photosCount')->without('team')` |
-| 7 | A username change through `POST /settings/details` (`UsersController::details`) is never flagged, so it skips moderation. `ApiSettingsController` flags even when the value is unchanged | Flag in both handlers, only when the username actually changes |
-| 8 | A flagged username cannot be cleared without renaming the user | "Mark reviewed" action, below |
-| 9 | Approve All stops at 500 silently, its confirm dialog promises the full count, and it writes no audit row | See Approve All, below |
-| 10 | Search responses can arrive out of order: an old one can replace newer rows, or clear the spinner while a newer request is running | Latest-request check, below |
-| 11 | One shared busy flag disables every row | Per-row busy state |
-| 12 | Clicking "User" sorts by joined date; "Joined" is not clickable; a dropdown duplicates the headers | Sortable "Joined" header; remove the dropdown |
-| 13 | Search treats `%` and `_` as wildcards | Escape them |
-| 14 | Nav shows the Users link to `helper`; the route guard and API refuse them | Hide the link for helpers. Queue access for helpers is decided in Part 3 |
+`Photo::scopeAwaitingAdminReview()` is the only definition of a photo waiting for admin review. A photo is pending when it is:
 
-### Mark reviewed
+- public,
+- not yet admin-approved,
+- tagged (it has a summary), and
+- owned by a user who allows others to tag their photos (`scopeOnlyFromUsersThatAllowTagging()`), and not user 5292.
 
-`POST /api/admin/users/{user}/username-reviewed` with body `{ username }` (superadmin). Clears `username_flagged` only if the stored username still equals the one sent, so a name the user changed in the meantime stays flagged. Returns 409 otherwise. Audited. No version column.
+Everything that counts or approves pending photos uses this scope: the queue list and its total, the country totals, the stat cards, each user's pending count, the `has_pending` filter, the pending sort, single approval and Approve All. Never write these conditions inline.
+
+---
+
+## Endpoints
+
+| Method | Route | Purpose | Role |
+|--------|-------|---------|------|
+| GET | `/api/admin/users` | List, search, filter, sort | admin |
+| GET | `/api/admin/stats` | Stat cards, cached for 60 seconds | admin |
+| POST | `/api/admin/users/{user}/trust` | Turn trust on or off | superadmin |
+| POST | `/api/admin/users/{user}/approve-all` | Approve the user's pending photos | superadmin |
+| POST | `/api/admin/users/{user}/school-manager` | Grant or remove the role | superadmin |
+| PATCH | `/api/admin/users/{user}/username` | Rename the user | superadmin |
+| POST | `/api/admin/users/{user}/username-reviewed` | Accept a flagged username | superadmin |
+| POST | `/api/admin/users/{user}/impersonate` | View the site as the user | superadmin |
+
+The superadmin routes share one `admin:superadmin` route group. Every action writes an audit row.
+
+---
+
+## Listing users
+
+### Filters
+
+| Parameter | Values | Meaning |
+|-----------|--------|---------|
+| `search` | text | Matches name, username or email. `%` and `_` are literal |
+| `trust_filter` | `trusted`, `untrusted` | |
+| `role` | `superadmin`, `admin`, `helper`, `school_manager`, `none` | |
+| `flagged` | `true` | Username waiting for review |
+| `verified` | `true`, `false` | The account `verified` flag |
+| `has_photos` | `true`, `false` | |
+| `has_pending` | `true` | Has photos in the review queue |
+| `joined` | `24h`, `7d`, `30d`, `90d`, `1y` | Joined within that period, counted back from now |
+| `joined_from`, `joined_to` | dates | Joined between two dates |
+
+### Sorting and paging
+
+- `sort_by`: `created_at` (default), `photos_count`, `xp`, `pending_photos_count`. `sort_dir`: `asc` or `desc`.
+- The user id is a tiebreaker, so pages never repeat or skip a user.
+- `per_page` defaults to 25, with a maximum of 100.
+
+### URL state
+
+Filters, sort and page are kept in the page URL, so refresh and back work. The search text is not, because it may contain an email address.
+
+### Stat cards
+
+Total users, new in 7 and 30 days, not verified, flagged usernames, users with pending photos. Clicking a card applies its filter.
+
+---
+
+## Actions
+
+### Trust
+
+Sets whether the user's photos need review. It does not approve photos already waiting; use Approve All for that.
 
 ### Approve All
 
-- Superadmin only, like trust and impersonation. It publishes up to 500 photos to the public map in one click.
-- The button and confirm dialog say **"Approve up to 500"** when the user has more.
-- Response: `{ approved_count, remaining }`.
-- Audit row: `user.photos_approved` with actor, target and approved count.
+- Approves the user's pending photos, up to 500 per call, and fires `TagsVerifiedByAdmin` for each.
+- Returns `{ approved_count, remaining }`. When more remain, the button says "Approve up to 500".
+- Each photo is approved with a conditional update, so a photo is never approved twice.
+- The admin's XP and the audit row are written even if a later photo fails, so they always match what was approved.
 
-### Latest-request check
+### Usernames
 
-`fetchUsers` keeps a counter. A response is applied — rows **and** loading flag — only if it belongs to the latest request. The authorization reset in the axios interceptor bumps the same counter, so a response that was in flight when access was lost cannot put user data back on screen. This closes the gap left open in the 2FA work.
+- When a user changes their own username, it is flagged for review.
+- A superadmin either renames the user or marks the name as reviewed. Both clear the flag.
+- Marking as reviewed sends the username the admin saw. If the user has changed it since, the request returns 409 and the name stays flagged.
 
-After a row action, keep the existing refetch of the current page. An action can change filter membership, order and page count; a refetch handles all three with no extra code.
+### School manager
 
----
+Grants or removes the `school_manager` role. Granting gives the user one team to create and sends the invite email.
 
-## Filters
+### Impersonation
 
-Server-side parameters on `GET /api/admin/users`, validated in a Form Request (replacing the inline validation in `index()`).
-
-| Filter | Parameter | Source | Note |
-|--------|-----------|--------|------|
-| Role | `role=superadmin\|admin\|helper\|school_manager\|none` | Spatie roles | |
-| Account verified | `verified=true\|false` | `users.verified` | **Not** "email verified". No badge in the table |
-| Has photos | `has_photos=true\|false` | `has('photos')` | Soft-deleted photos do not count; card and filter use the same relationship |
-| Has pending | `has_pending=true` | the scope | |
-| Joined between | `joined_from`, `joined_to` | `users.created_at` | |
-| Trust, Flagged | existing | | Flagged fixed (bug 4) |
-
-Plus **sort by pending**.
-
-Neither "no photos" nor "not verified" establishes abuse; the filters support investigation only.
-
-**URL state:** structured filters, sort and page go in the query string so refresh and back work. The free-text search does **not**, because it may contain an email address and URLs are shared and logged.
-
-**Stats cards** become user stats, each applying its filter when clicked: total users, new in 7 / 30 days, not verified, flagged usernames, users with pending photos (277 on this snapshot). Served by the existing 60-second cached stats endpoint. The Queue and Top Country cards leave this page.
-
-### Endpoints
-
-| Method | Route | Change | Auth |
-|--------|-------|--------|------|
-| GET | `/api/admin/users` | new filter and sort parameters | admin |
-| GET | `/api/admin/stats` | queue numbers use the scope; adds user stats | admin |
-| POST | `/api/admin/users/{user}/username-reviewed` | new | superadmin |
-| POST | `/api/admin/users/{user}/approve-all` | `remaining`, audit | superadmin |
+View only. See `AdminTwoFactor.md`.
 
 ---
 
-## Frontend, limited to what this release touches
+## Frontend behaviour
 
-- Keep the table on screen while loading; dim it instead of replacing it with "Loading users…".
-- Show the user id in each row.
-- A "Clear filters" link when any filter is active.
-- Restyle the page to the app's dark-glass convention while the markup is open.
-
-Dropped from the first draft as not worth the code: in-place row updates, filter chips, page-size selector, a mobile card layout, custom confirm dialogs.
-
----
-
-## Performance
-
-Measured on the local clone through the controller:
-
-| Request | Time |
-|---------|------|
-| Default (joined, newest) | 16 ms |
-| Search | 14 ms |
-| Sort by XP | ~600 ms |
-| Sort by photos | ~860 ms |
-
-The XP sort uses its index; the cost is counting photos for the heaviest uploaders, three subqueries each because of bug 6. The photos sort must count for every user before ordering.
-
-Fix bug 6 and stop. No stored counter. `users.verified` has no index; at 10,097 rows that does not matter. **Measure the new pending sort before shipping**, since the scope adds an owner check to a per-user subquery; optimise only if it is slow.
+- The table stays on screen, dimmed and inert, while a new page loads.
+- Only the latest request's response is applied, so a slow search cannot overwrite a newer one.
+- Each row has its own busy state. After an action the current page is fetched again.
+- Actions are confirmed in one native `<dialog>`.
+- Active filters show as removable chips, and an empty result offers "Clear filters".
+- The pending count on a row opens the review queue filtered to that user (`/admin/queue?user_id=…`).
+- When admin access is lost, the store is cleared so no user data stays on screen.
 
 ---
 
-## Security and code quality
+## Leaderboard account details
 
-- The four superadmin-only routes move into one `middleware('admin:superadmin')` group (`IsAdmin` already accepts a role argument) and the inline role checks are removed.
-- Emails stay visible to both `admin` and `superadmin`; account lookup is part of both roles.
-- Rename `test_non_admin_gets_redirected` and `test_unauthenticated_gets_redirected`; they assert 403 and 401.
-- No injection, mass-assignment or authorization bypass was found. Sort columns are whitelisted and writes are role-checked.
+`GET /api/leaderboard` adds an `account` object (`name`, `username`, `email`, `joined`, `verified`) to each entry for a superadmin signed in on the web who passes the two-factor check. Nobody else receives it, and that response is sent with `Cache-Control: no-store`. Never add account fields to the public entry shape.
 
 ---
 
-## Deferred
+## Tests
 
-**User detail panel.** When built: identity, activity, review counts, teams, roles. Account history is a short, explicit list of account-management events (trust, role, username, photos approved) with a timestamp and label — never raw audit rows, which carry actor IPs, metadata and other admins' authentication events. No "view in queue" link until the queue page reads `user_id` from the URL; today it ignores the query string on mount.
-
-**Out of scope:** bulk actions, suspending or deleting accounts, editing a user's email, CSV export, the verification queue page.
-
----
-
-## Open Questions
-
-1. **`helper` role and the queue** — decided in Part 3.
-2. **Suspend or delete for empty accounts** — not in this work; raise it once the filters show what is there.
+| File | Covers |
+|------|--------|
+| `AdminUsersTest.php` | List, filters, sorting, paging |
+| `AdminTrustTest.php` | Trust, Approve All |
+| `AdminUsernameModerationTest.php` | Flagging, rename, mark reviewed |
+| `AdminStatsTest.php` | Stat cards |
+| `AdminImpersonateTest.php` | Impersonation |
+| `LeaderboardTest.php` | Account details for superadmins |
 
 ---
 
-## Related Docs
+## Related docs
 
 | Document | Covers |
 |----------|--------|
-| **Admin.md** | Roles, admin routes, queue and user management |
-| **AdminTwoFactor.md** | Proof rule, admin account protection, audit log |
-
----
-
-## Build notes (2026-12-11)
-
-- Built as proposed. The owner check in `scopeAwaitingAdminReview()` is a plain `whereIn` subquery on `users`, not `whereHas('user')`: the `User` model's `photosCount` global scope puts `photos` inside that subquery, and MySQL refuses an `UPDATE photos` that reads `photos` in its own `WHERE`.
-- Photos whose owner row is missing are excluded, as in the queue.
-- The route guard no longer calls the two-factor status endpoint when only the query string changes.
-- Nav hides both Users and Redis from helpers; both pages refuse them.
-- Local timings after the build (local clone, not production): default 47 ms, sort by XP ~270 ms, by photos ~410 ms, by pending ~440 ms, `has_photos=false` ~975 ms. The last is the slowest path and has not been optimised.
-- Browser-checked: page render, stat cards as filters, URL state across reload.
-
-### Simplification pass (2026-12-11)
-
-- `AdminController::getCountriesWithPhotos()` now uses the scope too, so the queue's country totals agree with its list. The unused `scopeOnlyFromUsersThatAllowTagging` is deleted.
-- `has_photos` compares a count instead of using `EXISTS`; locally ~940 ms to ~60 ms (reviewer's measurement, local clone).
-- Approve All awards admin XP once for the batch instead of once per photo, and loads only the columns it needs.
-- `IsAdmin` returns `role_required` (not `forbidden`) when an admin lacks the route's role, so the frontend does not treat it as lost admin access.
-- Frontend role checks go through one `hasRole` getter on the user store. `fetchStats` and `fetchPhotos` also ignore responses that started before access was lost.
-- The impersonation route now sits in the superadmin route group (no inline check). The unused `queue_today`, `by_verification` and `by_country` stats were removed from the stats endpoint.
-
-### After the implementation review (2026-12-11)
-
-Adopted:
-- **Mark reviewed** compares the username byte for byte (`BINARY`, the column collation is case-insensitive) and requires the flag to be set. The audit row stores the name the admin submitted.
-- **Username flag is written on its own** (`User::flagUsernameForReview()`), after the save, in both self-service handlers. With `save()` alone an already-flagged model does not write the flag, so a review landing mid-request left the new name unflagged.
-- **Single-photo approve and edit-and-approve** in `AdminController` use the shared scope for their first-approval update. Editing an already-approved photo is unchanged.
-- **Approve All** re-checks the target user in each update; the confirmation no longer promises an exact number.
-- **List query:** `search=0` filters, empty `trust_filter` / `sort_by` / `sort_dir` fall back to defaults, an inverted joined range is a 422.
-- **Frontend:** a failed load clears the rows and shows "Try again"; rows cannot be clicked while a load is in flight; row actions refetch the page the admin is on (also after a failure); an out-of-range page falls back to the last page; a stat card is only highlighted when exactly its filter is applied; the 30-day card count and its filter share a midnight boundary.
-
-Not adopted, deliberately:
-- **Back-button history for filter changes** (`router.replace` stays) and re-reading the URL on same-page navigation.
-- **Refreshing stat cards after each action.** The stats are cached for 60 s server-side, so a refetch would mostly return the same numbers.
-
-### UI pass (2026-12-12)
-
-- The pending count is a button that opens the queue filtered to that user (sets the queue store's `user_id` filter, then routes to `/admin/queue`).
-- Email sits under the username and the date is short ("8 May 2026"), so every column fits at 1280 px.
-- Row actions confirm through one in-page dialog (`provide('confirm')` in `AdminUsers.vue`, `inject` in `UserRow.vue`) instead of `window.confirm`. Escape and a click outside cancel; focus lands on the confirm button.
-- Active filters show as removable chips; the empty state offers "Clear filters"; paging is also at the top; sortable headers are buttons with `aria-sort`.
-- Browser-checked on the local clone: layout, dialog open/cancel, chip removal, empty state, queue link. No action was confirmed, so no local data changed.
-- Still not done: copy buttons, account-state badges, narrow-screen layout, the user detail panel.
-
-### After the UI review, and the joined-period filter (2026-12-12)
-
-- **Queue shortcut kept, made safe:** `showQueueForUser()` in the admin store resets the queue filters, sets `user_id` and drops any photos already loaded, so another user's photos cannot be acted on while (or if) the new list fails. Known limit: the queue's filters are not in its URL, so a reload shows the whole queue. That belongs to the queue follow-up.
-- **Dialog kept, now a native `<dialog>`:** `showModal()` gives the focus trap, Escape and inert background. Cancel is first, so it has the focus on open. The window key handler and manual focus code are gone.
-- **Loading table is `inert`** (keyboard as well as mouse).
-- **URL values normalised once** (`fromUrl`): a repeated parameter is ignored, `1`/`0` become `true`/`false`.
-- **`joined` filter:** `24h`, `7d`, `30d`, `90d`, `1y` (`ListUsersRequest::JOINED_PERIODS`), counted back from now. The "New, 30 days" card applies `joined=30d`, so the card count and the list use the same rolling boundary. `joined_from` / `joined_to` remain behind "Joined between…".
-- **`has_pending` uses the count form** like `has_photos`. Mixing the EXISTS form with the count form took ~4.2 s locally for `has_photos=true&has_pending=true`; now ~0.35 s. `has_pending` alone went from ~0.11 s to ~0.39 s (local clone).
-
-### After the branch review (2026-12-12)
-
-Adopted:
-- **Impersonation stop:** if the original account is gone or no longer a superadmin, the session is logged out and invalidated instead of staying signed in as the impersonated user.
-- **Approve All:** XP and the audit row are written in a `finally`, so they cover what was approved even if a later photo's event throws.
-- **Queue fetch:** latest-request check (`photosRequest`), and a failed load clears the photos. Empty state has "Clear filters". Approve toasts follow `approved`, not `success`.
-- **Nav:** `isAdmin` is admin or superadmin (helpers are refused by every admin page); Horizon link is superadmin only.
-- **Admin routes are lazy-loaded.** Main bundle 1,880 KB to 1,825 KB (593 to 578 KB gzipped).
-- Smaller: Enter cannot submit a username edit twice; `trust_filter=all` in the URL is treated as no filter.
-
-Not adopted: transactional batches / background jobs / progress bar for Approve All; splitting the controller, store and components; merging stats counts; new indexes without production query plans; a concurrency check on the admin rename; refreshing stat cards after each action.
-
-Open, not part of this branch's fixes:
-- **Two-factor verification reloads the page and drops the queue's user filter** (queue filters are not in its URL).
-- **`openai-php/client` 0.10 to 0.22** is on the branch; the badge image generator and brand validator were not exercised.
-
-### Leaderboard account details for superadmins (2026-12-12)
-
-- `GET /api/leaderboard` adds an `account` object (`name`, `username`, `email`, `joined`, `verified`) to every entry when the viewer is a superadmin on the session guard who passes the two-factor check (`LeaderboardController::viewerMaySeeAccounts()`). It ignores the member's privacy settings and safeguarding masks; the public fields in the same entry are unchanged.
-- Nobody else gets the key: guests, members, plain admins, bearer-token callers, or a superadmin without a valid proof when enforcement is on. Covered in `LeaderboardTest`.
-- The response is not cached per request, so there is no shared cache to leak through. `LeaderboardList.vue` shows the line in amber with a "shown only to you" note.
-
-### After the leaderboard review (2026-12-12)
-
-- **Leaderboard query** drops the `photosCount` global scope (a photo count per entry that nothing read).
-
-### Queue: saved-but-not-approved photo (2026-12-12)
-
-- After "save edits", if the photo stays in the queue (it was not approved), `AdminQueue.vue` re-reads its tags from the refreshed list. Before, the tags panel was left empty and a further edit could overwrite the saved tags.
-- A refused approval shows the server's message instead of the generic one.
+| **Admin.md** | Roles, admin routes, the review queue |
+| **AdminTwoFactor.md** | Access rules, impersonation, audit log |
+| **API.md** | Request and response shapes |

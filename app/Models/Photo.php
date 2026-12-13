@@ -116,9 +116,17 @@ class Photo extends Model
             ->where('photos.verified', '<', VerificationStatus::ADMIN_APPROVED->value)
             ->whereNotNull('photos.summary')
             ->where('photos.user_id', '!=', 5292)
-            ->whereIn('photos.user_id', function ($q) {
-                $q->select('id')->from('users')->where('prevent_others_tagging_my_photos', false);
-            });
+            ->onlyFromUsersThatAllowTagging();
+    }
+
+    /**
+     * Leaves out photos from users who have opted out of other people tagging their photos.
+     */
+    public function scopeOnlyFromUsersThatAllowTagging(Builder $query): Builder
+    {
+        return $query->whereIn('photos.user_id', function ($q) {
+            $q->select('id')->from('users')->where('prevent_others_tagging_my_photos', false);
+        });
     }
 
     /**

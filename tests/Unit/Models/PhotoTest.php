@@ -446,4 +446,17 @@ class PhotoTest extends TestCase
         $this->assertInstanceOf(Dogshit::class, $photo->dogshit);
         $this->assertTrue($dogshit->is($photo->dogshit));
     }
+
+    public function test_scope_leaves_out_photos_from_users_who_opted_out_of_tagging(): void
+    {
+        $allowed = Photo::factory()->create();
+        Photo::factory()->create([
+            'user_id' => User::factory()->create(['prevent_others_tagging_my_photos' => true])->id,
+        ]);
+
+        $this->assertSame(
+            [$allowed->id],
+            Photo::query()->onlyFromUsersThatAllowTagging()->pluck('id')->all()
+        );
+    }
 }

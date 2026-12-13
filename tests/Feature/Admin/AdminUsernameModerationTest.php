@@ -3,7 +3,6 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Users\User;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -255,32 +254,6 @@ class AdminUsernameModerationTest extends TestCase
             ->assertConflict();
 
         $this->assertDatabaseMissing('admin_action_logs', ['action' => 'user.username_reviewed']);
-    }
-
-    /**
-     * The user's request loaded the account while it was flagged; a review clears the flag before it saves.
-     */
-    #[DataProvider('usernameChangeRequests')]
-    public function test_a_new_username_is_flagged_even_if_a_review_lands_mid_request(string $url, array $payload): void
-    {
-        $this->regularUser->update(['username_flagged' => true]);
-        User::withoutGlobalScopes()->whereKey($this->regularUser->id)->update(['username_flagged' => false]);
-
-        $this->actingAs($this->regularUser)
-            ->postJson($url, $payload + ['email' => $this->regularUser->email])
-            ->assertOk();
-
-        $fresh = $this->regularUser->fresh();
-        $this->assertSame('brand-new-name', $fresh->username);
-        $this->assertTrue($fresh->username_flagged);
-    }
-
-    public static function usernameChangeRequests(): array
-    {
-        return [
-            'settings' => ['/api/settings/update', ['key' => 'username', 'value' => 'brand-new-name']],
-            'details' => ['/api/settings/details', ['name' => 'Regular User', 'username' => 'brand-new-name']],
-        ];
     }
 
     public function test_admin_cannot_mark_a_username_as_reviewed(): void

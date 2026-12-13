@@ -549,6 +549,19 @@ class AdminTwoFactorTest extends TestCase
         $this->assertSame($before, $this->admin->fresh()->getRawOriginal('two_factor_secret'));
     }
 
+    public function test_console_keeps_the_factor_when_replacing_is_declined(): void
+    {
+        $this->enrolTwoFactor($this->admin);
+        $before = $this->admin->getRawOriginal('two_factor_secret');
+
+        $this->artisan('olm:2fa:enroll', ['email' => $this->admin->email])
+            ->expectsConfirmation('This account is already enrolled. Replace its authenticator?', 'no')
+            ->assertFailed();
+
+        $this->assertSame($before, $this->admin->fresh()->getRawOriginal('two_factor_secret'));
+        $this->assertDatabaseMissing('admin_action_logs', ['action' => '2fa.enrolled']);
+    }
+
     public function test_console_refuses_non_admins(): void
     {
         $this->artisan('olm:2fa:enroll', ['email' => $this->regularUser->email])->assertFailed();

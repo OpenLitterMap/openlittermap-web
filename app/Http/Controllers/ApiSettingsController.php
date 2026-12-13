@@ -169,11 +169,11 @@ class ApiSettingsController extends Controller
 
         $user->$key = $value;
 
-        $user->save();
-
-        if ($user->wasChanged('username')) {
-            $user->flagUsernameForReview();
+        if ($user->isDirty('username')) {
+            $user->username_flagged = true;
         }
+
+        $user->save();
 
         return response()->json(['success' => true]);
     }

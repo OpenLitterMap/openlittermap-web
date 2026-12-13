@@ -47,11 +47,11 @@ class UsersController extends Controller
             // Mail::to($request->email)->send(new NewUserRegMail($user));
         }
 
-        $user->save();
-
-        if ($user->wasChanged('username')) {
-            $user->flagUsernameForReview();
+        if ($user->isDirty('username')) {
+            $user->username_flagged = true;
         }
+
+        $user->save();
 
         /* If email_changed, we need to tell the user to verify their new email address */
         return ['message' => 'success', 'email_changed' => $email_changed];

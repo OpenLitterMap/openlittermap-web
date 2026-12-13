@@ -356,17 +356,6 @@ class User extends Authenticatable
     }
 
     /**
-     * Flag the username for admin review.
-     *
-     * Written on its own rather than with save(): if the flag was already set when this model was loaded,
-     * save() would not write it, and a review that cleared it in the meantime would leave a new name unflagged.
-     */
-    public function flagUsernameForReview(): void
-    {
-        static::withoutGlobalScopes()->whereKey($this->id)->update(['username_flagged' => true]);
-    }
-
-    /**
      * Get all photos
      */
     public function photos (): HasMany

@@ -8,9 +8,7 @@ use App\Events\TagsVerifiedByAdmin;
 use App\Models\Littercoin;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
-use App\Models\Users\User;
 use App\Services\Metrics\MetricsService;
-use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -23,48 +21,6 @@ class AdminController extends Controller
         private MetricsService $metricsService,
         private AddTagsToPhotoAction $addTagsAction,
     ) {
-    }
-
-    /**
-     * Get the total number of users who have signed up
-     */
-    public function getUserCount()
-    {
-        $users = User::where('verified', 1)
-            ->orWhere('name', 'default')
-            ->get()
-            ->sortBy('created_at');
-
-        $totalUsers = $users->count();
-
-        $users = $users->groupBy(function ($val) {
-            return Carbon::parse($val->created_at)->format('m-y');
-        });
-
-        $upm = [];
-        $months = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        foreach ($users as $index => $monthlyUser) {
-            $month = $months[(int) substr($index, 0, 2)];
-            $year = substr($index, 2, 5);
-            $upm[$month . $year] = $monthlyUser->count();
-        }
-        $upm = json_encode($upm);
-
-        $usersUploaded = User::whereHas('photos')->get();
-
-        $usersUploaded = $usersUploaded->groupBy(function ($val) {
-            return Carbon::parse($val->created_at)->format('m-y');
-        });
-
-        $uupm = [];
-        foreach ($usersUploaded as $index => $userUploaded) {
-            $month = $months[(int) $substr = substr($index, 0, 2)];
-            $year = substr($index, 2, 5);
-            $uupm[$month . $year] = $userUploaded->count();
-        }
-        $uupm = json_encode($uupm);
-
-        return view('admin.usercount', compact('users', 'totalUsers', 'upm', 'uupm'));
     }
 
     /**

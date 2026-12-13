@@ -177,6 +177,35 @@ class AdminVerificationTest extends TestCase
             ->assertJsonPath('success', false);
     }
 
+    // ─── getCountriesWithPhotos() ────────────────────────
+
+    public function test_countries_are_listed_with_their_pending_totals(): void
+    {
+        $france = Country::factory()->create(['shortcode' => 'FR', 'country' => 'France']);
+
+        $this->createTaggedPhoto();
+        $this->createTaggedPhoto();
+        $this->createTaggedPhoto()->update(['country_id' => $france->id]);
+        $this->createTaggedPhoto()->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
+        $this->createTaggedPhoto()->update(['is_public' => false]);
+
+        $response = $this->actingAsAdmin($this->admin)
+            ->getJson('/api/admin/get-countries-with-photos')
+            ->assertOk()
+            ->assertJsonCount(2);
+
+        $response->assertJsonPath("{$this->country->id}.country", 'Ireland')
+            ->assertJsonPath("{$this->country->id}.total", 2)
+            ->assertJsonPath("{$france->id}.total", 1);
+    }
+
+    public function test_countries_list_is_refused_to_a_regular_user(): void
+    {
+        $this->actingAs($this->regularUser)
+            ->getJson('/api/admin/get-countries-with-photos')
+            ->assertForbidden();
+    }
+
     // ─── FIX 2: destroy() ────────────────────────────────
 
     public function test_admin_can_delete_photo_with_metrics_reversal(): void

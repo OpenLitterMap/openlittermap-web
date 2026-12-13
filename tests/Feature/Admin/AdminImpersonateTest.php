@@ -100,7 +100,8 @@ class AdminImpersonateTest extends TestCase
     {
         $this->actingAsAdmin($this->admin)
             ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
-            ->assertForbidden();
+            ->assertForbidden()
+            ->assertJsonPath('code', 'role_required');
     }
 
     public function test_unauthenticated_cannot_impersonate(): void
