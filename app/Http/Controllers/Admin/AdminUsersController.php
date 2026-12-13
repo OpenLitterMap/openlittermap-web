@@ -11,7 +11,6 @@ use App\Mail\SchoolManagerInvite;
 use App\Models\AdminActionLog;
 use App\Models\Photo;
 use App\Models\Users\User;
-use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -21,10 +20,6 @@ class AdminUsersController extends Controller
 {
     /** Mirrored in UserRow.vue for the button label. */
     private const APPROVE_ALL_LIMIT = 500;
-
-    public function __construct(private AdminTwoFactor $twoFactor)
-    {
-    }
 
     /**
      * List users with search, sort, filter, and pagination.
@@ -130,8 +125,6 @@ class AdminUsersController extends Controller
      */
     public function trust(Request $request, User $user): JsonResponse
     {
-        $this->twoFactor->ensureFresh(auth()->user());
-
         $request->validate([
             'trusted' => 'required|boolean',
         ]);
@@ -156,8 +149,6 @@ class AdminUsersController extends Controller
      */
     public function approveAll(User $user): JsonResponse
     {
-        $this->twoFactor->ensureFresh(auth()->user());
-
         $pending = Photo::query()->awaitingAdminReview()->where('user_id', $user->id);
         $approvedCount = 0;
 
@@ -205,8 +196,6 @@ class AdminUsersController extends Controller
      */
     public function toggleSchoolManager(Request $request, User $user): JsonResponse
     {
-        $this->twoFactor->ensureFresh(auth()->user());
-
         $request->validate([
             'enabled' => 'required|boolean',
         ]);

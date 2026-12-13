@@ -11,7 +11,6 @@ window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 
 const twoFactorModes = {
     two_factor_required: 'required',
-    two_factor_fresh_required: 'fresh',
     two_factor_setup_required: 'setup',
 };
 

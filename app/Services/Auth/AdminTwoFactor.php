@@ -5,8 +5,6 @@ namespace App\Services\Auth;
 use App\Models\Users\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA;
 
 /**
@@ -58,14 +56,13 @@ class AdminTwoFactor
     /**
      * Store proof for this user in a freshly rotated session.
      */
-    public function confirm(User $user, string $method): void
+    public function confirm(User $user): void
     {
         session()->regenerate(true);
 
         session()->put(self::SESSION_KEY, [
             'user_id' => $user->id,
             'factor' => $this->fingerprint($user),
-            'method' => $method,
             'confirmed_at' => now()->timestamp,
         ]);
     }
@@ -94,32 +91,18 @@ class AdminTwoFactor
     }
 
     /**
-     * A recovery code never counts as fresh.
-     */
-    private function isFresh(User $user): bool
-    {
-        $age = $this->proofAgeInSeconds($user);
-
-        return $age !== null
-            && session(self::SESSION_KEY.'.method') === 'totp'
-            && $age <= config('auth.admin_two_factor.fresh_minutes') * 60;
-    }
-
-    /**
-     * Abort unless an admin-role account confirmed its authenticator code in the last few minutes.
+     * An admin account's email, password and deletion need its authenticator code as well as its password.
      * Accounts without an admin role pass straight through.
      */
-    public function ensureFresh(User $user): void
+    public function protectAdminAccount(User $user): void
     {
-        if (! $this->enforced() || ! $this->isAdmin($user) || $this->isFresh($user)) {
+        if (! $this->isAdmin($user) || $this->passes($user)) {
             return;
         }
 
-        if (! $this->isEnrolled($user)) {
-            abort($this->deny('two_factor_setup_required', 'Two-factor authentication has not been set up for this account.'));
-        }
-
-        abort($this->deny('two_factor_fresh_required', 'Please confirm your authenticator code to continue.'));
+        abort($this->isEnrolled($user)
+            ? $this->deny('two_factor_required', 'Please confirm your authenticator code to continue.')
+            : $this->deny('two_factor_setup_required', 'Two-factor authentication has not been set up for this account.'));
     }
 
     /**
@@ -146,39 +129,6 @@ class AdminTwoFactor
                     ->orWhere('two_factor_last_used_step', '<', $step);
             })
             ->update(['two_factor_last_used_step' => $step]) === 1;
-    }
-
-    public function consumeRecoveryCode(User $user, string $code): bool
-    {
-        $hash = self::hashRecoveryCode($code);
-
-        return DB::transaction(function () use ($user, $hash) {
-            $locked = User::withoutGlobalScopes()->whereKey($user->id)->lockForUpdate()->first();
-            $codes = $locked->two_factor_recovery_codes ?? [];
-
-            if (! in_array($hash, $codes, true)) {
-                return false;
-            }
-
-            $locked->forceFill([
-                'two_factor_recovery_codes' => array_values(array_diff($codes, [$hash])),
-            ])->save();
-
-            return true;
-        });
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    public static function generateRecoveryCodes(): array
-    {
-        return array_map(fn () => Str::lower(Str::random(10).'-'.Str::random(10)), range(1, 8));
-    }
-
-    public static function hashRecoveryCode(string $code): string
-    {
-        return hash('sha256', Str::lower(trim($code)));
     }
 
     /**

@@ -150,7 +150,7 @@ class ApiSettingsController extends Controller
         }
 
         if ($key === 'email' && $value !== $user->email) {
-            app(AdminTwoFactor::class)->ensureFresh($user);
+            app(AdminTwoFactor::class)->protectAdminAccount($user);
         }
 
         // Unique checks for name/email/username

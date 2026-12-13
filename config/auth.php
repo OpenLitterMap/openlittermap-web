@@ -27,7 +27,6 @@ return [
     'admin_two_factor' => [
         'enforced' => env('ADMIN_2FA_ENFORCED', false),
         'ttl_minutes' => 720,
-        'fresh_minutes' => 15,
     ],
 
     /*

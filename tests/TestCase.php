@@ -20,7 +20,6 @@ abstract class TestCase extends BaseTestCase
 
     public const TWO_FACTOR_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
-    public const TWO_FACTOR_RECOVERY_CODE = 'recovery-code-one';
 
     /**
      * Set up the test environment and flush Redis.
@@ -62,13 +61,12 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Give the user an authenticator secret and one recovery code.
+     * Give the user an authenticator secret.
      */
     protected function enrolTwoFactor(User $user): User
     {
         $user->forceFill([
             'two_factor_secret' => self::TWO_FACTOR_SECRET,
-            'two_factor_recovery_codes' => [AdminTwoFactor::hashRecoveryCode(self::TWO_FACTOR_RECOVERY_CODE)],
             'two_factor_confirmed_at' => now(),
             'two_factor_last_used_step' => 0,
         ])->save();
@@ -87,7 +85,7 @@ abstract class TestCase extends BaseTestCase
 
         $this->actingAs($user);
 
-        app(AdminTwoFactor::class)->confirm($user, 'totp');
+        app(AdminTwoFactor::class)->confirm($user);
 
         return $this;
     }

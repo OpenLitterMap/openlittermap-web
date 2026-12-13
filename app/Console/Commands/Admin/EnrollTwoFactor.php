@@ -32,7 +32,7 @@ class EnrollTwoFactor extends Command
         }
 
         if ($twoFactor->isEnrolled($user)
-            && ! $this->confirm('This account is already enrolled. Replace its authenticator and recovery codes?')) {
+            && ! $this->confirm('This account is already enrolled. Replace its authenticator?')) {
             return self::FAILURE;
         }
 
@@ -50,12 +50,9 @@ class EnrollTwoFactor extends Command
             return self::FAILURE;
         }
 
-        $recoveryCodes = AdminTwoFactor::generateRecoveryCodes();
-
-        DB::transaction(function () use ($user, $secret, $recoveryCodes, $step) {
+        DB::transaction(function () use ($user, $secret, $step) {
             $user->forceFill([
                 'two_factor_secret' => $secret,
-                'two_factor_recovery_codes' => array_map(AdminTwoFactor::hashRecoveryCode(...), $recoveryCodes),
                 'two_factor_confirmed_at' => now(),
                 'two_factor_last_used_step' => $step,
             ])->save();
@@ -63,13 +60,8 @@ class EnrollTwoFactor extends Command
             AdminActionLog::record('2fa.enrolled', $user->id, ['source' => 'console']);
         });
 
-        $this->info('Enrolled. Recovery codes (shown once — store them offline):');
-
-        foreach ($recoveryCodes as $recoveryCode) {
-            $this->line("  {$recoveryCode}");
-        }
-
-        $this->line('Use the next code the app shows for the first browser challenge.');
+        $this->info('Enrolled. Use the next code the app shows for the first browser challenge.');
+        $this->line('If the authenticator is ever lost, run this command again to replace it.');
 
         return self::SUCCESS;
     }

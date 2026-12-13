@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Redis;
 class DeleteAccountController extends Controller
 {
     /**
-     * Delete a user account (GDPR-compliant).
+     * Delete a user account.
      *
      * Photos are preserved as anonymous public contributions (user_id set to NULL).
      * The migration makes photos.user_id nullable with ON DELETE SET NULL,
@@ -33,7 +33,7 @@ class DeleteAccountController extends Controller
     {
         $user = Auth::user();
 
-        app(AdminTwoFactor::class)->ensureFresh($user);
+        app(AdminTwoFactor::class)->protectAdminAccount($user);
 
         if (! Hash::check($request->password, $user->password)) {
             return [

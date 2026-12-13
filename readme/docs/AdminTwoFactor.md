@@ -6,7 +6,7 @@ Admin accounts can read every user's email and identity. Superadmins can also ch
 
 The design is a **step-up challenge**, not a change to login. An admin signs in as normal and is asked for a code when they first touch an admin endpoint. The SPA login and the mobile token login are untouched, and ordinary users never see 2FA.
 
-**Scale context:** OLM has 1–3 admins and one operator with server access. Enrolment, reset and recovery-code issue are therefore **console commands**, not web flows. This removes the hardest part of the design (who is allowed to enrol the first authenticator) and most of the UI.
+**Scale context:** OLM has 1–3 admins and one operator with server access. Enrolment and reset are therefore **a console command**, not web flows. This removes the hardest part of the design (who is allowed to enrol the first authenticator) and most of the UI.
 
 ---
 
@@ -23,10 +23,9 @@ Built, with 37 tests in `AdminTwoFactorTest`. The proof rule lives in `App\Servi
 | Where to challenge | Step-up, on first admin request | Login and mobile flows unchanged |
 | Factor | TOTP (RFC 6238), 6 digits, 30-second step | Any authenticator app; no third-party service |
 | Who must have it | Users who **currently** hold `superadmin` or `admin` | Rules follow the role, not the enrolment column, so a demoted user is not left locked into restrictions |
-| Enrolment, reset, recovery codes | Console only (`olm:2fa:enroll`) | Server access is the trust anchor. A password alone can never enrol a device |
+| Enrolment and reset | Console only (`olm:2fa:enroll`) | Server access is the trust anchor. A password alone can never enrol a device |
 | Where the proof lives | The server-side web session | Revocable, and a bearer token can never hold one |
 | Proof lifetime | 12 hours absolute from the moment the code was entered | Configurable. Does not slide |
-| Fresh proof | Code entered within the last 15 minutes | For the short list of dangerous actions below |
 | Impersonation | Proof is discarded when identity switches | No dormant admin authority inside another user's session |
 
 ### The proof rule
@@ -36,16 +35,12 @@ Built, with 37 tests in `AdminTwoFactorTest`. The proof rule lives in `App\Servi
 1. It is authenticated by the **`web` session guard** as this user (not by a bearer token).
 2. The session holds a proof for **this user ID**.
 3. The proof's `factor` matches the user's current factor fingerprint (so re-enrolment **or a password reset or change** kills every old proof, in every browser).
-4. The proof is younger than the TTL (or the fresh window, where required).
+4. The proof is younger than the TTL.
 5. The session driver is not `cookie`.
 
 One class owns this rule. It is enforced in several places, all listed under Enforcement Points. **Any new handler that returns admin data or changes an admin account must call it.**
 
-### Fresh-proof actions (complete list)
-
-`impersonate start`, `trust toggle`, `school-manager grant/revoke`, and for admin-role accounts: `email change`, `password change`, `account deletion`.
-
-Username moderation and approve-all need an ordinary proof only.
+There is one level of proof. It covers every admin page and action, and an admin account also needs it to change its own email or password or delete itself (`AdminTwoFactor::protectAdminAccount()`).
 
 ---
 
@@ -64,7 +59,6 @@ Not installed. No QR library is needed: the console prints the secret and the ad
 ```sql
 ALTER TABLE users
     ADD COLUMN two_factor_secret TEXT NULL,                    -- encrypted cast
-    ADD COLUMN two_factor_recovery_codes TEXT NULL,            -- JSON array of hashes
     ADD COLUMN two_factor_confirmed_at TIMESTAMP NULL,         -- null = not enrolled
     ADD COLUMN two_factor_last_used_step BIGINT UNSIGNED NULL; -- replay protection
 ```
@@ -93,15 +87,13 @@ CREATE TABLE admin_action_logs (
 // app/Services/Auth/TwoFactorSession.php
 TwoFactorSession::confirm(Request $request, User $user): void   // regenerates session ID, writes proof
 TwoFactorSession::isConfirmed(Request $request, User $user): bool
-TwoFactorSession::isFresh(Request $request, User $user): bool
 TwoFactorSession::forget(Request $request): void
 
 // Proof shape
-['user_id' => 123, 'factor' => '9f2c…', 'method' => 'totp', 'confirmed_at' => 1765454400]
+['user_id' => 123, 'factor' => '9f2c…', 'confirmed_at' => 1765454400]
 ```
 
 - **`factor`** is a fingerprint of the user's current credentials: `hash('sha256', $user->getRawOriginal('two_factor_secret') . $user->password)`. It changes when the factor is replaced or the password changes, with no extra column. An admin who changes their own password is challenged again on the next admin request.
-- **`method`** is `totp` or `recovery`. `isFresh()` requires `totp`, which is how a recovery code is prevented from authorising fresh-proof actions.
 - `confirm()` calls `$request->session()->regenerate(true)` before writing the proof, so a session cookie copied before the challenge is useless afterwards. This also rotates the CSRF token; the SPA picks up the new `XSRF-TOKEN` cookie the same way it does after login.
 
 ### Configuration
@@ -111,7 +103,6 @@ TwoFactorSession::forget(Request $request): void
 'admin_two_factor' => [
     'enforced' => env('ADMIN_2FA_ENFORCED', false), // one flag, read by every enforcement point
     'ttl_minutes' => 720,
-    'fresh_minutes' => 15,
 ],
 ```
 
@@ -124,12 +115,12 @@ php artisan olm:2fa:enroll {email}
 1. Refuses unless the user holds `admin` or `superadmin`.
 2. If already enrolled, asks for confirmation before continuing (this is also the reset).
 3. Prints the account label and the new secret, then prompts for a current code.
-4. **Nothing is stored until that code is correct.** An existing factor and its recovery codes keep working if the command is aborted or the code is wrong.
-5. On success, in one write: stores the encrypted secret, 8 new hashed recovery codes, `two_factor_confirmed_at` and `two_factor_last_used_step`. Prints the recovery codes **once** and writes an audit row (`admin_id = null`, `target_user_id` = the user).
+4. **Nothing is stored until that code is correct.** An existing factor keeps working if the command is aborted or the code is wrong.
+5. On success, in one write: stores the encrypted secret, `two_factor_confirmed_at` and `two_factor_last_used_step`, and writes an audit row (`admin_id = null`, `target_user_id` = the user).
 
-Re-running the command is the only way to replace a factor or get new recovery codes. The fingerprint changes, so every existing proof for that user stops working.
+There are no recovery codes. Re-running the command is the only way to replace a factor, and is what to do when an authenticator is lost. The fingerprint changes, so every existing proof for that user stops working.
 
-The console consumes the enrolment code, so the first browser challenge must use the **next** code the app shows. When enrolling another admin, read the secret and recovery codes to them over a private channel during the session; do not paste them into chat or email.
+The console consumes the enrolment code, so the first browser challenge must use the **next** code the app shows. When enrolling another admin, read the secret to them over a private channel during the session; do not paste them into chat or email.
 
 ### API Endpoints
 
@@ -138,11 +129,11 @@ A sibling route group, **not** nested inside the `admin` group (nesting would re
 | Method | Route | Action |
 |--------|-------|--------|
 | GET | `/api/admin/two-factor/status` | `{ required, enrolled, confirmed }` |
-| POST | `/api/admin/two-factor/challenge` | Verify `code` or `recovery_code`, write the proof |
+| POST | `/api/admin/two-factor/challenge` | Verify `code`, write the proof |
 
 `auth:web` admits any signed-in user, so the challenge handler checks **current admin role and enrolment before it looks at the code** (403 `forbidden` / `two_factor_setup_required`). A wrong role never consumes a code or a rate-limit attempt.
 
-No secrets or recovery codes are ever returned over HTTP.
+No secret is ever returned over HTTP.
 
 ### Verification rules
 
@@ -154,8 +145,7 @@ No secrets or recovery codes are ever returned over HTTP.
           ->orWhere('two_factor_last_used_step', '<', $matchedStep))
       ->update(['two_factor_last_used_step' => $matchedStep]);
   ```
-- **Recovery code:** removed from the stored list inside a row lock, then the proof is written. A recovery code gives an ordinary proof, **never a fresh one**. Use is audited and a plain-text notification email is sent in the same request, best effort; a failed email does not undo the consumption.
-- **Rate limit:** 5 failed attempts per minute per user ID, one shared budget for TOTP and recovery codes (`RateLimiter`).
+- **Rate limit:** 5 failed attempts per minute per user ID (`RateLimiter`).
 
 ### Enforcement Points
 
@@ -164,12 +154,10 @@ No secrets or recovery codes are ever returned over HTTP.
 | `IsAdmin` middleware (`/api/admin/*`, `/api/redis-data/*`) | Role + proof. JSON responses, see below |
 | `viewHorizon`, `viewPulse` gates | `superadmin` + proof. Remove the email allowlist |
 | Horizon's `authorization()` callback | The package allows everyone in `local`. Override it in `HorizonServiceProvider` so that allowance applies only while enforcement is off |
-| `ApiSettingsController::update()` with `key = email` | Admin-role accounts: fresh proof |
-| `UsersController::details()` when email differs | Admin-role accounts: fresh proof, checked before saving any field |
-| `UsersController::changePassword()` | Admin-role accounts: fresh proof, plus the current password |
-| `DeleteAccountController` | Admin-role accounts: fresh proof, checked before any cleanup starts |
-| `AdminImpersonateController::start()` | Fresh proof |
-| `AdminUsersController::trust()`, `toggleSchoolManager()` | Fresh proof |
+| `ApiSettingsController::update()` with `key = email` | Admin-role accounts: proof |
+| `UsersController::details()` when email differs | Admin-role accounts: proof, checked before saving any field |
+| `UsersController::changePassword()` | Admin-role accounts: proof, plus the current password |
+| `DeleteAccountController` | Admin-role accounts: proof, checked before any cleanup starts |
 
 Because a bearer token can never hold a proof, an admin account changes its email or password and deletes itself **on the web only**.
 
@@ -191,7 +179,6 @@ IsAdmin
 | 403 | `forbidden` | Signed in, no admin role |
 | 403 | `two_factor_setup_required` | Admin role, not enrolled — ask the operator to run `olm:2fa:enroll` |
 | 403 | `two_factor_required` | No valid proof |
-| 403 | `two_factor_fresh_required` | Proof older than the fresh window |
 | 422 | — | Wrong code |
 | 429 | — | Too many attempts |
 
@@ -208,7 +195,7 @@ IsAdmin
 
 ### Impersonation
 
-- **Start:** fresh proof required. Audit row with the real admin and the target. The proof is forgotten before `Auth::login($user)`.
+- **Start:** superadmin with proof (route middleware). Audit row with the real admin and the target. The proof is forgotten before `Auth::login($user)`.
 - **While impersonating** (`impersonating_from` in session): the admin is an observer. The `ObserveOnlyWhileImpersonating` middleware on the `api` group refuses every request that is not a read (403 `impersonating`), except stopping the impersonation and logging out. Only the account owner can change the account.
 - **Stop:** confirm the stored ID still holds `superadmin`, restore the admin, write an audit row. No proof is restored — the next admin request challenges again.
 
@@ -216,9 +203,9 @@ IsAdmin
 
 | Piece | Behaviour |
 |-------|-----------|
-| Axios response interceptor | On `two_factor_required` / `two_factor_fresh_required`: open the challenge modal once (even if several requests fail together). **No automatic retry.** After success the current page refetches its data; the admin repeats a write action themselves |
+| Axios response interceptor | On `two_factor_required`: open the challenge modal once (even if several requests fail together). **No automatic retry.** After success the page reloads; the admin repeats a write action themselves |
 | Admin pages on mount | Call `GET /two-factor/status`; if `enrolled && !confirmed`, open the challenge modal before fetching data. This works with enforcement off too, which is how admins test their factor during rollout step 1 |
-| Challenge modal | Six-digit input with `autocomplete="one-time-code"`, link to use a recovery code, clear messages for wrong code and 429. Uses the existing modal store. On `two_factor_fresh_required` the recovery-code link is hidden, since a recovery code cannot satisfy it |
+| Challenge modal | Six-digit input with `autocomplete="one-time-code"`, clear messages for wrong code and 429. Uses the existing modal store. |
 | `two_factor_setup_required` | Static message: enrolment is done by the operator |
 | Router | New `admin` route middleware on `/admin/*` checking role, so non-admins are redirected instead of seeing an empty shell |
 | Store | Clear `users`, `photos` and `stats` on logout and when impersonation starts. Success toasts require an explicit success response |
@@ -227,7 +214,7 @@ Horizon and Pulse show their own 403 page. Open `/admin/users` first to complete
 
 ### Audit events
 
-`2fa.enrolled`, `2fa.challenge_passed`, `2fa.challenge_failed`, `2fa.recovery_code_used`, `impersonate.start`, `impersonate.stop`, `user.trust_changed`, `user.school_manager_changed`
+`2fa.enrolled`, `2fa.challenge_passed`, `2fa.challenge_failed`, `impersonate.start`, `impersonate.stop`, `user.trust_changed`, `user.school_manager_changed`
 
 ---
 
@@ -291,12 +278,11 @@ Admin tests run with **enforcement on**. A small test helper signs in an enrolle
 - **Proof rule:** guest 401; non-admin 403; unenrolled admin `two_factor_setup_required`; no proof; expired proof; proof for another user ID; proof with a stale `factor` after re-enrolment; `cookie` session driver rejected
 - **Credentials:** admin bearer token only → `401` on `/api/admin/users` (web guard sees no user) and `403` on `/api/redis-data` (Sanctum sees the user, no browser proof); a token cannot call the challenge endpoint
 - **Challenge entry:** signed-in non-admin gets 403 and no rate-limit hit; unenrolled admin gets `two_factor_setup_required`
-- **Challenge:** valid code writes the proof and changes the session ID; wrong code 422; same code twice rejected; 6th failure in a minute 429 across TOTP and recovery attempts
-- **Recovery code:** works once; proof has `method = recovery` and fails `isFresh()` immediately after use
-- **Console:** refuses non-admins; wrong confirmation code stores nothing and leaves the old factor and recovery codes working; re-enrol invalidates an existing proof; audit row has null `admin_id`
-- **Sensitive changes:** email (both handlers), password and deletion on an admin account need a fresh proof; ordinary users unaffected; token requests rejected; `details()` saves nothing when rejected
+- **Challenge:** valid code writes the proof and changes the session ID; wrong code 422; same code twice rejected; 6th failure in a minute 429
+- **Console:** refuses non-admins; wrong confirmation code stores nothing and leaves the old factor working; re-enrol invalidates an existing proof; audit row has null `admin_id`
+- **Sensitive changes:** email (both handlers), password and deletion on an admin account need a proof; ordinary users unaffected; token requests rejected; `details()` saves nothing when rejected
 - **Lifecycle:** `GET /logout` clears the proof; password reset deletes tokens and invalidates a proof held in a **different** session; a normal write succeeds after the challenge rotates the session
-- **Impersonation:** start needs a fresh proof; proof gone after start; blocked changes while impersonating; stop rechecks the role; admin route after stop challenges again
+- **Impersonation:** proof gone after start; blocked changes while impersonating; stop rechecks the role; admin route after stop challenges again
 - **Dashboards:** HTTP requests to `/horizon` and `/pulse` with and without proof, including `local` with enforcement on (a gate-only test misses Horizon's `local` allowance)
 - **Serialisation:** `two_factor_*` absent from the SPA bootstrap HTML, login, profile and password-reset responses
 
@@ -314,7 +300,7 @@ None. The `helper` role is admitted to no admin page, and the nav no longer show
 |----------|--------|
 | **Admin.md** | Roles, admin routes, queue and user management |
 | **API.md** | Admin endpoints now return 401/403 JSON. |
-| **Profile.md** | Settings handlers that gain the fresh-proof rule |
+| **Profile.md** | Settings handlers that require proof for admin accounts |
 | **Mobile.md** | Admin accounts change email and password on the web only |
 
 ---
@@ -323,9 +309,9 @@ None. The `helper` role is admitted to no admin page, and the nav no longer show
 
 - **Dashboards:** Horizon checks proof in its own authorization callback and Pulse runs the `admin` middleware before its gate, so a Spatie permission named after either gate cannot stand in for proof.
 - **Challenge:** refused with 500 `session_unsupported` on the `cookie` session driver, before any code is verified or consumed. The attempt is counted before verification, so overlapping failures cannot exceed the limit. The TOTP step update also matches the stored secret, so a challenge racing a re-enrolment cannot advance the new factor's counter.
-- **Fresh check:** an unenrolled admin gets `two_factor_setup_required`, not `two_factor_fresh_required`. A proof with a negative age (clock moved back) is rejected.
+- **Account protection:** an unenrolled admin gets `two_factor_setup_required`. A proof with a negative age (clock moved back) is rejected.
 - **SPA login** returns `user.roles` (names only), so the admin route guard works without a page refresh.
-- **Frontend:** a `two_factor_required` or `two_factor_setup_required` denial resets the admin store, so data loaded earlier is not left on screen. The first prompt stands while it is open. A recovery code is never submitted to a fresh prompt. After an ordinary challenge the page reloads; after a fresh one the admin repeats the action. The route guard's status call only serves the enforcement-off rehearsal.
+- **Frontend:** a `two_factor_required` or `two_factor_setup_required` denial resets the admin store, so data loaded earlier is not left on screen. The first prompt stands while it is open. After a challenge the page reloads. The route guard's status call only serves the enforcement-off rehearsal.
 - **Audit:** school-manager changes are logged after the role change; enrolment saves the factor and its audit row in one transaction. `user.username_changed` is an extra audit event. Password reset revokes every Sanctum token for admin-role accounts.
 
 ### Second review pass (2026-12-11)

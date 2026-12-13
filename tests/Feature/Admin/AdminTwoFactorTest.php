@@ -237,7 +237,7 @@ class AdminTwoFactorTest extends TestCase
             $this->postJson('/api/admin/two-factor/challenge', ['code' => $this->wrongCode()])->assertStatus(422);
         }
 
-        $this->postJson('/api/admin/two-factor/challenge', ['recovery_code' => self::TWO_FACTOR_RECOVERY_CODE])
+        $this->postJson('/api/admin/two-factor/challenge', ['code' => $this->currentCode()])
             ->assertStatus(429);
     }
 
@@ -271,48 +271,6 @@ class AdminTwoFactorTest extends TestCase
             ->assertJson(['confirmed' => true]);
     }
 
-    // ─── Recovery codes ──────────────────────────────────
-
-    public function test_recovery_code_works_once_and_is_never_fresh(): void
-    {
-        $this->actingAs($this->enrolTwoFactor($this->superadmin))
-            ->postJson('/api/admin/two-factor/challenge', ['recovery_code' => self::TWO_FACTOR_RECOVERY_CODE])
-            ->assertOk();
-
-        $this->getJson('/api/admin/users')->assertOk();
-
-        $this->postJson("/api/admin/users/{$this->regularUser->id}/trust", ['trusted' => true])
-            ->assertForbidden()
-            ->assertJsonPath('code', 'two_factor_fresh_required');
-
-        $this->postJson('/api/admin/two-factor/challenge', ['recovery_code' => self::TWO_FACTOR_RECOVERY_CODE])
-            ->assertStatus(422);
-
-        $this->assertDatabaseHas('admin_action_logs', ['action' => '2fa.recovery_code_used']);
-    }
-
-    // ─── Fresh proof ─────────────────────────────────────
-
-    public function test_dangerous_actions_need_a_fresh_proof(): void
-    {
-        $this->actingAsAdmin($this->superadmin);
-
-        $this->travel(config('auth.admin_two_factor.fresh_minutes') + 1)->minutes();
-
-        $this->getJson('/api/admin/users')->assertOk();
-
-        $this->postJson("/api/admin/users/{$this->regularUser->id}/trust", ['trusted' => true])
-            ->assertJsonPath('code', 'two_factor_fresh_required');
-
-        $this->postJson("/api/admin/users/{$this->regularUser->id}/school-manager", ['enabled' => true])
-            ->assertJsonPath('code', 'two_factor_fresh_required');
-
-        $this->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
-            ->assertJsonPath('code', 'two_factor_fresh_required');
-
-        $this->assertTrue($this->regularUser->fresh()->verification_required);
-    }
-
     public function test_trust_change_is_audited(): void
     {
         $this->actingAsAdmin($this->superadmin)
@@ -328,19 +286,19 @@ class AdminTwoFactorTest extends TestCase
 
     // ─── Sensitive account changes ───────────────────────
 
-    public function test_admin_email_change_needs_a_fresh_proof(): void
+    public function test_admin_email_change_needs_the_authenticator_code(): void
     {
         $original = $this->enrolTwoFactor($this->admin)->email;
 
         $this->actingAs($this->admin)
             ->postJson('/api/settings/update', ['key' => 'email', 'value' => 'new@example.com'])
-            ->assertJsonPath('code', 'two_factor_fresh_required');
+            ->assertJsonPath('code', 'two_factor_required');
 
         $this->postJson('/api/settings/details', [
             'name' => 'Changed Name',
             'username' => $this->admin->username,
             'email' => 'new@example.com',
-        ])->assertJsonPath('code', 'two_factor_fresh_required');
+        ])->assertJsonPath('code', 'two_factor_required');
 
         $this->admin->refresh();
         $this->assertSame($original, $this->admin->email);
@@ -353,17 +311,17 @@ class AdminTwoFactorTest extends TestCase
         $this->assertSame('new@example.com', $this->admin->fresh()->email);
     }
 
-    public function test_admin_password_change_and_deletion_need_a_fresh_proof(): void
+    public function test_admin_password_change_and_deletion_need_the_authenticator_code(): void
     {
         $this->actingAs($this->enrolTwoFactor($this->admin))
             ->patchJson('/api/settings/details/password', [
                 'oldpassword' => 'secret-password',
                 'password' => 'another-password',
                 'password_confirmation' => 'another-password',
-            ])->assertJsonPath('code', 'two_factor_fresh_required');
+            ])->assertJsonPath('code', 'two_factor_required');
 
         $this->postJson('/api/settings/delete-account', ['password' => 'secret-password'])
-            ->assertJsonPath('code', 'two_factor_fresh_required');
+            ->assertJsonPath('code', 'two_factor_required');
 
         $this->assertDatabaseHas('users', ['id' => $this->admin->id]);
         $this->assertTrue(Hash::check('secret-password', $this->admin->fresh()->password));
@@ -375,7 +333,7 @@ class AdminTwoFactorTest extends TestCase
 
         $this->withToken($token)
             ->postJson('/api/settings/update', ['key' => 'email', 'value' => 'new@example.com'])
-            ->assertJsonPath('code', 'two_factor_fresh_required');
+            ->assertJsonPath('code', 'two_factor_required');
     }
 
     public function test_regular_users_are_unaffected(): void
@@ -454,8 +412,7 @@ class AdminTwoFactorTest extends TestCase
             'password' => 'brand-new-password',
             'password_confirmation' => 'brand-new-password',
         ])->assertOk()
-            ->assertJsonMissingPath('user.two_factor_secret')
-            ->assertJsonMissingPath('user.two_factor_recovery_codes');
+            ->assertJsonMissingPath('user.two_factor_secret');
 
         $this->assertSame(0, $this->admin->tokens()->count());
         $this->assertNotNull($this->admin->fresh()->two_factor_confirmed_at);
@@ -519,11 +476,11 @@ class AdminTwoFactorTest extends TestCase
         config(['session.driver' => 'cookie']);
 
         $this->actingAs($this->enrolTwoFactor($this->admin))
-            ->postJson('/api/admin/two-factor/challenge', ['recovery_code' => self::TWO_FACTOR_RECOVERY_CODE])
+            ->postJson('/api/admin/two-factor/challenge', ['code' => $this->currentCode()])
             ->assertStatus(500)
             ->assertJsonPath('code', 'session_unsupported');
 
-        $this->assertCount(1, $this->admin->fresh()->two_factor_recovery_codes);
+        $this->assertSame(0, $this->admin->fresh()->two_factor_last_used_step);
     }
 
     public function test_unenrolled_admin_is_told_to_set_up_before_a_sensitive_change(): void
@@ -567,7 +524,6 @@ class AdminTwoFactorTest extends TestCase
         $this->assertNotNull($this->admin->two_factor_confirmed_at);
         $this->assertSame(self::TWO_FACTOR_SECRET, $this->admin->two_factor_secret);
         $this->assertNotSame(self::TWO_FACTOR_SECRET, $this->admin->getRawOriginal('two_factor_secret'));
-        $this->assertCount(8, $this->admin->two_factor_recovery_codes);
 
         $this->assertDatabaseHas('admin_action_logs', [
             'action' => '2fa.enrolled',
@@ -586,7 +542,7 @@ class AdminTwoFactorTest extends TestCase
         });
 
         $this->artisan('olm:2fa:enroll', ['email' => $this->admin->email])
-            ->expectsConfirmation('This account is already enrolled. Replace its authenticator and recovery codes?', 'yes')
+            ->expectsConfirmation('This account is already enrolled. Replace its authenticator?', 'yes')
             ->expectsQuestion('Current 6-digit code', $this->wrongCode())
             ->assertFailed();
 
@@ -607,7 +563,6 @@ class AdminTwoFactorTest extends TestCase
         $json = $this->enrolTwoFactor($this->admin)->fresh()->toArray();
 
         $this->assertArrayNotHasKey('two_factor_secret', $json);
-        $this->assertArrayNotHasKey('two_factor_recovery_codes', $json);
         $this->assertArrayNotHasKey('two_factor_confirmed_at', $json);
         $this->assertArrayNotHasKey('two_factor_last_used_step', $json);
     }

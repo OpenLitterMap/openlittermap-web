@@ -7,7 +7,6 @@ use App\Models\AdminActionLog;
 use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 
 class AdminTwoFactorController extends Controller
@@ -32,7 +31,7 @@ class AdminTwoFactorController extends Controller
     }
 
     /**
-     * Prove the second factor with an authenticator code or a one-time recovery code.
+     * Prove the second factor with an authenticator code.
      */
     public function challenge(Request $request): JsonResponse
     {
@@ -50,10 +49,7 @@ class AdminTwoFactorController extends Controller
             return $this->twoFactor->deny('session_unsupported', 'Two-factor verification is unavailable: the session driver must not be cookie.', 500);
         }
 
-        $request->validate([
-            'code' => 'required_without:recovery_code|nullable|string|max:10',
-            'recovery_code' => 'required_without:code|nullable|string|max:40',
-        ]);
+        $request->validate(['code' => 'required|string|max:10']);
 
         $throttleKey = 'admin-2fa:'.$user->id;
 
@@ -61,34 +57,16 @@ class AdminTwoFactorController extends Controller
             return response()->json(['message' => 'Too many attempts. Please wait a minute and try again.'], 429);
         }
 
-        $method = $request->filled('recovery_code') ? 'recovery' : 'totp';
-
-        $valid = $method === 'recovery'
-            ? $this->twoFactor->consumeRecoveryCode($user, (string) $request->input('recovery_code'))
-            : $this->twoFactor->verifyCode($user, preg_replace('/\s+/', '', (string) $request->input('code')));
-
-        if (! $valid) {
-            AdminActionLog::record('2fa.challenge_failed', $user->id, ['method' => $method], $user->id);
+        if (! $this->twoFactor->verifyCode($user, preg_replace('/\s+/', '', $request->input('code')))) {
+            AdminActionLog::record('2fa.challenge_failed', $user->id, [], $user->id);
 
             return response()->json(['message' => 'That code is not valid.'], 422);
         }
 
         RateLimiter::clear($throttleKey);
-        $this->twoFactor->confirm($user, $method);
+        $this->twoFactor->confirm($user);
 
-        AdminActionLog::record(
-            $method === 'recovery' ? '2fa.recovery_code_used' : '2fa.challenge_passed',
-            $user->id,
-            [],
-            $user->id
-        );
-
-        if ($method === 'recovery') {
-            rescue(fn () => Mail::raw(
-                'A recovery code was just used to access the OpenLitterMap admin area with your account. If this was not you, contact the site operator immediately.',
-                fn ($message) => $message->to($user->email)->subject('OpenLitterMap: recovery code used')
-            ));
-        }
+        AdminActionLog::record('2fa.challenge_passed', $user->id, [], $user->id);
 
         return response()->json(['success' => true]);
     }

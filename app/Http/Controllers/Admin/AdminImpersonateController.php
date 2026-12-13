@@ -33,8 +33,6 @@ class AdminImpersonateController extends Controller
             return response()->json(['message' => 'Cannot impersonate admin users.'], 403);
         }
 
-        $this->twoFactor->ensureFresh($admin);
-
         AdminActionLog::record('impersonate.start', $user->id, [], $admin->id);
 
         // The admin's proof must not travel into the impersonated session

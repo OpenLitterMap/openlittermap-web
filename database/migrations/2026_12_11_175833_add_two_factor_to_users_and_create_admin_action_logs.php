@@ -10,7 +10,6 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table) {
             $table->text('two_factor_secret')->nullable();
-            $table->text('two_factor_recovery_codes')->nullable();
             $table->timestamp('two_factor_confirmed_at')->nullable();
             $table->unsignedBigInteger('two_factor_last_used_step')->nullable();
         });
@@ -36,7 +35,6 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table) {
             $table->dropColumn([
                 'two_factor_secret',
-                'two_factor_recovery_codes',
                 'two_factor_confirmed_at',
                 'two_factor_last_used_step',
             ]);

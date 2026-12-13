@@ -383,18 +383,4 @@ class AdminTrustTest extends TestCase
         $this->assertSame(VerificationStatus::UNVERIFIED, $photo->fresh()->verified);
         Event::assertNotDispatched(TagsVerifiedByAdmin::class);
     }
-
-    public function test_approve_all_needs_a_fresh_code(): void
-    {
-        $photo = $this->pendingPhoto();
-
-        $this->actingAsAdmin($this->superadmin);
-        $this->travel(16)->minutes();
-
-        $this->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
-            ->assertForbidden()
-            ->assertJsonPath('code', 'two_factor_fresh_required');
-
-        $this->assertSame(VerificationStatus::UNVERIFIED, $photo->fresh()->verified);
-    }
 }

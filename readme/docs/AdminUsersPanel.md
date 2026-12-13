@@ -67,7 +67,7 @@ The user-5292 exclusion moves into the scope with its existing TODO. No queue UI
 
 ### Approve All
 
-- Requires fresh proof (`AdminTwoFactor::ensureFresh`), like trust and impersonation. It publishes up to 500 photos to the public map in one click.
+- Superadmin only, like trust and impersonation. It publishes up to 500 photos to the public map in one click.
 - The button and confirm dialog say **"Approve up to 500"** when the user has more.
 - Response: `{ approved_count, remaining }`.
 - Audit row: `user.photos_approved` with actor, target and approved count.
@@ -108,7 +108,7 @@ Neither "no photos" nor "not verified" establishes abuse; the filters support in
 | GET | `/api/admin/users` | new filter and sort parameters | admin |
 | GET | `/api/admin/stats` | queue numbers use the scope; adds user stats | admin |
 | POST | `/api/admin/users/{user}/username-reviewed` | new | superadmin |
-| POST | `/api/admin/users/{user}/approve-all` | fresh proof, `remaining`, audit | superadmin |
+| POST | `/api/admin/users/{user}/approve-all` | `remaining`, audit | superadmin |
 
 ---
 
@@ -169,7 +169,7 @@ Fix bug 6 and stop. No stored counter. `users.verified` has no index; at 10,097 
 | Document | Covers |
 |----------|--------|
 | **Admin.md** | Roles, admin routes, queue and user management |
-| **AdminTwoFactor.md** | Proof rule, fresh-proof actions, audit log |
+| **AdminTwoFactor.md** | Proof rule, admin account protection, audit log |
 
 ---
 
