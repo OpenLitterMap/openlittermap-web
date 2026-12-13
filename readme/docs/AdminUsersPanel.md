@@ -227,7 +227,7 @@ Not adopted, deliberately:
 
 Adopted:
 - **Impersonation stop:** if the original account is gone or no longer a superadmin, the session is logged out and invalidated instead of staying signed in as the impersonated user.
-- **Approve All:** photos with no `country_id` are left for individual review (the event requires one). XP and the audit row are written in a `finally`, so they cover what was approved even if a later photo's event throws.
+- **Approve All:** XP and the audit row are written in a `finally`, so they cover what was approved even if a later photo's event throws.
 - **Queue fetch:** latest-request check (`photosRequest`), and a failed load clears the photos. Empty state has "Clear filters". Approve toasts follow `approved`, not `success`.
 - **Nav:** `isAdmin` is admin or superadmin (helpers are refused by every admin page); Horizon link is superadmin only.
 - **Admin routes are lazy-loaded.** Main bundle 1,880 KB to 1,825 KB (593 to 578 KB gzipped).
@@ -247,11 +247,9 @@ Open, not part of this branch's fixes:
 
 ### After the leaderboard review (2026-12-12)
 
-- **Single approval of a photo with no country:** `verify()` returns 422 before the update; `updateDelete()` saves the tags and leaves the photo pending (`approved: false`). Before, the photo was marked approved and the event then threw.
 - **Leaderboard query** drops the `photosCount` global scope (a photo count per entry that nothing read).
 
 ### Queue: saved-but-not-approved photo (2026-12-12)
 
-- After "save edits", if the photo stays in the queue (no country), `AdminQueue.vue` re-reads its tags from the refreshed list. Before, the tags panel was left empty and a further edit could overwrite the saved tags.
-- A refused approval shows the server's message (e.g. no country) instead of the generic one.
-- Checked by reading the code and a build only; not reproduced in a browser (no local photo without a country).
+- After "save edits", if the photo stays in the queue (it was not approved), `AdminQueue.vue` re-reads its tags from the refreshed list. Before, the tags panel was left empty and a further edit could overwrite the saved tags.
+- A refused approval shows the server's message instead of the generic one.

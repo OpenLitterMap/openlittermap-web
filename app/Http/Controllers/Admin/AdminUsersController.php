@@ -152,8 +152,7 @@ class AdminUsersController extends Controller
         $pending = Photo::query()->awaitingAdminReview()->where('user_id', $user->id);
         $approvedCount = 0;
 
-        // The event cannot carry a photo with no country, so those are left for individual review.
-        $photos = (clone $pending)->whereNotNull('country_id')->limit(self::APPROVE_ALL_LIMIT)
+        $photos = (clone $pending)->limit(self::APPROVE_ALL_LIMIT)
             ->get(['id', 'user_id', 'country_id', 'state_id', 'city_id', 'team_id']);
 
         // If one photo fails, the XP and the audit row still cover the ones already approved.

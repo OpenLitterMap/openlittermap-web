@@ -164,7 +164,6 @@ Built by a single developer over 17 years.
 - `readme/docs/API.md` is the API source of truth — consult before modifying any endpoint, update docs when changing response shapes
 - Admin roles: `superadmin` (all access), `admin` (photo review + user list), `helper` (no admin pages) — Spatie Permission on `web` guard
 - `Photo::scopeAwaitingAdminReview()` is the SINGLE definition of "pending admin review" (queue list, stats, per-user counts, Approve All, single approve). Never re-write its conditions inline. Factory state: `Photo::factory()->awaitingAdminReview()`
-- A photo with no `country_id` cannot be admin-approved (`TagsVerifiedByAdmin` requires one): `verify()` returns 422, edit-and-approve saves tags and leaves it pending, Approve All skips it
 - Admin feature tests sign in with `actingAsAdmin($user)` (seeds a valid two-factor proof), not `actingAs()`
 - `GET /api/leaderboard` adds an `account` object per entry for a web-session superadmin only. Never add account fields to the public entry shape
 - Impersonation is view only: `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. Do not add per-controller impersonation checks

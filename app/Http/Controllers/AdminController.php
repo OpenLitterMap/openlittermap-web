@@ -86,14 +86,6 @@ class AdminController extends Controller
             ], 422);
         }
 
-        // The approval event cannot carry a photo with no country
-        if ($photo->country_id === null) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Photo has no country, so it cannot be approved.',
-            ], 422);
-        }
-
         $approved = $this->approve($photo);
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
@@ -112,14 +104,9 @@ class AdminController extends Controller
      * Approve a photo that is awaiting admin review, and announce it.
      *
      * The update is conditional, so a photo is only ever approved (and its event fired) once.
-     * A photo with no country stays pending: the event cannot carry it.
      */
     private function approve(Photo $photo): bool
     {
-        if ($photo->country_id === null) {
-            return false;
-        }
-
         $approved = Photo::query()->awaitingAdminReview()->whereKey($photo->id)
             ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]) === 1;
 

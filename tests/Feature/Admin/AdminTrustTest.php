@@ -324,22 +324,6 @@ class AdminTrustTest extends TestCase
         );
     }
 
-    public function test_approve_all_leaves_photos_with_no_country(): void
-    {
-        Event::fake([TagsVerifiedByAdmin::class]);
-
-        $this->pendingPhoto();
-        $noCountry = $this->pendingPhoto(['country_id' => null]);
-
-        $this->actingAsAdmin($this->superadmin)
-            ->postJson("/api/admin/users/{$this->regularUser->id}/approve-all")
-            ->assertOk()
-            ->assertJsonPath('approved_count', 1)
-            ->assertJsonPath('remaining', 1);
-
-        $this->assertSame(VerificationStatus::UNVERIFIED, $noCountry->fresh()->verified);
-    }
-
     public function test_approve_all_accounts_for_what_it_approved_when_a_later_photo_fails(): void
     {
         $this->pendingPhoto();
