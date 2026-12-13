@@ -208,9 +208,7 @@ class AdminUsernameModerationTest extends TestCase
         $this->regularUser->update(['username_flagged' => true]);
 
         $this->actingAsAdmin($this->superadmin)
-            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed", [
-                'username' => $this->regularUser->username,
-            ])
+            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed")
             ->assertOk()
             ->assertJsonPath('username_flagged', false);
 
@@ -221,49 +219,12 @@ class AdminUsernameModerationTest extends TestCase
         ]);
     }
 
-    public function test_review_is_refused_when_the_username_has_since_changed(): void
-    {
-        $this->regularUser->update(['username_flagged' => true]);
-
-        $this->actingAsAdmin($this->superadmin)
-            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed", [
-                'username' => 'the-name-i-saw',
-            ])
-            ->assertConflict();
-
-        $this->assertTrue($this->regularUser->fresh()->username_flagged);
-    }
-
-    public function test_review_is_refused_when_only_the_letter_case_differs(): void
-    {
-        $this->regularUser->update(['username' => 'River', 'username_flagged' => true]);
-
-        $this->actingAsAdmin($this->superadmin)
-            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed", ['username' => 'RIVER'])
-            ->assertConflict();
-
-        $this->assertTrue($this->regularUser->fresh()->username_flagged);
-    }
-
-    public function test_review_is_refused_when_the_username_is_not_flagged(): void
-    {
-        $this->actingAsAdmin($this->superadmin)
-            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed", [
-                'username' => $this->regularUser->username,
-            ])
-            ->assertConflict();
-
-        $this->assertDatabaseMissing('admin_action_logs', ['action' => 'user.username_reviewed']);
-    }
-
     public function test_admin_cannot_mark_a_username_as_reviewed(): void
     {
         $this->regularUser->update(['username_flagged' => true]);
 
         $this->actingAsAdmin($this->admin)
-            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed", [
-                'username' => $this->regularUser->username,
-            ])
+            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed")
             ->assertForbidden();
 
         $this->assertTrue($this->regularUser->fresh()->username_flagged);

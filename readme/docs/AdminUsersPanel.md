@@ -96,7 +96,7 @@ Sets whether the user's photos need review. It does not approve photos already w
 
 - When a user changes their own username, it is flagged for review.
 - A superadmin either renames the user or marks the name as reviewed. Both clear the flag.
-- Marking as reviewed sends the username the admin saw. If the user has changed it since, the request returns 409 and the name stays flagged.
+- Marking as reviewed clears the flag and leaves the name as it is.
 
 ### School manager
 

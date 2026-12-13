@@ -225,9 +225,9 @@ export const useAdminStore = defineStore('admin', {
             }
         },
 
-        async markUsernameReviewed(userId, username) {
+        async markUsernameReviewed(userId) {
             try {
-                await axios.post(`/api/admin/users/${userId}/username-reviewed`, { username });
+                await axios.post(`/api/admin/users/${userId}/username-reviewed`);
                 toast.success('Username marked as reviewed');
             } catch (e) {
                 toast.error(e.response?.data?.message || 'Failed to mark username as reviewed');

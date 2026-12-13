@@ -253,23 +253,13 @@ class AdminUsersController extends Controller
     /**
      * Accept a flagged username as it stands.
      *
-     * Superadmin only. Clears the flag only if the username is still, to the letter, the one the admin saw.
+     * Superadmin only.
      */
-    public function usernameReviewed(Request $request, User $user): JsonResponse
+    public function usernameReviewed(User $user): JsonResponse
     {
-        $username = $request->validate(['username' => 'required|string'])['username'];
+        $user->update(['username_flagged' => false]);
 
-        $cleared = User::withoutGlobalScopes()
-            ->whereKey($user->id)
-            ->where('username_flagged', true)
-            ->whereRaw('BINARY username = ?', [$username])
-            ->update(['username_flagged' => false]);
-
-        if ($cleared === 0) {
-            return response()->json(['message' => 'This username has changed. Please review it again.'], 409);
-        }
-
-        AdminActionLog::record('user.username_reviewed', $user->id, ['username' => $username], auth()->id());
+        AdminActionLog::record('user.username_reviewed', $user->id, ['username' => $user->username], auth()->id());
 
         return response()->json(['user_id' => $user->id, 'username_flagged' => false]);
     }

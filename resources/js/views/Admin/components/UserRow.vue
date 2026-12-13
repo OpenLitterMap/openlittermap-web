@@ -226,7 +226,7 @@ const saveUsername = async () => {
     }
 };
 
-const markReviewed = () => run(() => adminStore.markUsernameReviewed(props.user.id, props.user.username));
+const markReviewed = () => run(() => adminStore.markUsernameReviewed(props.user.id));
 
 const handleTrustToggle = async () => {
     const trusted = !props.user.is_trusted;
