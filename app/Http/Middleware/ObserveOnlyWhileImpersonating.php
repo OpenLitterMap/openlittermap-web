@@ -13,9 +13,14 @@ class ObserveOnlyWhileImpersonating
 {
     private const ALLOWED = ['api/impersonate/stop', 'api/auth/logout'];
 
+    /** GET routes that act for the member (queue an export, send an email) rather than read. */
+    private const NOT_READS = ['api/user/profile/download'];
+
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->isMethodSafe() || ! session()->has('impersonating_from') || $request->is(self::ALLOWED)) {
+        $isRead = $request->isMethodSafe() && ! $request->is(self::NOT_READS);
+
+        if ($isRead || ! session()->has('impersonating_from') || $request->is(self::ALLOWED)) {
             return $next($request);
         }
 

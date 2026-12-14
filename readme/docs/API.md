@@ -2529,7 +2529,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 { "success": true, "approved": true }
 ```
 
-Returns `"approved": false` if already approved (idempotent). Returns 422 if `summary` is null.
+Returns `"approved": false` if already approved (idempotent). Returns 422 if `summary` is null, or if the photo is not approved and is not one the review queue lists (`Photo::scopeAwaitingAdminReview()`).
 
 ---
 
@@ -2558,6 +2558,8 @@ Returns `"approved": false` if already approved (idempotent). Returns 422 if `su
 ```json
 { "success": true, "approved": true, "photo": {...} }
 ```
+
+Returns 422, and leaves the existing tags in place, if the photo is not yet approved and either `tags` is empty or the photo would not be one the review queue lists with its new tags. The tag change and the approval commit together. Re-tagging an already approved photo returns `"approved": false`.
 
 Wrapped in `DB::transaction()`: deletes existing PhotoTags, creates new via `AddTagsToPhotoAction`, then approves.
 

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\AdminActionLog;
 use App\Models\Photo;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -185,6 +187,39 @@ class AdminImpersonateTest extends TestCase
         $this->postJson('/api/impersonate/stop')->assertOk();
 
         $this->assertNull(session('impersonating_from'));
+    }
+
+    public function test_a_stop_that_errors_leaves_the_session_view_only(): void
+    {
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
+            ->assertOk();
+
+        AdminActionLog::creating(fn () => throw new \RuntimeException('audit log unavailable'));
+
+        $this->postJson('/api/impersonate/stop')->assertStatus(500);
+
+        $this->assertSame($this->regularUser->id, auth('web')->id());
+        $this->assertSame($this->superadmin->id, session('impersonating_from'));
+
+        $this->postJson('/api/settings/update', ['key' => 'name', 'value' => 'Changed By Admin'])
+            ->assertForbidden()
+            ->assertJsonPath('code', 'impersonating');
+    }
+
+    public function test_an_impersonating_admin_cannot_request_the_members_data_export(): void
+    {
+        Queue::fake();
+
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/impersonate")
+            ->assertOk();
+
+        $this->getJson('/api/user/profile/download')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'impersonating');
+
+        Queue::assertNothingPushed();
     }
 
     public function test_a_failed_stop_signs_the_session_out(): void

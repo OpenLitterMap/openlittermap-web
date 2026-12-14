@@ -78,11 +78,12 @@ class AdminImpersonateController extends Controller
                 : response()->json(['message' => 'Original admin account not found.'], 404);
         }
 
-        session()->forget('impersonating_from');
-
+        // The marker goes last: if anything before it fails, the session stays view only.
         AdminActionLog::record('impersonate.stop', Auth::id(), [], $admin->id);
 
         Auth::guard('web')->login($admin);
+
+        session()->forget('impersonating_from');
 
         return response()->json([
             'success' => true,

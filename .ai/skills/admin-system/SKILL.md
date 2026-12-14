@@ -61,7 +61,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 14. **Frontend store** (`stores/admin.js`): users and photos lists each apply only the latest request's response; a failed load clears the rows; approve toasts follow the response's `approved`, not `success`.
 15. **Docs.** `readme/docs/Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md` are tracked. Known gaps and production specifics go only in the gitignored `readme/docs/AdminLocal.md` (see `CLAUDE.md` → Admin Docs).
 
-**Impersonation is view only.** `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. Do not add per-controller impersonation checks.
+**Impersonation is view only.** `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. A GET that acts rather than reads (the profile data export) goes in its `NOT_READS` list. Do not add per-controller impersonation checks.
 
 ## Patterns
 

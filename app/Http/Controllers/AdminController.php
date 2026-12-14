@@ -9,6 +9,7 @@ use App\Models\Littercoin;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
 use App\Services\Metrics\MetricsService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -44,6 +45,10 @@ class AdminController extends Controller
 
         $approved = $this->approve($photo);
 
+        if (! $approved && ! $this->isApproved($photo->fresh())) {
+            return $this->notInQueue();
+        }
+
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 
         if ($approved) {
@@ -56,28 +61,55 @@ class AdminController extends Controller
         ]);
     }
 
+    private function isApproved(Photo $photo): bool
+    {
+        return $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value;
+    }
+
+    /**
+     * The photo is neither approved nor one the queue lists, so an admin may not act on it.
+     */
+    private function notInQueue(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'This photo is not in the review queue, so it cannot be approved.',
+        ], 422);
+    }
+
     /**
      * Approve a photo that is awaiting admin review, and announce it.
-     *
-     * The update is conditional, so a photo is only ever approved (and its event fired) once.
      */
     private function approve(Photo $photo): bool
     {
-        $approved = Photo::query()->awaitingAdminReview()->whereKey($photo->id)
-            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]) === 1;
+        $approved = $this->markApproved($photo);
 
         if ($approved) {
-            event(new TagsVerifiedByAdmin(
-                $photo->id,
-                $photo->user_id,
-                $photo->country_id,
-                $photo->state_id,
-                $photo->city_id,
-                $photo->team_id,
-            ));
+            $this->announceApproval($photo);
         }
 
         return $approved;
+    }
+
+    /**
+     * The update is conditional, so a photo is only ever approved (and its event fired) once.
+     */
+    private function markApproved(Photo $photo): bool
+    {
+        return Photo::query()->awaitingAdminReview()->whereKey($photo->id)
+            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]) === 1;
+    }
+
+    private function announceApproval(Photo $photo): void
+    {
+        event(new TagsVerifiedByAdmin(
+            $photo->id,
+            $photo->user_id,
+            $photo->country_id,
+            $photo->state_id,
+            $photo->city_id,
+            $photo->team_id,
+        ));
     }
 
     /**
@@ -126,8 +158,18 @@ class AdminController extends Controller
     {
         $photo = Photo::findOrFail($request->photoId);
 
-        // Replace tags inside a transaction
-        DB::transaction(function () use ($request, $photo) {
+        $wasApproved = $this->isApproved($photo);
+
+        if (! $wasApproved && empty($request->tags)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'A photo with no tags cannot be approved. Use Reset tags to clear them.',
+            ], 422);
+        }
+
+        // Replace the tags and approve in one transaction: a photo that is not in the queue
+        // with its new tags keeps its old ones.
+        $approved = DB::transaction(function () use ($request, $photo, $wasApproved) {
             // Delete existing tags
             PhotoTag::where('photo_id', $photo->id)->delete();
 
@@ -139,13 +181,24 @@ class AdminController extends Controller
                 $request->tags ?? [],
                 skipVerification: true
             );
+
+            if ($wasApproved) {
+                return false;
+            }
+
+            if (! $this->markApproved($photo)) {
+                throw new HttpResponseException($this->notInQueue());
+            }
+
+            return true;
         });
 
         $photo->refresh();
 
         // First-time approval fires the event for metrics + Littercoin.
-        // A photo with no country keeps its new tags but stays pending.
-        $approved = $this->approve($photo);
+        if ($approved) {
+            $this->announceApproval($photo);
+        }
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 

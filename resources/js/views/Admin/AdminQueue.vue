@@ -2,7 +2,7 @@
     <div class="h-[calc(100vh-80px)] bg-gray-900 flex flex-col overflow-hidden">
         <!-- Header -->
         <AdminQueueHeader
-            :photo="currentPhoto"
+            :photo="adminStore.loading ? null : currentPhoto"
             :pending-count="adminStore.pendingCount"
             :current-index="currentIndex"
             :total-on-page="photos.length"
@@ -378,7 +378,7 @@ const goToPage = async (page) => {
 // ─── Actions ───────────────────────────────────────────
 
 const handleApprove = async () => {
-    if (!currentPhoto.value) return;
+    if (adminStore.loading || !currentPhoto.value) return;
     const photoId = currentPhoto.value.id;
 
     const success = await adminStore.approvePhoto(photoId);
@@ -389,7 +389,7 @@ const handleApprove = async () => {
 };
 
 const handleSaveEdits = async () => {
-    if (!currentPhoto.value || !hasEdits.value) return;
+    if (adminStore.loading || !currentPhoto.value || !hasEdits.value) return;
     const photoId = currentPhoto.value.id;
 
     const tagsForUpload = buildTagsPayload();
@@ -404,7 +404,7 @@ const handleSaveEdits = async () => {
 };
 
 const handleResetTags = async () => {
-    if (!currentPhoto.value) return;
+    if (adminStore.loading || !currentPhoto.value) return;
     const photoId = currentPhoto.value.id;
 
     const success = await adminStore.resetTags(photoId);
@@ -415,7 +415,7 @@ const handleResetTags = async () => {
 };
 
 const handleDelete = async () => {
-    if (!currentPhoto.value) return;
+    if (adminStore.loading || !currentPhoto.value) return;
     const photoId = currentPhoto.value.id;
 
     const success = await adminStore.deletePhoto(photoId);
@@ -603,7 +603,8 @@ const isInputFocused = () => {
 
 const handleKeydown = (e) => {
     if (isInputFocused()) return;
-    if (adminStore.submitting) return;
+    // While a new list loads, the photo still held belongs to the previous filters.
+    if (adminStore.submitting || adminStore.loading) return;
     if (!currentPhoto.value) return;
 
     switch (e.key) {

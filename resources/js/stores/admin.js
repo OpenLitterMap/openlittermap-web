@@ -159,7 +159,7 @@ export const useAdminStore = defineStore('admin', {
                 return false;
             } catch (e) {
                 console.error('updateTagsAndApprove', e);
-                toast.error('Failed to update tags');
+                toast.error(e.response?.data?.message || 'Failed to update tags');
                 return false;
             } finally {
                 this.submitting = false;

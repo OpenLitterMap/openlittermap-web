@@ -241,6 +241,49 @@ class AdminTwoFactorTest extends TestCase
             ->assertStatus(429);
     }
 
+    public function test_repeated_wrong_codes_lock_the_challenge_for_an_hour(): void
+    {
+        $this->actingAs($this->enrolTwoFactor($this->admin));
+
+        foreach (range(1, 2) as $minute) {
+            foreach (range(1, 5) as $attempt) {
+                $this->postJson('/api/admin/two-factor/challenge', ['code' => $this->wrongCode()])->assertStatus(422);
+            }
+
+            $this->travel(61)->seconds();
+        }
+
+        $this->postJson('/api/admin/two-factor/challenge', ['code' => $this->currentCode()])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Too many incorrect codes. Please try again in 58 minutes.');
+
+        $this->assertSame(1, AdminActionLog::where('action', '2fa.locked_out')->count());
+
+        $this->travel(1)->hours();
+
+        $this->postJson('/api/admin/two-factor/challenge', ['code' => $this->currentCode()])->assertOk();
+    }
+
+    public function test_a_correct_code_clears_the_count_of_wrong_codes(): void
+    {
+        $this->actingAs($this->enrolTwoFactor($this->admin));
+
+        foreach (range(1, 2) as $round) {
+            foreach (range(1, 4) as $attempt) {
+                $this->postJson('/api/admin/two-factor/challenge', ['code' => $this->wrongCode()])->assertStatus(422);
+            }
+
+            User::whereKey($this->admin->id)->update(['two_factor_last_used_step' => 0]);
+            $this->postJson('/api/admin/two-factor/challenge', ['code' => $this->currentCode()])->assertOk();
+        }
+
+        foreach (range(1, 4) as $attempt) {
+            $this->postJson('/api/admin/two-factor/challenge', ['code' => $this->wrongCode()])->assertStatus(422);
+        }
+
+        $this->assertDatabaseMissing('admin_action_logs', ['action' => '2fa.locked_out']);
+    }
+
     public function test_non_admin_cannot_use_the_challenge(): void
     {
         $this->actingAs($this->enrolTwoFactor($this->regularUser))

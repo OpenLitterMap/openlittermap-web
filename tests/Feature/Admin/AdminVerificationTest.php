@@ -390,6 +390,65 @@ class AdminVerificationTest extends TestCase
 
     // ─── School exclusion ────────────────────────────────
 
+    public function test_approving_a_photo_outside_the_queue_is_refused(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $this->regularUser->update(['prevent_others_tagging_my_photos' => true]);
+        $photo = $this->createTaggedPhoto();
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson('/api/admin/verify', ['photoId' => $photo->id])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'This photo is not in the review queue, so it cannot be approved.');
+
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+        $this->assertSame(VerificationStatus::VERIFIED, $photo->fresh()->verified);
+        $this->assertDatabaseMissing('admin_verification_logs', ['photo_id' => $photo->id]);
+    }
+
+    public function test_editing_tags_on_a_photo_outside_the_queue_changes_nothing(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $this->regularUser->update(['prevent_others_tagging_my_photos' => true]);
+        $photo = $this->createTaggedPhoto();
+        $adminXp = $this->admin->fresh()->xp;
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson('/api/admin/contentsupdatedelete', [
+                'photoId' => $photo->id,
+                'tags' => [
+                    ['category' => 'smoking', 'object' => 'cigarette_butt', 'quantity' => 10, 'picked_up' => true],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+        $this->assertSame(2, PhotoTag::where('photo_id', $photo->id)->count());
+        $this->assertSame(VerificationStatus::VERIFIED, $photo->fresh()->verified);
+        $this->assertSame($adminXp, $this->admin->fresh()->xp);
+    }
+
+    public function test_removing_every_tag_does_not_approve_the_photo(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $photo = $this->createTaggedPhoto();
+        $adminXp = $this->admin->fresh()->xp;
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson('/api/admin/contentsupdatedelete', ['photoId' => $photo->id, 'tags' => []])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'A photo with no tags cannot be approved. Use Reset tags to clear them.');
+
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+        $this->assertSame(2, PhotoTag::where('photo_id', $photo->id)->count());
+        $this->assertSame(VerificationStatus::VERIFIED, $photo->fresh()->verified);
+        $this->assertSame($adminXp, $this->admin->fresh()->xp);
+    }
+
     public function test_school_photo_excluded_from_approval(): void
     {
         Event::fake([TagsVerifiedByAdmin::class]);
@@ -408,8 +467,8 @@ class AdminVerificationTest extends TestCase
         $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id]);
 
-        $response->assertOk()
-            ->assertJsonPath('approved', false);
+        $response->assertStatus(422)
+            ->assertJsonPath('success', false);
 
         // TagsVerifiedByAdmin should NOT fire (is_public=false excluded by WHERE)
         Event::assertNotDispatched(TagsVerifiedByAdmin::class);

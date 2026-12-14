@@ -74,7 +74,7 @@ Both sit outside the `admin` route group, under `auth:web`, because an admin mus
 | GET | `/api/admin/two-factor/status` | `{ required, enrolled, confirmed }` |
 | POST | `/api/admin/two-factor/challenge` | Checks `code`; on success writes the proof |
 
-The challenge checks the admin role and enrolment before it looks at the code. It allows 5 attempts a minute per user. Each code works once.
+The challenge checks the admin role and enrolment before it looks at the code. It allows 5 attempts a minute per user. After 10 wrong codes within an hour the challenge is closed for that user until the hour is up, and a `2fa.locked_out` row is written to the action log; a correct code clears the count. Each code works once.
 
 A correct code regenerates the session ID, so a session cookie copied earlier stops working.
 
@@ -89,7 +89,7 @@ A correct code regenerates the session ID, so a session cookie copied earlier st
 | 403 | `two_factor_required` | No valid proof |
 | 403 | `impersonating` | A change was attempted while viewing as another user |
 | 422 | | Wrong code |
-| 429 | | Too many attempts |
+| 429 | | Too many attempts this minute, or locked after 10 wrong codes in an hour |
 | 500 | `session_unsupported` | The session driver is `cookie` |
 
 ---
@@ -111,7 +111,7 @@ Any new handler that returns admin data must sit behind `IsAdmin`.
 ## Impersonation
 
 - **Start:** superadmin only. The admin's proof is dropped before the session switches to the other user.
-- **During:** view only. `ObserveOnlyWhileImpersonating` refuses every request that is not a read, except stopping and logging out.
+- **During:** view only. `ObserveOnlyWhileImpersonating` refuses every request that is not a read, except stopping and logging out. The member's data export (`GET /api/user/profile/download`) is refused too: it is a GET, but it queues a file and sends an email. If stopping fails part-way, the session stays view only.
 - **Stop:** the original account is restored if it is still a superadmin; otherwise the session is signed out. The next admin request asks for a code again.
 
 ---

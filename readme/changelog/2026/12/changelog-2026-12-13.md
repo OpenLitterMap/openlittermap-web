@@ -16,3 +16,11 @@ OpenLitterMap update 🔧 A tidy-up of the tools our team uses to review photos 
 - `AdminTwoFactor.md` and `AdminUsersPanel.md` rewritten as short current-state docs (the proposal and review history are gone). Impersonation banner no longer says "read only". (v5.13.6)
 - Username "reviewed" endpoint simplified: it takes no body and just clears the flag and writes the audit row; the 409 changed-since check and its three tests are removed. (v5.13.6)
 - BOOP: admin dashboard simplification released (one-level two-factor, simpler approval and username review, shorter admin docs). (v5.13.7)
+
+## Session 2
+
+- Admin two-factor challenge: after 10 wrong codes within an hour the challenge closes for that account until the hour is up (429 with the minutes left) and a `2fa.locked_out` audit row is written; a correct code clears the count. Two tests added, `AdminTwoFactor.md` updated. (v5.13.7)
+- Admin approve and edit-and-approve now return 422 for a photo that is neither approved nor in the review queue, instead of reporting success; a refused edit rolls back, so the photo keeps its tags and no admin XP is given. The queue shows the server's message. Two tests added, one updated, `API.md` updated. (v5.13.7)
+- Impersonation: stopping now writes the audit row and restores the admin before it clears the session marker, so a stop that errors leaves the session view only. The member's data export (`GET /api/user/profile/download`) is refused while impersonating. Two tests added, `AdminTwoFactor.md` updated. (v5.13.7)
+- Admin edit-and-approve: saving an edit that removes every tag from a pending photo returns 422 and changes nothing, and the tag change and the approval now commit in one transaction. Test added, `API.md` updated. (v5.13.7)
+- Admin queue: approve, save, reset, delete and the keyboard shortcuts are ignored while a new list is loading, so the photo from the previous filters cannot be acted on. (v5.13.7)
