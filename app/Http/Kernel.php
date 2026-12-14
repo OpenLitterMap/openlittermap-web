@@ -43,6 +43,7 @@ class Kernel extends HttpKernel
         'api' => [
             'throttle:60,1',
             EnsureFrontendRequestsAreStateful::class,
+            \App\Http\Middleware\ObserveOnlyWhileImpersonating::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
         ],
     ];

@@ -18,7 +18,7 @@ Uses Spatie Laravel Permission 6 on `web` guard.
 |----|------|-------------|
 | 1 | `superadmin` | Full access — all admin actions + trust management + Horizon |
 | 2 | `admin` | Photo review — approve, edit tags, delete |
-| 3 | `helper` | Tag editing only — `update tags` permission, no delete/trust |
+| 3 | `helper` | No admin pages — holds the `update tags` permission only; the admin middleware and nav admit `admin` and `superadmin` |
 
 ### Existing permissions
 
@@ -308,18 +308,13 @@ GET /api/admin/stats
 ```json
 {
     "queue_total": 342,
-    "by_country": [
-        { "country_id": 105, "country": "Ireland", "count": 42 },
-        { "country_id": 1, "country": "United States", "count": 128 }
-    ],
-    "by_verification": {
-        "unverified": 50,
-        "verified": 292
-    }
+    "total_users": 5420,
+    "users_today": 3,
+    "flagged_usernames": 7
 }
 ```
 
-`by_verification` uses enum names only — no float values (0.1 etc.).
+Cached for 60 seconds. Full field list in `API.md`.
 
 ---
 
@@ -391,6 +386,8 @@ School photos bypass admin entirely (teacher approval via facilitator queue). Co
 
 | Document | Covers |
 |----------|--------|
+| **AdminUsersPanel.md** | Users panel, the shared pending-review scope, review history |
+| **AdminTwoFactor.md** | Admin two-factor spec |
 | **Upload.md** | TagsVerifiedByAdmin pipeline, EventServiceProvider |
 | **SchoolPipeline.md** | Teacher approval (separate from admin) |
 | **Teams.md** | Trust model, is_trusted flag |

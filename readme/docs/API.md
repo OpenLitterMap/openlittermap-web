@@ -1222,6 +1222,8 @@ Returns ranked users by XP. Public endpoint (no auth required). Authenticated us
 
 Filters on `xp > 0`. Users with `public_profile=true` have clickable profiles at `/profile/{user_id}`.
 
+**Superadmin view:** when the viewer is a signed-in superadmin on the web session, each entry also carries `account` (`name`, `username`, `email`, `joined`, `verified`), regardless of the member's privacy settings. No other caller receives this key, and a response that carries it is sent with `Cache-Control: no-store, private`. See `AdminUsersPanel.md`.
+
 ---
 
 ## Achievements
@@ -2527,7 +2529,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 { "success": true, "approved": true }
 ```
 
-Returns `"approved": false` if already approved (idempotent). Returns 422 if `summary` is null.
+Returns `"approved": false` if already approved (idempotent). Returns 422 if `summary` is null, or if the photo is not approved and is not one the review queue lists (`Photo::scopeAwaitingAdminReview()`).
 
 ---
 
@@ -2556,6 +2558,8 @@ Returns `"approved": false` if already approved (idempotent). Returns 422 if `su
 ```json
 { "success": true, "approved": true, "photo": {...} }
 ```
+
+Returns 422, and leaves the existing tags in place, if the photo is not yet approved and either `tags` is empty or the photo would not be one the review queue lists with its new tags. The tag change and the approval commit together. Re-tagging an already approved photo returns `"approved": false`.
 
 Wrapped in `DB::transaction()`: deletes existing PhotoTags, creates new via `AddTagsToPhotoAction`, then approves.
 
@@ -2616,24 +2620,16 @@ Reverses metrics, deletes PhotoTags, resets `verified=0`, `summary=null`, `xp=0`
   "success": true,
   "stats": {
     "queue_total": 342,
-    "queue_today": 15,
-    "by_verification": {
-      "Unverified": 50,
-      "Verified": 292,
-      "Admin Approved": 0
-    },
-    "by_country": {
-      "United States": 128,
-      "Ireland": 42
-    },
     "total_users": 5420,
     "users_today": 3,
-    "flagged_usernames": 7
+    "flagged_usernames": 7,
+    "users_last_7_days": 21,
+    "users_last_30_days": 85,
+    "unverified_users": 310,
+    "users_with_pending": 12
   }
 }
 ```
-
-`by_verification` uses `VerificationStatus::label()` enum labels. `by_country` shows top 20.
 
 ---
 

@@ -344,7 +344,7 @@ class EdgeCaseLifecycleTest extends TestCase
         // Admin edits tags to 5 butts
         $admin = $this->createAdmin();
 
-        $this->actingAs($admin)
+        $this->actingAsAdmin($admin)
             ->postJson('/api/admin/contentsupdatedelete', [
                 'photoId' => $photoId,
                 'tags' => [

@@ -39,8 +39,8 @@ const fetchData = async () => {
     try {
         const response = await axios.get('/api/redis-data');
         data.value = response.data;
-        console.log('Redis data:', response.data);
     } catch (err) {
+        data.value = null;
         error.value = err.response?.data?.message || 'Failed to fetch data';
     } finally {
         loading.value = false;
@@ -54,8 +54,8 @@ const fetchUserData = async (id) => {
     try {
         const response = await axios.get(`/api/redis-data/${id}`);
         selectedUser.value = response.data;
-        console.log('User data:', response.data);
     } catch (err) {
+        selectedUser.value = null;
         error.value = err.response?.data?.message || 'Failed to fetch user data';
     } finally {
         loading.value = false;

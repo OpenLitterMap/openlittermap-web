@@ -41,8 +41,22 @@
                 <div class="text-white font-medium truncate">
                     {{ leader.name || leader.username || t('Anonymous') }}
                 </div>
-                <div v-if="leader.team" class="text-white/40 text-xs truncate">
-                    {{ t('Team') }} {{ leader.team }}
+                <div v-if="leader.team" class="text-white/40 text-xs truncate">{{ t('Team') }} {{ leader.team }}</div>
+                <!-- Superadmin only: the API sends `account` to nobody else -->
+                <div
+                    v-if="leader.account"
+                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-amber-400/40 pl-2 text-xs text-white/60"
+                >
+                    <span class="font-mono text-amber-300/80">#{{ leader.user_id }}</span>
+                    <span>@{{ leader.account.username }}</span>
+                    <span v-if="leader.account.name">{{ leader.account.name }}</span>
+                    <span class="break-all text-white/80">{{ leader.account.email }}</span>
+                    <span v-if="leader.account.joined" class="text-white/40">
+                        Joined {{ formatJoined(leader.account.joined) }}
+                    </span>
+                    <span v-if="!leader.account.verified" class="rounded bg-amber-400/10 px-1.5 py-0.5 text-amber-300">
+                        Unverified
+                    </span>
                 </div>
             </div>
 
@@ -83,6 +97,9 @@ defineProps({
         required: true,
     },
 });
+
+const formatJoined = (date) =>
+    new Date(date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 const getCountryFlag = (country) => {
     return country ? `/assets/icons/flags/${country.toLowerCase()}.png` : '';

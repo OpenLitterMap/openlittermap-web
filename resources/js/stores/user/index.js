@@ -3,7 +3,6 @@ import { requests } from './requests.js';
 
 export const useUserStore = defineStore('user', {
     state: () => ({
-        admin: false,
         auth: false,
         countries: {},
         emailConfirmed: false,
@@ -28,6 +27,10 @@ export const useUserStore = defineStore('user', {
 
     getters: {
         onboardingCompleted: (state) => !!state.user?.onboarding_completed_at,
+        hasRole:
+            (state) =>
+            (...names) =>
+                (state.user?.roles || []).some((role) => names.includes(role.name)),
     },
 
     actions: {
@@ -46,15 +49,6 @@ export const useUserStore = defineStore('user', {
         clearErrors() {
             this.errors = {};
         },
-
-        // deprecated. just do $reset
-        // logout() {
-        //     this.auth = false;
-        //     this.admin = false;
-        //     this.helper = false;
-        //     this.user = null;
-        //     window.location.href = '/';
-        // },
 
         initUser(user) {
             this.user = user;

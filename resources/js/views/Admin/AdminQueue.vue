@@ -2,7 +2,7 @@
     <div class="h-[calc(100vh-80px)] bg-gray-900 flex flex-col overflow-hidden">
         <!-- Header -->
         <AdminQueueHeader
-            :photo="currentPhoto"
+            :photo="adminStore.loading ? null : currentPhoto"
             :pending-count="adminStore.pendingCount"
             :current-index="currentIndex"
             :total-on-page="photos.length"
@@ -23,10 +23,7 @@
         </div>
 
         <!-- Empty state -->
-        <div
-            v-else-if="photos.length === 0"
-            class="flex-1 flex flex-col items-center justify-center text-center px-4"
-        >
+        <div v-else-if="photos.length === 0" class="flex-1 flex flex-col items-center justify-center text-center px-4">
             <svg class="w-20 h-20 text-green-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
                     stroke-linecap="round"
@@ -37,6 +34,14 @@
             </svg>
             <h2 class="text-white text-xl font-semibold mb-2">{{ $t('Queue is clear!') }}</h2>
             <p class="text-gray-400">{{ $t('No pending photos match the current filters.') }}</p>
+            <button
+                v-if="Object.keys(adminStore.activeFilters).length > 0"
+                type="button"
+                class="mt-4 px-4 py-2 text-sm bg-gray-700 text-white rounded hover:bg-gray-600"
+                @click="resetFilters"
+            >
+                {{ $t('Clear filters') }}
+            </button>
         </div>
 
         <!-- Main content -->
@@ -124,6 +129,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useAdminStore } from '@stores/admin.js';
 import { useTagsStore } from '@stores/tags/index.js';
 
@@ -133,6 +139,8 @@ import PhotoViewer from '@/views/General/Tagging/v2/components/PhotoViewer.vue';
 import UnifiedTagSearch from '@/views/General/Tagging/v2/components/UnifiedTagSearch.vue';
 import ActiveTagsList from '@/views/General/Tagging/v2/components/ActiveTagsList.vue';
 
+const route = useRoute();
+const router = useRouter();
 const adminStore = useAdminStore();
 const tagsStore = useTagsStore();
 
@@ -149,9 +157,7 @@ const currentPhoto = computed(() => photos.value[currentIndex.value]);
 
 const canGoPrev = computed(() => currentIndex.value > 0 || adminStore.photos.current_page > 1);
 const canGoNext = computed(
-    () =>
-        currentIndex.value < photos.value.length - 1 ||
-        adminStore.photos.current_page < adminStore.photos.last_page
+    () => currentIndex.value < photos.value.length - 1 || adminStore.photos.current_page < adminStore.photos.last_page
 );
 
 const activeTags = computed(() => {
@@ -312,6 +318,11 @@ const hydrateTagsForPhoto = (photo) => {
 // ─── Init ──────────────────────────────────────────────
 
 onMounted(async () => {
+    // The user filter lives in the URL so it survives a reload (the two-factor prompt reloads the page).
+    if (Number(route.query.user_id) > 0) {
+        adminStore.showQueueForUser(Number(route.query.user_id));
+    }
+
     await Promise.all([adminStore.fetchPhotos(), adminStore.fetchCountries()]);
 
     if (tagsStore.objects.length === 0) {
@@ -367,7 +378,7 @@ const goToPage = async (page) => {
 // ─── Actions ───────────────────────────────────────────
 
 const handleApprove = async () => {
-    if (!currentPhoto.value) return;
+    if (adminStore.loading || !currentPhoto.value) return;
     const photoId = currentPhoto.value.id;
 
     const success = await adminStore.approvePhoto(photoId);
@@ -378,7 +389,7 @@ const handleApprove = async () => {
 };
 
 const handleSaveEdits = async () => {
-    if (!currentPhoto.value || !hasEdits.value) return;
+    if (adminStore.loading || !currentPhoto.value || !hasEdits.value) return;
     const photoId = currentPhoto.value.id;
 
     const tagsForUpload = buildTagsPayload();
@@ -387,11 +398,13 @@ const handleSaveEdits = async () => {
     if (success) {
         cleanupPhotoState(photoId);
         clampIndex();
+        // A photo that was saved but not approved is still selected, so show its saved tags.
+        hydrateCurrentPhoto();
     }
 };
 
 const handleResetTags = async () => {
-    if (!currentPhoto.value) return;
+    if (adminStore.loading || !currentPhoto.value) return;
     const photoId = currentPhoto.value.id;
 
     const success = await adminStore.resetTags(photoId);
@@ -402,7 +415,7 @@ const handleResetTags = async () => {
 };
 
 const handleDelete = async () => {
-    if (!currentPhoto.value) return;
+    if (adminStore.loading || !currentPhoto.value) return;
     const photoId = currentPhoto.value.id;
 
     const success = await adminStore.deletePhoto(photoId);
@@ -570,13 +583,13 @@ const handleFilterUpdate = (key, value) => {
 
 const applyFilters = async () => {
     currentIndex.value = 0;
+    router.replace({ query: adminStore.filters.user_id ? { user_id: adminStore.filters.user_id } : {} });
     await adminStore.fetchPhotos(1);
 };
 
 const resetFilters = async () => {
     adminStore.resetFilters();
-    currentIndex.value = 0;
-    await adminStore.fetchPhotos(1);
+    await applyFilters();
 };
 
 // ─── Keyboard Shortcuts ───────────────────────────────
@@ -590,7 +603,8 @@ const isInputFocused = () => {
 
 const handleKeydown = (e) => {
     if (isInputFocused()) return;
-    if (adminStore.submitting) return;
+    // While a new list loads, the photo still held belongs to the previous filters.
+    if (adminStore.submitting || adminStore.loading) return;
     if (!currentPhoto.value) return;
 
     switch (e.key) {

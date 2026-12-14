@@ -75,7 +75,7 @@ class AdminResetTagsTest extends TestCase
     {
         $photo = $this->createTaggedPhoto();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/reset-tags', ['photoId' => $photo->id]);
 
         $response->assertOk()
@@ -113,7 +113,7 @@ class AdminResetTagsTest extends TestCase
             'processed_xp' => 3,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/reset-tags', ['photoId' => $photo->id]);
 
         $response->assertOk();
@@ -132,7 +132,7 @@ class AdminResetTagsTest extends TestCase
         $photo = $this->createTaggedPhoto();
         $photo->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/reset-tags', ['photoId' => $photo->id]);
 
         $response->assertOk()
@@ -155,6 +155,6 @@ class AdminResetTagsTest extends TestCase
 
         $this->actingAs($this->regularUser)
             ->postJson('/api/admin/reset-tags', ['photoId' => $photo->id])
-            ->assertRedirect('/');
+            ->assertForbidden();
     }
 }

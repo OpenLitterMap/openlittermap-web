@@ -41,7 +41,7 @@ class AdminUsernameModerationTest extends TestCase
 
     public function test_superadmin_can_edit_username(): void
     {
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => 'new-clean-name',
             ]);
@@ -58,7 +58,7 @@ class AdminUsernameModerationTest extends TestCase
     {
         $this->regularUser->update(['username_flagged' => true]);
 
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => 'admin-approved-name',
             ])
@@ -69,7 +69,7 @@ class AdminUsernameModerationTest extends TestCase
 
     public function test_admin_cannot_edit_username(): void
     {
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => 'new-name',
             ])
@@ -78,20 +78,20 @@ class AdminUsernameModerationTest extends TestCase
         $this->assertEquals('original-username', $this->regularUser->fresh()->username);
     }
 
-    public function test_non_admin_gets_redirected(): void
+    public function test_non_admin_is_forbidden(): void
     {
         $this->actingAs($this->regularUser)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => 'hacked',
             ])
-            ->assertRedirect('/');
+            ->assertForbidden();
     }
 
     public function test_username_must_be_unique(): void
     {
         User::factory()->create(['username' => 'taken-name']);
 
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => 'taken-name',
             ])
@@ -101,7 +101,7 @@ class AdminUsernameModerationTest extends TestCase
 
     public function test_username_validates_min_length(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => 'ab',
             ])
@@ -111,7 +111,7 @@ class AdminUsernameModerationTest extends TestCase
 
     public function test_username_validates_max_length(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => str_repeat('a', 31),
             ])
@@ -121,7 +121,7 @@ class AdminUsernameModerationTest extends TestCase
 
     public function test_username_rejects_special_characters(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => 'bad name!',
             ])
@@ -131,7 +131,7 @@ class AdminUsernameModerationTest extends TestCase
 
     public function test_username_allows_hyphens(): void
     {
-        $this->actingAs($this->superadmin)
+        $this->actingAsAdmin($this->superadmin)
             ->patchJson("/api/admin/users/{$this->regularUser->id}/username", [
                 'username' => 'good-name-123',
             ])
@@ -176,7 +176,7 @@ class AdminUsernameModerationTest extends TestCase
         $this->regularUser->update(['username_flagged' => true]);
         $unflagged = User::factory()->create(['username_flagged' => false]);
 
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->getJson('/api/admin/users?flagged=true');
 
         $response->assertOk();
@@ -190,7 +190,7 @@ class AdminUsernameModerationTest extends TestCase
     {
         $this->regularUser->update(['username_flagged' => true]);
 
-        $response = $this->actingAs($this->superadmin)
+        $response = $this->actingAsAdmin($this->superadmin)
             ->getJson('/api/admin/users');
 
         $response->assertOk();
@@ -199,5 +199,51 @@ class AdminUsernameModerationTest extends TestCase
         $userIds = collect($response->json('users.data'))->pluck('id')->all();
         $this->assertContains($this->regularUser->id, $userIds);
         $this->assertContains($this->superadmin->id, $userIds);
+    }
+
+    // ─── Mark reviewed ───────────────────────────────────
+
+    public function test_superadmin_can_mark_a_flagged_username_as_reviewed(): void
+    {
+        $this->regularUser->update(['username_flagged' => true]);
+
+        $this->actingAsAdmin($this->superadmin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed")
+            ->assertOk()
+            ->assertJsonPath('username_flagged', false);
+
+        $this->assertFalse($this->regularUser->fresh()->username_flagged);
+        $this->assertDatabaseHas('admin_action_logs', [
+            'action' => 'user.username_reviewed',
+            'target_user_id' => $this->regularUser->id,
+        ]);
+    }
+
+    public function test_admin_cannot_mark_a_username_as_reviewed(): void
+    {
+        $this->regularUser->update(['username_flagged' => true]);
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson("/api/admin/users/{$this->regularUser->id}/username-reviewed")
+            ->assertForbidden();
+
+        $this->assertTrue($this->regularUser->fresh()->username_flagged);
+    }
+
+    public function test_saving_an_unchanged_username_does_not_flag(): void
+    {
+        $this->actingAs($this->regularUser)
+            ->postJson('/api/settings/update', ['key' => 'username', 'value' => $this->regularUser->username])
+            ->assertOk();
+
+        $this->actingAs($this->regularUser)
+            ->postJson('/api/settings/details', [
+                'name' => 'Regular User',
+                'email' => $this->regularUser->email,
+                'username' => $this->regularUser->username,
+            ])
+            ->assertOk();
+
+        $this->assertFalse($this->regularUser->fresh()->username_flagged);
     }
 }

@@ -131,7 +131,7 @@ class UntrustedUserLifecycleTest extends TestCase
         // Metrics should NOT double-process (idempotent via fingerprint).
         $admin = $this->createAdmin();
 
-        $approveResponse = $this->actingAs($admin)
+        $approveResponse = $this->actingAsAdmin($admin)
             ->postJson('/api/admin/verify', ['photoId' => $photoId]);
         $approveResponse->assertOk();
         $this->assertTrue($approveResponse->json('approved'));
@@ -204,7 +204,7 @@ class UntrustedUserLifecycleTest extends TestCase
 
         // Admin approves
         $admin = $this->createAdmin();
-        $this->actingAs($admin)
+        $this->actingAsAdmin($admin)
             ->postJson('/api/admin/verify', ['photoId' => $photoId])
             ->assertOk();
 
@@ -244,7 +244,7 @@ class UntrustedUserLifecycleTest extends TestCase
 
         // After admin approval, photo changes to ADMIN_APPROVED
         $admin = $this->createAdmin();
-        $this->actingAs($admin)
+        $this->actingAsAdmin($admin)
             ->postJson('/api/admin/verify', ['photoId' => $photoId])
             ->assertOk();
 

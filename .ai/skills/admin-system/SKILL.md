@@ -54,7 +54,14 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 7. **No S3 deletion on approve.** Photos remain viewable after approval. S3 cleanup is deferred (Phase 2).
 8. **Admin XP is conditional.** `rewardXpToAdmin()` only called when an action actually changed state (row updated).
 9. **Tag edits use DB::transaction.** Delete existing PhotoTags + `AddTagsToPhotoAction::run()` + approve, all atomic.
-10. **Admin middleware uses web guard.** `Auth::user()` (default = web). Tests use `actingAs($user)` with no guard arg.
+10. **Admin middleware uses web guard.** `Auth::user()` (default = web). Admin feature tests sign in with `actingAsAdmin($user)` (base `TestCase`), which also seeds a valid two-factor proof.
+11. **One definition of "pending".** `Photo::scopeAwaitingAdminReview()` holds the queue's conditions (public, `verified < ADMIN_APPROVED`, tagged, owner allows tagging). The queue list, stats, per-user pending counts, Approve All and single approve all use it. Never write those conditions inline; the WHERE snippets under Patterns show the idea, the scope is the code. Factory state: `Photo::factory()->awaitingAdminReview()`.
+12. **Helpers reach no admin page.** `IsAdmin` admits `admin` and `superadmin` only; superadmin-only routes use `admin:superadmin`. The nav follows the same rule.
+13. **Users list.** `GET /api/admin/users` is validated by `ListUsersRequest` (role, verified, has_photos, has_pending, `joined` period, joined range, sort incl. pending). `POST /api/admin/users/{user}/username-reviewed` clears the flag (superadmin only, no request body).
+14. **Frontend store** (`stores/admin.js`): users and photos lists each apply only the latest request's response; a failed load clears the rows; approve toasts follow the response's `approved`, not `success`.
+15. **Docs.** `readme/docs/Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md` are tracked. Known gaps and production specifics go only in the gitignored `readme/docs/AdminLocal.md` (see `CLAUDE.md` → Admin Docs).
+
+**Impersonation is view only.** `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. A GET that acts rather than reads (the profile data export) goes in its `NOT_READS` list. Do not add per-controller impersonation checks.
 
 ## Patterns
 
@@ -132,9 +139,6 @@ Photo::query()
 // GET /api/admin/stats — AdminStatsController (cached 60s)
 Cache::remember('admin:dashboard:stats', 60, function () {
     // queue_total: is_public=true, verified=VERIFIED, summary NOT NULL
-    // queue_today: same + created_at >= today
-    // by_verification: grouped by VerificationStatus enum labels
-    // by_country: top 20 countries with pending photos
     // total_users, users_today, flagged_usernames
 });
 ```
@@ -235,7 +239,7 @@ All under `/api/admin/` prefix with `admin` middleware:
 |----|------|--------|
 | 1 | `superadmin` | All admin actions + trust management + username moderation + Horizon |
 | 2 | `admin` | Photo review (approve, edit, delete) + user list + stats |
-| 3 | `helper` | Tag editing only (bounding box annotation role) |
+| 3 | `helper` | No admin pages (legacy bounding box annotation role) |
 
 ### Superadmin-only actions
 - Toggle user trust (`POST /api/admin/users/{user}/trust`)

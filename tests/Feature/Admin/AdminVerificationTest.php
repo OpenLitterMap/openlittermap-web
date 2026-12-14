@@ -115,7 +115,7 @@ class AdminVerificationTest extends TestCase
 
         $photo = $this->createTaggedPhoto();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id]);
 
         $response->assertOk()
@@ -144,14 +144,14 @@ class AdminVerificationTest extends TestCase
         $photo = $this->createTaggedPhoto();
 
         // First approve
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id])
             ->assertJsonPath('approved', true);
 
         Event::assertDispatched(TagsVerifiedByAdmin::class, 1);
 
         // Second approve — same photo
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id])
             ->assertJsonPath('approved', false);
 
@@ -170,11 +170,40 @@ class AdminVerificationTest extends TestCase
             'summary' => null,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id]);
 
         $response->assertStatus(422)
             ->assertJsonPath('success', false);
+    }
+
+    // ─── getCountriesWithPhotos() ────────────────────────
+
+    public function test_countries_are_listed_with_their_pending_totals(): void
+    {
+        $france = Country::factory()->create(['shortcode' => 'FR', 'country' => 'France']);
+
+        $this->createTaggedPhoto();
+        $this->createTaggedPhoto();
+        $this->createTaggedPhoto()->update(['country_id' => $france->id]);
+        $this->createTaggedPhoto()->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
+        $this->createTaggedPhoto()->update(['is_public' => false]);
+
+        $response = $this->actingAsAdmin($this->admin)
+            ->getJson('/api/admin/get-countries-with-photos')
+            ->assertOk()
+            ->assertJsonCount(2);
+
+        $response->assertJsonPath("{$this->country->id}.country", 'Ireland')
+            ->assertJsonPath("{$this->country->id}.total", 2)
+            ->assertJsonPath("{$france->id}.total", 1);
+    }
+
+    public function test_countries_list_is_refused_to_a_regular_user(): void
+    {
+        $this->actingAs($this->regularUser)
+            ->getJson('/api/admin/get-countries-with-photos')
+            ->assertForbidden();
     }
 
     // ─── FIX 2: destroy() ────────────────────────────────
@@ -196,7 +225,7 @@ class AdminVerificationTest extends TestCase
             'processed_xp' => 5,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/destroy', ['photoId' => $photo->id]);
 
         $response->assertOk()
@@ -214,7 +243,7 @@ class AdminVerificationTest extends TestCase
 
         $photo = $this->createTaggedPhoto();
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/contentsupdatedelete', [
                 'photoId' => $photo->id,
                 'tags' => [
@@ -256,7 +285,7 @@ class AdminVerificationTest extends TestCase
         $photo = $this->createTaggedPhoto();
 
         // Approve it
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id])
             ->assertJsonPath('approved', true);
 
@@ -278,7 +307,7 @@ class AdminVerificationTest extends TestCase
         $originalFp = $photo->processed_fp;
 
         // Now re-tag with different tags
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/contentsupdatedelete', [
                 'photoId' => $photo->id,
                 'tags' => [
@@ -321,7 +350,7 @@ class AdminVerificationTest extends TestCase
             'processed_xp' => 3,
         ]);
 
-        $this->actingAs($this->admin)
+        $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/contentsupdatedelete', [
                 'photoId' => $photo->id,
                 'tags' => [
@@ -348,18 +377,77 @@ class AdminVerificationTest extends TestCase
         // Non-admin user — IsAdmin middleware returns redirect for web guard
         $this->actingAs($this->regularUser)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id])
-            ->assertRedirect('/');
+            ->assertForbidden();
 
         $this->actingAs($this->regularUser)
             ->postJson('/api/admin/destroy', ['photoId' => $photo->id])
-            ->assertRedirect('/');
+            ->assertForbidden();
 
         $this->actingAs($this->regularUser)
             ->postJson('/api/admin/contentsupdatedelete', ['photoId' => $photo->id])
-            ->assertRedirect('/');
+            ->assertForbidden();
     }
 
     // ─── School exclusion ────────────────────────────────
+
+    public function test_approving_a_photo_outside_the_queue_is_refused(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $this->regularUser->update(['prevent_others_tagging_my_photos' => true]);
+        $photo = $this->createTaggedPhoto();
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson('/api/admin/verify', ['photoId' => $photo->id])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'This photo is not in the review queue, so it cannot be approved.');
+
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+        $this->assertSame(VerificationStatus::VERIFIED, $photo->fresh()->verified);
+        $this->assertDatabaseMissing('admin_verification_logs', ['photo_id' => $photo->id]);
+    }
+
+    public function test_editing_tags_on_a_photo_outside_the_queue_changes_nothing(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $this->regularUser->update(['prevent_others_tagging_my_photos' => true]);
+        $photo = $this->createTaggedPhoto();
+        $adminXp = $this->admin->fresh()->xp;
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson('/api/admin/contentsupdatedelete', [
+                'photoId' => $photo->id,
+                'tags' => [
+                    ['category' => 'smoking', 'object' => 'cigarette_butt', 'quantity' => 10, 'picked_up' => true],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+        $this->assertSame(2, PhotoTag::where('photo_id', $photo->id)->count());
+        $this->assertSame(VerificationStatus::VERIFIED, $photo->fresh()->verified);
+        $this->assertSame($adminXp, $this->admin->fresh()->xp);
+    }
+
+    public function test_removing_every_tag_does_not_approve_the_photo(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+
+        $photo = $this->createTaggedPhoto();
+        $adminXp = $this->admin->fresh()->xp;
+
+        $this->actingAsAdmin($this->admin)
+            ->postJson('/api/admin/contentsupdatedelete', ['photoId' => $photo->id, 'tags' => []])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'A photo with no tags cannot be approved. Use Reset tags to clear them.');
+
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+        $this->assertSame(2, PhotoTag::where('photo_id', $photo->id)->count());
+        $this->assertSame(VerificationStatus::VERIFIED, $photo->fresh()->verified);
+        $this->assertSame($adminXp, $this->admin->fresh()->xp);
+    }
 
     public function test_school_photo_excluded_from_approval(): void
     {
@@ -376,11 +464,11 @@ class AdminVerificationTest extends TestCase
             'xp' => 1,
         ]);
 
-        $response = $this->actingAs($this->admin)
+        $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/verify', ['photoId' => $photo->id]);
 
-        $response->assertOk()
-            ->assertJsonPath('approved', false);
+        $response->assertStatus(422)
+            ->assertJsonPath('success', false);
 
         // TagsVerifiedByAdmin should NOT fire (is_public=false excluded by WHERE)
         Event::assertNotDispatched(TagsVerifiedByAdmin::class);

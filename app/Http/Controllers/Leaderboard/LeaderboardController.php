@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Leaderboard;
 use App\Enums\LocationType;
 use App\Http\Controllers\Controller;
 use App\Models\Users\User;
+use App\Services\Auth\AdminTwoFactor;
 use App\Services\Redis\RedisKeys;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -14,7 +16,7 @@ class LeaderboardController extends Controller
 {
     private const PER_PAGE = 100;
 
-    public function __invoke()
+    public function __invoke(): array|JsonResponse
     {
         $timeFilter = request('timeFilter', 'all-time');
         $locationType = request('locationType');
@@ -50,7 +52,8 @@ class LeaderboardController extends Controller
             $result = $this->getTimeFilteredFromMySQL($params, $enumType, (int) ($locationId ?? 0), $start);
         }
 
-        $users = $this->formatUserData($result['ranked'], $start);
+        $showAccounts = $this->viewerMaySeeAccounts();
+        $users = $this->formatUserData($result['ranked'], $start, $showAccounts);
 
         // Global counts (independent of filters)
         $activeUsers = Cache::remember('leaderboard:global:active_users', 300, fn () =>
@@ -59,7 +62,7 @@ class LeaderboardController extends Controller
 
         $totalUsers = Cache::remember('users:count', 3600, fn () => User::count());
 
-        return [
+        $payload = [
             'success' => true,
             'users' => $users,
             'hasNextPage' => $result['total'] > $start + self::PER_PAGE,
@@ -68,6 +71,11 @@ class LeaderboardController extends Controller
             'totalUsers' => $totalUsers,
             'currentUserRank' => $result['currentUserRank'],
         ];
+
+        // Account details must never be written to a browser or proxy cache
+        return $showAccounts
+            ? response()->json($payload)->header('Cache-Control', 'no-store, private')
+            : $payload;
     }
 
     /**
@@ -211,7 +219,7 @@ class LeaderboardController extends Controller
         };
     }
 
-    private function formatUserData($ranked, int $start): array
+    private function formatUserData($ranked, int $start, bool $showAccounts): array
     {
         $userIds = $ranked->pluck('id')->toArray();
 
@@ -220,6 +228,7 @@ class LeaderboardController extends Controller
         }
 
         $users = User::query()
+            ->withoutGlobalScope('photosCount')
             ->with(['team:id,name,safeguarding', 'teams:id,name'])
             ->whereIn('id', $userIds)
             ->get()
@@ -258,7 +267,7 @@ class LeaderboardController extends Controller
             // Mask identity for safeguarded school teams
             $hasSafeguarding = $user->team && $user->team->safeguarding;
 
-            $result[] = [
+            $entry = [
                 'user_id' => $data['id'],
                 'public_profile' => (bool) $user->public_profile,
                 'name' => $hasSafeguarding ? null : ($showName ? $user->name : ''),
@@ -269,8 +278,32 @@ class LeaderboardController extends Controller
                 'team' => $showTeamName && $user->team ? $user->team->name : '',
                 'rank' => $displayRank,
             ];
+
+            if ($showAccounts) {
+                $entry['account'] = [
+                    'name' => $user->name,
+                    'username' => $user->username,
+                    'email' => $user->email,
+                    'joined' => $user->created_at?->toDateString(),
+                    'verified' => (bool) $user->verified,
+                ];
+            }
+
+            $result[] = $entry;
         }
 
         return $result;
+    }
+
+    /**
+     * Account details behind each entry are for a superadmin only, whatever the member's privacy settings.
+     */
+    private function viewerMaySeeAccounts(): bool
+    {
+        $viewer = auth('web')->user();
+
+        return $viewer !== null
+            && $viewer->hasRole('superadmin')
+            && app(AdminTwoFactor::class)->passes($viewer);
     }
 }

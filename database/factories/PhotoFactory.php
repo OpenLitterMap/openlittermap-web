@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\VerificationStatus;
 use App\Models\Location\Country;
 use App\Models\Location\State;
 use App\Models\Photo;
@@ -25,5 +26,17 @@ class PhotoFactory extends Factory
             'state_id' => State::factory(),
             // geom is auto-synced from lat/lon by MySQL trigger (photos_bi_geom)
         ];
+    }
+
+    /**
+     * A public, tagged photo that the admin verification queue lists.
+     */
+    public function awaitingAdminReview(): static
+    {
+        return $this->state([
+            'is_public' => true,
+            'verified' => VerificationStatus::UNVERIFIED->value,
+            'summary' => ['tags' => []],
+        ]);
     }
 }

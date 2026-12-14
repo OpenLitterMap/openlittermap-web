@@ -8,9 +8,8 @@ use App\Events\TagsVerifiedByAdmin;
 use App\Models\Littercoin;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
-use App\Models\Users\User;
 use App\Services\Metrics\MetricsService;
-use Carbon\Carbon;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -19,56 +18,10 @@ use Illuminate\Support\Facades\Route;
 
 class AdminController extends Controller
 {
-    /**
-     * Apply IsAdmin middleware to all of these routes
-     */
     public function __construct(
         private MetricsService $metricsService,
         private AddTagsToPhotoAction $addTagsAction,
     ) {
-        $this->middleware('admin');
-    }
-
-    /**
-     * Get the total number of users who have signed up
-     */
-    public function getUserCount()
-    {
-        $users = User::where('verified', 1)
-            ->orWhere('name', 'default')
-            ->get()
-            ->sortBy('created_at');
-
-        $totalUsers = $users->count();
-
-        $users = $users->groupBy(function ($val) {
-            return Carbon::parse($val->created_at)->format('m-y');
-        });
-
-        $upm = [];
-        $months = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        foreach ($users as $index => $monthlyUser) {
-            $month = $months[(int) substr($index, 0, 2)];
-            $year = substr($index, 2, 5);
-            $upm[$month . $year] = $monthlyUser->count();
-        }
-        $upm = json_encode($upm);
-
-        $usersUploaded = User::whereHas('photos')->get();
-
-        $usersUploaded = $usersUploaded->groupBy(function ($val) {
-            return Carbon::parse($val->created_at)->format('m-y');
-        });
-
-        $uupm = [];
-        foreach ($usersUploaded as $index => $userUploaded) {
-            $month = $months[(int) $substr = substr($index, 0, 2)];
-            $year = substr($index, 2, 5);
-            $uupm[$month . $year] = $userUploaded->count();
-        }
-        $uupm = json_encode($uupm);
-
-        return view('admin.usercount', compact('users', 'totalUsers', 'upm', 'uupm'));
     }
 
     /**
@@ -90,33 +43,73 @@ class AdminController extends Controller
             ], 422);
         }
 
-        // Atomic update — only affects photos not yet admin-approved and public
-        $affected = Photo::where('id', $photo->id)
-            ->where('is_public', true)
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
+        $approved = $this->approve($photo);
+
+        if (! $approved && ! $this->isApproved($photo->fresh())) {
+            return $this->notInQueue();
+        }
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 
-        if ($affected > 0) {
-            $photo->refresh();
-
-            event(new TagsVerifiedByAdmin(
-                $photo->id,
-                $photo->user_id,
-                $photo->country_id,
-                $photo->state_id,
-                $photo->city_id,
-                $photo->team_id,
-            ));
-
+        if ($approved) {
             rewardXpToAdmin();
         }
 
         return response()->json([
             'success' => true,
-            'approved' => $affected > 0,
+            'approved' => $approved,
         ]);
+    }
+
+    private function isApproved(Photo $photo): bool
+    {
+        return $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value;
+    }
+
+    /**
+     * The photo is neither approved nor one the queue lists, so an admin may not act on it.
+     */
+    private function notInQueue(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'This photo is not in the review queue, so it cannot be approved.',
+        ], 422);
+    }
+
+    /**
+     * Approve a photo that is awaiting admin review, and announce it.
+     */
+    private function approve(Photo $photo): bool
+    {
+        $approved = $this->markApproved($photo);
+
+        if ($approved) {
+            $this->announceApproval($photo);
+        }
+
+        return $approved;
+    }
+
+    /**
+     * The update is conditional, so a photo is only ever approved (and its event fired) once.
+     */
+    private function markApproved(Photo $photo): bool
+    {
+        return Photo::query()->awaitingAdminReview()->whereKey($photo->id)
+            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]) === 1;
+    }
+
+    private function announceApproval(Photo $photo): void
+    {
+        event(new TagsVerifiedByAdmin(
+            $photo->id,
+            $photo->user_id,
+            $photo->country_id,
+            $photo->state_id,
+            $photo->city_id,
+            $photo->team_id,
+        ));
     }
 
     /**
@@ -165,8 +158,18 @@ class AdminController extends Controller
     {
         $photo = Photo::findOrFail($request->photoId);
 
-        // Replace tags inside a transaction
-        DB::transaction(function () use ($request, $photo) {
+        $wasApproved = $this->isApproved($photo);
+
+        if (! $wasApproved && empty($request->tags)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'A photo with no tags cannot be approved. Use Reset tags to clear them.',
+            ], 422);
+        }
+
+        // Replace the tags and approve in one transaction: a photo that is not in the queue
+        // with its new tags keeps its old ones.
+        $approved = DB::transaction(function () use ($request, $photo, $wasApproved) {
             // Delete existing tags
             PhotoTag::where('photo_id', $photo->id)->delete();
 
@@ -178,31 +181,28 @@ class AdminController extends Controller
                 $request->tags ?? [],
                 skipVerification: true
             );
+
+            if ($wasApproved) {
+                return false;
+            }
+
+            if (! $this->markApproved($photo)) {
+                throw new HttpResponseException($this->notInQueue());
+            }
+
+            return true;
         });
 
         $photo->refresh();
 
-        // Atomic approve — same pattern as verify()
-        $affected = Photo::where('id', $photo->id)
-            ->where('is_public', true)
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
+        // First-time approval fires the event for metrics + Littercoin.
+        if ($approved) {
+            $this->announceApproval($photo);
+        }
 
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 
-        if ($affected > 0) {
-            // First-time approval — fire event for metrics + Littercoin
-            $photo->refresh();
-
-            event(new TagsVerifiedByAdmin(
-                $photo->id,
-                $photo->user_id,
-                $photo->country_id,
-                $photo->state_id,
-                $photo->city_id,
-                $photo->team_id,
-            ));
-        } elseif ($photo->is_public && $photo->processed_at !== null) {
+        if (! $approved && $photo->is_public && $photo->processed_at !== null) {
             // Re-tag of already-approved photo — update metrics directly
             // (no Littercoin reward on re-tag, only on first approval)
             $this->metricsService->processPhoto($photo);
@@ -212,7 +212,7 @@ class AdminController extends Controller
 
         return response()->json([
             'success' => true,
-            'approved' => $affected > 0,
+            'approved' => $approved,
             'photo' => $photo->fresh(),
         ]);
     }
@@ -224,10 +224,8 @@ class AdminController extends Controller
     public function getCountriesWithPhotos(): Collection
     {
         $totalsQuery = Photo::query()
+            ->awaitingAdminReview()
             ->selectRaw('country_id, count(*) as total')
-            ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-            ->where('is_public', true)
-            ->whereNotNull('summary')
             ->groupBy('country_id');
 
         // Using DB to avoid extra appended properties

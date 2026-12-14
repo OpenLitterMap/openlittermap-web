@@ -3,33 +3,40 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminActionLog;
 use App\Models\Users\User;
+use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 
 class AdminImpersonateController extends Controller
 {
+    public function __construct(private AdminTwoFactor $twoFactor)
+    {
+    }
+
     /**
      * Start impersonating a user.
      *
-     * Superadmin only. Cannot impersonate other admins/superadmins.
+     * Superadmin only (route middleware). Cannot impersonate other admins/superadmins.
      * Stores original admin ID in session for restoration.
      */
     public function start(User $user): JsonResponse
     {
         $admin = Auth::user();
 
-        if (! $admin->hasRole('superadmin')) {
-            return response()->json(['message' => 'Superadmin role required.'], 403);
-        }
-
         if ($user->id === $admin->id) {
             return response()->json(['message' => 'Cannot impersonate yourself.'], 422);
         }
 
-        if ($user->hasAnyRole(['admin', 'superadmin'])) {
+        if ($this->twoFactor->isAdmin($user)) {
             return response()->json(['message' => 'Cannot impersonate admin users.'], 403);
         }
+
+        AdminActionLog::record('impersonate.start', $user->id, [], $admin->id);
+
+        // The admin's proof must not travel into the impersonated session
+        $this->twoFactor->forget();
 
         // Store the original admin ID so we can switch back
         session()->put('impersonating_from', $admin->id);
@@ -59,14 +66,24 @@ class AdminImpersonateController extends Controller
 
         $admin = User::find($adminId);
 
-        if (! $admin) {
-            session()->forget('impersonating_from');
+        // If the original account cannot be restored, end the session: staying signed in as the
+        // impersonated user, with nothing left to show it, would be worse.
+        if (! $admin || ! $admin->hasRole('superadmin')) {
+            Auth::guard('web')->logout();
+            session()->invalidate();
+            session()->regenerateToken();
 
-            return response()->json(['message' => 'Original admin account not found.'], 404);
+            return $admin
+                ? response()->json(['message' => 'Original account is no longer a superadmin.'], 403)
+                : response()->json(['message' => 'Original admin account not found.'], 404);
         }
 
-        session()->forget('impersonating_from');
+        // The marker goes last: if anything before it fails, the session stays view only.
+        AdminActionLog::record('impersonate.stop', Auth::id(), [], $admin->id);
+
         Auth::guard('web')->login($admin);
+
+        session()->forget('impersonating_from');
 
         return response()->json([
             'success' => true,

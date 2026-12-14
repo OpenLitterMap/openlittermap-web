@@ -114,7 +114,7 @@ Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUn
 
 ## Current State (v5 — shipped to `master`)
 
-Teams v5, tagging v5.1 (category disambiguation, type pills, level titles), clustering fixes, school facilitator queue (3-panel with tag editing, delete/revoke/safeguarding, member stats), user journey bug fixes, uploads page (delete/edit photos), map popup v5.1 fix, public profiles, leaderboard immediate credit, global stats, translations, lifecycle tests — all merged to `master`. 1010+ tests passing. Post-migration code cleanup pending — see `readme/docs/PostMigrationCleanup.md`.
+Teams v5, tagging v5.1 (category disambiguation, type pills, level titles), clustering fixes, school facilitator queue (3-panel with tag editing, delete/revoke/safeguarding, member stats), user journey bug fixes, uploads page (delete/edit photos), map popup v5.1 fix, public profiles, leaderboard immediate credit, global stats, translations, lifecycle tests — all merged to `master`. Admin dashboard update (v5.13.6): Users panel with filters and URL state, admin two-factor, shared pending-review scope, superadmin leaderboard details. 1500+ tests passing. Post-migration code cleanup pending — see `readme/docs/PostMigrationCleanup.md`.
 
 ## OpenLitterMap Context
 UN-endorsed Digital Public Good for environmental citizen science.
@@ -153,7 +153,7 @@ Built by a single developer over 17 years.
 - Teacher delete/revoke MUST call `MetricsService::deletePhoto()` before state change to reverse metrics
 - PointsController masks student identity on global map when `team.hasSafeguarding()` (name/username/social = null)
 - Points API returns `page` (not `current_page`) at root level — frontend normalizes to `current_page`
-- Nav.vue `isAdmin` check includes `'superadmin'` role (not just `'admin'` and `'helper'`)
+- Nav.vue `isAdmin` is `userStore.hasRole('admin', 'superadmin')` — helpers see no admin links (every admin page refuses them); the Horizon link is superadmin only
 - `MetricsService` is the SINGLE WRITER for all metrics (MySQL `metrics` table + Redis). Never use `DB::table('metrics')->increment()` or `Redis::hincrby()` directly
 - Redis is a derived cache; per-object counts rebuild from processed photo snapshots, not the totals-only `metrics` table. Never treat Redis as source of truth
 - Location tables store identity only (no aggregate counters). Stats live in Redis + `metrics` table
@@ -162,7 +162,12 @@ Built by a single developer over 17 years.
 - `PhotoTagsController::update()` (replace tags) MUST use `DB::transaction()` — delete+reset+add must be atomic
 - `UsersUploadsController::getNewTags()` returns `litter_object_type_id` — required for edit round-trips
 - `readme/docs/API.md` is the API source of truth — consult before modifying any endpoint, update docs when changing response shapes
-- Admin roles: `superadmin` (all access), `admin` (photo review), `helper` (tag editing only) — Spatie Permission on `web` guard
+- Admin roles: `superadmin` (all access), `admin` (photo review + user list), `helper` (no admin pages) — Spatie Permission on `web` guard
+- `Photo::scopeAwaitingAdminReview()` is the SINGLE definition of "pending admin review" (queue list, stats, per-user counts, Approve All, single approve). Never re-write its conditions inline. Factory state: `Photo::factory()->awaitingAdminReview()`
+- Admin feature tests sign in with `actingAsAdmin($user)` (seeds a valid two-factor proof), not `actingAs()`
+- `GET /api/leaderboard` adds an `account` object per entry for a web-session superadmin only. Never add account fields to the public entry shape
+- Impersonation is view only: `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. A GET that acts rather than reads (the profile data export) goes in its `NOT_READS` list. Do not add per-controller impersonation checks
+- Admin Users page keeps filters, sort and page in the URL; free-text search stays out of the URL (it may contain an email)
 - Photo deletion must reverse metrics first: call `MetricsService::deletePhoto()` BEFORE `$photo->delete()`
 - Consistent API field naming: all list/leaderboard endpoints use `total_tags`, `total_images`, `total_members`, `created_at`, `updated_at` — never `total_litter`, `tags`, `photos`, `contributors`
 - `GET /api/global/stats-data` is public (no auth) — returns `total_tags`, `total_images`, `total_users`, `new_users_last_24_hours`, `new_users_last_7_days`, `new_users_last_30_days`, `new_tags_last_24_hours`, `new_tags_last_7_days`, `new_tags_last_30_days`, `new_photos_last_24_hours`, `new_photos_last_7_days`, `new_photos_last_30_days` from metrics table + users table. Also returns legacy `*_today` aliases (`new_users_today`, `new_tags_today`, `new_photos_today`) for pre-v5.7 mobile compat
@@ -182,7 +187,7 @@ XP-threshold based levels defined in `config/levels.php`. `LevelService::getUser
 - 5 AI_READY: ready for OpenLitterAI training
 
 ## Teams v5 Status
-Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI for school teachers) complete. See `readme/docs/Teams.md` and `readme/docs/SchoolPipeline.md` for architecture.
+Fully deployed. 1500+ tests passing. Facilitator queue (3-panel admin-like UI for school teachers) complete. See `readme/docs/Teams.md` and `readme/docs/SchoolPipeline.md` for architecture.
 
 ## Code Preferences
 - Do not over-engineer
@@ -202,6 +207,9 @@ Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI fo
 - `readme/docs/Teams.md` — Teams architecture, permissions, safeguarding, API routes
 - `readme/docs/Upload.md` — Photo upload pipeline
 - `readme/docs/Admin.md` — Admin verification system, queue UI, roles/permissions
+- `readme/docs/AdminTwoFactor.md` — Admin 2FA spec
+- `readme/docs/AdminUsersPanel.md` — Admin Users panel, the single definition of "pending", review history
+- `readme/docs/AdminLocal.md` — Known gaps and production specifics (local only, gitignored — see below)
 - `readme/docs/API.md` — Comprehensive API endpoint reference (source of truth for all request/response contracts)
 - `readme/docs/Mobile.md` — Mobile app (v3 API surface) & removed-endpoint history
 - `readme/docs/Profile.md` — User profile, settings, privacy, public profiles, account deletion
@@ -216,6 +224,18 @@ Fully deployed. 1010+ tests passing. Facilitator queue (3-panel admin-like UI fo
 - `readme/docs/TagSuggestions.md` — Quick tags sync API (mobile presets, bulk-replace, cross-device sync)
 - `readme/docs/ExportData.md` — CSV data export system (user/team/location exports, column layout, date filters, S3 pipeline)
 - `readme/docs/ViteUpgradePlan.md` — Vite 8 / Rolldown upgrade plan (why the 6→8 bump was reverted, CJS/UMD interop root cause, at-risk deps, fix options, de-risk path, readiness checklist)
+
+## Admin Docs
+This is an open-source repo. The admin docs are tracked; one file of sensitive notes is not.
+- `readme/docs/Admin.md`, `AdminTwoFactor.md` and `AdminUsersPanel.md` are tracked and describe how the admin system works
+- `readme/docs/AdminLocal.md` is gitignored. Never commit, force-add (`git add -f`) or un-ignore it
+- These belong in `AdminLocal.md` only, never in tracked files, changelog entries, `## Public` blocks, `README.md`, commit messages or PR descriptions:
+    - known gaps and weaknesses (anything of the form "X is not yet checked / logged / enforced")
+    - hardening that was considered and declined, and security paths that were not tested
+    - production specifics: which admin settings are on, who holds which role, rollout status, incidents
+- Admin features and how they work may be described normally everywhere else
+- `AdminLocal.md` is not backed up by git and does not exist in a fresh clone. If it is missing, ask the user rather than recreating it from memory
+- Once a gap is fixed, its description can move to the tracked docs
 
 ## Daily Changelog
 After every change in a session, append a one-line entry to `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` (create the file, and its year/month folders, if they don't exist for today's date). Group entries by session. This is the running record of all work done each day.

@@ -11,6 +11,7 @@ use App\Models\Cleanups\Cleanup;
 use App\Models\AdminVerificationLog;
 use App\Http\Controllers\Controller;
 use App\Payment;
+use App\Services\Auth\AdminTwoFactor;
 use App\Services\Redis\RedisKeys;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Redis;
 class DeleteAccountController extends Controller
 {
     /**
-     * Delete a user account (GDPR-compliant).
+     * Delete a user account.
      *
      * Photos are preserved as anonymous public contributions (user_id set to NULL).
      * The migration makes photos.user_id nullable with ON DELETE SET NULL,
@@ -31,6 +32,8 @@ class DeleteAccountController extends Controller
     public function __invoke(Request $request)
     {
         $user = Auth::user();
+
+        app(AdminTwoFactor::class)->protectAdminAccount($user);
 
         if (! Hash::check($request->password, $user->password)) {
             return [

@@ -103,6 +103,7 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password', 'remember_token',
+        'two_factor_secret', 'two_factor_confirmed_at', 'two_factor_last_used_step',
     ];
 
     protected $guarded = [
@@ -124,6 +125,8 @@ class User extends Authenticatable
         'prevent_others_tagging_my_photos' => 'boolean',
         'settings' => 'array',
         'onboarding_completed_at' => 'datetime',
+        'two_factor_secret' => 'encrypted',
+        'two_factor_confirmed_at' => 'datetime',
     ];
 
     protected $appends = [];
