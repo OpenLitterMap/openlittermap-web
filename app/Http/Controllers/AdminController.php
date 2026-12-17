@@ -38,8 +38,7 @@ class AdminController extends Controller
     public function verify(Request $request): JsonResponse
     {
         [$photo, $approved] = DB::transaction(function () use ($request) {
-            $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
-            ReviewTags::checkRevision($request, $photo);
+            $photo = ReviewTags::lockForAdmin($request);
             if ($photo->summary === null) {
                 throw new HttpResponseException(response()->json([
                     'success' => false,
@@ -115,8 +114,7 @@ class AdminController extends Controller
     public function destroy(Request $request): JsonResponse
     {
         DB::transaction(function () use ($request) {
-            $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
-            ReviewTags::checkRevision($request, $photo);
+            $photo = ReviewTags::lockForAdmin($request);
 
             if ($photo->processed_at !== null) {
                 $this->metricsService->deletePhoto($photo);
@@ -154,8 +152,7 @@ class AdminController extends Controller
         // with its new tags keeps its old ones.
         $tags = ReviewTagReplacement::validated($request, allowLegacyObject: true);
         [$photo, $approved] = DB::transaction(function () use ($request, $tags) {
-            $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
-            ReviewTags::checkRevision($request, $photo);
+            $photo = ReviewTags::lockForAdmin($request);
             $wasApproved = $this->isApproved($photo);
 
             // Delete existing tags

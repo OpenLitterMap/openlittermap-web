@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\VerificationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Litter\Tags\PhotoTag;
-use App\Models\Photo;
 use App\Services\Metrics\MetricsService;
 use App\Services\Tags\ReviewTags;
 use Illuminate\Http\Request;
@@ -28,8 +27,7 @@ class AdminResetTagsController extends Controller
     {
         $reset = DB::transaction(function () use ($request) {
             // Serialize with the bulk worker so a stale reset cannot undo a committed approval.
-            $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
-            ReviewTags::checkRevision($request, $photo);
+            $photo = ReviewTags::lockForAdmin($request);
             if ($photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value) {
                 return false;
             }

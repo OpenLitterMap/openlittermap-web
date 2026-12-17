@@ -3,6 +3,7 @@
 namespace App\Services\Tags;
 
 use App\Models\Photo;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 
 final class ReviewTags
@@ -23,6 +24,23 @@ final class ReviewTags
             $photo->id, $photo->user_id, $photo->team_id, $photo->updated_at,
             $photo->verified, $photo->is_public, $photo->team_approved_at, $tags,
         ], JSON_THROW_ON_ERROR));
+    }
+
+    /** Check publication under the same lock as the write, including for legacy clients. */
+    public static function lockForAdmin(Request $request): Photo
+    {
+        $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
+        if (! $photo->is_public) {
+            // A conflict tells a reviewer with an open draft to refresh the queue.
+            throw new HttpResponseException(response()->json([
+                'success' => false,
+                'message' => 'This photo is unavailable for admin review.',
+            ], $request->has('revision') ? 409 : 422));
+        }
+
+        self::checkRevision($request, $photo);
+
+        return $photo;
     }
 
     /** Called with the photo locked. Older clients do not send a revision. */
