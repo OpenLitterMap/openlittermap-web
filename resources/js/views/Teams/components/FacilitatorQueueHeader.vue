@@ -21,18 +21,16 @@
         <div class="flex items-center gap-2">
             <button
                 @click="$emit('navigate', 'prev')"
-                :disabled="!canGoPrev"
+                :disabled="submitting || !canGoPrev"
                 class="px-3 py-1.5 text-sm bg-gray-700 text-white rounded hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 title="Previous (J / ArrowLeft)"
             >
                 <span class="hidden sm:inline text-gray-500 text-xs mr-1">J</span> Prev
             </button>
-            <span class="text-gray-300 text-sm">
-                {{ currentIndex + 1 }} / {{ totalOnPage }}
-            </span>
+            <span class="text-gray-300 text-sm"> {{ currentIndex + 1 }} / {{ totalOnPage }} </span>
             <button
                 @click="$emit('navigate', 'next')"
-                :disabled="!canGoNext"
+                :disabled="submitting || !canGoNext"
                 class="px-3 py-1.5 text-sm bg-gray-700 text-white rounded hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 title="Next / Skip (K / S / ArrowRight)"
             >
@@ -43,26 +41,36 @@
         <!-- Right: Actions -->
         <div class="flex items-center gap-2">
             <button
-                @click="$emit('approve')"
-                :disabled="!photo || submitting"
+                v-if="!hasEdits"
+                @click="$emit('submit', false)"
+                :disabled="!photo || submitting || conflict"
                 class="px-4 py-1.5 text-sm font-medium bg-green-600 text-white rounded hover:bg-green-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                title="Approve (A)"
+                title="Approve photo (A)"
             >
-                {{ submitting ? 'Working...' : 'Approve' }}
+                {{ submitting ? 'Working...' : 'Approve photo' }}
                 <span class="hidden sm:inline text-green-300 text-xs ml-1">A</span>
             </button>
             <button
-                @click="$emit('save-edits')"
-                :disabled="!photo || submitting || !hasEdits"
+                v-else
+                @click="$emit('submit', true)"
+                :disabled="!photo || submitting || conflict"
                 class="px-4 py-1.5 text-sm font-medium bg-blue-600 text-white rounded hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                title="Save Edits (E)"
+                title="Save &amp; approve (E)"
             >
-                Save Edits
+                Save &amp; approve
                 <span class="hidden sm:inline text-blue-300 text-xs ml-1">E</span>
             </button>
             <button
+                v-if="hasEdits"
+                :disabled="submitting"
+                class="px-3 py-1.5 text-sm bg-gray-700 text-white rounded hover:bg-gray-600"
+                @click="$emit('discard')"
+            >
+                Discard draft
+            </button>
+            <button
                 @click="confirmRevoke"
-                :disabled="!photo || submitting"
+                :disabled="!photo || submitting || conflict"
                 class="px-4 py-1.5 text-sm font-medium bg-amber-600 text-white rounded hover:bg-amber-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 title="Revoke Approval (R)"
             >
@@ -71,7 +79,7 @@
             </button>
             <button
                 @click="confirmDelete"
-                :disabled="!photo || submitting"
+                :disabled="!photo || submitting || conflict"
                 class="px-4 py-1.5 text-sm font-medium bg-red-600 text-white rounded hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 title="Delete (D)"
             >
@@ -112,13 +120,14 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    conflict: Boolean,
     hasEdits: {
         type: Boolean,
         default: false,
     },
 });
 
-const emit = defineEmits(['navigate', 'approve', 'save-edits', 'revoke', 'delete']);
+const emit = defineEmits(['navigate', 'submit', 'discard', 'revoke', 'delete']);
 
 const confirmRevoke = () => {
     if (window.confirm('Revoke approval on this photo? It will become private again.')) {

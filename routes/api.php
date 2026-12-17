@@ -3,6 +3,7 @@
 use App\Http\Controllers\Achievements\AchievementsController;
 use App\Http\Controllers\Admin\AdminImpersonateController;
 use App\Http\Controllers\Admin\AdminQueueController;
+use App\Http\Controllers\Admin\PhotoApprovalController;
 use App\Http\Controllers\Admin\AdminResetTagsController;
 use App\Http\Controllers\Admin\AdminStatsController;
 use App\Http\Controllers\Admin\AdminTwoFactorController;
@@ -394,6 +395,14 @@ Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function () {
 
 // Superadmin only. Impersonation stop is further down: that session belongs to the impersonated user.
 Route::group(['prefix' => '/admin/users/{user}', 'middleware' => 'admin:superadmin'], function () {
+    Route::prefix('photo-approvals')->controller(PhotoApprovalController::class)->group(function () {
+        Route::post('/preview', 'preview');
+        Route::get('/{run}', 'show')->whereNumber('run');
+        Route::post('/{run}/confirm', 'confirm')->whereNumber('run');
+        Route::post('/{run}/resume', 'resume')->whereNumber('run');
+        Route::post('/{run}/finish', 'finish')->whereNumber('run');
+        Route::post('/{run}/retry-mail', 'retryMail')->whereNumber('run');
+    });
     Route::post('/trust', [AdminUsersController::class, 'trust']);
     Route::post('/approve-all', [AdminUsersController::class, 'approveAll']);
     Route::post('/school-manager', [AdminUsersController::class, 'toggleSchoolManager']);

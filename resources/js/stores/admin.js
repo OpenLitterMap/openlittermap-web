@@ -12,9 +12,34 @@ let photosRequest = 0;
 
 const emptyPage = () => ({ data: [], current_page: 1, last_page: 1, total: 0 });
 
+async function submitPhoto(store, endpoint, payload, messages) {
+    if (store.submitting || store.loading || store.queueLock) return false;
+    const startedIn = generation;
+    store.submitting = true;
+    try {
+        const { data } = await axios.post(`/api/admin/${endpoint}`, payload);
+        if (startedIn !== generation || !data.success) return false;
+        if (messages.unchanged && !data.approved) toast.warning(messages.unchanged);
+        else toast.success(messages.success);
+        await store.fetchPhotos(store.photos.current_page);
+        return startedIn === generation;
+    } catch (error) {
+        if (startedIn !== generation) return false;
+        if (error.response?.status === 409) await store.fetchPhotos(store.photos.current_page);
+        if (startedIn === generation) toast.error(error.response?.data?.message || messages.failure);
+        return false;
+    } finally {
+        if (startedIn === generation) store.submitting = false;
+    }
+}
+
 export const useAdminStore = defineStore('admin', {
     state: () => ({
         photos: emptyPage(),
+        reviewerId: null,
+        approvalRun: null,
+        queueLock: null,
+        photosError: false,
         stats: {
             total_pending: 0,
             queue_total: 0,
@@ -53,6 +78,7 @@ export const useAdminStore = defineStore('admin', {
     actions: {
         async fetchPhotos(page = 1) {
             const request = ++photosRequest;
+            this.photosError = false;
             this.loading = true;
 
             try {
@@ -64,15 +90,23 @@ export const useAdminStore = defineStore('admin', {
                     },
                 });
 
-                if (request === photosRequest && data.success) {
-                    this.photos = data.photos;
-                    Object.assign(this.stats, data.stats);
+                if (request !== photosRequest) return false;
+                if (!data.success || !data.reviewer_id) throw new Error('Invalid review queue response');
+                if (page > data.photos.last_page && data.photos.last_page > 0) {
+                    return this.fetchPhotos(data.photos.last_page);
                 }
+                this.reviewerId = data.reviewer_id;
+                this.approvalRun = data.approval_run ?? null;
+                this.photos = data.photos;
+                this.queueLock = null;
+                Object.assign(this.stats, data.stats);
+                return true;
             } catch (e) {
                 // Photos from the previous filters must not stay on screen, where they can be acted on.
                 if (request === photosRequest) {
                     console.error('fetchPhotos', e);
-                    this.photos = emptyPage();
+                    this.photos = { ...emptyPage(), current_page: page };
+                    this.photosError = true;
                     toast.error('Failed to load photos');
                 }
             } finally {
@@ -95,97 +129,54 @@ export const useAdminStore = defineStore('admin', {
             }
         },
 
-        async approvePhoto(photoId) {
-            this.submitting = true;
-
-            try {
-                const { data } = await axios.post('/api/admin/verify', { photoId });
-
-                if (data.success) {
-                    data.approved
-                        ? toast.success('Photo approved')
-                        : toast.warning('Not approved: this photo is no longer in the queue');
-                    await this.fetchPhotos(this.photos.current_page);
-                    return true;
+        approvePhoto(photoId, revision) {
+            return submitPhoto(
+                this,
+                'verify',
+                { photoId, revision },
+                {
+                    success: 'Photo approved',
+                    failure: 'Failed to approve photo',
+                    unchanged: 'Not approved: this photo is no longer in the queue',
                 }
-
-                return false;
-            } catch (e) {
-                console.error('approvePhoto', e);
-                toast.error(e.response?.data?.message || 'Failed to approve photo');
-                return false;
-            } finally {
-                this.submitting = false;
-            }
+            );
         },
 
-        async deletePhoto(photoId) {
-            this.submitting = true;
-
-            try {
-                const { data } = await axios.post('/api/admin/destroy', { photoId });
-
-                if (data.success) {
-                    toast.success('Photo deleted');
-                    await this.fetchPhotos(this.photos.current_page);
-                    return true;
+        deletePhoto(photoId, revision) {
+            return submitPhoto(
+                this,
+                'destroy',
+                { photoId, revision },
+                {
+                    success: 'Photo deleted',
+                    failure: 'Failed to delete photo',
                 }
-
-                return false;
-            } catch (e) {
-                console.error('deletePhoto', e);
-                toast.error('Failed to delete photo');
-                return false;
-            } finally {
-                this.submitting = false;
-            }
+            );
         },
 
-        async updateTagsAndApprove(photoId, tags) {
-            this.submitting = true;
-
-            try {
-                const { data } = await axios.post('/api/admin/contentsupdatedelete', {
-                    photoId,
-                    tags,
-                });
-
-                if (data.success) {
-                    toast.success(data.approved ? 'Tags updated and photo approved' : 'Tags updated');
-                    await this.fetchPhotos(this.photos.current_page);
-                    return true;
+        updateTagsAndApprove(photoId, tags, revision) {
+            return submitPhoto(
+                this,
+                'contentsupdatedelete',
+                { photoId, tags, revision },
+                {
+                    success: 'Tags updated and photo approved',
+                    failure: 'Failed to update tags',
+                    unchanged: 'Tags saved. No new approval was recorded.',
                 }
-
-                return false;
-            } catch (e) {
-                console.error('updateTagsAndApprove', e);
-                toast.error(e.response?.data?.message || 'Failed to update tags');
-                return false;
-            } finally {
-                this.submitting = false;
-            }
+            );
         },
 
-        async resetTags(photoId) {
-            this.submitting = true;
-
-            try {
-                const { data } = await axios.post('/api/admin/reset-tags', { photoId });
-
-                if (data.success) {
-                    toast.success('Tags reset — photo returned to untagged');
-                    await this.fetchPhotos(this.photos.current_page);
-                    return true;
+        resetTags(photoId, revision) {
+            return submitPhoto(
+                this,
+                'reset-tags',
+                { photoId, revision },
+                {
+                    success: 'Tags reset — photo returned to untagged',
+                    failure: 'Failed to reset tags',
                 }
-
-                return false;
-            } catch (e) {
-                console.error('resetTags', e);
-                toast.error('Failed to reset tags');
-                return false;
-            } finally {
-                this.submitting = false;
-            }
+            );
         },
 
         // ─── User management ─────────────────────────────
@@ -193,11 +184,24 @@ export const useAdminStore = defineStore('admin', {
         /**
          * Drop everything loaded and ignore any response still on its way.
          */
-        clear() {
+        clear(reason) {
+            const challenge = reason === 'two_factor_required';
+            const { filters, photos } = this;
             generation++;
             usersRequest++;
             photosRequest++;
             this.$reset();
+            this.queueLock = challenge ? 'required' : 'denied';
+            if (challenge) {
+                this.filters = filters;
+                this.photos.current_page = photos.current_page;
+            }
+        },
+
+        async resumeQueue() {
+            if (this.queueLock !== 'required') return;
+            this.queueLock = null;
+            await Promise.all([this.fetchPhotos(this.photos.current_page), this.fetchCountries()]);
         },
 
         async fetchUsers(params = {}) {
@@ -314,10 +318,6 @@ export const useAdminStore = defineStore('admin', {
             } catch (e) {
                 console.error('fetchStats', e);
             }
-        },
-
-        setFilter(key, value) {
-            this.filters[key] = value || null;
         },
 
         /**

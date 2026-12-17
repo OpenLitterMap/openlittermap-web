@@ -470,7 +470,8 @@ const convertExistingTags = (photo) => {
             if (brands.length === 1 && !materials.length && !customTags.length) {
                 return {
                     id: tagId,
-                    brand: brands[0],
+                    // A standalone upload saves the card quantity. Only extra brands have their own quantity.
+                    brand: { id: brands[0].id, key: brands[0].key },
                     quantity: apiTag.quantity || 1,
                     pickedUp: apiTag.picked_up,
                     type: 'brand-only',

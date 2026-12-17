@@ -252,6 +252,9 @@ class ClusteringTest extends TestCase
         $this->assertNotNull($dirty);
         $this->assertEquals(0, $dirty->attempts);
 
+        $this->service->markTileDirty($tileKey);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tileKey, 'attempts' => 0]);
+
         // Mark with backoff
         $this->service->markTileDirty($tileKey, true);
 

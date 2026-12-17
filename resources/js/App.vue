@@ -1,5 +1,5 @@
 <template>
-    <div class="h-full">
+    <div :class="routeName === 'AdminQueue' ? 'queue-shell' : 'h-full'">
         <!-- Impersonation banner -->
         <div
             v-if="impersonating"
@@ -103,3 +103,15 @@ const isUploading = computed(() => uploadingStore.isUploading);
 //     }
 // });
 </script>
+
+<style scoped>
+.queue-shell {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.queue-shell > :not(.review-queue) {
+    flex-shrink: 0;
+}
+</style>

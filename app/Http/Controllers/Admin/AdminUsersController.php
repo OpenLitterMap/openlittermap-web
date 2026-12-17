@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\VerificationStatus;
+use App\Actions\Photos\ApprovePhotosAction;
 use App\Events\TagsVerifiedByAdmin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ListUsersRequest;
@@ -147,21 +147,18 @@ class AdminUsersController extends Controller
      * Superadmin only. Approves what the queue lists for this user, up to the limit per call.
      * Fires TagsVerifiedByAdmin per approved photo.
      */
-    public function approveAll(User $user): JsonResponse
+    public function approveAll(User $user, ApprovePhotosAction $approvePhotos): JsonResponse
     {
         $pending = Photo::query()->awaitingAdminReview()->where('user_id', $user->id);
         $approvedCount = 0;
 
-        $photos = (clone $pending)->limit(self::APPROVE_ALL_LIMIT)
-            ->get(['id', 'user_id', 'country_id', 'state_id', 'city_id', 'team_id']);
+        $ids = (clone $pending)->limit(self::APPROVE_ALL_LIMIT)->pluck('id');
 
-        // If one photo fails, the XP and the audit row still cover the ones already approved.
+        // Preserve the users panel's per-photo commits and partial-failure accounting.
         try {
-            foreach ($photos as $photo) {
-                $affected = (clone $pending)->whereKey($photo->id)
-                    ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
-
-                if ($affected > 0) {
+            foreach ($ids as $id) {
+                $photo = $approvePhotos->run((clone $pending)->whereKey($id))->first();
+                if ($photo) {
                     $approvedCount++;
 
                     event(new TagsVerifiedByAdmin(

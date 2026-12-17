@@ -5,18 +5,19 @@ namespace Tests\Feature\Teams;
 use App\Enums\VerificationStatus;
 use App\Events\SchoolDataApproved;
 use App\Events\TagsVerifiedByAdmin;
-use App\Models\Location\Country;
-use App\Models\Location\State;
-use App\Models\Photo;
+use App\Jobs\EvaluateUserAchievements;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\PhotoTag;
+use App\Models\Location\Country;
+use App\Models\Location\State;
+use App\Models\Photo;
 use App\Models\Teams\Team;
 use App\Models\Teams\TeamType;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Redis;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -237,6 +238,8 @@ class SchoolApprovalPipelineTest extends TestCase
 
         // Approval metadata set
         $this->assertNotNull($photo->team_approved_at);
+        $this->assertNotNull($photo->tile_key);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
         $this->assertEquals($this->teacher->id, $photo->team_approved_by);
 
         // TagsVerifiedByAdmin fires → MetricsService processes
@@ -386,5 +389,104 @@ class SchoolApprovalPipelineTest extends TestCase
         ]);
 
         return $photo;
+    }
+
+    public static function trustLevels(): array
+    {
+        return ['trusted' => [false], 'untrusted' => [true]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('trustLevels')]
+    public function test_school_review_precedes_trust_on_tag_and_replacement(bool $requiresReview): void
+    {
+        $this->student->update(['verification_required' => $requiresReview]);
+        $this->teacher->update(['verification_required' => false]);
+        $photo = Photo::factory()->create([
+            'user_id' => $this->student->id, 'team_id' => $this->schoolTeam->id,
+            'country_id' => $this->country->id, 'state_id' => $this->state->id, 'verified' => 0,
+        ]);
+        $tags = [['category_litter_object_id' => $this->getCloId($this->smokingCategory->id, $this->cigaretteButt->id), 'quantity' => 1]];
+        Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
+        foreach (['postJson', 'putJson', 'patchJson'] as $method) {
+            $teacher = $method === 'patchJson';
+            $url = $teacher ? "/api/teams/photos/{$photo->id}/tags" : '/api/v3/tags';
+            $tags[0]['quantity']++;
+            $this->actingAs($teacher ? $this->teacher : $this->student)
+                ->$method($url, ['photo_id' => $photo->id, 'tags' => $tags])->assertOk();
+            $photo->refresh();
+            $this->assertSame($tags[0]['quantity'], $photo->photoTags()->sole()->quantity);
+            $this->assertSame(VerificationStatus::VERIFIED, $photo->verified);
+            $this->assertFalse($photo->is_public);
+            $this->assertNull($photo->team_approved_at);
+            $this->assertNull($photo->processed_at);
+            Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+            Event::assertNotDispatched(SchoolDataApproved::class);
+        }
+
+        $this->postJson('/api/teams/photos/approve', [
+            'team_id' => $this->schoolTeam->id, 'photo_ids' => [$photo->id],
+        ])->assertOk()->assertJsonPath('approved_count', 1);
+        Event::assertDispatchedTimes(TagsVerifiedByAdmin::class, 1);
+        $this->actingAs($this->student)->putJson('/api/v3/tags', [
+            'photo_id' => $photo->id, 'tags' => $tags,
+        ])->assertOk();
+        $photo->refresh();
+        $this->assertSame(VerificationStatus::ADMIN_APPROVED, $photo->verified);
+        $this->assertTrue($photo->is_public);
+        $this->assertSame($this->teacher->id, $photo->team_approved_by);
+        Event::assertDispatchedTimes(TagsVerifiedByAdmin::class, 1);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('trustLevels')]
+    public function test_community_review_still_uses_personal_trust(bool $requiresReview): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+        $this->student->update(['verification_required' => $requiresReview]);
+        $photo = Photo::factory()->create([
+            'user_id' => $this->student->id, 'team_id' => null, 'verified' => 0,
+            'country_id' => $this->country->id, 'state_id' => $this->state->id,
+        ]);
+        foreach (['postJson', 'putJson'] as $method) {
+            $this->actingAs($this->student)->$method('/api/v3/tags', [
+                'photo_id' => $photo->id,
+                'tags' => [['category' => 'smoking', 'object' => 'cigarette_butt', 'quantity' => 1]],
+            ])->assertOk();
+            $this->assertSame($requiresReview ? VerificationStatus::UNVERIFIED : VerificationStatus::ADMIN_APPROVED, $photo->fresh()->verified);
+        }
+        Event::assertDispatchedTimes(TagsVerifiedByAdmin::class, 2);
+    }
+
+    public function test_trusted_student_only_receives_metrics_achievements_and_rewards_at_teacher_approval(): void
+    {
+        Event::fake([SchoolDataApproved::class]);
+        Bus::fake([EvaluateUserAchievements::class]);
+        $this->student->update(['verification_required' => false]);
+        $photo = Photo::factory()->create([
+            'user_id' => $this->student->id, 'team_id' => $this->schoolTeam->id,
+            'country_id' => $this->country->id, 'state_id' => $this->state->id,
+        ]);
+        $payload = [
+            'photo_id' => $photo->id,
+            'tags' => [['category' => 'smoking', 'object' => 'cigarette_butt', 'quantity' => 1]],
+        ];
+        $this->actingAs($this->student)->postJson('/api/v3/tags', $payload)->assertOk();
+        $payload['tags'][0]['quantity'] = 3;
+        $this->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->assertNull($photo->fresh()->processed_at);
+        $this->assertSame(0, $this->student->littercoin_progress);
+        Bus::assertNotDispatched(EvaluateUserAchievements::class);
+
+        $this->actingAs($this->teacher)->postJson('/api/teams/photos/approve', [
+            'team_id' => $this->schoolTeam->id, 'photo_ids' => [$photo->id],
+        ])->assertOk()->assertJsonPath('approved_count', 1);
+        $photo->refresh();
+        $this->assertNotNull($photo->processed_at);
+        $this->assertSame(1, $this->student->littercoin_progress);
+        Bus::assertDispatchedTimes(EvaluateUserAchievements::class, 1);
+
+        $payload['tags'][0]['quantity'] = 5;
+        $this->actingAs($this->student)->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->assertNotSame($photo->processed_fp, $photo->fresh()->processed_fp);
+        $this->assertSame(1, $this->student->littercoin_progress);
     }
 }

@@ -1,6 +1,7 @@
 import _ from 'lodash';
 import axios from 'axios';
 import { useToast } from 'vue-toastification';
+import { useAdminStore } from '@/stores/admin';
 import { useModalStore } from '@/stores/modal';
 
 window._ = _;
@@ -21,8 +22,11 @@ axios.interceptors.response.use(
         const mode = twoFactorModes[code];
 
         // Access to admin data is gone, so drop what an earlier visit loaded.
-        if (['unauthenticated', 'forbidden', 'two_factor_required', 'two_factor_setup_required'].includes(code)) {
-            import('@/stores/admin').then(({ useAdminStore }) => useAdminStore().clear());
+        if (
+            error.response?.status === 401 ||
+            ['unauthenticated', 'forbidden', 'two_factor_required', 'two_factor_setup_required'].includes(code)
+        ) {
+            useAdminStore().clear(code);
         }
 
         if (code === 'impersonating') {

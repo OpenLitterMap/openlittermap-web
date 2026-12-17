@@ -39,7 +39,10 @@
 import { ref, computed, onMounted } from 'vue';
 import { useToast } from 'vue-toastification';
 import { useModalStore } from '@/stores/modal';
+import { useAdminStore } from '@/stores/admin';
+import { useRoute } from 'vue-router';
 
+const route = useRoute();
 const modalStore = useModalStore();
 const toast = useToast();
 
@@ -63,7 +66,11 @@ const submit = async () => {
         modalStore.hideModal();
 
         if (submittedMode === 'required') {
-            window.location.reload();
+            if (route.name === 'AdminQueue') {
+                await useAdminStore().resumeQueue();
+            } else {
+                window.location.reload();
+            }
         } else {
             toast.success('Authenticator verified.');
         }

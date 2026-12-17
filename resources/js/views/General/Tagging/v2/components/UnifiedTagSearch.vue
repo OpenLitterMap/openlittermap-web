@@ -126,6 +126,7 @@ import { CheckIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps({
     modelValue: String,
+    autofocus: { type: Boolean, default: true },
     tags: {
         type: Array,
         default: () => [],
@@ -169,6 +170,7 @@ const formatKey = (key) => {
 };
 
 onMounted(() => {
+    if (!props.autofocus) return;
     nextTick(() => {
         document.getElementById(instanceId)?.focus();
     });

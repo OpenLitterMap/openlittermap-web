@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Photos\ApprovePhotosAction;
 use App\Actions\Tags\AddTagsToPhotoAction;
 use App\Enums\VerificationStatus;
 use App\Events\TagsVerifiedByAdmin;
-use App\Models\Littercoin;
+use App\Http\Requests\ReviewTagReplacement;
 use App\Models\Litter\Tags\PhotoTag;
+use App\Models\Littercoin;
 use App\Models\Photo;
 use App\Services\Metrics\MetricsService;
+use App\Services\Tags\ReviewTags;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +23,7 @@ class AdminController extends Controller
 {
     public function __construct(
         private MetricsService $metricsService,
+        private ApprovePhotosAction $approvePhotos,
         private AddTagsToPhotoAction $addTagsAction,
     ) {
     }
@@ -33,17 +37,22 @@ class AdminController extends Controller
      */
     public function verify(Request $request): JsonResponse
     {
-        $photo = Photo::findOrFail($request->photoId);
+        [$photo, $approved] = DB::transaction(function () use ($request) {
+            $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
+            ReviewTags::checkRevision($request, $photo);
+            if ($photo->summary === null) {
+                throw new HttpResponseException(response()->json([
+                    'success' => false,
+                    'message' => 'Photo has no tags to approve.',
+                ], 422));
+            }
 
-        // Precondition: photo must have tags
-        if ($photo->summary === null) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Photo has no tags to approve.',
-            ], 422);
+            return [$photo, $this->markApproved($photo)];
+        });
+
+        if ($approved) {
+            $this->announceApproval($photo);
         }
-
-        $approved = $this->approve($photo);
 
         if (! $approved && ! $this->isApproved($photo->fresh())) {
             return $this->notInQueue();
@@ -78,26 +87,11 @@ class AdminController extends Controller
     }
 
     /**
-     * Approve a photo that is awaiting admin review, and announce it.
-     */
-    private function approve(Photo $photo): bool
-    {
-        $approved = $this->markApproved($photo);
-
-        if ($approved) {
-            $this->announceApproval($photo);
-        }
-
-        return $approved;
-    }
-
-    /**
      * The update is conditional, so a photo is only ever approved (and its event fired) once.
      */
     private function markApproved(Photo $photo): bool
     {
-        return Photo::query()->awaitingAdminReview()->whereKey($photo->id)
-            ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]) === 1;
+        return $this->approvePhotos->run(Photo::awaitingAdminReview()->whereKey($photo->id))->isNotEmpty();
     }
 
     private function announceApproval(Photo $photo): void
@@ -120,25 +114,18 @@ class AdminController extends Controller
      */
     public function destroy(Request $request): JsonResponse
     {
-        $photo = Photo::findOrFail($request->photoId);
+        DB::transaction(function () use ($request) {
+            $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
+            ReviewTags::checkRevision($request, $photo);
 
-        // Reverse metrics before soft delete (if photo was processed)
-        if ($photo->processed_at !== null) {
-            $this->metricsService->deletePhoto($photo);
-        }
+            if ($photo->processed_at !== null) {
+                $this->metricsService->deletePhoto($photo);
+            }
 
-        logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
-
-        // Detach Littercoin if linked
-        $littercoin = Littercoin::where('photo_id', $photo->id)->first();
-
-        if ($littercoin) {
-            $littercoin->photo_id = null;
-            $littercoin->save();
-        }
-
-        // Soft delete (SoftDeletes trait)
-        $photo->delete();
+            logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
+            Littercoin::where('photo_id', $photo->id)->update(['photo_id' => null]);
+            $photo->delete();
+        }, 3);
 
         rewardXpToAdmin();
 
@@ -156,11 +143,7 @@ class AdminController extends Controller
      */
     public function updateDelete(Request $request): JsonResponse
     {
-        $photo = Photo::findOrFail($request->photoId);
-
-        $wasApproved = $this->isApproved($photo);
-
-        if (! $wasApproved && empty($request->tags)) {
+        if (empty($request->tags)) {
             return response()->json([
                 'success' => false,
                 'message' => 'A photo with no tags cannot be approved. Use Reset tags to clear them.',
@@ -169,7 +152,12 @@ class AdminController extends Controller
 
         // Replace the tags and approve in one transaction: a photo that is not in the queue
         // with its new tags keeps its old ones.
-        $approved = DB::transaction(function () use ($request, $photo, $wasApproved) {
+        $tags = ReviewTagReplacement::validated($request, allowLegacyObject: true);
+        [$photo, $approved] = DB::transaction(function () use ($request, $tags) {
+            $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
+            ReviewTags::checkRevision($request, $photo);
+            $wasApproved = $this->isApproved($photo);
+
             // Delete existing tags
             PhotoTag::where('photo_id', $photo->id)->delete();
 
@@ -178,19 +166,19 @@ class AdminController extends Controller
             $this->addTagsAction->run(
                 $photo->user_id,
                 $photo->id,
-                $request->tags ?? [],
+                $tags,
                 skipVerification: true
             );
 
             if ($wasApproved) {
-                return false;
+                return [$photo, false];
             }
 
             if (! $this->markApproved($photo)) {
                 throw new HttpResponseException($this->notInQueue());
             }
 
-            return true;
+            return [$photo, true];
         });
 
         $photo->refresh();

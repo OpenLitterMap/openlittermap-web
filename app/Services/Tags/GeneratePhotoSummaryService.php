@@ -155,7 +155,7 @@ class GeneratePhotoSummaryService
                 'object_id' => $objectId,
                 'type_id' => $typeId,
                 'quantity' => $qty,
-                'picked_up' => (bool) $pt->picked_up,
+                'picked_up' => $pt->picked_up === null ? null : (bool) $pt->picked_up,
                 'materials' => $materials,
                 'brands' => (object) $brands,
                 'custom_tags' => $customTags,

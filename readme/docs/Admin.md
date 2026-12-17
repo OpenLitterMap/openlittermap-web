@@ -4,7 +4,7 @@
 
 Admins review photos from untrusted users, edit/approve tags, delete bad uploads, and manage user trust levels. The admin system is the quality gate between user submissions and public data.
 
-**Scale context:** OLM currently has 1–3 admins. The spec below is designed for that reality. Multi-admin concurrency, claim queues, and workload distribution are noted as future considerations but not implemented.
+The queue uses conditional updates for individual reviews and allows one active bulk review per contributor. Superadmins can [trust a contributor and approve their backlog](#contributor-approval) from the queue.
 
 ---
 
@@ -72,7 +72,7 @@ any status ─── delete ──────→ soft deleted (deleted_at set)
 ADMIN_APPROVED+ ── edit tags ──→ ADMIN_APPROVED (stays, re-processed via delta)
 ```
 
-**Note:** Untrusted non-school users' photos stay at `UNVERIFIED (0)` after tagging (only `verification` is set to 0.1, `verified` is never changed). School students' photos are set to `VERIFIED (1)`. Both appear in the admin queue via `WHERE verified < ADMIN_APPROVED AND summary IS NOT NULL`.
+Tagged community photos can remain at `UNVERIFIED` until approval. School photos awaiting a teacher are private and stay out of the admin queue, even for trusted contributors.
 
 ### Prohibited
 
@@ -83,66 +83,50 @@ ADMIN_APPROVED+ ── edit tags ──→ ADMIN_APPROVED (stays, re-processed v
 
 | State | `verified` | `processed_at` | In metrics? |
 |-------|-----------|----------------|-------------|
-| Uploaded, no tags | 0 | null | No |
-| Tagged by untrusted user | 1 | null | No — awaiting admin |
+| Community upload | 0 | set by upload processing | Upload XP |
+| Tagged community photo awaiting review | 0 or 1 | set by metrics processing | Includes tag credit |
+| Private school submission | 1 | null | Deferred until teacher approval |
 | Admin approved | 2 | set by MetricsService | Yes |
-| Admin re-edited tags | 2 | updated (fingerprint delta) | Yes (corrected) |
-| Soft deleted | any | cleared by MetricsService | No (reversed) |
-
----
-
-## Current State
-
-**Status:** Complete — atomic approve/reject, 3-panel verification queue UI (filters | photo viewer | tag editor), tag editing, hard-delete with metrics reversal, user management, username moderation, school-manager toggle, and stats dashboard. The queue reuses the tagging components (`PhotoViewer`, `UnifiedTagSearch`, `ActiveTagsList`, `TagCard`) and the `admin.js` Pinia store. 51 admin tests passing across `AdminVerificationTest`, `AdminQueueTest`, `AdminResetTagsTest`, `AdminUsersTest`, `AdminTrustTest`, `AdminUsernameModerationTest`, and `AdminStatsTest`.
-
----
+| Admin re-edited tags | 2 | fingerprint checked | Yes, corrected by delta |
+| Soft deleted | any | cleared by MetricsService | No, reversed |
 
 ## v5 Admin Features
 
-### 1. Photo Review Queue
+### 1. Photo review queue
 
-#### Queue query
+At `/admin/queue`, use the toolbar to filter by country, photo ID, user ID or UTC dates. The queue uses `Photo::awaitingAdminReview()` ordered by creation time and ID. The photo ID opens the map in another tab. The contributor panel above the tag editor shows their full backlog across all filters.
 
-```php
-Photo::where('verified', '<', VerificationStatus::ADMIN_APPROVED)
-    ->where('is_public', true)           // ENFORCED: excludes school/private
-    ->whereNotNull('summary')            // only tagged photos
-    ->whereNull('deleted_at')            // excludes soft-deleted
-    ->orderBy('created_at', 'asc')       // oldest first
-```
+### Contributor approval
 
-**Hard rule:** The `is_public = true` filter is non-negotiable. School team photos are invisible to the admin queue regardless of verification status.
+1. Open the contributor panel and select **Review this user**. Apply any additional filters for inspection. Save or discard that contributor’s drafts.
+2. As a superadmin, open the panel again and select **Trust & approve all** or **Approve all**. Review the full count before confirming. Secondary filters and pagination never narrow this operation.
+3. Trust begins on the first successful approval and applies to future eligible community tags. Email verification, privacy and roles stay unchanged. A zero-approval run grants no trust and sends no email.
+4. Return to the contributor’s queue to see progress and email status. On pause, the original superadmin can resume once authorized and the expected trust state matches. Any superadmin can end a paused review, skipping outstanding items. Earlier approvals and reviewer XP remain in place.
 
-#### Filtering
+All endpoints below require the superadmin middleware and the applicable two-factor proof. Paths are relative to `/api/admin/users/{user}/photo-approvals`.
 
-| Filter | Parameter | Query addition |
-|--------|-----------|----------------|
-| Country | `country_id` | `WHERE country_id = ?` |
-| State | `state_id` | `WHERE state_id = ?` |
-| City | `city_id` | `WHERE city_id = ?` |
-| User | `user_id` | `WHERE user_id = ?` |
+| Request | Effect |
+| --- | --- |
+| `POST /preview` | Send `photo_id` and `revision`. Saves a ten-minute snapshot scoped to reviewer and contributor. |
+| `POST /{run}/confirm` | Send `photo_id`. Returns 202 with persisted progress. Repeating the confirmation returns the existing run. |
+| `GET /{run}` | Read progress and mail status. |
+| `POST /{run}/resume` | Continue outstanding items in a paused run. |
+| `POST /{run}/finish` | End a paused review and finalize the actual count. |
+| `POST /{run}/retry-mail` | Retry a confirmed failure independently of photo processing. |
 
-No filtering by verification float values (0.1 etc.) — v5 uses enum values only. The queue shows all photos where `verified < ADMIN_APPROVED`.
+Each transaction rechecks up to 100 photos under lock. Changed tags, ineligible records and already handled photos are skipped. New arrivals are outside the snapshot. The run and item tables retain outcomes, and `admin_action_logs` records who authorized each operation. Each approval adds one XP to the reviewer in the same transaction. The worker reconciles stale metrics, schedules achievement evaluation for affected contributors and marks changed tiles dirty. The existing scheduled global and team cluster rebuilds handle lower zooms and team views.
 
-#### Skip (MVP — single admin)
+### Operations and recovery
 
-Frontend-only. Skipped photo IDs tracked in browser session state. Not persisted server-side.
-
-**Declared limitation:** This works for 1–3 admins. If multiple admins work the queue simultaneously, they may review the same photo. The atomic `WHERE verified < ADMIN_APPROVED` on approve makes this safe (second admin gets `approved_count: 0`, not a double-process). For workload distribution across many admins, a server-side claim system would be needed — that's Phase 3.
-
-#### Batch approve
-
-```
-POST /api/admin/photos/batch-approve
-{ photo_ids: [1, 2, 3, ...] }
-```
-
-**Limits:** Max 200 photo_ids per request. Each fires `TagsVerifiedByAdmin`. Uses the same atomic `WHERE is_public = true AND verified < ADMIN_APPROVED` pattern as `TeamPhotosController::approve()`.
+- Apply the migrations before serving the new code. Drain older tagging and reward jobs before backfilling historical contribution claims, then restart workers with the new release. Existing balances are imported from Redis on the next eligible contribution. Keep Redis data intact during rollout.
+- Run an asynchronous default queue worker and the Laravel scheduler. Jobs have a 45-second timeout with three attempts. `photos:recover-approvals` runs every minute to expire previews and redispatch work stalled for over three minutes.
+- The mail worker checks the current address and suppression list. **Accepted** means the mail transport accepted the message. **Unknown** blocks automatic and manual retries. Check provider logs using the `approval_run` metadata before reconciling an uncertain outcome. Never rerun approvals to retry an email.
+- Community tagging and school teacher approval can earn one Littercoin progress credit per photo. Review, edits and retries cannot add a second credit. Bulk processing does not broadcast per-photo verification events.
 
 ### 2. Approve
 
 ```
-POST /api/admin/photos/{photo}/approve
+POST /api/admin/verify
 ```
 
 **Idempotency rule:** Atomic update with `WHERE verified < ADMIN_APPROVED AND is_public = true`. If the photo was already approved (by this admin, another admin, or a trust change), the WHERE matches zero rows and no event fires. Response returns `{ success: true, approved: false, reason: 'already_approved' }`.
@@ -159,7 +143,7 @@ POST /api/admin/photos/{photo}/approve
 ### 3. Edit Tags + Approve
 
 ```
-PATCH /api/admin/photos/{photo}/tags
+POST /api/admin/contentsupdatedelete
 { tags: [...v5 format...] }
 ```
 
@@ -188,7 +172,7 @@ PATCH /api/admin/photos/{photo}/tags
 ### 4. Delete Photo
 
 ```
-DELETE /api/admin/photos/{photo}
+POST /api/admin/destroy
 ```
 
 **Hard sequencing rule:** `MetricsService::deletePhoto()` runs BEFORE `$photo->delete()`. If metrics reversal fails, the delete is aborted (exception propagates).
@@ -223,7 +207,7 @@ Trust changes do NOT retroactively approve existing photos. If the admin wants t
 POST /api/admin/users/{user}/approve-all
 ```
 
-Same as batch-approve, filtered to `WHERE user_id = ? AND verified < ADMIN_APPROVED AND is_public = true AND summary IS NOT NULL`. Max 500 per call.
+The users panel action uses the same eligibility scope with a limit of 500 per call. The queue’s contributor approval handles the full snapshot and notification.
 
 ---
 
@@ -295,7 +279,7 @@ All under `admin` middleware (checks `hasRole('admin')` or `hasRole('superadmin'
 | 404 | Photo or user not found |
 | 422 | Validation error (null summary on approve, invalid tag payload, batch over 200) |
 
-No 409 Conflict — idempotent approve returns success with `approved: false` instead.
+A stale revision, expired preview or conflicting run can return HTTP 409. Refresh the queue before confirming again.
 
 ---
 

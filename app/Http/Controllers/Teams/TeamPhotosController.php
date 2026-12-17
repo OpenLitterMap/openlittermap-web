@@ -2,20 +2,19 @@
 
 namespace App\Http\Controllers\Teams;
 
+use App\Actions\Photos\ApprovePhotosAction;
 use App\Actions\Photos\DeletePhotoAction;
 use App\Actions\Tags\AddTagsToPhotoAction;
-use App\Enums\CategoryKey;
 use App\Enums\VerificationStatus;
 use App\Events\SchoolDataApproved;
 use App\Events\TagsVerifiedByAdmin;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ReviewTagReplacement;
 use App\Models\Photo;
-use App\Models\Litter\Tags\Category;
-use App\Models\Litter\Tags\CategoryObject;
-use App\Models\Litter\Tags\LitterObject;
-use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Teams\Team;
 use App\Services\Metrics\MetricsService;
+use App\Services\Tags\ReviewTags;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -34,6 +33,8 @@ class TeamPhotosController extends Controller
         $request->validate([
             'team_id' => 'required|exists:teams,id',
             'status' => 'nullable|in:pending,approved,all',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date',
             'per_page' => 'nullable|integer|min:1|max:100',
         ]);
 
@@ -52,7 +53,7 @@ class TeamPhotosController extends Controller
                 'participant:id,slot_number,display_name',
             ])
             ->where('team_id', $team->id)
-            ->orderByDesc('created_at');
+            ->orderByDesc('created_at')->orderByDesc('id');
 
         $status = $request->input('status', 'all');
 
@@ -78,7 +79,7 @@ class TeamPhotosController extends Controller
 
         // Transform to include new_tags format for frontend tag hydration
         $photos->getCollection()->transform(function (Photo $photo) {
-            $photo->setAttribute('new_tags', $this->getNewTags($photo));
+            $this->addReviewTags($photo);
             return $photo;
         });
 
@@ -113,7 +114,7 @@ class TeamPhotosController extends Controller
             'user:id,name,username',
         ]);
 
-        $photo->setAttribute('new_tags', $this->getNewTags($photo));
+        $this->addReviewTags($photo);
 
         return response()->json([
             'success' => true,
@@ -126,9 +127,7 @@ class TeamPhotosController extends Controller
      *
      * PATCH /api/teams/photos/{photo}/tags
      *
-     * Accepts CLO-based payload (same format as PhotoTagsController::store).
-     * Deletes existing tags, resets summary/xp/verified, then delegates
-     * to AddTagsToPhotoAction to recreate tags with proper summary + XP.
+     * Rebuild the observations and summary without changing the teacher's decision.
      *
      * Only the team leader (teacher) or users with 'manage school team' permission.
      */
@@ -141,57 +140,26 @@ class TeamPhotosController extends Controller
             return response()->json(['success' => false, 'message' => 'unauthorized'], 403);
         }
 
-        $request->validate([
-            'tags' => 'required|array|min:1',
-            'tags.*.category_litter_object_id' => 'required|exists:category_litter_object,id',
-            'tags.*.litter_object_type_id' => 'nullable|exists:litter_object_types,id',
-            'tags.*.quantity' => 'required|integer|min:1',
-            'tags.*.picked_up' => 'nullable|boolean',
-            'tags.*.materials' => 'nullable|array',
-            'tags.*.materials.*.id' => 'required|exists:materials,id',
-            'tags.*.materials.*.quantity' => 'required|integer|min:1',
-            'tags.*.brands' => 'nullable|array',
-            'tags.*.brands.*.id' => 'required|exists:brands,id',
-            'tags.*.brands.*.quantity' => 'required|integer|min:1',
-            'tags.*.custom_tags' => 'nullable|array',
-            'tags.*.custom_tags.*.tag' => 'required|string|max:100',
-            'tags.*.custom_tags.*.quantity' => 'required|integer|min:1',
-        ]);
+        $tags = ReviewTagReplacement::validated($request);
+        $photo = DB::transaction(function () use ($request, $photo, $tags, $team) {
+            $locked = Photo::where('team_id', $team->id)->lockForUpdate()->findOrFail($photo->id);
+            ReviewTags::checkRevision($request, $locked);
+            $locked->photoTags()->delete();
 
-        DB::transaction(function () use ($request, $photo, $user) {
-            // Delete existing tags (extra_tags cascade via FK)
-            $photo->photoTags()->each(function ($tag) {
-                $tag->extraTags()->delete();
-                $tag->delete();
-            });
+            // The photo owner receives credit. A facilitator's trust never approves a student.
+            app(AddTagsToPhotoAction::class)->run($locked->user_id, $locked->id, $tags);
 
-            // Reset summary and XP so AddTagsToPhotoAction regenerates them.
-            // Use VERIFIED (not UNVERIFIED) so school photos remain in the
-            // facilitator queue's pending filter (verified >= VERIFIED).
-            $photo->update([
-                'summary' => null,
-                'xp' => 0,
-                'verified' => VerificationStatus::VERIFIED->value,
+            // Capture the exact revision just saved for the subsequent approval.
+            $locked->refresh()->load([
+                'photoTags.category:id,key',
+                'photoTags.object:id,key',
+                'photoTags.extraTags.extraTag',
+                'user:id,name,username',
             ]);
+            $this->addReviewTags($locked);
 
-            // Add new tags via the standard action (generates summary, XP)
-            app(AddTagsToPhotoAction::class)->run(
-                $user->id,
-                $photo->id,
-                $request->tags
-            );
+            return $locked;
         });
-
-        // Reload with full relationships for response
-        $photo->refresh();
-        $photo->load([
-            'photoTags.category:id,key',
-            'photoTags.object:id,key',
-            'photoTags.extraTags.extraTag',
-            'user:id,name,username',
-        ]);
-
-        $photo->setAttribute('new_tags', $this->getNewTags($photo));
 
         return response()->json([
             'success' => true,
@@ -220,7 +188,7 @@ class TeamPhotosController extends Controller
      *   We log a warning but still approve — the photo appears on the map,
      *   and the summary can be backfilled later.
      */
-    public function approve(Request $request): JsonResponse
+    public function approve(Request $request, ApprovePhotosAction $approvePhotos): JsonResponse
     {
         $user = auth()->user();
 
@@ -247,34 +215,22 @@ class TeamPhotosController extends Controller
             $query->whereIn('id', $request->photo_ids);
         }
 
-        $approvedIds = $query->pluck('id')->toArray();
-
-        if (empty($approvedIds)) {
-            return response()->json([
-                'success' => true,
-                'approved_count' => 0,
-                'message' => 'No photos to approve.',
-            ]);
+        if ($request->has('revision')) {
+            abort_unless(! $request->approve_all && count($request->photo_ids) === 1, 422);
         }
 
-        // Single atomic update — WHERE is_public = 0 prevents double-processing
-        $affectedRows = DB::transaction(function () use ($approvedIds, $user) {
-            return Photo::whereIn('id', $approvedIds)
-                ->where('is_public', false)
-                ->update([
-                    'is_public' => true,
-                    'verified' => VerificationStatus::ADMIN_APPROVED->value,
-                    'team_approved_at' => now(),
-                    'team_approved_by' => $user->id,
-                ]);
+        $approvedPhotos = $approvePhotos->run($query, [
+            'is_public' => true,
+            'team_approved_at' => now(),
+            'team_approved_by' => $user->id,
+        ], function (Photo $photo) use ($request) {
+            ReviewTags::checkRevision($request, $photo);
+
+            return true;
         });
 
-        // Dispatch events only for actually-updated photos
+        $affectedRows = $approvedPhotos->count();
         if ($affectedRows > 0) {
-            $approvedPhotos = Photo::whereIn('id', $approvedIds)
-                ->where('is_public', true)
-                ->get();
-
             foreach ($approvedPhotos as $photo) {
                 // Warn if summary is missing — metrics will extract zero
                 if (empty($photo->summary)) {
@@ -291,6 +247,7 @@ class TeamPhotosController extends Controller
                     state_id: $photo->state_id,
                     city_id: $photo->city_id,
                     team_id: $photo->team_id,
+                    rewardEligible: $photo->summary !== null,
                 ));
             }
 
@@ -304,7 +261,7 @@ class TeamPhotosController extends Controller
         return response()->json([
             'success' => true,
             'approved_count' => $affectedRows,
-            'message' => "{$affectedRows} photos approved and published.",
+            'message' => $affectedRows ? "{$affectedRows} photos approved and published." : 'No photos to approve.',
         ]);
     }
 
@@ -619,67 +576,11 @@ class TeamPhotosController extends Controller
 
     // ─── Helpers ──────────────────────────────────────
 
-    /**
-     * Transform PhotoTag relationships into the new_tags format.
-     *
-     * Same pattern as AdminQueueController::getNewTags().
-     */
-    private function getNewTags(Photo $photo): array
+    private function addReviewTags(Photo $photo): void
     {
-        if (! $photo->photoTags || $photo->photoTags->count() === 0) {
-            return [];
-        }
-
-        $newTags = [];
-
-        foreach ($photo->photoTags as $photoTag) {
-            $tag = [
-                'id' => $photoTag->id,
-                'category_litter_object_id' => $photoTag->category_litter_object_id,
-                'litter_object_type_id' => $photoTag->litter_object_type_id,
-                'quantity' => $photoTag->quantity,
-                'picked_up' => $photoTag->picked_up,
-            ];
-
-            if ($photoTag->category) {
-                $tag['category'] = [
-                    'id' => $photoTag->category->id,
-                    'key' => $photoTag->category->key,
-                ];
-            }
-
-            if ($photoTag->object) {
-                $tag['object'] = [
-                    'id' => $photoTag->object->id,
-                    'key' => $photoTag->object->key,
-                ];
-            }
-
-            $extraTags = [];
-            foreach ($photoTag->extraTags as $extra) {
-                $extraTag = [
-                    'type' => $extra->tag_type,
-                    'quantity' => $extra->quantity,
-                ];
-
-                if ($extra->extraTag) {
-                    $extraTag['tag'] = [
-                        'id' => $extra->extraTag->id,
-                        'key' => $extra->extraTag->key,
-                    ];
-                }
-
-                $extraTags[] = $extraTag;
-            }
-
-            if (! empty($extraTags)) {
-                $tag['extra_tags'] = $extraTags;
-            }
-
-            $newTags[] = $tag;
-        }
-
-        return $newTags;
+        $tags = ReviewTags::forPhoto($photo);
+        $photo->setAttribute('new_tags', $tags);
+        $photo->setAttribute('revision', ReviewTags::revision($photo, $tags));
     }
 
     /**
@@ -769,7 +670,13 @@ class TeamPhotosController extends Controller
         }
 
         if ($request->filled('date_to')) {
-            $query->where('datetime', '<=', $request->input('date_to'));
+            $end = $request->input('date_to');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) {
+                $request->validate(['date_to' => 'date_format:Y-m-d']);
+                $query->where('datetime', '<', CarbonImmutable::parse($end)->addDay());
+            } else {
+                $query->where('datetime', '<=', $end);
+            }
         }
     }
 

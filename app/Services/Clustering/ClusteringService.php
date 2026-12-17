@@ -256,18 +256,32 @@ class ClusteringService
      */
     public function markTileDirty(int $tileKey, bool $withBackoff = false): void
     {
-        $changedAt = $withBackoff
-            ? now()->addMinutes(1)
-            : now();
+        if (! $withBackoff) {
+            $this->markTilesDirty([$tileKey]);
+            return;
+        }
 
-        // Upsert with attempt increment on conflict
+        // Only a failed clustering attempt advances backoff.
         DB::statement('
             INSERT INTO dirty_tiles (tile_key, changed_at, attempts)
-            VALUES (?, ?, ?)
+            VALUES (?, ?, 1)
             ON DUPLICATE KEY UPDATE
                 changed_at = IF(attempts < 3, VALUES(changed_at), changed_at + INTERVAL 5 MINUTE),
                 attempts = attempts + 1
-        ', [$tileKey, $changedAt, $withBackoff ? 1 : 0]);
+        ', [$tileKey, now()->addMinute()]);
+    }
+
+    /** @param list<int> $tileKeys */
+    public function markTilesDirty(array $tileKeys): void
+    {
+        if (! $tileKeys) {
+            return;
+        }
+        sort($tileKeys, SORT_NUMERIC);
+        $now = now();
+        DB::table('dirty_tiles')->upsert(array_map(fn ($key) => [
+            'tile_key' => $key, 'changed_at' => $now, 'attempts' => 0,
+        ], array_unique($tileKeys)), ['tile_key'], ['changed_at', 'attempts']);
     }
 
     /**
