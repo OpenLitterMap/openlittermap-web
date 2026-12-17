@@ -772,7 +772,7 @@ const handleTagSelection = (selected) => {
     }
 
     if (existing) {
-        existing.quantity = Math.min(100, existing.quantity + 1);
+        if (existing.quantity < 100) existing.quantity++;
         updateRecentTags(selected);
         return;
     }
@@ -823,7 +823,7 @@ const handleCustomTag = (customTag) => {
     const tags = tagsByPhoto.value[photoId];
     const existing = tags.find((t) => t.custom && t.key === customTag.key);
     if (existing) {
-        existing.quantity = Math.min(100, existing.quantity + 1);
+        if (existing.quantity < 100) existing.quantity++;
         return;
     }
 

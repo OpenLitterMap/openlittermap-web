@@ -2465,8 +2465,8 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 | `country_id` | int | Filter by country |
 | `user_id` | int | Filter by uploader |
 | `photo_id` | int | Find specific photo |
-| `date_from` | date | Created after (YYYY-MM-DD) |
-| `date_to` | date | Created before (YYYY-MM-DD) |
+| `date_from` | date | First creation date, inclusive (YYYY-MM-DD, UTC) |
+| `date_to` | date | Last creation date, inclusive (YYYY-MM-DD, UTC) |
 | `per_page` | int | Results per page (default 20, max 50) |
 | `page` | int | Page number |
 
@@ -2474,11 +2474,17 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 ```json
 {
   "success": true,
+  "reviewer_id": 7,
+  "approval_run": null,
   "photos": {
     "data": [
       {
         "id": 123,
         "user_id": 42,
+        "user_pending": 12,
+        "lat": 40.73,
+        "lon": -73.99,
+        "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a",
         "filename": "photos/abc123.jpg",
         "country_id": 1,
         "state_id": 5,
@@ -2488,14 +2494,15 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
         "total_tags": 3,
         "xp": 18,
         "created_at": "2025-02-27T10:00:00.000000Z",
-        "user": {"id": 42, "name": "John"},
+        "user": {"id": 42, "name": "John", "username": "john42", "is_trusted": false},
         "country_relation": {"id": 1, "country": "United States", "shortcode": "us"},
         "new_tags": [
           {
+            "id": 789,
             "category_litter_object_id": 45,
             "litter_object_type_id": null,
-            "category": "smoking",
-            "object": "cigarette_butt",
+            "category": {"id": 1, "key": "smoking"},
+            "object": {"id": 8, "key": "cigarette_butt"},
             "quantity": 3,
             "picked_up": false,
             "extra_tags": []
@@ -2511,7 +2518,18 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 }
 ```
 
-**Query:** `is_public=true`, `verified < ADMIN_APPROVED`, `summary NOT NULL`, ordered by `created_at ASC`.
+The queue uses `Photo::awaitingAdminReview()` and sorts by creation time, then ID, oldest first. The end date includes the entire day up to the next UTC midnight. Invalid dates return 422.
+
+`photos.total` counts filtered results. `stats.total_pending` counts the whole queue. Each `user_pending` counts that contributor’s eligible backlog across all filters. For a superadmin filtering by `user_id`, `approval_run` contains the latest confirmed review if one exists, even on an empty page.
+
+#### Concurrent reviews
+
+Send the opaque 64-character `revision` from the selected photo with `photoId` for approve, edit, delete and reset. The server checks eligibility and revision under lock. A conflict leaves the photo unchanged.
+
+- On HTTP 409 with `code: "photo_left_queue"`, remove just that photo’s draft and warn the reviewer.
+- On any other HTTP 409, keep the draft and refresh the queue. A photo may have moved to another page.
+
+Older clients can omit `revision` and receive the legacy responses described below.
 
 ---
 
@@ -2521,7 +2539,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 
 **Request:**
 ```json
-{ "photoId": 123 }
+{ "photoId": 123, "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a" }
 ```
 
 **Response (200):**
@@ -2529,7 +2547,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 { "success": true, "approved": true }
 ```
 
-Returns `"approved": false` if already approved (idempotent). Returns 422 if `summary` is null, or if the photo is not approved and is not one the review queue lists (`Photo::scopeAwaitingAdminReview()`).
+Without a revision, an already approved photo returns `"approved": false`. An untagged or otherwise ineligible pending photo returns 422.
 
 ---
 
@@ -2541,6 +2559,7 @@ Returns `"approved": false` if already approved (idempotent). Returns 422 if `su
 ```json
 {
   "photoId": 123,
+  "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a",
   "tags": [
     {
       "category_litter_object_id": 45,
@@ -2554,12 +2573,12 @@ Returns `"approved": false` if already approved (idempotent). Returns 422 if `su
 }
 ```
 
-**Response (200):**
+**Example response (200), abbreviated**
 ```json
-{ "success": true, "approved": true, "photo": {...} }
+{ "success": true, "approved": true, "photo": { "id": 123, "verified": 2 } }
 ```
 
-Returns 422, and leaves the existing tags in place, if the photo is not yet approved and either `tags` is empty or the photo would not be one the review queue lists with its new tags. The tag change and the approval commit together. Re-tagging an already approved photo returns `"approved": false`.
+Submit the complete replacement list. Each observation requires a positive integer quantity and one primary tag. Use `category_litter_object_id` with optional `litter_object_type_id`, `brand_only` with `brand.id`, `material_only` with `material.id`, or `custom` with `key`. Pickup status can be true, false or null. Empty or invalid replacements return 422 and preserve the original tags. Legacy edits of an approved public photo without a revision return `"approved": false`.
 
 Wrapped in `DB::transaction()`: deletes existing PhotoTags, creates new via `AddTagsToPhotoAction`, then approves.
 
@@ -2571,7 +2590,7 @@ Wrapped in `DB::transaction()`: deletes existing PhotoTags, creates new via `Add
 
 **Request:**
 ```json
-{ "photoId": 123 }
+{ "photoId": 123, "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a" }
 ```
 
 **Response (200):**
@@ -2589,7 +2608,7 @@ Calls `MetricsService::deletePhoto()` before soft delete (if `processed_at` set)
 
 **Request:**
 ```json
-{ "photoId": 123 }
+{ "photoId": 123, "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a" }
 ```
 
 **Response (200):**
@@ -2597,7 +2616,7 @@ Calls `MetricsService::deletePhoto()` before soft delete (if `processed_at` set)
 { "success": true }
 ```
 
-Reverses metrics, deletes PhotoTags, resets `verified=0`, `summary=null`, `xp=0`. Skips already-approved photos.
+Reverses metrics and deletes PhotoTags. Clears the summary and result string and resets verification, XP, tag and brand counts to zero. A legacy reset without a revision skips already approved photos.
 
 ---
 
@@ -2703,6 +2722,38 @@ Sets `verification_required = !trusted`. Does NOT retroactively approve existing
 
 ---
 
+### Contributor approval runs
+
+Superadmins with the required two-factor proof use the following paths under `/api/admin/users/{user}/photo-approvals`. Each run covers the full eligible backlog for that contributor at preview time, regardless of other queue filters.
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| `POST /preview` | `photo_id` and `revision` from the queue | 200 with a ten-minute preview or `{"total":0}` |
+| `POST /{run}/confirm` | Same `photo_id` and reviewer | 202 with progress. Repeating confirmation returns the existing run. |
+| `GET /{run}` | No body | 200 with confirmed progress and email status |
+| `POST /{run}/resume` | Original reviewer, no body | 202 after resuming a paused run with the expected trust state |
+| `POST /{run}/finish` | No body | 202 after skipping a paused run’s remaining items |
+| `POST /{run}/retry-mail` | No body | 202 for a failed notification only |
+
+Example status after completion
+
+```json
+{
+  "id": 21, "user_id": 42, "admin_id": 7, "photo_id": 123,
+  "state": "completed", "total": 12, "approved": 11, "skipped": 1,
+  "was_trusted": false, "granted_trust": true,
+  "pause_reason": null, "mail_status": "accepted"
+}
+```
+
+A run moves from `preview` to `running` and can become `paused` or `completed`. Only one run per contributor can be running or paused. The worker rechecks up to 100 photos per transaction and skips changed or ineligible items. The first approval grants trust if needed. A run with zero approvals sends no email.
+
+The visible queue checks status every five seconds while running or while mail is `queued` or `sending`. Mail starts as `pending`. Final values are `accepted`, `skipped`, `failed` and `unknown`. Only `failed` permits a retry. An unknown delivery may already have reached the recipient.
+
+Refresh on 409 for conflicting runs, stale previews or changes to trust. An expired preview removed by the scheduler returns 404. See [contributor approval operations](Admin.md#operations-and-recovery).
+
+---
+
 ### POST /api/admin/users/{user}/approve-all — Bulk Approve
 
 **Auth:** Superadmin only (403 for admin/helper)
@@ -2712,7 +2763,7 @@ Sets `verification_required = !trusted`. Does NOT retroactively approve existing
 { "approved_count": 15 }
 ```
 
-Approves all pending public photos for user (max 500). Same atomic WHERE + `TagsVerifiedByAdmin` event as `verify()`.
+The Users panel approves up to 500 eligible photos per request. It leaves trust unchanged and sends no notification.
 
 ---
 

@@ -241,7 +241,7 @@ const groupedTags = computed(() => {
         groups[type].tags.push(tag);
     }
 
-    const order = ['object', 'category', 'material', 'brand', 'customTag'];
+    const order = ['object', 'type', 'category', 'material', 'brand', 'customTag'];
     return order
         .map((t) => {
             if (!groups[t]) return null;

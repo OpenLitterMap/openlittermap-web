@@ -110,7 +110,7 @@ tests/
 ## CI (GitHub Actions)
 
 Runs on pushes and PRs targeting `master` or another branch.
-Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. No Node or frontend build step.
+Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. Node 24.22.1 runs `npm ci` and `npm test`. Run the Vite build and browser check separately.
 
 ## Current State (v5 — shipped to `master`)
 

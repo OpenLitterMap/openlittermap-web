@@ -39,6 +39,7 @@ class AdminResetTagsController extends Controller
             $photo->update([
                 'verified' => VerificationStatus::UNVERIFIED->value,
                 'summary' => null, 'xp' => 0, 'total_tags' => 0,
+                'total_brands' => 0, 'result_string' => '',
             ]);
             logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 

@@ -27,25 +27,23 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 
 ### Frontend
 - `resources/js/stores/admin.js` — Pinia store: fetchPhotos, fetchCountries, approvePhoto, deletePhoto, updateTagsAndApprove, fetchUsers, fetchStats, toggleTrust, approveAllForUser, updateUsername
-- `resources/js/views/Admin/AdminQueue.vue` — Photo review page (three-panel: filters | photo | tags)
+- `resources/js/views/Admin/AdminQueue.vue` — Single-screen review with a toolbar, fitted photo, map link and scrollable tag editor
 - `resources/js/views/Admin/AdminUsers.vue` — User management page (stats cards, search, filters, table)
 - `resources/js/views/Admin/components/AdminQueueHeader.vue` — Header bar with pending count, navigation, action buttons
-- `resources/js/views/Admin/components/AdminQueueFilters.vue` — Filter sidebar (country, photo ID, user ID, date range)
+- `resources/js/views/Admin/components/AdminQueueFilters.vue` — Filter popover for country, photo ID, user ID and inclusive UTC dates
+- `resources/js/views/Admin/components/ContributorApproval.vue` — Superadmin preview, confirmation, progress and email status
+- `resources/js/composables/useReviewDrafts.js` — Per-photo drafts, revision conflicts and submission guards
 - `resources/js/views/Admin/components/UserRow.vue` — Table row: trust toggle, approve all, username editor (superadmin gated)
 
-### Tests (49 tests total)
-- `tests/Feature/Admin/AdminVerificationTest.php` — 8 tests (approve, delete, edit+approve, retag, idempotency, auth, school exclusion)
-- `tests/Feature/Admin/AdminQueueTest.php` — 12 tests (queue endpoint: filters, pagination, exclusions, auth)
-- `tests/Feature/Admin/AdminResetTagsTest.php` — 4 tests (reset clears state, metrics reversal, skip approved, non-admin rejected)
-- `tests/Feature/Admin/AdminStatsTest.php` — 5 tests (cache, counts, by-verification, by-country, auth)
-- `tests/Feature/Admin/AdminUsersTest.php` — 9 tests (list, search, sort, trust filter, flagged filter, pagination, auth, school manager invite email on grant, no email on revoke)
-- `tests/Feature/Admin/AdminTrustTest.php` — 10 tests (trust toggle, approve-all, superadmin-only, school exclusion, idempotency)
-- `tests/Feature/Admin/AdminUsernameModerationTest.php` — 13 tests (username edit, flagging lifecycle, validation rules, auth)
-- `readme/docs/Admin.md` — full spec (Phase 1–3 complete)
+### Tests and reference
+- `tests/Feature/Admin/` covers permissions, review, recovery, mail and user management.
+- `npm test` exercises queue actions, draft conflicts, tag selection, polling and map links.
+- After building, `node tests/browser/adminQueue.mjs` checks the desktop layout and approval flow with mocked data.
+- See `readme/docs/Admin.md` and the admin section of `readme/docs/API.md` for operations and request formats.
 
 ## Invariants
 
-1. **Approve requires non-null summary.** If `photo.summary` is null → 422. No tags = nothing to approve.
+1. **Approve requires non-null summary.** A photo that lost its tags returns 409 for queue writes and 422 for a legacy approval.
 2. **Approve is atomic and idempotent.** `WHERE is_public = true AND verified < ADMIN_APPROVED`. Second approve matches 0 rows, no event fires, no XP awarded.
 3. **School photos excluded.** `is_public = false` photos never enter admin queue. The `WHERE is_public = true` condition enforces this.
 4. **MetricsService before soft delete.** `deletePhoto()` runs BEFORE `$photo->delete()`. If it throws, delete is aborted.
@@ -65,74 +63,19 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 
 ## Patterns
 
-### Approve flow
-```php
-// Precondition
-if ($photo->summary === null) return 422;
+### Queue and single-photo review
 
-// Atomic update
-$affected = Photo::where('id', $photo->id)
-    ->where('is_public', true)
-    ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-    ->update(['verified' => VerificationStatus::ADMIN_APPROVED->value]);
+- Use `Photo::awaitingAdminReview()` for the queue, country and contributor counts. Order by `created_at`, then `id`. Apply the end date as an exclusive bound at the following midnight.
+- `AdminQueueController` returns the reviewer ID, photo coordinates, full contributor backlog count, hydrated tags and a revision. Superadmins filtering by contributor also get the latest confirmed `approval_run`.
+- Pass the original revision on approve, edit, reset and delete. Use `ReviewTags::lockForAdmin()` inside the write transaction. Refresh after 409 and keep the draft unless the response code is `photo_left_queue`. Never infer removal from pagination.
+- Validate a full replacement with `ReviewTagReplacement` before deleting any tags. Regenerate the summary and approve inside one transaction. See `AdminController::updateDelete()`.
+- Delete reverses processed metrics under lock before soft deletion. Reset also clears derived tag counts and the result string.
 
-// Only if row was updated
-if ($affected > 0) {
-    event(new TagsVerifiedByAdmin($photo->id, $photo->user_id, ...));
-    rewardXpToAdmin();
-}
-```
+### Contributor review
 
-### Delete flow
-```php
-if ($photo->processed_at !== null) {
-    $this->metricsService->deletePhoto($photo); // Reverses metrics
-}
-// Littercoin detachment...
-$photo->delete(); // Soft delete
-rewardXpToAdmin();
-```
+`PhotoApprovalController` and `PhotoApprovalService` manage `/api/admin/users/{user}/photo-approvals` for superadmins. Preview covers the complete eligible backlog for ten minutes. Confirmation starts a versioned run. `ProcessPhotoApprovals` rechecks at most 100 photos per transaction. Trust starts with the first approval. `SendPhotoApprovalEmail` reports the actual approved count once. Only a confirmed failure can be retried.
 
-### Edit + approve flow
-```php
-DB::transaction(function () use ($request, $photo) {
-    PhotoTag::where('photo_id', $photo->id)->delete();
-    $this->addTagsAction->run($photo->user_id, $photo->id, $request->tags);
-});
-$photo->refresh();
-// Then same atomic approve as verify()
-```
-
-### Countries queue query (v5)
-```php
-Photo::query()
-    ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-    ->where('is_public', true)
-    ->whereNotNull('summary')
-    ->groupBy('country_id');
-```
-
-### Queue endpoint pattern
-
-```php
-// GET /api/admin/photos — AdminQueueController
-Photo::query()
-    ->where('is_public', true)
-    ->where('verified', '<', VerificationStatus::ADMIN_APPROVED->value)
-    ->whereNotNull('summary')
-    ->with(['user:id,name', 'countryRelation:id,country,shortcode',
-            'photoTags.category', 'photoTags.object',
-            'photoTags.primaryCustomTag', 'photoTags.extraTags.extraTag'])
-    ->when($request->country_id, fn ($q) => $q->where('country_id', $request->country_id))
-    ->when($request->user_id, fn ($q) => $q->where('user_id', $request->user_id))
-    ->when($request->photo_id, fn ($q) => $q->where('id', $request->photo_id))
-    ->when($request->date_from, fn ($q) => $q->where('created_at', '>=', $request->date_from))
-    ->when($request->date_to, fn ($q) => $q->where('created_at', '<=', $request->date_to))
-    ->orderBy('created_at', 'asc')
-    ->paginate($perPage);
-// Response manually built (avoids Location accessor crash on null updated_at)
-// Includes new_tags[] with hydrated PhotoTag data for frontend tag editing
-```
+Poll running reviews and queued or sending mail every five seconds while visible. The scheduler checks stalled runs every minute. Each recovery restarts the three-minute inactivity window. See [operations and recovery](../../../readme/docs/Admin.md#operations-and-recovery).
 
 ### Stats endpoint pattern
 ```php
@@ -274,8 +217,8 @@ All under `/api/admin/` prefix with `admin` middleware:
 ## Phase Status
 
 - **Phase 1:** COMPLETE — 4 AdminController methods, 4 deprecated controllers retired (410), AdminResetTagsController v5-fixed
-- **Phase 2:** COMPLETE — Queue endpoint (`AdminQueueController`, 12 tests) + Queue UI (`AdminQueue.vue` with filters, tag editing, approve/edit/delete). Reuses existing tagging components.
-- **Phase 3:** COMPLETE — User management (`AdminUsersController`: list/search/filter, trust toggle, approve-all, username moderation, school manager toggle + invite email), dashboard stats (`AdminStatsController`), username flagging system. 51 total admin tests passing across 7 test files.
+- **Phase 2:** COMPLETE — Queue endpoint (`AdminQueueController`) + Queue UI (`AdminQueue.vue` with filters, tag editing, approve/edit/delete). Reuses existing tagging components.
+- **Phase 3:** COMPLETE — User management (`AdminUsersController`: list/search/filter, trust toggle, approve-all, username moderation, school manager toggle + invite email), dashboard stats (`AdminStatsController`), username flagging system.
 - **Bbox pipeline:** RETIRED — `BoundingBoxController` returns 410 Gone on all 5 endpoints (`/api/bbox/*`). Was entirely v4 with broken `TagsVerifiedByAdmin` signature. Routes left wired for clean 410 responses.
-- **Facilitator Queue:** COMPLETE — Parallel system for school team teachers. Same 3-panel layout as admin queue, team-scoped. Reuses tagging v2 components (PhotoViewer, UnifiedTagSearch, ActiveTagsList). See `readme/docs/Teams.md` and `teams-safeguarding` skill. Key differences from admin queue: status filter (pending/approved/all) instead of country filter, Revoke replaces Reset, member stats tab, safeguarding pseudonyms.
+- **Facilitator Queue:** COMPLETE — Parallel system for school team teachers. Team-scoped three-panel layout. Reuses tagging v2 components (PhotoViewer, UnifiedTagSearch, ActiveTagsList). See `readme/docs/Teams.md` and `teams-safeguarding` skill. Key differences from admin queue: status filter (pending/approved/all) instead of country filter, Revoke replaces Reset, member stats tab, safeguarding pseudonyms.
 - **Phase 4:** Future — AI pre-tagging, multi-admin claim queue, confidence scoring, batch approve endpoint, permission-granular access

@@ -9,6 +9,7 @@ import { useRoute } from 'vue-router';
 import AdminQueue from '@/views/Admin/AdminQueue.vue';
 import FacilitatorQueue from '@/views/Teams/FacilitatorQueue.vue';
 import TwoFactor from '@/components/Modal/Auth/TwoFactor.vue';
+import { useTagsStore } from '@stores/tags/index.js';
 import { useAdminStore } from '@stores/admin.js';
 import { useTeamPhotosStore } from '@stores/teamPhotos.js';
 import { useModalStore } from '@/stores/modal';
@@ -24,7 +25,7 @@ vi.mock('vue-router', () => ({
 vi.mock('@stores/photos/index.js', () => ({ usePhotosStore: vi.fn() }));
 vi.mock('@stores/user/index.js', () => ({ useUserStore: vi.fn() }));
 vi.mock('@stores/tags/index.js', () => ({
-    useTagsStore: () => ({
+    useTagsStore: vi.fn(() => ({
         objects: [{ id: 1, key: 'cup' }],
         categories: [
             { id: 2, key: 'food' },
@@ -42,7 +43,7 @@ vi.mock('@stores/tags/index.js', () => ({
         getTypesForClo: () => [{ id: 4, key: 'disposable' }],
         brands: [],
         materials: [],
-    }),
+    })),
 }));
 vi.mock('@/views/General/Tagging/v2/components/PhotoViewer.vue', () => ({ default: { template: '<div />' } }));
 
@@ -127,19 +128,51 @@ describe.each([
     it('saves the selected category and type when two search results have the same name', async () => {
         const view = await queue(component);
         const search = view.getComponent({ name: 'UnifiedTagSearch' });
-        const matches = search.props('tags').filter((tag) => tag.key === 'disposable');
-        expect(matches).toHaveLength(2);
-        search.vm.$emit(
-            'tag-selected',
-            matches.find((tag) => tag.categoryKey === 'drinks')
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                observe() {}
+                disconnect() {}
+            }
         );
-        await nextTick();
+        const input = search.get('input');
+        input.element.focus();
+        await input.setValue('disposable');
+        await vi.waitFor(() => expect(search.findAll('[role=option]')).toHaveLength(3));
+        const drinks = search.findAll('[role=option]').find((option) => option.text().includes('Drinks'));
+        expect(drinks.text()).toContain('Disposable');
+        await drinks.trigger('mousedown', { button: 0 });
+        document.activeElement.blur();
         await key('e');
         const request = name === 'admin' ? axios.post : axios.patch;
         expect(request.mock.calls[0][1].tags[1]).toMatchObject({
             category_litter_object_id: 6,
             litter_object_type_id: 4,
         });
+    });
+
+    it('preserves a historical quantity on blur and when saving a different edit', async () => {
+        const row = photo(1);
+        row.new_tags[0].quantity = row.new_tags[0].extra_tags[0].quantity = 175;
+        axios.get.mockResolvedValueOnce(response(1, 42, [row]));
+        const view = await queue(component);
+        const input = view.get('[aria-label="Quantity"]');
+        input.element.focus();
+        input.element.blur();
+        await nextTick();
+        expect(quantity(view)).toBe(175);
+        expect(button(view, 'Discard draft')).toBeUndefined();
+        await view.get('[aria-label="Picked up status"]').trigger('click');
+        await key('e');
+        const request = name === 'admin' ? axios.post : axios.patch;
+        expect(request.mock.calls[0][1].tags[0].quantity).toBe(175);
+    });
+
+    it('caps an explicitly edited quantity at 100', async () => {
+        const view = await queue(component);
+        await edit(view, 101);
+        expect(quantity(view)).toBe(100);
+        expect(view.get('[aria-label="Increase quantity"]').element.disabled).toBe(true);
     });
 
     it('uses the same guarded approval for buttons and keys, including explicit discard', async () => {
@@ -216,6 +249,17 @@ describe.each([
         expect(quantity(view)).toBe(5);
         expect(button(view, 'Save & approve')).toBeTruthy();
     });
+});
+
+it('loads the tag catalogue without waiting for the first page of photos', async () => {
+    const loadTags = vi.fn();
+    useTagsStore.mockReturnValueOnce({ ...useTagsStore(), objects: [], GET_ALL_TAGS: loadTags });
+    const firstPage = Promise.withResolvers();
+    axios.get.mockReturnValueOnce(firstPage.promise);
+    await queue();
+    expect(loadTags).toHaveBeenCalledOnce();
+    firstPage.resolve(response());
+    await flushPromises();
 });
 
 it('keeps form edits separate while paging, then applies and resets on page one', async () => {
@@ -628,6 +672,46 @@ describe('contributor approvals', () => {
         expect(axios.post).not.toHaveBeenCalled();
     });
 
+    it('releases a draft only when the server confirms the photo left the queue', async () => {
+        const view = await queue();
+        await edit(view);
+        axios.post.mockRejectedValueOnce({ response: { status: 409, data: { code: 'photo_left_queue' } } });
+        axios.get.mockResolvedValueOnce(response(1, 42, [photo(2)]));
+        await key('e');
+        await view.get('.contributor').trigger('click');
+        expect(button(view, 'Trust & approve all').element.disabled).toBe(false);
+        expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('#1'));
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('keeps edits on the next photo when another reviewer removes the current one', async () => {
+        const view = await queue();
+        await key('k');
+        await edit(view, 8);
+        await key('j');
+        await edit(view);
+        axios.post.mockRejectedValueOnce({ response: { status: 409, data: { code: 'photo_left_queue' } } });
+        axios.get.mockResolvedValueOnce(response(1, 42, [photo(2)]));
+        await key('e');
+        expect(quantity(view)).toBe(8);
+        await view.get('.contributor').trigger('click');
+        expect(button(view, 'Trust & approve all').element.disabled).toBe(true);
+    });
+
+    it('retains a draft that merely moved off the current page on conflict', async () => {
+        const view = await queue();
+        await edit(view);
+        axios.post.mockRejectedValueOnce({ response: { status: 409 } });
+        axios.get.mockResolvedValueOnce(response(1, 42, [photo(2)]));
+        await key('e');
+        await view.get('.contributor').trigger('click');
+        expect(button(view, 'Trust & approve all').element.disabled).toBe(true);
+        axios.get.mockResolvedValueOnce(response(2, 42, [photo(1)]));
+        await jumpPage(view, 2);
+        await flushPromises();
+        expect(quantity(view)).toBe(5);
+    });
+
     it('previews the complete backlog, focuses Cancel, and ignores approval shortcuts', async () => {
         const view = await queue();
         await open(view);
@@ -662,7 +746,9 @@ describe('contributor approvals', () => {
         axios.get.mockResolvedValueOnce({ data: complete }).mockResolvedValueOnce({
             data: { ...response(1, 42, []).data, approval_run: complete },
         });
-        await vi.advanceTimersByTimeAsync(1600);
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(axios.get).not.toHaveBeenCalledWith(url + '/8');
+        await vi.advanceTimersByTimeAsync(1);
         await flushPromises();
         expect(axios.get).toHaveBeenCalledWith(url + '/8');
         expect(axios.get).toHaveBeenLastCalledWith('/api/admin/get-countries-with-photos');
@@ -672,6 +758,48 @@ describe('contributor approvals', () => {
         expect(view.text()).toContain('No pending photos');
         expect(useAdminStore().filters.user_id).toBe(45);
         expect(button(view, 'Clear filters')).toBeTruthy();
+    });
+
+    it.each(['running', 'queued', 'sending'])('suspends %s polling while the tab is hidden', async (state) => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+        const record = state === 'running' ? running : { ...complete, mail_status: state };
+        axios.get.mockResolvedValueOnce({ data: { ...response().data, approval_run: record } });
+        const view = await queue();
+        axios.get.mockClear().mockResolvedValue({ data: { ...record } });
+        await vi.advanceTimersByTimeAsync(3000);
+        hidden.mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(20000);
+        expect(axios.get).not.toHaveBeenCalled();
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(axios.get).toHaveBeenCalledExactlyOnceWith(url + '/8');
+        view.unmount();
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(axios.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('defers a completion refresh if the tab becomes hidden during a status request', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+        axios.get.mockResolvedValueOnce({ data: { ...response().data, approval_run: running } });
+        await queue();
+        const pending = Promise.withResolvers();
+        axios.get.mockClear().mockReturnValueOnce(pending.promise);
+        await vi.advanceTimersByTimeAsync(5000);
+        hidden.mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+        pending.resolve({ data: complete });
+        await vi.advanceTimersByTimeAsync(15000);
+        expect(axios.get).toHaveBeenCalledExactlyOnceWith(url + '/8');
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event('visibilitychange'));
+        axios.get.mockResolvedValueOnce({ data: complete });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(axios.get).toHaveBeenCalledWith('/api/admin/photos', expect.anything());
     });
 
     it('does not propose a new trust change for an already trusted contributor', async () => {
@@ -774,9 +902,9 @@ it('keeps reloaded tags editable after revoking the selected photo in All', asyn
     expect(axios.patch.mock.calls[0][1]).toMatchObject({ revision: 'revoked', tags: [{ quantity: 8 }] });
 });
 
-it('calculates XP from the edited card quantity for a saved brand-only upload', async () => {
+async function uploadEditor(row) {
     useRoute.mockReturnValueOnce({ query: { photo: '1' } });
-    usePhotosStore.mockReturnValue(reactive({ GET_SINGLE_PHOTO: async () => photo(1), untaggedStats: {} }));
+    usePhotosStore.mockReturnValue(reactive({ GET_SINGLE_PHOTO: async () => row, untaggedStats: {} }));
     const view = mount(AddTags, {
         attachTo: document.body,
         global: {
@@ -785,6 +913,28 @@ it('calculates XP from the edited card quantity for a saved brand-only upload', 
         },
     });
     await flushPromises();
+    return view;
+}
+
+it('leaves historical upload quantities alone when reselecting a brand or custom tag', async () => {
+    const row = photo(1);
+    row.new_tags[0].quantity = 175;
+    row.new_tags.push({ id: 2, quantity: 150, extra_tags: [{ type: 'custom_tag', tag: { key: 'example' } }] });
+    const view = await uploadEditor(row);
+    const search = view.getComponent({ name: 'UnifiedTagSearch' });
+    search.vm.$emit('tag-selected', { id: 'brand-44', type: 'brand', raw: { id: 44, key: 'example' } });
+    search.vm.$emit('custom-tag', { key: 'example' });
+    await nextTick();
+    expect(
+        list(view)
+            .props('tags')
+            .map((tag) => tag.quantity)
+    ).toEqual([175, 150]);
+    localStorage.removeItem('recentTags');
+});
+
+it('calculates XP from the edited card quantity for a saved brand-only upload', async () => {
+    const view = await uploadEditor(photo(1));
     const header = view.getComponent({ name: 'TaggingHeader' });
     expect(header.props('xpPreview')).toBe(6);
     await edit(view, 5);

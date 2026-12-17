@@ -322,11 +322,11 @@ onMounted(async () => {
     }
 
     filterForm.value = { ...adminStore.filters };
-    await Promise.all([adminStore.fetchPhotos(), adminStore.fetchCountries()]);
-
-    if (tagsStore.objects.length === 0) {
-        await tagsStore.GET_ALL_TAGS();
-    }
+    await Promise.all([
+        adminStore.fetchPhotos(),
+        adminStore.fetchCountries(),
+        tagsStore.objects.length === 0 ? tagsStore.GET_ALL_TAGS() : undefined,
+    ]);
 
     hydrateCurrentPhoto();
 });

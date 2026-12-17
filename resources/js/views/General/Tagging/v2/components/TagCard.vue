@@ -373,6 +373,8 @@ watch(
 );
 
 const commitQuantity = () => {
+    // A saved quantity can predate the editor limit. Blur alone must leave it intact.
+    if (localQuantity.value === props.tag.quantity) return;
     let val = localQuantity.value;
     if (val === null || val === '' || isNaN(val)) {
         val = 1;

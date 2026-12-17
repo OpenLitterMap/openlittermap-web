@@ -129,6 +129,7 @@ const pauseReasons = {
 
 let disposed = false;
 let timer;
+let polling = false;
 const reviewer = store.reviewerId;
 const current = () =>
     !disposed && reviewer === store.reviewerId && !store.queueLock && Number(store.filters.user_id) === props.userId;
@@ -195,34 +196,37 @@ async function submit(action) {
 
 function schedulePoll() {
     clearTimeout(timer);
+    if (disposed || polling || document.hidden) return;
     const previous = run.value;
     if (!previous || (previous.state !== 'running' && !['queued', 'sending'].includes(previous.mail_status))) return;
-    timer = setTimeout(
-        async () => {
+    timer = setTimeout(async () => {
+        if (document.hidden || !current() || previous !== run.value) return;
+        polling = true;
+        try {
+            const { data } = await axios.get(`${url}/${previous.id}`);
+            if (document.hidden || !current() || previous !== run.value) return;
+            pollError.value = false;
+            store.approvalRun = data;
+            if (previous.state === 'running' && data.state !== 'running') await refresh();
+        } catch (error) {
             if (!current() || previous !== run.value) return;
-            try {
-                const { data } = await axios.get(`${url}/${previous.id}`);
-                if (!current() || previous !== run.value) return;
-                pollError.value = false;
-                store.approvalRun = data;
-                if (previous.state === 'running' && data.state !== 'running') await refresh();
-            } catch (error) {
-                if (!current() || previous !== run.value) return;
-                if ([403, 404].includes(error.response?.status)) {
-                    store.approvalRun = null;
-                    return;
-                }
-                pollError.value = true;
-                schedulePoll();
+            if ([403, 404].includes(error.response?.status)) {
+                store.approvalRun = null;
+                return;
             }
-        },
-        pollError.value ? 5000 : 1500
-    );
+            pollError.value = true;
+        } finally {
+            polling = false;
+            schedulePoll();
+        }
+    }, 5000);
 }
+document.addEventListener('visibilitychange', schedulePoll);
 watch(run, schedulePoll, { immediate: true });
 watch(() => props.photo?.id, cancel);
 onUnmounted(() => {
     disposed = true;
+    document.removeEventListener('visibilitychange', schedulePoll);
     clearTimeout(timer);
     emit('busy', false);
 });

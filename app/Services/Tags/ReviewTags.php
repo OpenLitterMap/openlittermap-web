@@ -29,16 +29,29 @@ final class ReviewTags
     /** Check publication under the same lock as the write, including for legacy clients. */
     public static function lockForAdmin(Request $request): Photo
     {
+        // A queue revision refers to a pending photo. A page refresh alone cannot
+        // distinguish a removed photo from one that just moved to another page.
+        if ($request->has('revision')) {
+            $photo = Photo::awaitingAdminReview()->lockForUpdate()->find($request->photoId);
+            if (! $photo) {
+                throw new HttpResponseException(response()->json([
+                    'success' => false,
+                    'code' => 'photo_left_queue',
+                    'message' => 'This photo is no longer in the review queue.',
+                ], 409));
+            }
+            self::checkRevision($request, $photo);
+
+            return $photo;
+        }
+
         $photo = Photo::lockForUpdate()->findOrFail($request->photoId);
         if (! $photo->is_public) {
-            // A conflict tells a reviewer with an open draft to refresh the queue.
             throw new HttpResponseException(response()->json([
                 'success' => false,
                 'message' => 'This photo is unavailable for admin review.',
-            ], $request->has('revision') ? 409 : 422));
+            ], 422));
         }
-
-        self::checkRevision($request, $photo);
 
         return $photo;
     }

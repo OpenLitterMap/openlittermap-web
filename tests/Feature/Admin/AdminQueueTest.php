@@ -299,6 +299,26 @@ class AdminQueueTest extends TestCase
         $this->getJson('/api/admin/photos?date_to=2025-02-29')->assertUnprocessable();
     }
 
+    public function test_revision_conflict_distinguishes_a_photo_that_left_the_queue_from_an_edit(): void
+    {
+        $photo = $this->createPendingPhoto();
+        $revision = $this->actingAsAdmin($this->admin)->getJson("/api/admin/photos?photo_id={$photo->id}")
+            ->json('photos.data.0.revision');
+        $payload = ['photoId' => $photo->id, 'revision' => $revision,
+            'tags' => [['custom' => true, 'key' => 'edited', 'quantity' => 1]]];
+        $photo->photoTags()->update(['quantity' => 7]);
+        $this->postJson('/api/admin/contentsupdatedelete', $payload)
+            ->assertConflict()->assertJsonMissingPath('code');
+
+        $photo->update(['verified' => VerificationStatus::ADMIN_APPROVED]);
+        $this->postJson('/api/admin/contentsupdatedelete', $payload)
+            ->assertConflict()->assertJsonPath('code', 'photo_left_queue');
+        $this->assertSame(7, $photo->photoTags()->sole()->quantity);
+        $photo->delete();
+        $this->postJson('/api/admin/contentsupdatedelete', $payload)
+            ->assertConflict()->assertJsonPath('code', 'photo_left_queue');
+    }
+
     public function test_changed_observation_blocks_both_approval_and_replacement(): void
     {
         $photo = $this->createPendingPhoto();

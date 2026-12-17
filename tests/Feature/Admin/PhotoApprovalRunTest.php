@@ -259,6 +259,12 @@ class PhotoApprovalRunTest extends TestCase
         $this->travel(4)->minutes();
         $this->artisan('photos:recover-approvals')->assertSuccessful();
         Bus::assertDispatchedTimes(ProcessPhotoApprovals::class, 2);
+        $this->travel(1)->minute();
+        $this->artisan('photos:recover-approvals')->assertSuccessful();
+        Bus::assertDispatchedTimes(ProcessPhotoApprovals::class, 2);
+        $this->travel(3)->minutes();
+        $this->artisan('photos:recover-approvals')->assertSuccessful();
+        Bus::assertDispatchedTimes(ProcessPhotoApprovals::class, 3);
         (new ProcessPhotoApprovals($id, 1))->failed(new \RuntimeException());
         $this->getJson("$this->url/$id")->assertJsonPath('pause_reason', 'worker_failed');
         $this->postJson("$this->url/$id/resume")->assertAccepted();
@@ -266,6 +272,19 @@ class PhotoApprovalRunTest extends TestCase
         (new ProcessPhotoApprovals($id, 1))->failed(new \RuntimeException());
         $this->getJson("$this->url/$id")->assertJsonPath('state', 'completed');
         $this->assertEquals(18, $this->admin->fresh()->xp);
+    }
+
+    public function test_stalled_mail_dispatch_also_waits_between_recovery_attempts(): void
+    {
+        Bus::fake([SendPhotoApprovalEmail::class]);
+        $id = $this->preview();
+        $this->confirm($id);
+        $this->travel(4)->minutes();
+        $this->artisan('photos:recover-approvals')->assertSuccessful();
+        $this->travel(1)->minute();
+        $this->artisan('photos:recover-approvals')->assertSuccessful();
+        Bus::assertDispatchedTimes(SendPhotoApprovalEmail::class, 2);
+        $this->assertSame('queued', PhotoApprovalRun::find($id)->mail_status);
     }
 
     public function test_previously_trusted_or_revoked_after_completion_gets_count_only_at_current_address(): void

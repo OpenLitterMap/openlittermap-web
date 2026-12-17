@@ -25,7 +25,15 @@ async function submitPhoto(store, endpoint, payload, messages) {
         return startedIn === generation;
     } catch (error) {
         if (startedIn !== generation) return false;
-        if (error.response?.status === 409) await store.fetchPhotos(store.photos.current_page);
+        if (error.response?.status === 409) {
+            await store.fetchPhotos(store.photos.current_page);
+            if (startedIn !== generation) return false;
+            if (error.response.data?.code === 'photo_left_queue') {
+                toast.warning(`Photo #${payload.photoId} left the queue. Any unsaved edits were discarded.`);
+                // Review is finished locally even if another reviewer completed it.
+                return true;
+            }
+        }
         if (startedIn === generation) toast.error(error.response?.data?.message || messages.failure);
         return false;
     } finally {

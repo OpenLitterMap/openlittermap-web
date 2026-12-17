@@ -279,7 +279,8 @@ try {
     api['/api/admin/photos'].approval_run = complete;
     Object.assign(api['/api/admin/photos'].photos, { data: [], total: 0, last_page: 1 });
     await page.waitForFunction(
-        () => document.body.innerText.includes('No pending photos') && document.body.innerText.includes('607 approved')
+        () => document.body.innerText.includes('No pending photos') && document.body.innerText.includes('607 approved'),
+        { timeout: 10000 }
     );
     assert.equal(requests.filter((path) => path === approvalUrl + '/21/confirm').length, 1);
     await page.reload();
