@@ -72,6 +72,9 @@ jobs:
           node-version: '24.22.1'
           cache: npm
 
+      - name: Use the project's required npm version
+        run: npm install --global npm@12.2.1
+
       - name: Vue regression tests
         run: |
           npm ci
