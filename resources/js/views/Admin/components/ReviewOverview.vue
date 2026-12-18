@@ -28,7 +28,12 @@
                 <button v-if="country" class="control" @click="country = null">
                     {{ country.name }} <XMarkIcon class="size-4" />
                 </button>
-                <button v-if="data?.total" class="control primary ml-auto" @click="review()">
+                <button
+                    v-if="data?.total"
+                    class="control primary ml-auto"
+                    :disabled="loading || readOnly"
+                    @click="review()"
+                >
                     Review {{ count(data.total) }} {{ data.total === 1 ? 'photo' : 'photos' }}
                     <ArrowRightIcon class="size-4" />
                 </button>
@@ -38,7 +43,11 @@
                 Opening a review from All pending replaces your queue filters.
             </p>
 
-            <p v-if="loading" role="status" class="p-12 text-center">Loading pending photos…</p>
+            <p v-if="readOnly" class="mb-4 text-sm text-amber-200" role="status">
+                You can browse while the queue updates. Review actions will be available when it finishes.
+            </p>
+            <p v-if="loading && data" role="status" class="mb-3 text-sm text-amber-200">Updating overview…</p>
+            <p v-if="loading && !data" role="status" class="p-12 text-center">Loading pending photos…</p>
             <div v-else-if="!data" class="p-12 text-center" role="alert">
                 Couldn’t load the overview.
                 <button class="ml-2 underline" @click="load">Retry</button>
@@ -46,7 +55,7 @@
             <p v-else-if="!data.total" class="p-12 text-center" role="status">
                 {{ current || country ? 'No photos match this selection.' : 'No pending photos.' }}
             </p>
-            <template v-else>
+            <div v-else :aria-busy="loading" :inert="loading" :class="{ 'opacity-50': loading }">
                 <dl class="grid grid-cols-2 gap-y-4 rounded-xl border border-slate-700 bg-gray-800 py-5 sm:grid-cols-4">
                     <div
                         v-for="metric in metrics"
@@ -64,7 +73,7 @@
                             v-for="(age, i) in data.ages"
                             :key="i"
                             class="row grid-cols-[6rem_1fr_4rem_1rem]"
-                            :disabled="!age.total"
+                            :disabled="readOnly || !age.total"
                             @click="reviewAge(age)"
                         >
                             <span>{{ ages[i] }}</span>
@@ -79,6 +88,7 @@
                             <ArrowRightIcon class="size-4 text-slate-400" />
                         </button>
                         <p v-if="data.undated" class="note">{{ count(data.undated) }} without an upload date</p>
+                        <p v-if="data.future" class="note">{{ count(data.future) }} with a future upload date</p>
                     </section>
                     <section>
                         <h2>Pending per contributor</h2>
@@ -91,7 +101,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="band in bands" :key="band.label">
+                                <tr v-for="band in data.bands" :key="band.label">
                                     <td>{{ band.label }}</td>
                                     <td>{{ count(band.people) }}</td>
                                     <td>{{ count(band.total) }}</td>
@@ -102,8 +112,8 @@
                             Groups use each person’s pending photos across all locations and dates.
                         </p>
                         <p v-else class="note">
-                            {{ count(bands[0].people) }}
-                            {{ bands[0].people === 1 ? 'contributor has' : 'contributors have' }} one photo left.
+                            {{ count(data.bands[0].people) }}
+                            {{ data.bands[0].people === 1 ? 'contributor has' : 'contributors have' }} one photo left.
                         </p>
                     </section>
                     <section>
@@ -115,6 +125,7 @@
                             v-for="user in data.contributors"
                             :key="user.id"
                             class="row grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]"
+                            :disabled="readOnly"
                             @click="review({ user_id: user.id })"
                         >
                             <span class="flex min-w-0 gap-1">
@@ -127,9 +138,9 @@
                         </button>
                     </section>
                     <section>
-                        <h2>{{ selection.country_id ? 'States and regions' : 'Countries' }}</h2>
+                        <h2>{{ byState ? 'States and regions' : 'Countries' }}</h2>
                         <div class="labels grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]">
-                            <span>{{ selection.country_id ? 'Select to review' : 'Select to see states' }}</span>
+                            <span>{{ byState ? 'Select to review' : 'Select to see states' }}</span>
                             <span class="text-right">People</span><span class="text-right">Photos</span>
                         </div>
                         <div class="max-h-96 overflow-auto">
@@ -137,18 +148,21 @@
                                 v-for="region in data.locations"
                                 :key="region.id"
                                 class="row grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]"
-                                :disabled="!region.id"
-                                @click="selection.country_id ? review({ state_id: region.id }) : (country = region)"
+                                :disabled="readOnly && (byState || !region.id)"
+                                @click="selectLocation(region)"
                             >
-                                <span class="truncate">{{ region.name || 'Unknown' }}</span>
+                                <span class="truncate">{{
+                                    region.name || (byState ? 'Unknown state' : 'Unknown country')
+                                }}</span>
                                 <span class="text-right text-slate-300">{{ count(region.people) }}</span>
                                 <span class="text-right">{{ count(region.total) }}</span>
-                                <ChevronRightIcon v-if="region.id" class="size-4 text-sky-300" />
+                                <ChevronRightIcon v-if="region.id && !byState" class="size-4 text-sky-300" />
+                                <ArrowRightIcon v-else class="size-4 text-sky-300" />
                             </button>
                         </div>
                     </section>
                 </div>
-            </template>
+            </div>
         </div>
     </dialog>
 </template>
@@ -157,13 +171,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ArrowPathIcon, ArrowRightIcon, ChartBarIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/vue/24/outline';
 
-const props = defineProps({ filters: Object, context: Object });
+const props = defineProps({ filters: Object, context: Object, readOnly: Boolean });
 const emit = defineEmits(['close', 'review', 'total']);
 const dialog = ref(null);
 const current = ref(false);
 const country = ref(null);
 const data = ref(null);
 const loading = ref(true);
+const byState = ref(false);
 const ages = ['Today', '1–6 days', '7–29 days', '30–89 days', '90+ days'];
 const count = (value) => Number(value).toLocaleString();
 const dateFormat = new Intl.DateTimeFormat('en-GB', {
@@ -183,6 +198,7 @@ const selectionLabel = computed(() => {
     return [
         f.country_id && (props.context.country?.country || 'Country #' + f.country_id),
         f.state_id && (props.context.state?.state || 'State #' + f.state_id),
+        f.missing_location && 'Unknown ' + f.missing_location,
         f.user_id && 'User #' + f.user_id,
         f.photo_id && 'Photo #' + f.photo_id,
         f.date_from && 'From ' + f.date_from,
@@ -191,19 +207,6 @@ const selectionLabel = computed(() => {
         .filter(Boolean)
         .join(' · ');
 });
-const bands = computed(() =>
-    [
-        [1, '1'],
-        [2, '2–10'],
-        [11, '11–100'],
-        [101, '101+'],
-    ].map(([min, label]) => ({
-        label,
-        people: 0,
-        total: 0,
-        ...data.value.bands.find((band) => band.minimum === min),
-    }))
-);
 const metrics = computed(() => [
     { label: 'Pending photos', value: count(data.value.total) },
     { label: 'Contributors', value: count(data.value.people) },
@@ -216,7 +219,14 @@ function selectScope(filtered) {
     country.value = null;
 }
 
+function selectLocation(region) {
+    if (!region.id) review({ missing_location: selection.value.country_id ? 'state' : 'country' });
+    else if (selection.value.country_id) review({ state_id: region.id });
+    else country.value = region;
+}
+
 function review(extra = {}) {
+    if (loading.value || props.readOnly) return;
     emit('review', { ...selection.value, ...extra });
 }
 
@@ -236,24 +246,29 @@ async function load() {
     const controller = new AbortController();
     request = controller;
     loading.value = true;
-    data.value = null;
     try {
         const response = await axios.get('/api/admin/review-overview', {
             params: selection.value,
             signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        if (!Number.isInteger(response.data?.total) || !response.data?.as_of) return;
+        if (!Number.isInteger(response.data?.total) || !response.data?.as_of) throw new Error('Invalid overview');
+        byState.value = !!selection.value.country_id;
         data.value = response.data;
         emit('total', response.data.total_pending);
     } catch {
-        // Keep the queue available and offer a retry in the dialog.
+        if (!controller.signal.aborted) data.value = null;
     } finally {
         if (!controller.signal.aborted) loading.value = false;
     }
 }
 
-watch(selection, load);
+watch(hasFilters, (available) => {
+    if (!available) current.value = false;
+});
+watch([selection, () => props.readOnly], ([next, locked], [previous]) => {
+    if (next !== previous || !locked) load();
+});
 onMounted(() => {
     dialog.value.showModal();
     load();

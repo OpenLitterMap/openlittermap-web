@@ -12,6 +12,8 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 ### Backend — Photo Review (Phase 1–2)
 - `app/Http/Controllers/AdminController.php` — verify, destroy, updateDelete, getCountriesWithPhotos, getStatesWithPhotos
 - `app/Http/Controllers/Admin/AdminQueueController.php` — Paginated queue endpoint with filters + tag transform (`GET /api/admin/photos`)
+- `app/Http/Controllers/Admin/AdminReviewOverviewController.php` — One snapshot for the pending review dashboard
+- `app/Http/Requests/Admin/AdminReviewRequest.php` and `app/Services/Admin/AdminReviewFilters.php` — Shared validation, selection and labels for the queue and dashboard
 - `app/Http/Controllers/Admin/AdminResetTagsController.php` — Reset tags on a photo: reverse metrics, delete PhotoTags, reset state to unverified
 - `app/Http/Middleware/IsAdmin.php` — checks `hasRole('admin')` or `hasRole('superadmin')` on web guard
 - `app/Events/TagsVerifiedByAdmin.php` — event with full constructor (photo_id, user_id, country_id, state_id, city_id, team_id)
@@ -29,7 +31,9 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 - `resources/js/stores/admin.js` — Pinia store: fetchPhotos, refreshLocations, fetchCountries, fetchStates, approvePhoto, deletePhoto, updateTagsAndApprove, fetchUsers, fetchStats, toggleTrust, approveAllForUser, updateUsername
 - `resources/js/views/Admin/AdminQueue.vue` — Single-screen review with a toolbar, fitted photo, map link and scrollable tag editor
 - `resources/js/views/Admin/AdminUsers.vue` — User management page (stats cards, search, filters, table)
-- `resources/js/views/Admin/components/AdminQueueHeader.vue` — Header bar with pending count, navigation, action buttons
+- `resources/js/views/Admin/components/AdminQueueHeader.vue` — Header bar with pending count, navigation and inline Approve photo, Delete photo and Reset tags actions
+- `resources/js/views/Admin/components/ReviewShortcuts.vue` — Keyboard guide opened with ? in verification. Keep it in sync with AdminQueue key handlers.
+- `resources/js/views/Admin/components/QueuePhotoViewer.vue` — Fit, zoom, pan and adjustable magnifier (M). Keep lens settings local to the mounted queue. While the lens is active, wheel input changes magnification and Shift + wheel changes size. Both use the same bounds as the buttons.
 - `resources/js/views/Admin/components/AdminQueueFilters.vue` — Filter popover for country, dependent state, photo ID, user ID and inclusive UTC dates
 - `resources/js/views/Admin/components/ContributorApproval.vue` — Superadmin preview, confirmation, progress and email status
 - `resources/js/composables/useReviewDrafts.js` — Per-photo drafts, revision conflicts and submission guards
@@ -54,7 +58,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 9. **Tag edits use DB::transaction.** Delete existing PhotoTags + `AddTagsToPhotoAction::run()` + approve, all atomic.
 10. **Admin middleware uses web guard.** `Auth::user()` (default = web). Admin feature tests sign in with `actingAsAdmin($user)` (base `TestCase`), which also seeds a valid two-factor proof.
 11. **One definition of "pending".** `Photo::scopeAwaitingAdminReview()` holds the queue's conditions (public, `verified < ADMIN_APPROVED`, tagged, owner allows tagging). The queue list, stats, per-user pending counts, Approve All and single approve all use it. Never write those conditions inline; the WHERE snippets under Patterns show the idea, the scope is the code. Factory state: `Photo::factory()->awaitingAdminReview()`.
-12. **Helpers reach no admin page.** `IsAdmin` admits `admin` and `superadmin` only; superadmin-only routes use `admin:superadmin`. The nav follows the same rule.
+12. **Helpers reach no admin page.** `IsAdmin` admits `admin` and `superadmin` only; superadmin-only routes use `admin:superadmin`. The nav follows the same rule. HomeController and the Vue admin guard redirect guests and non-admins to `/` without a login prompt. Keep JSON denials and two-factor challenges on the API.
 13. **Users list.** `GET /api/admin/users` is validated by `ListUsersRequest` (role, verified, has_photos, has_pending, `joined` period, joined range, sort incl. pending). `POST /api/admin/users/{user}/username-reviewed` clears the flag (superadmin only, no request body).
 14. **Frontend store** (`stores/admin.js`): users and photos lists each apply only the latest request's response; a failed load clears the rows; approve toasts follow the response's `approved`, not `success`.
 15. **Docs.** `readme/docs/Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md` are tracked. Known gaps and production specifics go only in the gitignored `readme/docs/AdminLocal.md` (see `CLAUDE.md` → Admin Docs).
@@ -67,9 +71,9 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 
 - Use `Photo::awaitingAdminReview()` for the queue, country, state and contributor counts. Order by `created_at`, then `id`. Apply the end date as an exclusive bound at the following midnight.
 - `AdminQueueController` returns the reviewer ID, photo coordinates, full contributor backlog count, hydrated tags and a revision. Superadmins filtering by contributor also get the latest confirmed `approval_run`.
-- `AdminReviewFilters` validates the six queue filters, applies them before pagination and returns `filter_context` labels on empty pages. The state must belong to the selected country.
+- `AdminReviewRequest` validates shared queue and overview filters. `AdminReviewFilters` applies them before pagination and returns `filter_context` labels on empty pages. The state must belong to the selected country.
 - Keep `filters` (applied, reflected in the URL) separate from `filterForm` (draft). Review this user and Remove user filter only change User. Recheck location options on reopening Filters, two-factor recovery and bulk refresh.
-- After a review empties the filtered contributor queue, remove only User and fetch page one. Keep completed run status separate from approval eligibility. A successful empty User lookup clears all filters and opens the global queue once. Preserve filters on errors and during running or paused reviews.
+- After a review empties the filtered contributor queue, remove only User and fetch page one. Keep completed run status separate from approval eligibility. A successful empty User link or form lookup clears all filters and opens the global queue once. Empty dashboard selections retain all filters, including User. Preserve filters on errors and during running or paused reviews.
 - Pass the original revision on approve, edit, reset and delete. Use `ReviewTags::lockForAdmin()` inside the write transaction. Refresh after 409 and keep the draft unless the response code is `photo_left_queue`. Never infer removal from pagination.
 - Validate a full replacement with `ReviewTagReplacement` before deleting any tags. Regenerate the summary and approve inside one transaction. See `AdminController::updateDelete()`.
 - Delete reverses processed metrics under lock before soft deletion. Reset also clears derived tag counts and the result string.
@@ -149,7 +153,7 @@ All under `/api/admin/` prefix with `admin` middleware:
 
 ### Pending review dashboard
 
-`GET /api/admin/review-overview` uses admin middleware and `AdminReviewFilters`. `ReviewOverview.vue` opens from the pending count. Keep the queue mounted and shortcuts suspended. Use the server’s UTC age bounds, global contributor bands and filtered match totals. Browsing changes no applied filters until the reviewer opens a selection.
+`GET /api/admin/review-overview` uses admin middleware and `AdminReviewFilters`. `ReviewOverview.vue` opens from the pending count. Keep the queue mounted and shortcuts suspended. Use the server’s UTC age bounds, global contributor bands and filtered match totals. Browsing changes no applied filters until the reviewer opens a selection. Allow browsing during bulk approval and disable review actions. Distinguish null upload dates from dates after today. Match unknown location rows using `missing_location=country` or `missing_location=state` within the selected country, including mismatched states.
 
 ### Dashboard stats (admin + superadmin)
 
@@ -180,7 +184,8 @@ All under `/api/admin/` prefix with `admin` middleware:
 
 | Path | Component | Purpose |
 |------|-----------|---------|
-| `/admin/queue` | `AdminQueue.vue` | Photo review queue UI |
+| `/admin` | Redirect | Open the review queue for admins and superadmins |
+| `/admin/queue` | `AdminQueue.vue` | Photo review queue and pending review dashboard |
 | `/admin/users` | `AdminUsers.vue` | User management + username moderation |
 | `/admin/redis/:userId?` | `Redis.vue` | Redis analytics |
 

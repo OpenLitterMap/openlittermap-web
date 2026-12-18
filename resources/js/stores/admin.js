@@ -162,6 +162,12 @@ export const useAdminStore = defineStore('admin', {
             }
         },
 
+        resetStates() {
+            statesRequest++;
+            this.states = [];
+            this.statesStatus = 'idle';
+        },
+
         async fetchStates(changedCountry = false) {
             const request = ++statesRequest;
             const country = this.filterForm.country_id;

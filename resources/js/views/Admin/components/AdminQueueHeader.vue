@@ -17,7 +17,7 @@
             </div>
             <button
                 class="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-1 py-2 text-slate-300 hover:bg-slate-700 disabled:opacity-50"
-                :disabled="busy"
+                :disabled="overviewDisabled"
                 aria-haspopup="dialog"
                 title="Open pending review dashboard"
                 @click="toggle('dashboard')"
@@ -88,36 +88,23 @@
             </button>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="photo-actions" role="group" aria-label="Photo actions">
             <button v-if="hasEdits" class="control" :disabled="busy" @click="$emit('discard')">Discard draft</button>
             <button
                 class="control primary"
                 :class="{ edited: hasEdits }"
-                :disabled="!photo || busy || conflict"
+                :disabled="actionsDisabled"
                 @click="$emit('submit', hasEdits)"
             >
                 <CheckIcon class="size-5" /> {{ hasEdits ? 'Save & approve' : 'Approve photo' }}
                 <kbd>{{ hasEdits ? 'E' : 'A' }}</kbd>
             </button>
-            <div class="relative" data-queue-popover>
-                <button
-                    class="control"
-                    aria-label="More photo actions"
-                    :disabled="!photo || busy || conflict"
-                    :aria-expanded="panel === 'more'"
-                    @click="toggle('more')"
-                >
-                    <EllipsisHorizontalIcon class="size-5" />
-                </button>
-                <div v-if="panel === 'more'" class="popover right-0 w-48 p-1.5">
-                    <button class="menu-action" @click="$emit('reset-tags')">
-                        <ArrowPathIcon class="size-4" />Reset tags
-                    </button>
-                    <button class="menu-action text-red-300" @click="$emit('delete')">
-                        <TrashIcon class="size-4" />Delete photo <kbd>D</kbd>
-                    </button>
-                </div>
-            </div>
+            <button class="control delete" :disabled="actionsDisabled" @click="$emit('delete')">
+                <TrashIcon class="size-4" /> Delete photo <kbd>D</kbd>
+            </button>
+            <button class="control" aria-keyshortcuts="R" :disabled="actionsDisabled" @click="$emit('reset-tags')">
+                <ArrowPathIcon class="size-4" /> Reset tags <kbd>R</kbd>
+            </button>
         </div>
     </header>
 </template>
@@ -132,7 +119,6 @@ import {
     ChevronDownIcon,
     ChevronLeftIcon,
     ChevronRightIcon,
-    EllipsisHorizontalIcon,
     TrashIcon,
 } from '@heroicons/vue/24/outline';
 
@@ -149,9 +135,11 @@ const props = defineProps({
     canGoPrev: Boolean,
     canGoNext: Boolean,
     busy: Boolean,
+    overviewDisabled: Boolean,
     hasEdits: Boolean,
     conflict: Boolean,
 });
+const actionsDisabled = computed(() => !props.photo || props.busy || props.conflict);
 const userLabel = computed(() =>
     props.username ? 'User · @' + props.username + ' (#' + props.userId + ')' : 'User · #' + props.userId
 );
@@ -182,8 +170,8 @@ function jump() {
     gap: 8px;
     padding: 10px clamp(12px, 1.5vw, 24px);
 }
-.review-bar > :last-child {
-    justify-self: end;
+.photo-actions {
+    @apply flex items-center justify-self-end gap-2;
 }
 .control {
     @apply inline-flex justify-center items-center gap-2 whitespace-nowrap px-3 h-9 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed;
@@ -204,16 +192,45 @@ kbd {
     @apply absolute z-30 top-full mt-2 bg-gray-800 rounded-xl shadow-2xl ring-1 ring-white/15 overflow-auto;
     max-height: calc(100dvh - 200px);
 }
-.menu-action {
-    @apply flex w-full items-center gap-3 p-2.5 rounded-lg hover:bg-slate-700;
+.delete {
+    @apply bg-red-950/60 text-red-200 ring-1 ring-inset ring-red-400/40 hover:bg-red-800 hover:text-white;
 }
-@media (max-width: 1150px) {
+@media (max-width: 1250px) {
     kbd {
         display: none;
     }
     .control {
         padding-inline: 9px;
         gap: 4px;
+    }
+}
+@media (max-width: 1140px) {
+    .photo-actions svg {
+        display: none;
+    }
+    .photo-actions {
+        gap: 4px;
+    }
+}
+@media (max-width: 999px) {
+    .review-bar {
+        grid-template-columns: 1fr auto;
+    }
+    .photo-actions {
+        grid-column: 1 / -1;
+    }
+}
+@media (max-width: 600px) {
+    .review-bar {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        font-size: 12px;
+    }
+    .photo-actions {
+        justify-self: center;
+    }
+    .control {
+        padding-inline: 6px;
     }
 }
 </style>

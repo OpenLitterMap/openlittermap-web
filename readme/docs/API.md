@@ -2464,6 +2464,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 |-------|------|-------------|
 | `country_id` | int | Existing country, required with `state_id` |
 | `state_id` | int | Existing state belonging to that country |
+| `missing_location` | string | `country` for absent or unresolved countries, with neither location ID. `state` for absent, unresolved or mismatched states, with a valid `country_id` and no `state_id`. |
 | `user_id` | int | Filter by uploader |
 | `photo_id` | int | Find specific photo |
 | `date_from` | date | First creation date, inclusive (YYYY-MM-DD, UTC) |
@@ -2520,7 +2521,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 }
 ```
 
-The queue uses `Photo::awaitingAdminReview()` and sorts by creation time, then ID, oldest first. The end date includes the entire day up to the next UTC midnight. Invalid or reversed dates, nonpositive IDs, unknown locations and incompatible country/state pairs return 422.
+The queue uses `Photo::awaitingAdminReview()` and sorts by creation time, then ID, oldest first. The end date includes the entire day up to the next UTC midnight. Empty optional values are ignored. Invalid or reversed dates, nonpositive IDs, unknown location IDs and incompatible location filters return 422.
 
 `filter_context` resolves the selected country `{id, country}`, state `{id, state}` and user `{id, username}` independently of the current page. Absent selections and missing users return null for their respective keys. The filtered total is `photos.total`. Global and contributor pending counts ignore all filters.
 
@@ -2626,13 +2627,13 @@ Reverses metrics and deletes PhotoTags. Clears the summary and result string and
 
 ### GET /api/admin/review-overview — Pending review dashboard
 
-Admin or superadmin with the same six optional filters and validation as `GET /api/admin/photos`. The unpaginated snapshot covers every eligible match. The response is private and uncached.
+Admin or superadmin with the same optional filters and validation as `GET /api/admin/photos`. The unpaginated snapshot covers every eligible match. The response is private and uncached.
 
 | Field | Meaning |
 | --- | --- |
 | `as_of`, `total_pending`, `total`, `people`, `oldest` | UTC snapshot time, global photo count, matching photos, distinct matching contributors and oldest matching upload or null |
-| `ages`, `undated` | Five ordered groups with `date_from`, `date_to` and `total` for today, 1–6, 7–29, 30–89 and 90+ UTC days. The oldest group has a null lower bound. Count uploads outside those intervals separately. |
-| `bands` | Nonempty groups with `minimum` (1, 2, 11, 101), `people` and matching `total`. Membership uses global pending photos per contributor. |
+| `ages`, `undated`, `future` | Five ordered groups with `date_from`, `date_to` and `total` for today, 1–6, 7–29, 30–89 and 90+ UTC days. The oldest group has a null lower bound. `undated` counts null timestamps. `future` counts uploads from the next UTC midnight onward. |
+| `bands` | Four ordered groups including empty ones, with `minimum` (1, 2, 11, 101), `label`, `people` and matching `total`. Membership uses global pending photos per contributor. |
 | `contributors` | Up to ten rows with `id`, `username`, `total` and `oldest`, ordered by matching count descending then ID |
 | `locations` | Countries, or states if a country is selected. Each has `id`, `name`, `people` and `total`. Unresolved or mismatched locations have null IDs. |
 

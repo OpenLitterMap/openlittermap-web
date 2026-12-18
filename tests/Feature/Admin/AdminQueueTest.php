@@ -252,59 +252,6 @@ class AdminQueueTest extends TestCase
         }
     }
 
-    public function test_review_overview_counts_only_eligible_photos_and_uses_utc_age_boundaries(): void
-    {
-        $this->travelTo(now('UTC')->setDate(2026, 12, 18)->setTime(12, 0));
-        foreach ([0, 1, 6, 7, 29, 30, 89, 90] as $days) {
-            $this->createPendingPhoto(['created_at' => now('UTC')->subDays($days)->startOfDay()]);
-        }
-        $this->createPendingPhoto([
-            'country_id' => $this->countryB->id, 'user_id' => $this->admin->id,
-            'created_at' => '2026-12-17 23:59:59', 'verified' => VerificationStatus::UNVERIFIED,
-        ]);
-        $this->createPendingPhoto(['is_public' => false]);
-        $this->createPendingPhoto(['summary' => null]);
-        $this->createPendingPhoto(['verified' => VerificationStatus::ADMIN_APPROVED]);
-        $this->createPendingPhoto()->delete();
-
-        $result = $this->actingAsAdmin($this->admin)->getJson('/api/admin/review-overview')
-            ->assertOk()->assertJsonPath('total_pending', 9)->assertJsonPath('total', 9)
-            ->assertJsonPath('people', 2)->assertJsonPath('ages.1.date_from', '2026-12-12')
-            ->assertJsonPath('ages.1.date_to', '2026-12-17')
-            ->assertJsonPath('contributors.0.id', $this->regularUser->id)
-            ->assertJsonMissingPath('contributors.0.email')
-            ->assertJsonPath('locations.0.name', 'Ireland')->json();
-        $this->assertSame([1, 3, 2, 2, 1], array_column($result['ages'], 'total'));
-        $this->assertEquals([1, 8], array_column($result['bands'], 'total'));
-
-        $this->getJson('/api/admin/review-overview?country_id='.$this->countryB->id)
-            ->assertOk()->assertJsonPath('locations.0.id', null)->assertJsonPath('locations.0.total', 1);
-    }
-
-    public function test_overview_selection_agrees_with_queue_and_preserves_global_backlog_bands(): void
-    {
-        $photo = $this->createPendingPhoto();
-        $this->createPendingPhoto(['country_id' => $this->countryB->id]);
-        $query = '?country_id='.$photo->country_id.'&state_id='.$photo->state_id.'&user_id='.$photo->user_id;
-        $matches = $this->actingAsAdmin($this->admin)->getJson('/api/admin/photos'.$query)->json('photos.total');
-        $this->getJson('/api/admin/review-overview'.$query)
-            ->assertOk()->assertJsonPath('total', $matches)->assertJsonPath('total_pending', 2)
-            ->assertJsonPath('bands.0.minimum', 2)->assertJsonPath('locations.0.name', 'Cork');
-        $this->getJson('/api/admin/review-overview?state_id='.$photo->state_id)->assertUnprocessable();
-    }
-
-    public function test_overview_requires_admin_and_handles_an_empty_queue(): void
-    {
-        $url = '/api/admin/review-overview';
-        $this->actingAs($this->regularUser)->getJson($url)->assertForbidden();
-        Role::firstOrCreate(['name' => 'helper', 'guard_name' => 'web']);
-        $this->regularUser->assignRole('helper');
-        $this->actingAs($this->regularUser)->getJson($url)->assertForbidden();
-        $this->actingAsAdmin($this->admin)->getJson($url)->assertOk()
-            ->assertJsonPath('total', 0)->assertJsonPath('people', 0)
-            ->assertJsonPath('locations', [])->assertJsonPath('contributors', []);
-    }
-
     public function test_filter_by_country_id(): void
     {
         $this->createPendingPhoto(['country_id' => $this->country->id]);

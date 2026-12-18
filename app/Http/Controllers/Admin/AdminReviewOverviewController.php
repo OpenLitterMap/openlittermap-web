@@ -3,27 +3,34 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AdminReviewRequest;
 use App\Models\Photo;
-use App\Services\Admin\AdminReviewFilters;
+use App\Models\Users\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AdminReviewOverviewController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
-    {
-        $filters = AdminReviewFilters::fromRequest($request);
+    private const BACKLOG_BANDS = [1 => '1', 2 => '2–10', 11 => '11–100', 101 => '101+'];
 
-        // Read all panels together so a concurrent approval doesn't move the totals between queries.
+    /**
+     * Read all panels together so concurrent approvals cannot move totals between queries.
+     */
+    public function __invoke(AdminReviewRequest $request): JsonResponse
+    {
+        $filters = $request->filters();
+
         return response()->json(DB::transaction(function () use ($filters, $request) {
             $now = CarbonImmutable::now('UTC');
             $pending = Photo::query()->awaitingAdminReview();
             $selection = $filters->apply(clone $pending)->toBase();
 
             $ages = [];
-            $summary = (clone $selection)->selectRaw('COUNT(*) AS total, MIN(photos.created_at) AS oldest');
+            $summary = (clone $selection)->selectRaw('COUNT(*) AS total, MIN(photos.created_at) AS oldest')
+                ->selectRaw('COUNT(CASE WHEN photos.created_at IS NULL THEN 1 END) AS undated')
+                ->selectRaw('COUNT(CASE WHEN photos.created_at >= ? THEN 1 END) AS future', [$now->startOfDay()->addDay()]);
             foreach ([[0, 0], [1, 6], [7, 29], [30, 89], [90, null]] as $i => [$min, $max]) {
                 $from = $max === null ? null : $now->subDays($max)->toDateString();
                 $to = $now->subDays($min)->toDateString();
@@ -38,25 +45,7 @@ class AdminReviewOverviewController extends Controller
                 $ages[$i]['total'] = (int) $totals->{"age_$i"};
             }
 
-            $people = (clone $selection)->groupBy('photos.user_id')
-                ->selectRaw('photos.user_id, COUNT(*) AS matches, MIN(photos.created_at) AS oldest');
-            // Bucket by the person's entire backlog, even when only one local match remains.
-            $distribution = DB::query()->fromSub($people, 'p');
-            $size = 'p.matches';
-            if (! $filters->isEmpty()) {
-                $global = (clone $pending)->groupBy('photos.user_id')
-                    ->selectRaw('photos.user_id, COUNT(*) AS backlog');
-                $distribution->joinSub($global, 'g', 'p.user_id', '=', 'g.user_id');
-                $size = 'g.backlog';
-            }
-            $bands = $distribution
-                ->selectRaw("CASE WHEN $size = 1 THEN 1 WHEN $size <= 10 THEN 2 WHEN $size <= 100 THEN 11 ELSE 101 END AS minimum")
-                ->selectRaw('COUNT(*) AS people, SUM(matches) AS total')
-                ->groupBy('minimum')->orderBy('minimum')->get();
-            $contributors = DB::query()->fromSub($people, 'p')
-                ->join('users', 'users.id', '=', 'p.user_id')
-                ->orderByDesc('p.matches')->orderBy('p.user_id')->limit(10)
-                ->get(['p.user_id AS id', 'users.username', 'p.matches AS total', 'p.oldest']);
+            [$bands, $contributors] = $this->contributors($selection, $filters->isEmpty() ? null : $pending->toBase());
 
             $byState = $request->filled('country_id');
             $locations = clone $selection;
@@ -79,13 +68,58 @@ class AdminReviewOverviewController extends Controller
                 'total_pending' => $filters->isEmpty() ? (int) $totals->total : $pending->count(),
                 'total' => (int) $totals->total,
                 'oldest' => $totals->oldest,
-                'undated' => $totals->total - array_sum(array_column($ages, 'total')),
-                'people' => $bands->sum('people'),
+                'undated' => (int) $totals->undated,
+                'future' => (int) $totals->future,
+                'people' => array_sum(array_column($bands, 'people')),
                 'ages' => $ages,
                 'bands' => $bands,
                 'contributors' => $contributors,
                 'locations' => $locations,
             ];
         }))->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * Stream one row per matching contributor in rank order. Only the ten displayed
+     * names are needed. Band membership always uses the person's full backlog.
+     */
+    private function contributors(Builder $selection, ?Builder $pending): array
+    {
+        $people = (clone $selection)->groupBy('photos.user_id')
+            ->selectRaw('photos.user_id, COUNT(*) AS matches, MIN(photos.created_at) AS oldest');
+        $ranked = $selection->newQuery()->fromSub($people, 'p')
+            ->select(['p.user_id AS id', 'p.matches AS total', 'p.oldest'])
+            ->orderByDesc('p.matches')->orderBy('p.user_id');
+        if ($pending) {
+            $global = $pending->groupBy('photos.user_id')->selectRaw('photos.user_id, COUNT(*) AS backlog');
+            $ranked->joinSub($global, 'g', 'p.user_id', '=', 'g.user_id')->addSelect('g.backlog');
+        }
+
+        $bands = [];
+        foreach (self::BACKLOG_BANDS as $minimum => $label) {
+            $bands[] = ['minimum' => $minimum, 'label' => $label, 'people' => 0, 'total' => 0];
+        }
+
+        $top = [];
+        foreach ($ranked->cursor() as $person) {
+            $backlog = $person->backlog ?? $person->total;
+            $index = 0;
+            while (isset($bands[$index + 1]) && $backlog >= $bands[$index + 1]['minimum']) {
+                $index++;
+            }
+            $bands[$index]['people']++;
+            $bands[$index]['total'] += $person->total;
+            if (count($top) < 10) {
+                unset($person->backlog);
+                $top[] = $person;
+            }
+        }
+
+        $names = User::withoutGlobalScope('photosCount')->whereKey(array_column($top, 'id'))->pluck('username', 'id');
+        foreach ($top as $person) {
+            $person->username = $names[$person->id] ?? null;
+        }
+
+        return [$bands, $top];
     }
 }

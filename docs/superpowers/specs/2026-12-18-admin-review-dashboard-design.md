@@ -1,16 +1,26 @@
 # Pending review dashboard
 
-**Revised proposal for review · 18 December 2026 · OpenLitterMap**
+**V1 implementation and roadmap · 18 December 2026 · OpenLitterMap**
 
-Branch `feature/admin/verification-system` · Based on `ddcd0427`
+Branch `feature/admin/verification-system` · Initial dashboard in `70d37d21`
 
 Click **13,858 pending** in the verification toolbar to open a full-screen dashboard. Show the entire photo backlog, who is waiting and where a reviewer can make a difference. Let the reviewer explore the numbers, then open a specific set of photos in the existing queue.
 
 The most useful comparison is **photos versus people**. Reviewing 100 photos from one contributor and reviewing the last pending photo for 100 contributors both reduce the headline by 100. Only the second clears 100 contributors’ queues. Make both kinds of work easy to find, alongside the oldest uploads.
 
-**Release scope.** Deliver the full dashboard in one release, including Review details, bulk work, in-session exploration, draft protection and progress tracking. Start recording review history with the release. Show the coverage date and let historical comparisons fill in as real data accumulates.
+## V1 on this branch
 
-## First screen
+The pending count opens **All pending**. Switch to **Current queue** to see the applied filters. One admin endpoint, `GET /api/admin/review-overview`, returns totals, the oldest upload, five UTC age groups, separate counts for missing and future dates, four contributor backlog bands, up to ten contributors and a location breakdown. Selecting a country refreshes all panels for that country. The previous snapshot stays visible and inactive while the request runs.
+
+Select an age group, contributor, state or unknown location to review its photos. If all matches disappeared since the snapshot, the queue keeps the selection and offers **Back to dashboard**. A direct User link or a new User lookup with no matches still opens the full queue. Finishing the last matching photo for a contributor removes only User. During bulk approval the dashboard remains available for browsing.
+
+The [admin guide](../../../readme/docs/Admin.md#pending-review-dashboard) and [API reference](../../../readme/docs/API.md) document current behaviour. V1 collects no review history.
+
+## Roadmap for review
+
+The remaining sections describe the broader proposal. Review details, interactive backlog bands, saved explorations, additional endpoints, bulk monitoring and historical trends remain future work. History comparisons can start only once recording begins.
+
+### Proposed first screen
 
 Illustrative layout using 13,858 as the example headline. All breakdowns below are fictional.
 
@@ -59,11 +69,11 @@ In this example, 20 people account for 58% of pending photos, while nearly half 
 
 ## Agreement between the dashboard and queue
 
-Implement the [State and User proposal](2026-12-18-admin-queue-state-filter-design.md) first within this release. Extract its six filters into a shared Laravel `AdminReviewFilters` class. Use the same validation and predicates in `AdminQueueController`, the overview and its tables, always starting with `Photo::awaitingAdminReview()`. This includes eligible public photos with a summary at verification level 0 or 1. Preserve soft deletes, contributor preferences and existing exclusions. Private school uploads waiting for teacher approval stay outside this queue.
+Build on the [State and User proposal](2026-12-18-admin-queue-state-filter-design.md) and the existing shared `AdminReviewRequest` and `AdminReviewFilters` classes. Use the same validation and predicates in `AdminQueueController`, the overview and its tables, always starting with `Photo::awaitingAdminReview()`. This includes eligible public photos with a summary at verification level 0 or 1. Preserve soft deletes, contributor preferences and existing exclusions. Private school uploads waiting for teacher approval stay outside this queue.
 
 ### Filter contract
 
-Keep `country_id`, `state_id`, `user_id`, `photo_id`, `date_from` and `date_to`. Add the following nullable fields to the API, route parser and Pinia initial and reset filters. Each field takes one value. Combine different fields with AND.
+Keep `country_id`, `state_id`, `user_id`, `photo_id`, `date_from` and `date_to`. V1 also supports `missing_location`. The remaining rows propose additions to the API, route parser and Pinia initial and reset filters. Each field takes one value. Combine different fields with AND.
 
 | Parameter | Accepted values | Rule |
 | --- | --- | --- |
@@ -99,7 +109,7 @@ Use stable ID tie-breakers, 25 rows by default and a cap of 50. Search affects t
 
 **Bulk work.** Register a separate `admin:superadmin` route outside `/admin/users/{user}`. Query `PhotoApprovalRun` with `version > 0`. Include running, paused and completed runs with `mail_status=failed`. Checked equals approved plus skipped. Link by contributor **and run ID** to the existing protected run lookup and controls. A newer run may otherwise hide an earlier failed email. Retry only a confirmed failure. Never retry an unknown delivery or replay approvals. Keep run counts separate from pending photos.
 
-## Progress from launch
+## Proposed history and progress tracking
 
 Show **Pending photos** and **People waiting** with a daily UTC trend. Show **Entered review**, **Approved**, **Other exits** and **Median time to approval** for the selected period. Label these as global. A falling backlog can reflect deletions, tag resets or privacy changes. An old upload tagged today may just have entered review.
 
@@ -108,9 +118,9 @@ Show **Pending photos** and **People waiting** with a daily UTC trend. Show **En
 - **Make retries safe.** Store a per-photo review history with an episode ID, entry time, exit time and reason. Allow at most one open episode per photo. Write the transition in the same transaction as the change, or persist an outbox record there for batched changes. Capture affected membership before destructive changes. Apply events in order and deduplicate by change and photo. Re-entry starts a new episode. Keep history free of names, coordinates and tag contents.
 - **Report coverage.** Reconcile opening total + entries − exits against the closing snapshot daily. Flag differences and investigate missing transitions. Show the start of reliable coverage, outstanding processing and unknown reasons. Calculate time to approval only for episodes with both timestamps and an approval exit. Show the sample size. Never reconstruct entry times from upload dates or `updated_at`.
 
-## Delivery and release checks
+## Checks for future work
 
-The following steps build one release. Work on history capture and query profiling starts alongside the shared filters.
+Retain the v1 checks when extending the dashboard. Profile each expansion before release and record the coverage date when history capture starts.
 
 **1. Measure before building the views.** Run query plans and timings on a production-sized, anonymized or synthetic dataset containing the full distribution of approved, private, deleted, untagged and pending photos, large contributors, opt-outs and tag volume. A 14,000-row pending-only test misses most of the scan cost. Verify the actual schema. The privacy migration declares `photos_public_verified_idx (is_public, verified)`. Measure its use alongside the summary check and user subquery before proposing indexes.
 

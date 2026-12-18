@@ -11,7 +11,10 @@ description: Writing and fixing tests, test factories, Event::fake patterns, aut
 
 - `phpunit.xml` — Config: excludes `deprecated` group, uses `olm_test` DB, Redis DB 2
 - `tests/TestCase.php` — Base class: `RefreshDatabase` + Redis flush + `TagKeyCache::forgetAll()`
-- `tests/Feature/Admin/AdminQueueTest.php` — 11 tests (queue endpoint: filters, pagination, exclusions, auth)
+- `tests/Feature/Admin/AdminQueueTest.php` — Queue filters, pagination, exclusions, permissions and revision conflicts
+- `tests/Feature/Admin/AdminReviewOverviewTest.php` — Compare dashboard totals with queue results, including UTC age boundaries, contributor rankings and unknown locations
+- `tests/js/reviewQueue.test.js` — Review shortcuts, drafts, filters, dashboard selections and bulk approval
+- `tests/browser/adminQueue.mjs` — Run against a Vite build with synthetic accounts to check redirects, focus, layout, magnifier alignment and queue navigation
 - `tests/Feature/UploadValidationTest.php` — 11 tests (EXIF datetime, GPS DMS conversion, zero denominator, 0,0 coords)
 - `tests/Feature/HasPhotoUploads.php` — Trait for old upload-based tests (deprecated)
 - `database/factories/PhotoFactory.php` — Photo with user, country, state, geom
@@ -259,7 +262,7 @@ DB_DATABASE=olm_test DB_USERNAME=root DB_PASSWORD=secret php artisan db:seed --c
 
 ## Common Mistakes
 
-- **Using `actingAs()` on admin routes.** `/api/admin/*` needs a two-factor proof in tests; use `actingAsAdmin($user)` from the base `TestCase`. For pending photos use `Photo::factory()->awaitingAdminReview()`.
+- **Admin access tests.** Use `actingAsAdmin($user)` from the base `TestCase` for protected queue API requests. Use `actingAs($user)` to check page redirects or challenge behaviour before proof. Create pending photos with `Photo::factory()->awaitingAdminReview()`.
 
 - **Forgetting `PermissionRegistrar::forgetCachedPermissions()` in setUp.** Spatie caches permissions across tests. Reset explicitly.
 - **Not providing `'price' => 0` for TeamType.** Column has no default — insert fails.

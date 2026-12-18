@@ -9,6 +9,7 @@ const build = process.argv[2] || 'public/build';
 const entry = JSON.parse(readFileSync(join(build, 'manifest.json')))['resources/js/app.js'];
 const assets = new Set(readdirSync(join(build, 'assets')));
 const user = { id: 1, name: 'Test Reviewer', roles: [{ name: 'superadmin' }], onboarding_completed_at: '2026-01-01' };
+let visitor = user;
 const photo = {
     id: 123,
     user_id: 2,
@@ -61,8 +62,12 @@ const api = {
     [approvalUrl + '/21']: complete,
     [countriesUrl]: { 1: { ...ireland, total: 1 } },
     [statesUrl]: [{ ...cork, total: 1 }],
-    '/check-auth': { success: true },
-    '/api/user/profile/refresh': { user, stats: { xp: 0 } },
+    get '/check-auth'() {
+        return { success: !!visitor };
+    },
+    get '/api/user/profile/refresh'() {
+        return { user: visitor, stats: { xp: 0 } };
+    },
     '/api/admin/review-overview': {
         as_of: '2026-12-18T14:32:00+00:00',
         total_pending: 13858,
@@ -71,11 +76,11 @@ const api = {
         oldest: '2020-03-12',
         ages: [342, 1216, 2300, 3000, 7000].map((total) => ({ total })),
         bands: [
-            [1, 396, 396],
-            [2, 299, 1410],
-            [11, 109, 4002],
-            [101, 20, 8050],
-        ].map(([minimum, people, total]) => ({ minimum, people, total })),
+            [1, '1', 396, 396],
+            [2, '2–10', 299, 1410],
+            [11, '11–100', 109, 4002],
+            [101, '101+', 20, 8050],
+        ].map(([minimum, label, people, total]) => ({ minimum, label, people, total })),
         contributors: [
             'alex',
             'river',
@@ -146,19 +151,27 @@ const server = createServer((req, res) => {
     }
     if (path === '/api/admin/review-overview' && searchParams.get('country_id') === '1') {
         res.setHeader('Content-Type', 'application/json');
-        return res.end(JSON.stringify({ ...api[path], locations: [{ id: 7, name: 'Cork', total: 1, people: 1 }] }));
+        return res.end(
+            JSON.stringify({
+                ...api[path],
+                locations: [
+                    { id: 7, name: 'Cork', total: 1, people: 1 },
+                    { id: null, name: null, total: 1, people: 1 },
+                ],
+            })
+        );
     }
     if (path === statesUrl) assert.equal(searchParams.get('country_id'), '1');
     requests.push(path);
-    if (path === '/admin/queue' || path === '/global') {
+    if (path === '/admin' || path.startsWith('/admin/') || path === '/global' || path === '/') {
         res.setHeader('Content-Type', 'text/html');
         res.setHeader(
             'Content-Security-Policy',
             "connect-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'"
         );
         return res.end(`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/build/${entry.css[0]}">
-            <div id="app"></div><script>window.initialProps=${JSON.stringify({ auth: true, user, impersonating: !req.url.includes('no_banner') })};
-            localStorage.setItem('user',JSON.stringify({auth:true,user:window.initialProps.user}))</script>
+            <div id="app"></div><script>window.initialProps=${JSON.stringify({ auth: !!visitor, user: visitor, impersonating: visitor === user && !req.url.includes('no_banner') })};
+            localStorage.setItem('user',JSON.stringify({auth:window.initialProps.auth,user:window.initialProps.user}))</script>
             <script type="module" src="/build/${entry.file}"></script>`);
     }
     const asset = path.split('/').pop();
@@ -176,7 +189,7 @@ const server = createServer((req, res) => {
     if (path === '/portrait.svg') {
         res.setHeader('Content-Type', 'image/svg+xml');
         return res.end(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="450" height="800"><rect width="450" height="800" fill="#64748b"/><circle cx="225" cy="400" r="90" fill="#cbd5e1"/></svg>'
+            '<svg xmlns="http://www.w3.org/2000/svg" width="450" height="800"><rect width="450" height="800" fill="#64748b"/><circle cx="225" cy="400" r="90" fill="#cbd5e1"/><circle cx="225" cy="400" r="20" fill="#ef4444"/></svg>'
         );
     }
     res.setHeader('Content-Type', 'application/json');
@@ -200,6 +213,23 @@ try {
     page.setDefaultTimeout(5000);
     await page.goto(`http://127.0.0.1:${server.address().port}/admin/queue?user_id=2`);
     await page.waitForSelector('.compact-card');
+    const checkToolbar = async () => {
+        const fits = await page.evaluate(() => {
+            const buttons = [...document.querySelectorAll('.review-bar button')];
+            const boxes = buttons.map((button) => button.getBoundingClientRect());
+            const actions = boxes.slice(-3);
+            return (
+                actions.every((box) => box.top === actions[0].top && box.width > 0) &&
+                boxes.every(
+                    (box, i) =>
+                        box.left >= 0 &&
+                        box.right <= innerWidth &&
+                        boxes.slice(i + 1).every((next) => next.top >= box.bottom || next.left >= box.right)
+                )
+            );
+        });
+        assert.ok(fits, 'Photo actions must share one row and toolbar buttons must fit without overlapping');
+    };
     for (const [width, height] of [
         [1280, 720],
         [1366, 768],
@@ -218,9 +248,6 @@ try {
                     pageFits:
                         document.documentElement.scrollHeight <= innerHeight &&
                         document.documentElement.scrollWidth <= innerWidth,
-                    toolbarFits: [...document.querySelectorAll('.review-bar button')].every(
-                        (button) => button.getBoundingClientRect().right <= innerWidth
-                    ),
                     fourFit: list.scrollHeight <= list.clientHeight,
                     viewerHeight: box('main img').height,
                     panesFit: box('aside').bottom <= innerHeight && box('main img').bottom <= innerHeight,
@@ -229,11 +256,36 @@ try {
             console.log(width, height, scale, state);
             if (process.env.QUEUE_SCREENSHOT)
                 await page.screenshot({ path: `${process.env.QUEUE_SCREENSHOT}-${width}-${scale}.png` });
-            assert.ok(state.pageFits && state.toolbarFits && state.panesFit && state.viewerHeight > 250);
+            await checkToolbar();
+            assert.ok(state.pageFits && state.panesFit && state.viewerHeight > 250);
             assert.ok(state.fourFit);
         }
     }
-    const trigger = '[aria-haspopup="dialog"]';
+    const helpButton = '[aria-label="Keyboard shortcuts"]';
+    await page.focus(helpButton);
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('Slash');
+    await page.keyboard.up('Shift');
+    await page.waitForSelector('dialog[open] #shortcuts-title');
+    for (const key of ['a', 'm', 'k', '/']) await page.keyboard.press(key);
+    assert.ok(
+        await page.$eval(
+            'dialog[open]',
+            (el) => el.contains(document.activeElement) && el.scrollWidth <= el.clientWidth
+        )
+    );
+    assert.equal(await page.$eval('[aria-label="Magnifier"]', (el) => el.ariaPressed), 'false');
+    if (process.env.QUEUE_SCREENSHOT) await page.screenshot({ path: process.env.QUEUE_SCREENSHOT + '-shortcuts.png' });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(
+        (selector) => document.activeElement === document.querySelector(selector),
+        {},
+        helpButton
+    );
+    await page.click(helpButton);
+    await page.click('dialog[open] button');
+    await page.waitForSelector('dialog', { hidden: true });
+    const trigger = '.review-bar [aria-haspopup="dialog"]';
     await page.click(trigger);
     await page.waitForSelector('dialog[open] table');
     for (const key of ['a', 'd', 'e', 'ArrowRight']) await page.keyboard.press(key);
@@ -309,6 +361,60 @@ try {
     const imageBox = await (await page.$('main img')).boundingBox();
     const cx = imageBox.x + imageBox.width / 2;
     const cy = imageBox.y + imageBox.height / 2;
+    // Measure the red target in the magnified image to verify the sampled pixels, scale and cursor alignment.
+    const checkLens = async (size, power, offset = 0) => {
+        await page.waitForSelector('.photo-viewport canvas', { visible: true });
+        const sample = await page.$eval('.photo-viewport canvas', (canvas) => {
+            const box = canvas.getBoundingClientRect();
+            const ctx = canvas.getContext('2d');
+            const line = ctx.getImageData(0, canvas.height / 2, canvas.width, 1).data;
+            const red = [];
+            for (let x = 0; x < canvas.width; x++) {
+                if (line[x * 4] > 220 && line[x * 4 + 1] < 100) red.push(x);
+            }
+            return {
+                width: box.width,
+                redWidth: red.length / devicePixelRatio,
+                targetX: box.left + (red[0] + red.at(-1)) / (2 * devicePixelRatio),
+                cursor: getComputedStyle(canvas.parentElement).cursor,
+            };
+        });
+        assert.equal(sample.cursor, 'none');
+        assert.equal(sample.width, size);
+        assert.ok(Math.abs(sample.redWidth - (imageBox.width * 40 * power) / 450) < 3, JSON.stringify(sample));
+        assert.ok(Math.abs(sample.targetX - (cx - (power - 1) * offset)) < 3, JSON.stringify(sample));
+    };
+    await page.mouse.move(cx, cy);
+    await page.keyboard.press('m');
+    await checkLens(180, 2);
+    const scrollLens = async (deltaY, size, power) => {
+        await page.mouse.wheel({ deltaY });
+        await page.waitForFunction(
+            (size, power) =>
+                document.querySelector('[aria-label="lens size"] output').textContent.includes(size + 'px') &&
+                document.querySelector('[aria-label="lens zoom"] output').textContent.includes(power + '×'),
+            {},
+            size,
+            power
+        );
+        await checkLens(size, power);
+    };
+    await scrollLens(-100, 180, 2.5);
+    await page.keyboard.down('Shift');
+    await scrollLens(-100, 200, 2.5);
+    await scrollLens(100, 180, 2.5);
+    await page.keyboard.up('Shift');
+    await scrollLens(100, 180, 2);
+    assert.equal(await page.$eval('[aria-label="Fit photo"]', (button) => button.textContent.trim()), 'Fit');
+    await page.click('[aria-label="Increase lens size"]');
+    await page.click('[aria-label="Increase lens zoom"]');
+    await page.mouse.move(cx + 16, cy);
+    await checkLens(200, 2.5, 16);
+    if (process.env.QUEUE_SCREENSHOT) await page.screenshot({ path: process.env.QUEUE_SCREENSHOT + '-lens.png' });
+    await page.mouse.move(10, 10);
+    await page.waitForSelector('.photo-viewport canvas', { hidden: true });
+    await page.click('[aria-label="Magnifier"]');
+    await page.waitForSelector('.photo-viewport canvas', { hidden: true });
     await page.mouse.click(cx, cy + 40);
     await page.waitForFunction(() => document.querySelector('[aria-label="Fit photo"]').textContent === '200%');
     const imageShift = () => page.$eval('main img', (image) => new DOMMatrix(getComputedStyle(image).transform).m42);
@@ -321,13 +427,12 @@ try {
     await page.keyboard.press('Escape');
     assert.equal(await imageShift(), 0);
     await page.click('[aria-label="Increase quantity"]');
-    assert.ok(
-        await page.evaluate(() =>
-            [...document.querySelectorAll('.review-bar button')].every(
-                (b) => b.getBoundingClientRect().right <= innerWidth
-            )
-        )
-    );
+    const editingViewport = page.viewport();
+    for (const width of [1280, 1152, 1024, 768]) {
+        await page.setViewport({ ...editingViewport, width });
+        await checkToolbar();
+    }
+    await page.setViewport(editingViewport);
 
     const opened = browser.waitForTarget((target) => target.url().includes('/global?'), { timeout: 5000 });
     await page.click('main a[target="_blank"]');
@@ -461,7 +566,42 @@ try {
     await clickButton('Cork');
     await page.waitForFunction(() => location.search.includes('state_id=7'));
     assert.deepEqual(photoQueries.at(-1), locationQuery);
-    console.log('Dashboard focus, keyboard isolation and state selection passed');
+    await page.waitForSelector(trigger + ':not(:disabled)');
+    await page.click(trigger);
+    await page.waitForSelector('dialog[open] table');
+    await clickButton('Ireland');
+    await page.waitForFunction(() => document.querySelector('dialog')?.textContent.includes('Unknown state'));
+    await clickButton('Unknown state');
+    await page.waitForFunction(() => location.search.includes('missing_location=state'));
+    assert.deepEqual(photoQueries.at(-1), { country_id: '1', missing_location: 'state', page: '1', per_page: '20' });
+    await page.reload();
+    await page.waitForSelector(trigger + ':not(:disabled)');
+    await clickButton('Filters');
+    await page.waitForFunction(() => document.querySelector('#filter-state_id')?.value === 'unknown');
+    const origin = new URL(page.url()).origin;
+    visitor = { ...user, roles: [{ name: 'admin' }] };
+    await page.goto(origin + '/admin');
+    await page.waitForSelector(trigger);
+    assert.equal(page.url(), origin + '/admin/queue');
+
+    for (const [account, path] of [
+        [null, '/admin'],
+        [null, '/admin/queue?user_id=42'],
+        [{ ...user, roles: [] }, '/admin/users'],
+        [{ ...user, roles: [{ name: 'helper' }] }, '/admin/redis/42'],
+    ]) {
+        visitor = account;
+        const before = requests.length;
+        await page.goto(origin + path);
+        await page.waitForSelector('h1.main-title');
+        assert.equal(page.url(), origin + '/');
+        assert.equal(await page.$('input[type="password"]'), null);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('intended_route')), null);
+        assert.ok(!requests.slice(before).some((url) => url.startsWith('/api/admin/')));
+    }
+    console.log('Admin landing page and guest, member and helper redirects passed');
+    console.log('Verification shortcut guide, focus and magnifier alignment passed');
+    console.log('Dashboard focus, keyboard isolation, named and unknown state selection passed');
     console.log('State and user filtering, reload, removal and empty locations passed');
     console.log('Queue layout, map popup, drafts, scrolling, bulk confirmation, progress and reload passed');
 } catch (error) {

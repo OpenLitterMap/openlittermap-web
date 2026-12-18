@@ -59,6 +59,31 @@ class AdminTwoFactorTest extends TestCase
 
     // ─── Proof rule ──────────────────────────────────────
 
+    public function test_admin_pages_redirect_guests_and_non_admins_home(): void
+    {
+        $paths = ['/admin', '/admin/', '/admin/queue?user_id=42', '/admin/users', '/admin/redis/42'];
+        $helper = User::factory()->create();
+        $helper->assignRole(Role::firstOrCreate(['name' => 'helper', 'guard_name' => 'web']));
+
+        foreach ([null, $this->regularUser, $helper] as $visitor) {
+            if ($visitor) {
+                $this->actingAs($visitor);
+            }
+            foreach ($paths as $path) {
+                $this->get($path)->assertRedirect('/')->assertSessionMissing('url.intended');
+            }
+        }
+    }
+
+    public function test_both_admin_roles_can_load_the_page_before_the_two_factor_challenge(): void
+    {
+        $this->withoutVite();
+        foreach ([$this->admin, $this->superadmin] as $admin) {
+            $this->actingAs($admin)->get('/admin')->assertOk()->assertViewIs('app');
+            $this->get('/admin/queue')->assertOk()->assertViewIs('app');
+        }
+    }
+
     public function test_guest_is_unauthenticated(): void
     {
         $this->getJson('/api/admin/users')

@@ -3,18 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AdminReviewRequest;
 use App\Models\Photo;
 use App\Models\PhotoApprovalRun;
-use App\Services\Admin\AdminReviewFilters;
 use App\Services\Tags\ReviewTags;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class AdminQueueController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(AdminReviewRequest $request): JsonResponse
     {
-        $filters = AdminReviewFilters::fromRequest($request);
+        $filters = $request->filters();
         $perPage = min((int) ($request->per_page ?? 20), 50);
 
         $query = $filters->apply(Photo::query()->awaitingAdminReview())

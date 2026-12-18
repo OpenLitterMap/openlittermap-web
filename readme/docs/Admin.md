@@ -42,6 +42,8 @@ Uses Spatie Laravel Permission 6 on `web` guard.
 
 ### Authorization boundaries
 
+Opening `/admin` takes admins and superadmins to `/admin/queue`. Guests and everyone without either role go straight to `/` from any admin page. The redirect skips the login dialog and leaves no admin destination for a later sign-in. Admin API calls retain their JSON access checks and two-factor challenges.
+
 - Admins **cannot** view or act on school team photos (`is_public = false`). School photos go through teacher approval via the **Facilitator Queue** — a parallel 3-panel UI with the same tagging components, scoped to the teacher's team. See `readme/docs/Teams.md` → Facilitator Queue.
 - Admins **can** re-edit tags on already-approved photos (re-triggers MetricsService via fingerprint delta).
 - Admins **can** delete any photo (including approved), but MetricsService reversal runs first.
@@ -98,9 +100,15 @@ At `/admin/queue`, use the toolbar to filter by country, state or region, photo 
 
 Select **Country** to load **State / region**, then **Apply** to start at the first matching photo. Location counts cover the full pending backlog for each location. **All states** also includes photos with missing or mismatched states. Changing country clears the draft state. An empty selection stays visible with zero pending, even after reload.
 
-**Review this user** applies the photo owner immediately while preserving the other applied filters. The toolbar’s User chip removes just that person. Both actions replace the draft User ID and leave other form edits untouched. Selecting the same user again keeps your place. **Clear all filters** resets the entire selection. The URL keeps all six applied filters so reloading opens page one of the same selection. Save photo edits before reloading.
+**Review this user** applies the photo owner immediately while preserving the other applied filters. The toolbar’s User chip removes just that person. Both actions replace the draft User ID and leave other form edits untouched. Selecting the same user again keeps your place. **Clear all filters** resets the entire selection. The URL keeps all applied filters so reloading opens page one of the same selection. Save photo edits before reloading.
 
 After approval, saving and approving, resetting tags, deleting a photo or finishing a bulk review, the queue checks for remaining matches. When the contributor has none left in the current selection, the queue removes User and loads the oldest photo matching the other filters. A completed bulk review keeps its status and email controls until dismissed or the selection changes. If you open a user link or apply a User filter and the lookup succeeds with no matches, the queue clears all filters, updates the URL and loads the oldest pending photo overall. An empty global queue stays empty. Failed requests, invalid filters and running or paused bulk reviews keep the original selection.
+
+Press **?** or click **?** next to the zoom controls for the keyboard guide. Close it with **?**, **Esc** or **Close**. Review shortcuts pause inside the guide and while typing.
+
+Press **M** or click **🧭** beside Fit to magnify the area under the pointer. The lens starts at 180 px and 2×. Scroll over the photo to change lens magnification (1.5–6×). Hold **Shift** while scrolling to change the lens size (100–320 px). Scroll up to increase or down to decrease. With the magnifier off, scrolling zooms the photo. The queue keeps these settings as you move between photos. Press **M** again to return to regular viewing.
+
+The toolbar shows **Approve photo** (A), **Delete photo** (D) and **Reset tags** (R) side by side. Delete and reset ask for confirmation. Editing changes **Approve photo** to **Save & approve** (E) and adds **Discard draft**. Use **J** or **←** for the previous photo, **K**, **S** or **→** for the next, and **/** to focus tag search.
 
 The toolbar opens filters on demand. The photo fits the remaining height alongside a separately scrolling tag list. The queue loads the tag catalogue, country counts and first page together. Tag search preserves the category and object type for matches with the same name. The editor limits new quantities to 100. Focusing an older, larger quantity and leaving it unchanged preserves the original value.
 
@@ -112,7 +120,9 @@ Reset removes the tags, reverses processed metrics and clears the summary, resul
 
 Click the **pending** count in the queue toolbar to open the full-screen overview. **All pending** shows every eligible photo. **Current queue** applies the queue’s saved filters. The dashboard loads on demand and Refresh requests a new snapshot.
 
-Select an upload age, contributor or state to start reviewing the matching photos. Choose a country to explore its states or use the green review button for the whole selection. Dates are UTC upload dates. The contributor table groups people by their full backlog even within a filtered view. The ranked list shows up to ten contributors by matching photos. Unknown locations stay in totals.
+Select an upload age, contributor or state to start reviewing the matching photos. Choose a country to explore its states or use the green review button for the whole selection. Dates are UTC upload dates. The contributor table groups people by their full backlog even within a filtered view. The ranked list shows up to ten contributors by matching photos. **Unknown country** opens photos without a resolvable country. Within a country, **Unknown state** opens photos with a missing, unresolved or mismatched state. Both options are also available in Filters.
+
+Missing upload dates and dates after today are counted separately. While a bulk approval runs you can browse the dashboard. Opening a review is disabled until the run finishes. If the last match disappears before you open a dashboard selection, the queue keeps your filters and offers **Back to dashboard**. Opening a User URL directly, including on reload, follows the empty lookup behaviour above.
 
 Escape or Close returns to the same photo and draft. Review shortcuts are suspended inside the dashboard. Starting a new selection replaces applied filters and asks before discarding unapplied filter edits. Photo drafts stay in memory.
 

@@ -20,6 +20,7 @@
             :can-go-prev="canGoPrev"
             :can-go-next="canGoNext"
             :busy="busy"
+            :overview-disabled="queueBusy"
             :has-edits="hasEdits"
             :conflict="conflict"
             @remove-user="setUser(null)"
@@ -46,9 +47,12 @@
             />
         </AdminQueueHeader>
 
+        <ReviewShortcuts v-if="panel === 'shortcuts'" @close="panel = ''" />
+
         <ReviewOverview
             v-if="panel === 'dashboard'"
             :filters="adminStore.activeFilters"
+            :read-only="busy"
             :context="adminStore.filterContext"
             @close="panel = ''"
             @total="adminStore.stats.total_pending = $event"
@@ -80,7 +84,17 @@
             <button class="underline ml-3" :disabled="busy" @click="resetFilters">Clear all filters</button>
         </div>
         <div v-else-if="!currentPhoto" class="m-auto text-center" role="status">
-            <h2 class="text-xl font-semibold mb-2">No pending photos</h2>
+            <h2 class="text-xl font-semibold mb-2">
+                {{ dashboardSelection ? 'No photos match this selection' : 'No pending photos' }}
+            </h2>
+            <button
+                v-if="dashboardSelection"
+                class="mr-3 text-sky-300 underline"
+                :disabled="queueBusy"
+                @click="panel = 'dashboard'"
+            >
+                Back to dashboard
+            </button>
             <button
                 v-if="Object.keys(adminStore.activeFilters).length && !activeRun"
                 class="text-sky-300 underline"
@@ -91,7 +105,13 @@
             </button>
         </div>
         <div v-else class="panes grid min-h-0 flex-1" :inert="busy">
-            <QueuePhotoViewer :key="currentPhoto.id" ref="viewer" :photo="currentPhoto" />
+            <QueuePhotoViewer
+                :key="currentPhoto.id"
+                ref="viewer"
+                v-model:magnifier="magnifier"
+                :photo="currentPhoto"
+                @shortcuts="panel = 'shortcuts'"
+            />
             <aside class="flex min-h-0 flex-col border-l border-slate-700" aria-label="Tag review">
                 <div class="relative shrink-0" data-queue-popover>
                     <button
@@ -193,6 +213,7 @@ import { emptyFilters, filterQuery, parseFilterQuery } from '@stores/adminQueueF
 import { useAdminStore } from '@stores/admin.js';
 import { useTagsStore } from '@stores/tags/index.js';
 
+import ReviewShortcuts from './components/ReviewShortcuts.vue';
 import ReviewOverview from './components/ReviewOverview.vue';
 import ContributorApproval from './components/ContributorApproval.vue';
 import AdminQueueHeader from './components/AdminQueueHeader.vue';
@@ -226,14 +247,11 @@ const statusUser = computed(() => {
         ? run.user_id
         : null;
 });
-const busy = computed(
-    () =>
-        !!adminStore.queueLock ||
-        adminStore.loading ||
-        adminStore.submitting ||
-        approvalBusy.value ||
-        activeRun.value?.state === 'running'
+const queueBusy = computed(
+    () => !!adminStore.queueLock || adminStore.loading || adminStore.submitting || approvalBusy.value
 );
+const busy = computed(() => queueBusy.value || activeRun.value?.state === 'running');
+const dashboardSelection = ref(false);
 const currentIndex = ref(0);
 const { filterForm } = storeToRefs(adminStore);
 const appliedUsername = computed(() => {
@@ -245,10 +263,12 @@ const draftLabels = ref({});
 const filterLabels = computed(() => ({ ...adminStore.filterContext, ...draftLabels.value }));
 const searchKey = ref(0);
 const viewer = ref(null);
+const magnifier = ref({ enabled: false, size: 180, zoom: 2 });
 const panel = ref('');
+const dialogOpen = computed(() => panel.value === 'dashboard' || panel.value === 'shortcuts');
 
 function closeOutside(event) {
-    if (panel.value === 'dashboard') return;
+    if (dialogOpen.value) return;
     if (!event.target.closest?.('[data-queue-popover]')) panel.value = '';
 }
 
@@ -379,6 +399,7 @@ watch(
 );
 
 function loadRoute(query) {
+    dashboardSelection.value = false;
     const selection = parseFilterQuery(query);
     draftLabels.value = {};
     currentIndex.value = 0;
@@ -421,7 +442,7 @@ watch(panel, (open) => {
 
 // Close transient controls on navigation, keeping each photo’s draft.
 watch(currentPhoto, () => {
-    if (panel.value !== 'dashboard') panel.value = '';
+    if (!dialogOpen.value) panel.value = '';
     searchKey.value++;
 });
 
@@ -502,6 +523,10 @@ const clampIndex = () => {
 
 const handleFilterUpdate = (key, value) => {
     if (busy.value) return;
+    if (key === 'country_id' || key === 'state_id') {
+        filterForm.value.missing_location = value === 'unknown' ? key.replace('_id', '') : null;
+        if (value === 'unknown') value = null;
+    }
     filterForm.value[key] = value || null;
     if (key === 'country_id') {
         filterForm.value.state_id = null;
@@ -522,9 +547,9 @@ function emptyUserSelection() {
 
 // A new lookup with no matches should take the reviewer back to the full queue.
 function recoverEmptyLookup() {
-    if (!emptyUserSelection()) return;
+    if (dashboardSelection.value || !emptyUserSelection()) return;
     toast.info(`No matching photos for user #${adminStore.filters.user_id}. Filters cleared.`);
-    return clearSelection(true);
+    return changeFilters(emptyFilters(), { keepRun: true });
 }
 
 async function fetchSelection(page = 1) {
@@ -541,13 +566,20 @@ function continueReview() {
     if (!emptyUserSelection()) return;
     const { filters } = adminStore;
     if (Number(filterForm.value.user_id) === Number(filters.user_id)) filterForm.value.user_id = null;
-    return changeFilters({ ...filters, user_id: null }, true);
+    return changeFilters({ ...filters, user_id: null }, { userOnly: true, keepRun: true });
 }
 
-function changeFilters(filters, continuing = false) {
-    panel.value = '';
+function changeFilters(filters, { userOnly = false, keepRun = false, fromDashboard = false } = {}) {
+    // A background approval can advance the queue while the reviewer browses.
+    if (!keepRun || !dialogOpen.value) panel.value = '';
     currentIndex.value = 0;
-    if (!continuing) adminStore.approvalRun = null;
+    dashboardSelection.value = fromDashboard;
+    if (!keepRun) adminStore.approvalRun = null;
+    if (!userOnly) {
+        filterForm.value = { ...filters };
+        draftLabels.value = {};
+        if (fromDashboard || !filters.country_id) adminStore.resetStates();
+    }
     adminStore.filters = filters;
     router.replace({ query: filterQuery(filters) });
     return filters.user_id ? fetchSelection() : adminStore.fetchPhotos(1);
@@ -556,17 +588,13 @@ function changeFilters(filters, continuing = false) {
 function setUser(id) {
     if (busy.value || Number(adminStore.filters.user_id) === Number(id)) return;
     filterForm.value.user_id = id;
-    return changeFilters({ ...adminStore.filters, user_id: id });
+    return changeFilters({ ...adminStore.filters, user_id: id }, { userOnly: true });
 }
 
 function reviewSelection(selection) {
     if (busy.value) return;
     if (hasFilterEdits.value && !window.confirm('Replace your unapplied filter edits with this selection?')) return;
-    const filters = { ...emptyFilters(), ...selection };
-    draftLabels.value = {};
-    filterForm.value = { ...filters };
-    adminStore.states = [];
-    return changeFilters(filters);
+    return changeFilters({ ...emptyFilters(), ...selection }, { fromDashboard: true });
 }
 
 function applyFilters() {
@@ -576,20 +604,12 @@ function applyFilters() {
         toast.error('Check the filter IDs and date range.');
         return;
     }
-    filterForm.value = { ...filters };
     return changeFilters(filters);
 }
 
 function resetFilters() {
     if (busy.value) return;
-    return clearSelection(false);
-}
-
-function clearSelection(keepCompletion) {
-    filterForm.value = emptyFilters();
-    draftLabels.value = {};
-    adminStore.fetchStates(true);
-    return changeFilters(emptyFilters(), keepCompletion);
+    return changeFilters(emptyFilters());
 }
 
 // ─── Keyboard Shortcuts ───────────────────────────────
@@ -602,24 +622,15 @@ const isInputFocused = () => {
 };
 
 const handleKeydown = (e) => {
-    if (panel.value === 'dashboard') {
-        if (e.key === 'Escape') {
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.defaultPrevented) return;
+    if (dialogOpen.value) {
+        if (e.key === 'Escape' || (panel.value === 'shortcuts' && e.key === '?')) {
             e.preventDefault();
             panel.value = '';
         }
         return;
     }
-    if (
-        modalStore.show ||
-        busy.value ||
-        e.repeat ||
-        e.altKey ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.isComposing ||
-        e.defaultPrevented
-    )
-        return;
+    if (modalStore.show || busy.value) return;
     if (e.key === 'Escape') {
         if (panel.value) {
             const trigger = document.querySelector('.review-queue [data-queue-popover] > [aria-expanded=true]');
@@ -631,9 +642,21 @@ const handleKeydown = (e) => {
         e.preventDefault();
         return;
     }
-    if (panel.value || isInputFocused() || !currentPhoto.value || conflict.value) return;
+    if (panel.value || isInputFocused()) return;
+    if (e.key === '?') {
+        e.preventDefault();
+        panel.value = 'shortcuts';
+        return;
+    }
+    if (!currentPhoto.value || conflict.value) return;
 
     switch (e.key) {
+        case 'm':
+        case 'M':
+            e.preventDefault();
+            viewer.value?.toggleMagnifier();
+            break;
+
         case '/':
             e.preventDefault();
             document.getElementById('queue-search')?.focus();
@@ -648,6 +671,12 @@ const handleKeydown = (e) => {
         case 'D':
             e.preventDefault();
             handleDelete();
+            break;
+
+        case 'r':
+        case 'R':
+            e.preventDefault();
+            handleResetTags();
             break;
 
         case 'e':

@@ -5,11 +5,12 @@
             <label for="filter-country_id" class="block text-xs text-gray-400 mb-1">Country</label>
             <select
                 id="filter-country_id"
-                :value="filters.country_id ?? ''"
+                :value="filters.missing_location === 'country' ? 'unknown' : (filters.country_id ?? '')"
                 @change="$emit('update-filter', 'country_id', $event.target.value)"
                 class="min-w-0 w-full bg-gray-700 text-white text-sm rounded px-3 py-2 border border-gray-600 focus:outline-none focus:border-blue-500"
             >
                 <option value="">All countries</option>
+                <option value="unknown">Unknown country</option>
                 <option v-for="country in countryOptions" :key="country.id" :value="country.id">
                     {{ country.country }}{{ countLabel(country, countriesStatus) }}
                 </option>
@@ -24,12 +25,13 @@
             <label for="filter-state_id" class="block text-xs text-gray-400 mb-1">State / region</label>
             <select
                 id="filter-state_id"
-                :value="filters.state_id ?? ''"
+                :value="filters.missing_location === 'state' ? 'unknown' : (filters.state_id ?? '')"
                 :disabled="statesStatus === 'loading'"
                 @change="$emit('update-filter', 'state_id', $event.target.value)"
                 class="min-w-0 w-full bg-gray-700 text-white text-sm rounded px-3 py-2 border border-gray-600 disabled:opacity-60"
             >
                 <option value="">All states{{ countLabel(selectedCountry, countriesStatus) }}</option>
+                <option value="unknown">Unknown state</option>
                 <option v-for="state in stateOptions" :key="state.id" :value="state.id">
                     {{ state.state }}{{ countLabel(state, statesStatus) }}
                 </option>

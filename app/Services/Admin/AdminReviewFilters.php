@@ -2,29 +2,15 @@
 
 namespace App\Services\Admin;
 
+use App\Models\Location\Country;
+use App\Models\Location\State;
+use App\Models\Users\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 final class AdminReviewFilters
 {
-    private function __construct(private readonly array $filters) {}
-
-    public static function fromRequest(Request $request): self
-    {
-        $countryId = $request->integer('country_id');
-
-        return new self($request->validate([
-            'country_id' => ['required_with:state_id', 'integer', 'min:1', 'exists:countries,id'],
-            'state_id' => ['integer', 'min:1', Rule::exists('states', 'id')->where('country_id', $countryId)],
-            'user_id' => ['integer', 'min:1'],
-            'photo_id' => ['integer', 'min:1'],
-            'date_from' => ['date_format:Y-m-d'],
-            'date_to' => ['date_format:Y-m-d', Rule::when($request->filled('date_from'), 'after_or_equal:date_from')],
-        ]));
-    }
+    public function __construct(private readonly array $filters) {}
 
     public function isEmpty(): bool
     {
@@ -39,6 +25,15 @@ final class AdminReviewFilters
             }
         }
 
+        $missing = $this->filters['missing_location'] ?? null;
+        if ($missing === 'country') {
+            $query->whereDoesntHave('countryRelation');
+        } elseif ($missing === 'state') {
+            $query->whereDoesntHave('stateRelation', fn (Builder $states) =>
+                $states->whereColumn('states.country_id', 'photos.country_id')
+            );
+        }
+
         if (isset($this->filters['date_from'])) {
             $query->where('photos.created_at', '>=', $this->filters['date_from']);
         }
@@ -49,16 +44,18 @@ final class AdminReviewFilters
         return $query;
     }
 
-    // Labels must survive the last photo leaving the queue. Avoid location model appends.
+    /**
+     * Retain labels after the last match leaves the queue without loading model appends.
+     */
     public function context(): array
     {
         return [
             'country' => isset($this->filters['country_id'])
-                ? DB::table('countries')->find($this->filters['country_id'], ['id', 'country']) : null,
+                ? Country::query()->toBase()->find($this->filters['country_id'], ['id', 'country']) : null,
             'state' => isset($this->filters['state_id'])
-                ? DB::table('states')->find($this->filters['state_id'], ['id', 'state']) : null,
+                ? State::query()->toBase()->find($this->filters['state_id'], ['id', 'state']) : null,
             'user' => isset($this->filters['user_id'])
-                ? DB::table('users')->find($this->filters['user_id'], ['id', 'username']) : null,
+                ? User::withoutGlobalScope('photosCount')->toBase()->find($this->filters['user_id'], ['id', 'username']) : null,
         ];
     }
 }

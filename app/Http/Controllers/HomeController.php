@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Photo;
+use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Support\Facades\Auth;
 
 class HomeController extends Controller
@@ -15,6 +16,10 @@ class HomeController extends Controller
      */
     public function __invoke ()
     {
+        if (request()->is('admin', 'admin/*') && ! app(AdminTwoFactor::class)->isAdmin(Auth::user())) {
+            return redirect('/');
+        }
+
         $user = null;
         $auth = Auth::check();
 

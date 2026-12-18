@@ -345,6 +345,9 @@ it('requires a decision if the server revision changed during verification', asy
     axios.get.mockResolvedValueOnce(response(1, 42, [photo(1, 'changed')]));
     await store.resumeQueue();
     expect(view.get('[role="alert"]').text()).toContain('changed');
+    for (const action of ['Save & approve', 'Delete photo', 'Reset tags']) {
+        expect(button(view, action).element.disabled).toBe(true);
+    }
     await key('e');
     await key('a');
     expect(axios.post).not.toHaveBeenCalled();
@@ -435,6 +438,9 @@ it('keeps the admin write blocked after a server conflict and shows the latest t
     axios.get.mockResolvedValueOnce(response(1, 42, [updated]));
     await key('e');
     expect(view.get('[role="alert"]').text()).toContain('changed');
+    for (const action of ['Save & approve', 'Delete photo', 'Reset tags']) {
+        expect(button(view, action).element.disabled).toBe(true);
+    }
     await key('e');
     expect(axios.post).toHaveBeenCalledTimes(1);
     await button(view, 'Discard draft').trigger('click');
@@ -543,13 +549,16 @@ it('keeps filters accessible with no matches and prevents actions behind popover
     await button(view, 'Filters').trigger('click');
     await key('a');
     await key('d');
+    await key('r');
     expect(axios.post).not.toHaveBeenCalled();
     await view.get('#filter-photo_id').setValue('99');
     axios.get.mockResolvedValueOnce(emptyQueue());
     await button(view, 'Apply').trigger('click');
     await flushPromises();
     expect(view.get('.position').text()).toContain('0 of 0');
-    expect(button(view, 'Approve photo').element.disabled).toBe(true);
+    for (const action of ['Approve photo', 'Delete photo', 'Reset tags']) {
+        expect(button(view, action).element.disabled).toBe(true);
+    }
     await button(view, 'Filters').trigger('click');
     expect(view.get('#filter-photo_id').element.value).toBe('99');
     await key('Escape');
@@ -561,6 +570,7 @@ it('gives search focus on slash and suppresses review shortcuts while typing', a
     await key('/');
     expect(document.activeElement).toBe(view.get('#queue-search').element);
     await key('a');
+    await key('r');
     await key('j');
     expect(axios.post).not.toHaveBeenCalled();
     await key('Escape');
@@ -594,9 +604,9 @@ it('prioritizes closing a menu, then fitting the photo, then clearing the search
     await image.trigger('load');
     await view.get('[aria-label="Zoom in"]').trigger('click');
     await view.get('#queue-search').setValue('cup');
-    await view.get('[aria-label="More photo actions"]').trigger('click');
+    await button(view, 'Filters').trigger('click');
     await key('Escape');
-    expect(button(view, 'Delete photo')).toBeUndefined();
+    expect(view.find('#filter-country_id').exists()).toBe(false);
     expect(view.get('[aria-label="Fit photo"]').text()).toBe('150%');
     await key('Escape');
     expect(view.get('[aria-label="Fit photo"]').text()).toBe('Fit');
@@ -607,14 +617,180 @@ it('prioritizes closing a menu, then fitting the photo, then clearing the search
 
 it('has one confirmed delete action shared with the keyboard shortcut', async () => {
     const view = await queue();
-    expect(button(view, 'Delete photo')).toBeUndefined();
-    await view.get('[aria-label="More photo actions"]').trigger('click');
+    const actions = view.get('[aria-label="Photo actions"]').findAll('button');
+    expect(actions.map((action) => action.text())).toEqual([
+        expect.stringContaining('Approve photo'),
+        expect.stringContaining('Delete photo'),
+        expect.stringContaining('Reset tags'),
+    ]);
     window.confirm.mockReturnValueOnce(false);
     await button(view, 'Delete photo').trigger('click');
     expect(axios.post).not.toHaveBeenCalled();
     await key('d');
     expect(window.confirm).toHaveBeenCalledTimes(2);
     expect(axios.post).toHaveBeenCalledExactlyOnceWith('/api/admin/destroy', { photoId: 1, revision: 'original' });
+});
+
+it('confirms Reset tags on R and leaves browser reload shortcuts alone', async () => {
+    const view = await queue();
+    expect(button(view, 'Reset tags').get('kbd').text()).toBe('R');
+    for (const options of [{ ctrlKey: true }, { metaKey: true }, { repeat: true }]) await key('r', options);
+    expect(window.confirm).not.toHaveBeenCalled();
+    window.confirm.mockReturnValueOnce(false);
+    await key('r');
+    expect(window.confirm).toHaveBeenCalledWith('Reset all tags and return this photo to the untagged queue?');
+    expect(axios.post).not.toHaveBeenCalled();
+    await key('R');
+    expect(axios.post).toHaveBeenCalledExactlyOnceWith('/api/admin/reset-tags', { photoId: 1, revision: 'original' });
+});
+
+function mockDialogs() {
+    beforeEach(() => {
+        HTMLDialogElement.prototype.showModal = function () {
+            this.open = true;
+        };
+        HTMLDialogElement.prototype.close = function () {
+            this.open = false;
+        };
+    });
+    afterEach(() => {
+        delete HTMLDialogElement.prototype.showModal;
+        delete HTMLDialogElement.prototype.close;
+    });
+}
+
+describe('verification shortcuts', () => {
+    mockDialogs();
+    const compass = '[aria-label="Magnifier"]';
+
+    it('shows the complete shortcut guide and keeps photo actions and navigation paused', async () => {
+        const view = await queue();
+        await edit(view);
+        await key('?', { shiftKey: true });
+        const dialog = view.get('dialog[open]');
+        expect(dialog.text()).toContain('Keyboard shortcuts');
+        const keys = dialog.findAll('kbd').map((cap) => cap.text());
+        expect(keys).toEqual(
+            expect.arrayContaining([
+                '?',
+                'Esc',
+                'A',
+                'D',
+                'E',
+                'R',
+                'M',
+                'Scroll',
+                'Shift + Scroll',
+                '/',
+                'K',
+                'J',
+                'S',
+                '→',
+                '←',
+                '↑',
+                '↓',
+                'Enter',
+            ])
+        );
+        await dialog.trigger('pointerdown');
+        for (const action of ['a', 'd', 'e', 'r', 'm', 's', 'k', 'ArrowRight', '/']) await key(action);
+        await key('?', { repeat: true });
+        expect(view.get('dialog').element.open).toBe(true);
+        expect(view.get(compass).attributes('aria-pressed')).toBe('false');
+        expect(window.confirm).not.toHaveBeenCalled();
+        expect(axios.post).not.toHaveBeenCalled();
+        await key('Escape');
+        expect(view.find('dialog').exists()).toBe(false);
+        expect(view.text()).toContain('Photo #1');
+        expect(quantity(view)).toBe(5);
+        await view.get('[aria-label="Keyboard shortcuts"]').trigger('click');
+        await key('?');
+        expect(view.find('dialog').exists()).toBe(false);
+    });
+
+    it('leaves text entry, popovers and other dialogs alone', async () => {
+        const view = await queue();
+        await key('/');
+        await key('?');
+        await key('m');
+        expect(view.find('dialog').exists()).toBe(false);
+        expect(view.get(compass).attributes('aria-pressed')).toBe('false');
+        await key('Escape');
+        await button(view, 'Filters').trigger('click');
+        await key('?');
+        expect(view.find('dialog').exists()).toBe(false);
+        await key('Escape');
+        useModalStore().show = true;
+        await key('?');
+        await key('m');
+        expect(view.find('dialog').exists()).toBe(false);
+        expect(view.get(compass).attributes('aria-pressed')).toBe('false');
+    });
+
+    it('routes wheel input to the active lens and leaves browser zoom and the underlying photo alone', async () => {
+        const view = await queue();
+        await view.get('main img').trigger('load');
+        const viewport = view.get('.photo-viewport');
+        const scroll = async (deltaY, options = {}) => {
+            const event = new WheelEvent('wheel', { deltaY, cancelable: true, ...options });
+            viewport.element.dispatchEvent(event);
+            await nextTick();
+            return event.defaultPrevented;
+        };
+        const fit = view.get('[aria-label="Fit photo"]');
+        await scroll(-100);
+        expect(fit.text()).toBe('120%');
+        await key('m');
+        const size = view.get('[aria-label="lens size"]');
+        const zoom = view.get('[aria-label="lens zoom"]');
+        expect(await scroll(-100)).toBe(true);
+        expect(zoom.text()).toContain('2.5×');
+        expect(size.text()).toContain('180px');
+        expect(await scroll(0, { shiftKey: true, deltaX: -100 })).toBe(true);
+        expect(size.text()).toContain('200px');
+        expect(zoom.text()).toContain('2.5×');
+        expect(await scroll(100, { ctrlKey: true })).toBe(false);
+        expect(await scroll(100, { metaKey: true })).toBe(false);
+        expect(await scroll(0, { deltaX: 100 })).toBe(false);
+        expect(zoom.text()).toContain('2.5×');
+        for (const delta of [100, -100]) {
+            for (let i = 0; i < 15; i++) {
+                await scroll(delta);
+                await scroll(delta, { shiftKey: true });
+            }
+            expect(size.text()).toContain(delta > 0 ? '100px' : '320px');
+            expect(zoom.text()).toContain(delta > 0 ? '1.5×' : '6×');
+            expect(fit.text()).toBe('120%');
+        }
+        await key('m');
+        await scroll(100);
+        expect(fit.text()).toBe('Fit');
+    });
+
+    it('shares the compass toggle with M and keeps independent lens settings across photos', async () => {
+        const view = await queue();
+        await key('m', { metaKey: true });
+        expect(view.get(compass).attributes('aria-pressed')).toBe('false');
+        await key('m');
+        expect(view.get(compass).attributes('aria-pressed')).toBe('true');
+        await view.get('[aria-label="Increase lens size"]').trigger('click');
+        await view.get('[aria-label="Increase lens zoom"]').trigger('click');
+        await key('k');
+        expect(view.text()).toContain('Photo #2');
+        expect(view.get('[aria-label="lens size"]').text()).toContain('200px');
+        expect(view.get('[aria-label="lens zoom"]').text()).toContain('2.5×');
+        expect(view.get('[aria-label="Fit photo"]').text()).toBe('Fit');
+        await view.get(compass).trigger('click');
+        expect(view.find('[aria-label="lens size"]').exists()).toBe(false);
+        await key('M');
+        for (let i = 0; i < 10; i++) {
+            await view.get('[aria-label="Decrease lens size"]').trigger('click');
+            await view.get('[aria-label="Decrease lens zoom"]').trigger('click');
+        }
+        expect(view.get('[aria-label="lens size"]').text()).toContain('100px');
+        expect(view.get('[aria-label="lens zoom"]').text()).toContain('1.5×');
+        expect(axios.post).not.toHaveBeenCalled();
+    });
 });
 
 describe('contributor approvals', () => {
@@ -634,16 +810,9 @@ describe('contributor approvals', () => {
     beforeEach(() => {
         useUserStore().hasRole = (name) => name === 'superadmin';
         useRoute.mockReturnValue({ name: 'AdminQueue', query: { user_id: '45' } });
-        HTMLDialogElement.prototype.showModal = function () {
-            this.open = true;
-        };
-        HTMLDialogElement.prototype.close = function () {
-            this.open = false;
-        };
     });
+    mockDialogs();
     afterEach(() => {
-        delete HTMLDialogElement.prototype.showModal;
-        delete HTMLDialogElement.prototype.close;
         vi.useRealTimers();
     });
 
@@ -967,7 +1136,6 @@ it.each(['Reset tags', 'Delete photo'])('sends the revision for %s and refreshes
     vi.spyOn(console, 'error').mockImplementation(() => {});
     axios.post.mockRejectedValueOnce({ response: { status: 409, data: { message: 'Changed photo' } } });
     axios.get.mockResolvedValueOnce(response(1, 42, [photo(2)]));
-    await view.get('[aria-label="More photo actions"]').trigger('click');
     await button(view, action).trigger('click');
     await flushPromises();
     expect(axios.post.mock.calls[0][1]).toEqual({ photoId: 1, revision: 'original' });
@@ -1008,9 +1176,6 @@ describe('review queue location and user filters', () => {
             await view.get('#filter-date_from').setValue('2025-01-01');
             await key('Escape');
             if (action === 'Save & approve') await edit(view);
-            if (['Reset tags', 'Delete photo'].includes(action)) {
-                await view.get('[aria-label="More photo actions"]').trigger('click');
-            }
             axios.get
                 .mockResolvedValueOnce(emptyQueue())
                 .mockResolvedValueOnce(response(1, 42, [{ ...photo(91), user_id: 88 }]));
@@ -1160,19 +1325,38 @@ describe('review queue location and user filters', () => {
         expect(queries().at(-1)).toEqual({ user_id: 99, page: 1, per_page: 20 });
     });
 
-    it.each([{ state_id: '7' }, { user_id: ['1', '2'] }, { date_to: '2025-02-29' }, { photo_id: '0' }])(
-        'blocks malformed route %j until explicitly cleared',
-        async (query) => {
-            useRoute.mockReturnValue({ query });
-            const view = await queue();
-            await key('a');
-            expect(view.text()).toContain('Invalid queue link');
-            expect(queries()).toHaveLength(0);
-            expect(axios.post).not.toHaveBeenCalled();
-            await button(view, 'Clear all filters').trigger('click');
-            expect(queries()).toEqual([{ page: 1, per_page: 20 }]);
-        }
-    );
+    it('restores a missing state with blank optional parameters and clears it on a country change', async () => {
+        useRoute.mockReturnValue({ query: { country_id: '1', missing_location: 'state', user_id: '', state_id: '' } });
+        const view = await queue();
+        expect(queries()).toEqual([{ country_id: 1, missing_location: 'state', page: 1, per_page: 20 }]);
+        await button(view, 'Filters').trigger('click');
+        await flushPromises();
+        expect(view.get('#filter-state_id').element.value).toBe('unknown');
+        await view.get('#filter-country_id').setValue('2');
+        await flushPromises();
+        await button(view, 'Apply').trigger('click');
+        expect(queries().at(-1)).toEqual({ country_id: 2, page: 1, per_page: 20 });
+    });
+
+    it.each([
+        { missing_location: 'state' },
+        { missing_location: 'country', country_id: '1' },
+        { country_id: '1', state_id: '7', missing_location: 'state' },
+        { missing_location: 'city' },
+        { state_id: '7' },
+        { user_id: ['1', '2'] },
+        { date_to: '2025-02-29' },
+        { photo_id: '0' },
+    ])('blocks malformed route %j until explicitly cleared', async (query) => {
+        useRoute.mockReturnValue({ query });
+        const view = await queue();
+        await key('a');
+        expect(view.text()).toContain('Invalid queue link');
+        expect(queries()).toHaveLength(0);
+        expect(axios.post).not.toHaveBeenCalled();
+        await button(view, 'Clear all filters').trigger('click');
+        expect(queries()).toEqual([{ page: 1, per_page: 20 }]);
+    });
 
     it('keeps stale photos out of a rejected selection and never retries without the state', async () => {
         const route = reactive({ name: 'AdminQueue', query: {} });
@@ -1253,7 +1437,7 @@ describe('review queue location and user filters', () => {
 
 describe('pending review dashboard', () => {
     const endpoint = '/api/admin/review-overview';
-    const trigger = '[aria-haspopup="dialog"]';
+    const trigger = '.review-bar [aria-haspopup="dialog"]';
     const overview = {
         as_of: '2026-12-18T23:59:59+00:00',
         total_pending: 18,
@@ -1262,24 +1446,15 @@ describe('pending review dashboard', () => {
         oldest: '2026-01-03 10:11:12',
         ages: [0, 3, 0, 0, 15].map((total) => ({ total, date_from: '2026-12-12', date_to: '2026-12-17' })),
         bands: [
-            { minimum: 11, people: 1, total: 15 },
-            { minimum: 2, people: 1, total: 3 },
+            { minimum: 1, label: '1', people: 0, total: 0 },
+            { minimum: 2, label: '2–10', people: 1, total: 3 },
+            { minimum: 11, label: '11–100', people: 1, total: 15 },
+            { minimum: 101, label: '101+', people: 0, total: 0 },
         ],
         contributors: [{ id: 45, username: 'testuser', total: 15, oldest: '2026-01-03' }],
         locations: [{ id: 1, name: 'Ireland', people: 2, total: 18 }],
     };
-    beforeEach(() => {
-        HTMLDialogElement.prototype.showModal = function () {
-            this.open = true;
-        };
-        HTMLDialogElement.prototype.close = function () {
-            this.open = false;
-        };
-    });
-    afterEach(() => {
-        delete HTMLDialogElement.prototype.showModal;
-        delete HTMLDialogElement.prototype.close;
-    });
+    mockDialogs();
     async function openOverview(view) {
         axios.get.mockResolvedValueOnce({ data: overview });
         await view.get(trigger).trigger('click');
@@ -1295,7 +1470,7 @@ describe('pending review dashboard', () => {
         expect(dialog.text()).toContain('Pending per contributor');
         expect(view.get(trigger).text()).toContain('18');
         await dialog.trigger('pointerdown');
-        for (const action of ['a', 'd', 'e', '/', 'k', 'ArrowRight']) await key(action);
+        for (const action of ['a', 'd', 'r', 'e', '/', 'k', 'ArrowRight', '?', 'm']) await key(action);
         expect(axios.post).not.toHaveBeenCalled();
         expect(view.get('dialog').element.open).toBe(true);
         await key('Escape');
@@ -1318,6 +1493,111 @@ describe('pending review dashboard', () => {
         await flushPromises();
         expect(replaceRoute).toHaveBeenCalledWith({ query: { country_id: '1', state_id: '7' } });
         expect(axios.get.mock.lastCall[1].params).toEqual({ country_id: 1, state_id: 7, page: 1, per_page: 20 });
+    });
+
+    it('opens unknown countries and shows the matching selection in Filters', async () => {
+        const view = await queue();
+        axios.get.mockResolvedValueOnce({
+            data: { ...overview, locations: [{ id: null, name: null, people: 1, total: 1 }] },
+        });
+        await view.get(trigger).trigger('click');
+        await flushPromises();
+        await button(view.get('dialog'), 'Unknown country').trigger('click');
+        await flushPromises();
+        expect(replaceRoute).toHaveBeenCalledWith({ query: { missing_location: 'country' } });
+        await button(view, 'Filters').trigger('click');
+        await flushPromises();
+        expect(view.get('#filter-country_id').element.value).toBe('unknown');
+    });
+
+    it('keeps the previous snapshot visible and inactive until the drill-down arrives', async () => {
+        const view = await queue();
+        const dialog = await openOverview(view);
+        const pending = Promise.withResolvers();
+        axios.get.mockReturnValueOnce(pending.promise);
+        await button(dialog, 'Ireland').trigger('click');
+        await nextTick();
+        expect(dialog.text()).toContain('Updating overview');
+        expect(dialog.text()).toContain('@testuser');
+        expect(button(dialog, 'Review 18').element.disabled).toBe(true);
+        await button(dialog, '@testuser').trigger('click');
+        expect(replaceRoute).not.toHaveBeenCalled();
+        pending.resolve({
+            data: { ...overview, total: 3, locations: [{ id: null, name: null, people: 1, total: 3 }] },
+        });
+        await flushPromises();
+        await button(dialog, 'Unknown state').trigger('click');
+        await flushPromises();
+        expect(replaceRoute).toHaveBeenCalledWith({ query: { country_id: '1', missing_location: 'state' } });
+    });
+
+    it('keeps country, dates and user when the dashboard selection is already gone', async () => {
+        const query = { country_id: '1', date_from: '2026-12-10', date_to: '2026-12-18' };
+        useRoute.mockReturnValue({ query });
+        const view = await queue();
+        const dialog = await openOverview(view);
+        axios.get.mockResolvedValueOnce({ data: overview });
+        await button(dialog, 'Current queue').trigger('click');
+        await flushPromises();
+        axios.get.mockClear().mockResolvedValueOnce(emptyQueue());
+        await button(dialog, '@testuser').trigger('click');
+        await flushPromises();
+        expect(axios.get).toHaveBeenCalledTimes(1);
+        expect(replaceRoute).toHaveBeenCalledExactlyOnceWith({ query: { ...query, user_id: '45' } });
+        expect(view.text()).toContain('No photos match this selection');
+        axios.get.mockResolvedValueOnce({ data: overview });
+        await button(view, 'Back to dashboard').trigger('click');
+        await flushPromises();
+        expect(view.get('dialog').element.open).toBe(true);
+        await key('Escape');
+    });
+
+    it('allows browsing but blocks review actions during bulk approval', async () => {
+        useUserStore().hasRole = (role) => role === 'superadmin';
+        useRoute.mockReturnValue({ query: { user_id: '45' } });
+        const run = { id: 8, admin_id: 42, user_id: 45, state: 'running', total: 10, approved: 2, skipped: 0 };
+        axios.get.mockResolvedValueOnce({ data: { ...response().data, approval_run: run } });
+        const view = await queue();
+        const dialog = await openOverview(view);
+        expect(dialog.text()).toContain('You can browse');
+        for (const label of ['Review 18', '1–6 days', '@testuser'])
+            expect(button(dialog, label).element.disabled).toBe(true);
+        expect(button(dialog, 'Ireland').element.disabled).toBe(false);
+        await key('Escape');
+        expect(replaceRoute).not.toHaveBeenCalled();
+        expect(useAdminStore().approvalRun.state).toBe('running');
+    });
+
+    it('keeps the dashboard open and updates the snapshot when a bulk run empties the user queue', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            useUserStore().hasRole = (role) => role === 'superadmin';
+            useRoute.mockReturnValue({ query: { user_id: '45' } });
+            const run = { id: 8, admin_id: 42, user_id: 45, state: 'running', total: 10, approved: 2, skipped: 0 };
+            const complete = { ...run, state: 'completed', approved: 10, mail_status: 'accepted' };
+            axios.get.mockResolvedValueOnce({ data: { ...response().data, approval_run: run } });
+            const view = await queue();
+            const dialog = await openOverview(view);
+            axios.get.mockImplementation(async (url, config) => {
+                if (url.endsWith('photo-approvals/8')) return { data: complete };
+                if (url === endpoint) return { data: { ...overview, total: 8, total_pending: 8 } };
+                if (url === '/api/admin/photos')
+                    return config.params.user_id
+                        ? { data: { ...emptyQueue().data, approval_run: complete } }
+                        : response();
+                return { data: {} };
+            });
+            await vi.advanceTimersByTimeAsync(5000);
+            await flushPromises();
+            expect(useAdminStore().filters.user_id).toBeNull();
+            expect(view.get('dialog').element.open).toBe(true);
+            expect(button(dialog, 'Review 8').element.disabled).toBe(false);
+            expect(view.get(trigger).text()).toContain('8');
+            await key('Escape');
+            expect(view.text()).toContain('10 approved');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('intersects the server age range with current filters and protects unapplied edits', async () => {
