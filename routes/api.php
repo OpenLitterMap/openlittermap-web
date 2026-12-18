@@ -3,6 +3,7 @@
 use App\Http\Controllers\Achievements\AchievementsController;
 use App\Http\Controllers\Admin\AdminImpersonateController;
 use App\Http\Controllers\Admin\AdminQueueController;
+use App\Http\Controllers\Admin\AdminReviewOverviewController;
 use App\Http\Controllers\Admin\PhotoApprovalController;
 use App\Http\Controllers\Admin\AdminResetTagsController;
 use App\Http\Controllers\Admin\AdminStatsController;
@@ -373,9 +374,11 @@ Route::post('/littercoin/merchants', BecomeAMerchantController::class);
 
 Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function () {
     Route::get('/photos', AdminQueueController::class);
+    Route::get('/review-overview', AdminReviewOverviewController::class);
     Route::get('/find-photo-by-id', FindPhotoByIdController::class);
     Route::get('/get-next-image-to-verify', GetNextImageToVerifyController::class);
     Route::get('/get-countries-with-photos', [AdminController::class, 'getCountriesWithPhotos']);
+    Route::get('/get-states-with-photos', [AdminController::class, 'getStatesWithPhotos']);
     Route::get('/go-back-one', GoBackOnePhotoController::class);
     Route::post('/verify', [AdminController::class, 'verify']);
     Route::post('/verify-tags-as-correct', VerifyImageWithTagsController::class);

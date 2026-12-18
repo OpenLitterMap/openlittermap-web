@@ -42,11 +42,15 @@
             Retry email
         </button>
         <button
+            v-if="!store.filters.user_id"
             class="text-sky-300 underline"
-            :disabled="working || store.loading || store.submitting"
-            @click="$emit('clear')"
+            :disabled="working"
+            @click="$emit('dismiss')"
         >
-            Clear filters
+            Dismiss
+        </button>
+        <button v-else class="text-sky-300 underline" :disabled="working || busy" @click="$emit('clear')">
+            Clear all filters
         </button>
     </div>
 
@@ -75,7 +79,7 @@
                     >{{ preview.total.toLocaleString() }} pending public
                     {{ preview.total === 1 ? 'photo' : 'photos' }}</strong
                 >
-                across every page, country and date. Photos that change before approval will be skipped.
+                across every page, country, state and date. Photos that change before approval will be skipped.
             </p>
             <p v-if="!preview.was_trusted">
                 Trust starts with the first approval. Future eligible tags will be approved automatically. Removing
@@ -110,8 +114,13 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useToast } from 'vue-toastification';
 import { useAdminStore } from '@stores/admin.js';
 
-const props = defineProps({ userId: Number, photo: Object, disabled: Boolean });
-const emit = defineEmits(['busy', 'clear']);
+const props = defineProps({
+    busy: Boolean,
+    userId: Number,
+    photo: Object,
+    disabled: Boolean,
+});
+const emit = defineEmits(['busy', 'clear', 'completed', 'dismiss']);
 const store = useAdminStore();
 const toast = useToast();
 const dialog = ref(null);
@@ -132,8 +141,16 @@ let timer;
 let polling = false;
 const reviewer = store.reviewerId;
 const current = () =>
-    !disposed && reviewer === store.reviewerId && !store.queueLock && Number(store.filters.user_id) === props.userId;
-const refresh = () => Promise.all([store.fetchPhotos(store.photos.current_page), store.fetchCountries()]);
+    !disposed &&
+    reviewer === store.reviewerId &&
+    !store.queueLock &&
+    (Number(store.filters.user_id) === props.userId || (!store.filters.user_id && run.value?.state === 'completed'));
+
+async function refresh(completed = false) {
+    const loaded = store.fetchPhotos(store.photos.current_page);
+    store.refreshLocations();
+    if ((await loaded) && completed && current()) emit('completed');
+}
 
 function cancel() {
     if (working.value) return;
@@ -151,6 +168,7 @@ function finish() {
 
 async function submit(action) {
     if (working.value || !current() || (action !== 'retry-mail' && props.disabled)) return;
+    if (action !== 'retry-mail' && Number(store.filters.user_id) !== props.userId) return;
     const photo = props.photo;
     const id = action === 'confirm' ? preview.value?.id : run.value?.id;
     const path = action === 'preview' ? action : `${id}/${action}`;
@@ -179,7 +197,7 @@ async function submit(action) {
             }
         } else {
             store.approvalRun = data;
-            if (data.state === 'completed' && action !== 'retry-mail') await refresh();
+            if (data.state === 'completed' && action !== 'retry-mail') await refresh(true);
         }
     } catch (error) {
         if (!current()) return;
@@ -207,7 +225,7 @@ function schedulePoll() {
             if (document.hidden || !current() || previous !== run.value) return;
             pollError.value = false;
             store.approvalRun = data;
-            if (previous.state === 'running' && data.state !== 'running') await refresh();
+            if (previous.state === 'running' && data.state !== 'running') await refresh(data.state === 'completed');
         } catch (error) {
             if (!current() || previous !== run.value) return;
             if ([403, 404].includes(error.response?.status)) {

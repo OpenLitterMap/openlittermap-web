@@ -94,13 +94,27 @@ Tagged community photos can remain at `UNVERIFIED` until approval. School photos
 
 ### 1. Photo review queue
 
-At `/admin/queue`, use the toolbar to filter by country, photo ID, user ID or UTC dates. The queue uses `Photo::awaitingAdminReview()` ordered by creation time and ID. The photo ID opens the map in another tab. The contributor panel above the tag editor shows their full backlog across all filters.
+At `/admin/queue`, use the toolbar to filter by country, state or region, photo ID, user ID and inclusive UTC dates. The queue uses `Photo::awaitingAdminReview()` ordered by creation time and ID. The photo ID opens the map in another tab. The contributor panel above the tag editor shows their full backlog across all filters.
+
+Select **Country** to load **State / region**, then **Apply** to start at the first matching photo. Location counts cover the full pending backlog for each location. **All states** also includes photos with missing or mismatched states. Changing country clears the draft state. An empty selection stays visible with zero pending, even after reload.
+
+**Review this user** applies the photo owner immediately while preserving the other applied filters. The toolbar’s User chip removes just that person. Both actions replace the draft User ID and leave other form edits untouched. Selecting the same user again keeps your place. **Clear all filters** resets the entire selection. The URL keeps all six applied filters so reloading opens page one of the same selection. Save photo edits before reloading.
+
+After approval, saving and approving, resetting tags, deleting a photo or finishing a bulk review, the queue checks for remaining matches. When the contributor has none left in the current selection, the queue removes User and loads the oldest photo matching the other filters. A completed bulk review keeps its status and email controls until dismissed or the selection changes. If you open a user link or apply a User filter and the lookup succeeds with no matches, the queue clears all filters, updates the URL and loads the oldest pending photo overall. An empty global queue stays empty. Failed requests, invalid filters and running or paused bulk reviews keep the original selection.
 
 The toolbar opens filters on demand. The photo fits the remaining height alongside a separately scrolling tag list. The queue loads the tag catalogue, country counts and first page together. Tag search preserves the category and object type for matches with the same name. The editor limits new quantities to 100. Focusing an older, larger quantity and leaving it unchanged preserves the original value.
 
 Approve, save, delete and reset include the selected photo’s `revision`. A changed revision keeps the draft for comparison and blocks submission. When the server returns 409 with `code: "photo_left_queue"`, the queue warns the reviewer and discards only that photo’s draft. A page change alone preserves drafts. Save or discard any remaining drafts for the contributor before bulk approval.
 
 Reset removes the tags, reverses processed metrics and clears the summary, result string, XP, tag and brand counts. It returns the photo to the untagged queue.
+
+### Pending review dashboard
+
+Click the **pending** count in the queue toolbar to open the full-screen overview. **All pending** shows every eligible photo. **Current queue** applies the queue’s saved filters. The dashboard loads on demand and Refresh requests a new snapshot.
+
+Select an upload age, contributor or state to start reviewing the matching photos. Choose a country to explore its states or use the green review button for the whole selection. Dates are UTC upload dates. The contributor table groups people by their full backlog even within a filtered view. The ranked list shows up to ten contributors by matching photos. Unknown locations stay in totals.
+
+Escape or Close returns to the same photo and draft. Review shortcuts are suspended inside the dashboard. Starting a new selection replaces applied filters and asks before discarding unapplied filter edits. Photo drafts stay in memory.
 
 ### Contributor approval
 
@@ -234,11 +248,13 @@ All under `admin` middleware (checks `hasRole('admin')` or `hasRole('superadmin'
 
 | Method | Route | Action | Controller | Auth |
 |--------|-------|--------|------------|------|
+| GET | `/api/admin/review-overview` | Pending review dashboard | `AdminReviewOverviewController` | admin |
 | GET | `/api/admin/photos` | Paginated queue with filters | `AdminQueueController` | admin |
 | POST | `/api/admin/verify` | Approve photo | `AdminController@verify` | admin |
 | POST | `/api/admin/destroy` | Delete photo | `AdminController@destroy` | admin |
 | POST | `/api/admin/contentsupdatedelete` | Edit tags + approve | `AdminController@updateDelete` | admin |
 | GET | `/api/admin/get-countries-with-photos` | Countries with pending counts | `AdminController@getCountriesWithPhotos` | admin |
+| GET | `/api/admin/get-states-with-photos` | States with pending counts for a country | `AdminController@getStatesWithPhotos` | admin |
 
 ### Phase 3 routes (IMPLEMENTED)
 

@@ -10,7 +10,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 ## Key Files
 
 ### Backend — Photo Review (Phase 1–2)
-- `app/Http/Controllers/AdminController.php` — 4 methods: verify, destroy, updateDelete, getCountriesWithPhotos
+- `app/Http/Controllers/AdminController.php` — verify, destroy, updateDelete, getCountriesWithPhotos, getStatesWithPhotos
 - `app/Http/Controllers/Admin/AdminQueueController.php` — Paginated queue endpoint with filters + tag transform (`GET /api/admin/photos`)
 - `app/Http/Controllers/Admin/AdminResetTagsController.php` — Reset tags on a photo: reverse metrics, delete PhotoTags, reset state to unverified
 - `app/Http/Middleware/IsAdmin.php` — checks `hasRole('admin')` or `hasRole('superadmin')` on web guard
@@ -26,11 +26,11 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 - `app/Mail/SchoolManagerInvite.php` — Queued email sent when `school_manager` role is granted via `toggleSchoolManager()`
 
 ### Frontend
-- `resources/js/stores/admin.js` — Pinia store: fetchPhotos, fetchCountries, approvePhoto, deletePhoto, updateTagsAndApprove, fetchUsers, fetchStats, toggleTrust, approveAllForUser, updateUsername
+- `resources/js/stores/admin.js` — Pinia store: fetchPhotos, refreshLocations, fetchCountries, fetchStates, approvePhoto, deletePhoto, updateTagsAndApprove, fetchUsers, fetchStats, toggleTrust, approveAllForUser, updateUsername
 - `resources/js/views/Admin/AdminQueue.vue` — Single-screen review with a toolbar, fitted photo, map link and scrollable tag editor
 - `resources/js/views/Admin/AdminUsers.vue` — User management page (stats cards, search, filters, table)
 - `resources/js/views/Admin/components/AdminQueueHeader.vue` — Header bar with pending count, navigation, action buttons
-- `resources/js/views/Admin/components/AdminQueueFilters.vue` — Filter popover for country, photo ID, user ID and inclusive UTC dates
+- `resources/js/views/Admin/components/AdminQueueFilters.vue` — Filter popover for country, dependent state, photo ID, user ID and inclusive UTC dates
 - `resources/js/views/Admin/components/ContributorApproval.vue` — Superadmin preview, confirmation, progress and email status
 - `resources/js/composables/useReviewDrafts.js` — Per-photo drafts, revision conflicts and submission guards
 - `resources/js/views/Admin/components/UserRow.vue` — Table row: trust toggle, approve all, username editor (superadmin gated)
@@ -65,8 +65,11 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 
 ### Queue and single-photo review
 
-- Use `Photo::awaitingAdminReview()` for the queue, country and contributor counts. Order by `created_at`, then `id`. Apply the end date as an exclusive bound at the following midnight.
+- Use `Photo::awaitingAdminReview()` for the queue, country, state and contributor counts. Order by `created_at`, then `id`. Apply the end date as an exclusive bound at the following midnight.
 - `AdminQueueController` returns the reviewer ID, photo coordinates, full contributor backlog count, hydrated tags and a revision. Superadmins filtering by contributor also get the latest confirmed `approval_run`.
+- `AdminReviewFilters` validates the six queue filters, applies them before pagination and returns `filter_context` labels on empty pages. The state must belong to the selected country.
+- Keep `filters` (applied, reflected in the URL) separate from `filterForm` (draft). Review this user and Remove user filter only change User. Recheck location options on reopening Filters, two-factor recovery and bulk refresh.
+- After a review empties the filtered contributor queue, remove only User and fetch page one. Keep completed run status separate from approval eligibility. A successful empty User lookup clears all filters and opens the global queue once. Preserve filters on errors and during running or paused reviews.
 - Pass the original revision on approve, edit, reset and delete. Use `ReviewTags::lockForAdmin()` inside the write transaction. Refresh after 409 and keep the draft unless the response code is `photo_left_queue`. Never infer removal from pagination.
 - Validate a full replacement with `ReviewTagReplacement` before deleting any tags. Regenerate the summary and approve inside one transaction. See `AdminController::updateDelete()`.
 - Delete reverses processed metrics under lock before soft deletion. Reset also clears derived tag counts and the result string.
@@ -142,6 +145,11 @@ All under `/api/admin/` prefix with `admin` middleware:
 | POST | `/api/admin/contentsupdatedelete` | `AdminController@updateDelete` |
 | POST | `/api/admin/reset-tags` | `AdminResetTagsController` (reset to unverified) |
 | GET | `/api/admin/get-countries-with-photos` | `AdminController@getCountriesWithPhotos` |
+| GET | `/api/admin/get-states-with-photos` | `AdminController@getStatesWithPhotos` |
+
+### Pending review dashboard
+
+`GET /api/admin/review-overview` uses admin middleware and `AdminReviewFilters`. `ReviewOverview.vue` opens from the pending count. Keep the queue mounted and shortcuts suspended. Use the server’s UTC age bounds, global contributor bands and filtered match totals. Browsing changes no applied filters until the reviewer opens a selection.
 
 ### Dashboard stats (admin + superadmin)
 
@@ -216,7 +224,7 @@ All under `/api/admin/` prefix with `admin` middleware:
 
 ## Phase Status
 
-- **Phase 1:** COMPLETE — 4 AdminController methods, 4 deprecated controllers retired (410), AdminResetTagsController v5-fixed
+- **Phase 1:** COMPLETE — 4 deprecated controllers retired (410), AdminResetTagsController v5-fixed
 - **Phase 2:** COMPLETE — Queue endpoint (`AdminQueueController`) + Queue UI (`AdminQueue.vue` with filters, tag editing, approve/edit/delete). Reuses existing tagging components.
 - **Phase 3:** COMPLETE — User management (`AdminUsersController`: list/search/filter, trust toggle, approve-all, username moderation, school manager toggle + invite email), dashboard stats (`AdminStatsController`), username flagging system.
 - **Bbox pipeline:** RETIRED — `BoundingBoxController` returns 410 Gone on all 5 endpoints (`/api/bbox/*`). Was entirely v4 with broken `TagsVerifiedByAdmin` signature. Routes left wired for clean 410 responses.

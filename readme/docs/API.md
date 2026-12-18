@@ -2462,7 +2462,8 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `country_id` | int | Filter by country |
+| `country_id` | int | Existing country, required with `state_id` |
+| `state_id` | int | Existing state belonging to that country |
 | `user_id` | int | Filter by uploader |
 | `photo_id` | int | Find specific photo |
 | `date_from` | date | First creation date, inclusive (YYYY-MM-DD, UTC) |
@@ -2476,6 +2477,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
   "success": true,
   "reviewer_id": 7,
   "approval_run": null,
+  "filter_context": {"country": null, "state": null, "user": null},
   "photos": {
     "data": [
       {
@@ -2518,7 +2520,9 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 }
 ```
 
-The queue uses `Photo::awaitingAdminReview()` and sorts by creation time, then ID, oldest first. The end date includes the entire day up to the next UTC midnight. Invalid dates return 422.
+The queue uses `Photo::awaitingAdminReview()` and sorts by creation time, then ID, oldest first. The end date includes the entire day up to the next UTC midnight. Invalid or reversed dates, nonpositive IDs, unknown locations and incompatible country/state pairs return 422.
+
+`filter_context` resolves the selected country `{id, country}`, state `{id, state}` and user `{id, username}` independently of the current page. Absent selections and missing users return null for their respective keys. The filtered total is `photos.total`. Global and contributor pending counts ignore all filters.
 
 `photos.total` counts filtered results. `stats.total_pending` counts the whole queue. Each `user_pending` counts that contributor’s eligible backlog across all filters. For a superadmin filtering by `user_id`, `approval_run` contains the latest confirmed review if one exists, even on an empty page.
 
@@ -2620,11 +2624,27 @@ Reverses metrics and deletes PhotoTags. Clears the summary and result string and
 
 ---
 
+### GET /api/admin/review-overview — Pending review dashboard
+
+Admin or superadmin with the same six optional filters and validation as `GET /api/admin/photos`. The unpaginated snapshot covers every eligible match. The response is private and uncached.
+
+| Field | Meaning |
+| --- | --- |
+| `as_of`, `total_pending`, `total`, `people`, `oldest` | UTC snapshot time, global photo count, matching photos, distinct matching contributors and oldest matching upload or null |
+| `ages`, `undated` | Five ordered groups with `date_from`, `date_to` and `total` for today, 1–6, 7–29, 30–89 and 90+ UTC days. The oldest group has a null lower bound. Count uploads outside those intervals separately. |
+| `bands` | Nonempty groups with `minimum` (1, 2, 11, 101), `people` and matching `total`. Membership uses global pending photos per contributor. |
+| `contributors` | Up to ten rows with `id`, `username`, `total` and `oldest`, ordered by matching count descending then ID |
+| `locations` | Countries, or states if a country is selected. Each has `id`, `name`, `people` and `total`. Unresolved or mismatched locations have null IDs. |
+
+---
+
 ### GET /api/admin/get-countries-with-photos — Countries with Pending
 
-**Auth:** Admin middleware
+Admin access required. Returns country records `{id, country, total}` keyed by ID. An empty collection serializes as `[]`.
 
-**Response (200):** Array of `{id, country, total}` — countries with pending public photos.
+### GET /api/admin/get-states-with-photos — States with Pending
+
+Admin access required. Supply `country_id` as a positive integer. Missing, invalid or unknown countries return 422. Returns an alphabetical array of `{id, state, total}` or `[]`. Counts include all eligible photos in that country with a matching state, independent of other filters. Country totals also include photos without a valid state.
 
 ---
 

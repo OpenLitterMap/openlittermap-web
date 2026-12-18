@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Photo;
 use App\Models\PhotoApprovalRun;
+use App\Services\Admin\AdminReviewFilters;
 use App\Services\Tags\ReviewTags;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,24 +14,15 @@ class AdminQueueController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        $request->validate([
-            'date_from' => 'nullable|date_format:Y-m-d',
-            'date_to' => 'nullable|date_format:Y-m-d',
-        ]);
+        $filters = AdminReviewFilters::fromRequest($request);
         $perPage = min((int) ($request->per_page ?? 20), 50);
 
-        $query = Photo::query()
-            ->awaitingAdminReview()
+        $query = $filters->apply(Photo::query()->awaitingAdminReview())
             ->with([
                 'user:id,name,username,verification_required',
                 'countryRelation:id,country,shortcode',
                 ...ReviewTags::RELATIONS,
             ])
-            ->when($request->country_id, fn ($q) => $q->where('country_id', $request->country_id))
-            ->when($request->user_id, fn ($q) => $q->where('user_id', $request->user_id))
-            ->when($request->photo_id, fn ($q) => $q->where('id', $request->photo_id))
-            ->when($request->date_from, fn ($q) => $q->where('created_at', '>=', $request->date_from))
-            ->when($request->date_to, fn ($q) => $q->where('created_at', '<', CarbonImmutable::parse($request->date_to)->addDay()))
             ->orderBy('created_at')
             ->orderBy('id');
 
@@ -91,6 +82,7 @@ class AdminQueueController extends Controller
             'approval_run' => $run?->status(),
             'success' => true,
             'reviewer_id' => $request->user()->id,
+            'filter_context' => $filters->context(),
             'photos' => $photos,
             'stats' => [
                 'total_pending' => $totalPending,

@@ -37,6 +37,12 @@ tags[3].object = { id: 6, key: 'cigarette' };
 tags[3].category_litter_object_id = 11;
 tags[3].category = { id: 5, key: 'smoking' };
 const requests = [];
+const photoQueries = [];
+let nextContributor = null;
+const ireland = { id: 1, country: 'Ireland' };
+const cork = { id: 7, state: 'Cork' };
+const countriesUrl = '/api/admin/get-countries-with-photos';
+const statesUrl = '/api/admin/get-states-with-photos';
 const approvalUrl = '/api/admin/users/2/photo-approvals';
 const preview = {
     id: 21,
@@ -53,8 +59,58 @@ const api = {
     [approvalUrl + '/preview']: preview,
     [approvalUrl + '/21/confirm']: { ...preview, state: 'running', approved: 98, skipped: 2, mail_status: 'pending' },
     [approvalUrl + '/21']: complete,
+    [countriesUrl]: { 1: { ...ireland, total: 1 } },
+    [statesUrl]: [{ ...cork, total: 1 }],
     '/check-auth': { success: true },
     '/api/user/profile/refresh': { user, stats: { xp: 0 } },
+    '/api/admin/review-overview': {
+        as_of: '2026-12-18T14:32:00+00:00',
+        total_pending: 13858,
+        total: 13858,
+        people: 824,
+        oldest: '2020-03-12',
+        ages: [342, 1216, 2300, 3000, 7000].map((total) => ({ total })),
+        bands: [
+            [1, 396, 396],
+            [2, 299, 1410],
+            [11, 109, 4002],
+            [101, 20, 8050],
+        ].map(([minimum, people, total]) => ({ minimum, people, total })),
+        contributors: [
+            'alex',
+            'river',
+            'blueharbour',
+            'seaside',
+            'amber',
+            'liffey',
+            'robin',
+            'oak',
+            'lane',
+            'tide',
+        ].map((username, i) => ({
+            id: 42 + i,
+            username,
+            total: 612 - i * 28,
+            oldest: 2020 + Math.floor(i / 2) + '-03-12',
+        })),
+        locations: [
+            'Ireland',
+            'United Kingdom',
+            'France',
+            'Germany',
+            'United States',
+            'Netherlands',
+            'Italy',
+            'Canada',
+            'Spain',
+            'Australia',
+        ].map((name, i) => ({
+            name,
+            id: i + 1,
+            total: [4150, 2840, 1960, 1340, 1100, 850, 655, 520, 280, 163][i],
+            people: [308, 190, 154, 106, 82, 72, 49, 38, 28, 21][i],
+        })),
+    },
     '/api/admin/photos': {
         success: true,
         reviewer_id: 1,
@@ -78,7 +134,21 @@ const api = {
 };
 
 const server = createServer((req, res) => {
-    const path = new URL(req.url, 'http://localhost').pathname;
+    const { pathname: path, searchParams } = new URL(req.url, 'http://localhost');
+    if (path === '/api/admin/photos') {
+        const query = Object.fromEntries(searchParams);
+        photoQueries.push(query);
+        api[path].filter_context = {
+            country: query.country_id === '1' ? ireland : null,
+            state: query.state_id === '7' ? cork : null,
+            user: query.user_id === '2' ? { id: 2, username: photo.user.username } : null,
+        };
+    }
+    if (path === '/api/admin/review-overview' && searchParams.get('country_id') === '1') {
+        res.setHeader('Content-Type', 'application/json');
+        return res.end(JSON.stringify({ ...api[path], locations: [{ id: 7, name: 'Cork', total: 1, people: 1 }] }));
+    }
+    if (path === statesUrl) assert.equal(searchParams.get('country_id'), '1');
     requests.push(path);
     if (path === '/admin/queue' || path === '/global') {
         res.setHeader('Content-Type', 'text/html');
@@ -110,6 +180,15 @@ const server = createServer((req, res) => {
         );
     }
     res.setHeader('Content-Type', 'application/json');
+    if (path === '/api/admin/photos' && nextContributor && !searchParams.has('user_id')) {
+        return res.end(
+            JSON.stringify({
+                ...api[path],
+                approval_run: null,
+                photos: { ...api[path].photos, data: [nextContributor], total: 1, from: 1 },
+            })
+        );
+    }
     res.end(JSON.stringify(api[path] ?? {}));
 });
 
@@ -154,6 +233,26 @@ try {
             assert.ok(state.fourFit);
         }
     }
+    const trigger = '[aria-haspopup="dialog"]';
+    await page.click(trigger);
+    await page.waitForSelector('dialog[open] table');
+    for (const key of ['a', 'd', 'e', 'ArrowRight']) await page.keyboard.press(key);
+    assert.ok(
+        await page.$eval(
+            'dialog[open]',
+            (el) => el.scrollWidth <= el.clientWidth && el.contains(document.activeElement)
+        )
+    );
+    if (process.env.QUEUE_SCREENSHOT) {
+        const viewport = page.viewport();
+        await page.setViewport({ width: 1240, height: 1100, deviceScaleFactor: 1 });
+        await page.screenshot({ path: process.env.QUEUE_SCREENSHOT + '-dashboard.png' });
+        await page.setViewport(viewport);
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((selector) => document.activeElement === document.querySelector(selector), {}, trigger);
+    assert.ok(!requests.includes('/api/admin/verify') && !requests.includes('/api/admin/destroy'));
+    assert.equal(photoQueries.length, 1);
     const openingPhoto = api['/api/admin/photos'].photos.data[0];
     const originalUrl = page.url();
     const checkFit = async () => {
@@ -283,8 +382,87 @@ try {
         { timeout: 10000 }
     );
     assert.equal(requests.filter((path) => path === approvalUrl + '/21/confirm').length, 1);
-    await page.reload();
+    await page.waitForFunction(() => !location.search);
+    assert.deepEqual(photoQueries.at(-1), { page: '1', per_page: '20' });
+    // The original contributor link still opens their completed review.
+    await page.goto(originalUrl);
     await page.waitForFunction(() => document.body.innerText.includes('Email accepted'));
+    const queue = api['/api/admin/photos'];
+    queue.approval_run = null;
+    Object.assign(queue.photos, { data: [{ ...openingPhoto, country_relation: ireland, user_pending: 1 }], total: 1 });
+    await page.goto(originalUrl.split('?')[0]);
+    await page.waitForSelector('.contributor');
+    await clickButton('Filters');
+    await page.waitForSelector('#filter-country_id option[value="1"]');
+    await page.select('#filter-country_id', '1');
+    await page.waitForSelector('#filter-state_id option[value="7"]');
+    await page.select('#filter-state_id', '7');
+    await clickButton('Apply');
+    const selectContributor = async () => {
+        await page.waitForSelector('.contributor');
+        await page.click('.contributor');
+        await clickButton('Review this user');
+        await page.waitForSelector('[aria-label="Remove user filter"]:not(:disabled)');
+        await page.waitForFunction(() => location.search.includes('user_id=2'));
+    };
+    await selectContributor();
+    const beforeReload = photoQueries.length;
+    await page.reload();
+    await page.waitForSelector('.contributor');
+    const locationQuery = { country_id: '1', state_id: '7', page: '1', per_page: '20' };
+    assert.deepEqual(photoQueries.slice(beforeReload), [{ ...locationQuery, user_id: '2' }]);
+    await page.click('[aria-label="Remove user filter"]');
+    await page.waitForSelector('.contributor');
+    assert.deepEqual(photoQueries.at(-1), locationQuery);
+    await selectContributor();
+
+    api['/api/admin/verify'] = { success: true, approved: true };
+    api[countriesUrl] = {};
+    api[statesUrl] = [];
+    Object.assign(queue.photos, { data: [], total: 0 });
+    const emptyUserLink = new URL('/admin/queue?user_id=8691', page.url()).href;
+    nextContributor = {
+        ...openingPhoto,
+        id: 725,
+        user_id: 3,
+        user: { id: 3, name: 'Next Contributor' },
+        country_relation: ireland,
+    };
+    await clickButton('Approve photo');
+    await page.waitForFunction(
+        () => document.body.innerText.includes('Next Contributor') && !location.search.includes('user_id')
+    );
+    assert.deepEqual(photoQueries.at(-1), locationQuery);
+    assert.equal(await page.$('[aria-label="Remove user filter"]'), null);
+    const beforeEmptyLink = photoQueries.length;
+    await page.goto(emptyUserLink);
+    await page.waitForFunction(() => document.body.innerText.includes('Next Contributor') && !location.search);
+    assert.deepEqual(photoQueries.slice(beforeEmptyLink), [
+        { user_id: '8691', page: '1', per_page: '20' },
+        { page: '1', per_page: '20' },
+    ]);
+    assert.equal(await page.$('[aria-label="Remove user filter"]'), null);
+    nextContributor = null;
+    await page.goto(new URL('/admin/queue?country_id=1&state_id=7', page.url()).href);
+    await page.waitForFunction(() => document.body.innerText.includes('No pending photos'));
+    await clickButton('Filters');
+    await page.waitForFunction(() =>
+        ['Ireland (0)', 'Cork (0)'].every(
+            (name, i) => document.querySelectorAll('form select')[i]?.selectedOptions[0]?.textContent.trim() === name
+        )
+    );
+    await clickButton('Clear all filters');
+    await page.waitForFunction(() => !location.search);
+    assert.deepEqual(photoQueries.at(-1), { page: '1', per_page: '20' });
+    await page.click(trigger);
+    await page.waitForSelector('dialog[open] table');
+    await clickButton('Ireland');
+    await page.waitForFunction(() => document.querySelector('dialog')?.textContent.includes('Cork'));
+    await clickButton('Cork');
+    await page.waitForFunction(() => location.search.includes('state_id=7'));
+    assert.deepEqual(photoQueries.at(-1), locationQuery);
+    console.log('Dashboard focus, keyboard isolation and state selection passed');
+    console.log('State and user filtering, reload, removal and empty locations passed');
     console.log('Queue layout, map popup, drafts, scrolling, bulk confirmation, progress and reload passed');
 } catch (error) {
     console.error(requests.filter((path) => !path.startsWith('/build/')).slice(-22));

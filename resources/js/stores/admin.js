@@ -1,3 +1,4 @@
+import { emptyFilters } from './adminQueueFilters';
 import { defineStore } from 'pinia';
 import { useToast } from 'vue-toastification';
 
@@ -9,6 +10,8 @@ let generation = 0;
 // Only the latest request for each list may touch the store.
 let usersRequest = 0;
 let photosRequest = 0;
+let countriesRequest = 0;
+let statesRequest = 0;
 
 const emptyPage = () => ({ data: [], current_page: 1, last_page: 1, total: 0 });
 
@@ -60,13 +63,13 @@ export const useAdminStore = defineStore('admin', {
             users_with_pending: 0,
         },
         countries: {},
-        filters: {
-            country_id: null,
-            user_id: null,
-            photo_id: null,
-            date_from: null,
-            date_to: null,
-        },
+        countriesStatus: 'idle',
+        states: [],
+        statesStatus: 'idle',
+        filterContext: {},
+        filterError: '',
+        filters: emptyFilters(),
+        filterForm: emptyFilters(),
         loading: false,
         submitting: false,
 
@@ -84,9 +87,19 @@ export const useAdminStore = defineStore('admin', {
     },
 
     actions: {
+        setFilterError(message) {
+            photosRequest++;
+            this.loading = false;
+            this.photos = emptyPage();
+            this.approvalRun = null;
+            this.filterContext = {};
+            this.filterError = message;
+        },
+
         async fetchPhotos(page = 1) {
             const request = ++photosRequest;
             this.photosError = false;
+            this.filterError = '';
             this.loading = true;
 
             try {
@@ -103,8 +116,12 @@ export const useAdminStore = defineStore('admin', {
                 if (page > data.photos.last_page && data.photos.last_page > 0) {
                     return this.fetchPhotos(data.photos.last_page);
                 }
+                this.filterContext = data.filter_context ?? {};
                 this.reviewerId = data.reviewer_id;
-                this.approvalRun = data.approval_run ?? null;
+                // Keep the completion banner while paging after automatic continuation.
+                if (this.filters.user_id || this.approvalRun?.state !== 'completed') {
+                    this.approvalRun = data.approval_run ?? null;
+                }
                 this.photos = data.photos;
                 this.queueLock = null;
                 Object.assign(this.stats, data.stats);
@@ -112,6 +129,10 @@ export const useAdminStore = defineStore('admin', {
             } catch (e) {
                 // Photos from the previous filters must not stay on screen, where they can be acted on.
                 if (request === photosRequest) {
+                    if (e.response?.status === 422) {
+                        this.setFilterError(e.response.data?.message || 'Invalid queue filters.');
+                        return false;
+                    }
                     console.error('fetchPhotos', e);
                     this.photos = { ...emptyPage(), current_page: page };
                     this.photosError = true;
@@ -124,16 +145,39 @@ export const useAdminStore = defineStore('admin', {
             }
         },
 
-        async fetchCountries() {
-            try {
-                const startedIn = generation;
-                const { data } = await axios.get('/api/admin/get-countries-with-photos');
+        refreshLocations(changedCountry = false) {
+            return Promise.all([this.fetchCountries(), this.fetchStates(changedCountry)]);
+        },
 
-                if (startedIn === generation) {
-                    this.countries = data;
-                }
-            } catch (e) {
-                console.error('fetchCountries', e);
+        async fetchCountries() {
+            const request = ++countriesRequest;
+            this.countriesStatus = 'loading';
+            try {
+                const { data } = await axios.get('/api/admin/get-countries-with-photos');
+                if (request !== countriesRequest) return;
+                this.countries = { ...data };
+                this.countriesStatus = 'ready';
+            } catch {
+                if (request === countriesRequest) this.countriesStatus = 'error';
+            }
+        },
+
+        async fetchStates(changedCountry = false) {
+            const request = ++statesRequest;
+            const country = this.filterForm.country_id;
+            if (changedCountry || !country) this.states = [];
+            this.statesStatus = country ? 'loading' : 'idle';
+            if (!country) return;
+
+            try {
+                const { data } = await axios.get('/api/admin/get-states-with-photos', {
+                    params: { country_id: country },
+                });
+                if (request !== statesRequest) return;
+                this.states = data;
+                this.statesStatus = 'ready';
+            } catch {
+                if (request === statesRequest) this.statesStatus = 'error';
             }
         },
 
@@ -194,14 +238,18 @@ export const useAdminStore = defineStore('admin', {
          */
         clear(reason) {
             const challenge = reason === 'two_factor_required';
-            const { filters, photos } = this;
+            const { filters, filterForm, photos, filterError } = this;
             generation++;
             usersRequest++;
             photosRequest++;
+            countriesRequest++;
+            statesRequest++;
             this.$reset();
             this.queueLock = challenge ? 'required' : 'denied';
             if (challenge) {
                 this.filters = filters;
+                this.filterForm = filterForm;
+                this.filterError = filterError;
                 this.photos.current_page = photos.current_page;
             }
         },
@@ -209,7 +257,11 @@ export const useAdminStore = defineStore('admin', {
         async resumeQueue() {
             if (this.queueLock !== 'required') return;
             this.queueLock = null;
-            await Promise.all([this.fetchPhotos(this.photos.current_page), this.fetchCountries()]);
+            const [loaded] = await Promise.all([
+                this.filterError ? undefined : this.fetchPhotos(this.photos.current_page),
+                this.refreshLocations(),
+            ]);
+            return loaded;
         },
 
         async fetchUsers(params = {}) {
@@ -326,26 +378,6 @@ export const useAdminStore = defineStore('admin', {
             } catch (e) {
                 console.error('fetchStats', e);
             }
-        },
-
-        /**
-         * Point the queue at one user's photos. Photos from an earlier visit are dropped first,
-         * so nothing from another user can be acted on while, or if, the new list fails to load.
-         */
-        showQueueForUser(userId) {
-            this.resetFilters();
-            this.filters.user_id = userId;
-            this.photos = emptyPage();
-        },
-
-        resetFilters() {
-            this.filters = {
-                country_id: null,
-                user_id: null,
-                photo_id: null,
-                date_from: null,
-                date_to: null,
-            };
         },
     },
 });

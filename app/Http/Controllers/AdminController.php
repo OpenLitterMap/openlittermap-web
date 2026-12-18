@@ -220,4 +220,22 @@ class AdminController extends Controller
             ->get()
             ->keyBy('id');
     }
+
+    public function getStatesWithPhotos(Request $request): Collection
+    {
+        $request->validate(['country_id' => 'required|integer|min:1|exists:countries,id']);
+
+        // Only name a state if the photo and state agree on the country.
+        return Photo::query()->awaitingAdminReview()
+            ->join('states', function ($join) {
+                $join->on('states.id', '=', 'photos.state_id')
+                    ->on('states.country_id', '=', 'photos.country_id');
+            })
+            ->where('photos.country_id', $request->integer('country_id'))
+            ->groupBy('states.id', 'states.state')
+            ->orderBy('states.state')
+            ->orderBy('states.id')
+            ->selectRaw('states.id, states.state, count(*) as total')
+            ->toBase()->get();
+    }
 }

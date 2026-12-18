@@ -1,6 +1,6 @@
 <template>
     <header class="review-bar">
-        <div class="flex items-center gap-4">
+        <div class="flex min-w-0 items-center gap-2">
             <div class="relative" data-queue-popover>
                 <button
                     class="control"
@@ -15,9 +15,28 @@
                     <slot />
                 </div>
             </div>
-            <span class="text-slate-400 whitespace-nowrap">
+            <button
+                class="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-1 py-2 text-slate-300 hover:bg-slate-700 disabled:opacity-50"
+                :disabled="busy"
+                aria-haspopup="dialog"
+                title="Open pending review dashboard"
+                @click="toggle('dashboard')"
+            >
+                <ChartBarIcon class="size-4 text-amber-300" />
                 <strong class="text-amber-300 tabular-nums">{{ pendingCount.toLocaleString() }}</strong> pending
-            </span>
+            </button>
+            <button
+                v-if="userId"
+                class="flex min-w-0 items-center gap-1 rounded-full bg-sky-900 px-2 py-1 text-xs text-sky-100 hover:bg-sky-800 disabled:opacity-60"
+                :disabled="busy"
+                :title="userLabel"
+                aria-label="Remove user filter"
+                @click="$emit('remove-user')"
+            >
+                <span v-if="username" class="truncate">User · @{{ username }}</span>
+                <span class="shrink-0">{{ username ? '(#' + userId + ')' : 'User · #' + userId }}</span>
+                <span aria-hidden="true">×</span>
+            </button>
         </div>
 
         <div class="flex items-center gap-1">
@@ -104,10 +123,11 @@
 </template>
 
 <script setup>
-import { ref, nextTick } from 'vue';
+import { computed, ref, nextTick } from 'vue';
 import {
     AdjustmentsHorizontalIcon,
     ArrowPathIcon,
+    ChartBarIcon,
     CheckIcon,
     ChevronDownIcon,
     ChevronLeftIcon,
@@ -122,6 +142,8 @@ const props = defineProps({
     position: Number,
     total: Number,
     filterCount: Number,
+    userId: [Number, String],
+    username: String,
     currentPage: Number,
     lastPage: Number,
     canGoPrev: Boolean,
@@ -130,8 +152,11 @@ const props = defineProps({
     hasEdits: Boolean,
     conflict: Boolean,
 });
+const userLabel = computed(() =>
+    props.username ? 'User · @' + props.username + ' (#' + props.userId + ')' : 'User · #' + props.userId
+);
 const panel = defineModel('panel', { type: String });
-const emit = defineEmits(['navigate', 'jump', 'submit', 'discard', 'reset-tags', 'delete']);
+const emit = defineEmits(['navigate', 'jump', 'submit', 'discard', 'reset-tags', 'delete', 'remove-user']);
 const page = ref(1);
 const pageField = ref(null);
 

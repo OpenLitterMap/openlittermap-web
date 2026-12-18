@@ -14,12 +14,15 @@
             :total="adminStore.photos.total"
             :current-page="adminStore.photos.current_page"
             :last-page="adminStore.photos.last_page"
+            :user-id="adminStore.filters.user_id"
+            :username="appliedUsername"
             :filter-count="Object.keys(adminStore.activeFilters).length"
             :can-go-prev="canGoPrev"
             :can-go-next="canGoNext"
             :busy="busy"
             :has-edits="hasEdits"
             :conflict="conflict"
+            @remove-user="setUser(null)"
             @navigate="handleNavigation"
             @jump="goToPage"
             @submit="submitReview"
@@ -30,37 +33,61 @@
             <AdminQueueFilters
                 :filters="filterForm"
                 :countries="adminStore.countries"
+                :countries-status="adminStore.countriesStatus"
+                :states="adminStore.states"
+                :states-status="adminStore.statesStatus"
+                :labels="filterLabels"
+                :busy="busy"
+                @retry-countries="adminStore.fetchCountries()"
+                @retry-states="adminStore.fetchStates()"
                 @update-filter="handleFilterUpdate"
                 @apply="applyFilters"
                 @reset="resetFilters"
             />
         </AdminQueueHeader>
 
+        <ReviewOverview
+            v-if="panel === 'dashboard'"
+            :filters="adminStore.activeFilters"
+            :context="adminStore.filterContext"
+            @close="panel = ''"
+            @total="adminStore.stats.total_pending = $event"
+            @review="reviewSelection"
+        />
+
         <ContributorApproval
-            v-if="approvalUser"
-            :key="approvalUser + '-' + adminStore.reviewerId"
+            v-if="statusUser"
+            :key="statusUser + '-' + adminStore.reviewerId"
             ref="approval"
-            :user-id="approvalUser"
+            :user-id="statusUser"
             :photo="currentPhoto"
+            :busy="busy"
             :disabled="!!approvalBlock"
             @busy="approvalBusy = $event"
+            @completed="continueReview"
+            @dismiss="adminStore.approvalRun = null"
             @clear="resetFilters"
         />
 
         <div v-if="adminStore.loading" class="m-auto text-slate-400" role="status">Loading photos…</div>
+        <div v-else-if="adminStore.filterError" class="m-auto p-4 text-center" role="alert">
+            {{ adminStore.filterError }}
+            <button class="underline ml-3" :disabled="busy" @click="resetFilters">Clear all filters</button>
+        </div>
         <div v-else-if="adminStore.photosError" class="m-auto" role="alert">
             Could not load the review queue.
             <button class="underline ml-2" @click="goToPage(adminStore.photos.current_page)">Retry</button>
-            <button class="underline ml-3" @click="resetFilters">Clear filters</button>
+            <button class="underline ml-3" :disabled="busy" @click="resetFilters">Clear all filters</button>
         </div>
         <div v-else-if="!currentPhoto" class="m-auto text-center" role="status">
             <h2 class="text-xl font-semibold mb-2">No pending photos</h2>
             <button
                 v-if="Object.keys(adminStore.activeFilters).length && !activeRun"
                 class="text-sky-300 underline"
+                :disabled="busy"
                 @click="resetFilters"
             >
-                Clear filters
+                Clear all filters
             </button>
         </div>
         <div v-else class="panes grid min-h-0 flex-1" :inert="busy">
@@ -90,11 +117,16 @@
                             {{ currentPhoto.user?.username || 'No username' }} · #{{ currentPhoto.user_id }}
                         </p>
                         <p class="mt-1 text-slate-300">
-                            {{ currentPhoto.user_pending?.toLocaleString() }} pending across all filters
+                            {{ currentPhoto.user_pending?.toLocaleString() }} pending overall
                         </p>
-                        <button class="mt-3 text-sky-300 hover:underline" @click="reviewContributor">
+                        <button
+                            class="mt-3 text-sky-300 hover:underline"
+                            :disabled="busy"
+                            @click="setUser(currentPhoto.user_id)"
+                        >
                             Review this user
                         </button>
+                        <p v-if="hasOtherFilters" class="text-xs text-slate-400">Keeps your current filters</p>
                         <template
                             v-if="
                                 approvalUser === currentPhoto.user_id &&
@@ -156,9 +188,12 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useUserStore } from '@stores/user/index.js';
 import { useToast } from 'vue-toastification';
 import { useRoute, useRouter } from 'vue-router';
+import { storeToRefs } from 'pinia';
+import { emptyFilters, filterQuery, parseFilterQuery } from '@stores/adminQueueFilters';
 import { useAdminStore } from '@stores/admin.js';
 import { useTagsStore } from '@stores/tags/index.js';
 
+import ReviewOverview from './components/ReviewOverview.vue';
 import ContributorApproval from './components/ContributorApproval.vue';
 import AdminQueueHeader from './components/AdminQueueHeader.vue';
 import AdminQueueFilters from './components/AdminQueueFilters.vue';
@@ -183,16 +218,37 @@ const approvalUser = computed(() =>
 const activeRun = computed(() =>
     approvalUser.value && adminStore.approvalRun?.user_id === approvalUser.value ? adminStore.approvalRun : null
 );
+// A finished run can still report mail status after moving to the next contributor.
+const statusUser = computed(() => {
+    if (approvalUser.value) return approvalUser.value;
+    const run = adminStore.approvalRun;
+    return adminStore.reviewerId && userStore.hasRole?.('superadmin') && run?.state === 'completed'
+        ? run.user_id
+        : null;
+});
 const busy = computed(
-    () => adminStore.loading || adminStore.submitting || approvalBusy.value || activeRun.value?.state === 'running'
+    () =>
+        !!adminStore.queueLock ||
+        adminStore.loading ||
+        adminStore.submitting ||
+        approvalBusy.value ||
+        activeRun.value?.state === 'running'
 );
 const currentIndex = ref(0);
-const filterForm = ref({ ...adminStore.filters });
+const { filterForm } = storeToRefs(adminStore);
+const appliedUsername = computed(() => {
+    const user = adminStore.filterContext.user;
+    return user?.id === Number(adminStore.filters.user_id) ? user.username : null;
+});
+const hasOtherFilters = computed(() => Object.keys(adminStore.activeFilters).some((key) => key !== 'user_id'));
+const draftLabels = ref({});
+const filterLabels = computed(() => ({ ...adminStore.filterContext, ...draftLabels.value }));
 const searchKey = ref(0);
 const viewer = ref(null);
 const panel = ref('');
 
 function closeOutside(event) {
+    if (panel.value === 'dashboard') return;
     if (!event.target.closest?.('[data-queue-popover]')) panel.value = '';
 }
 
@@ -230,14 +286,14 @@ const {
     removeTag,
 } = drafts;
 
+const hasFilterEdits = computed(() =>
+    Object.keys(adminStore.filters).some(
+        (key) => String(filterForm.value[key] ?? '') !== String(adminStore.filters[key] ?? '')
+    )
+);
 const approvalBlock = computed(() => {
     if (adminStore.loading || adminStore.submitting) return 'Wait for the queue to finish updating.';
-    if (
-        Object.keys(adminStore.filters).some(
-            (key) => String(filterForm.value[key] ?? '') !== String(adminStore.filters[key] ?? '')
-        )
-    )
-        return 'Apply or reset your filter changes first.';
+    if (hasFilterEdits.value) return 'Apply or reset your filter changes first.';
     if (drafts.hasContributorEdits(approvalUser.value)) return 'Save or discard this contributor’s drafts first.';
     return '';
 });
@@ -252,13 +308,20 @@ function openApproval() {
 
 let reviewerId = adminStore.reviewerId;
 let resumePhotoId = null;
+let disposed = false;
 
 const reopenChallenge = () => {
     modalStore.showModal({ type: 'TwoFactor', title: 'Two-factor verification', action: 'required' });
 };
 
-adminStore.$onAction(({ name, args }) => {
+adminStore.$onAction(({ name, args, after }) => {
+    if (name === 'resumeQueue') {
+        after((loaded) => {
+            if (loaded) recoverEmptyLookup();
+        });
+    }
     if (name !== 'clear') return;
+    draftLabels.value = {};
     approvalBusy.value = false;
     panel.value = '';
     searchKey.value++;
@@ -266,7 +329,6 @@ adminStore.$onAction(({ name, args }) => {
         resumePhotoId ??= currentPhoto.value?.id;
     } else {
         drafts.clearDrafts();
-        filterForm.value = {};
         reviewerId = resumePhotoId = null;
         currentIndex.value = 0;
     }
@@ -316,24 +378,50 @@ watch(
     }
 );
 
-onMounted(async () => {
-    if (Number(route.query.user_id) > 0) {
-        adminStore.showQueueForUser(Number(route.query.user_id));
-    }
-
+function loadRoute(query) {
+    const selection = parseFilterQuery(query);
+    draftLabels.value = {};
+    currentIndex.value = 0;
+    adminStore.filters = selection ?? emptyFilters();
     filterForm.value = { ...adminStore.filters };
-    await Promise.all([
-        adminStore.fetchPhotos(),
-        adminStore.fetchCountries(),
-        tagsStore.objects.length === 0 ? tagsStore.GET_ALL_TAGS() : undefined,
-    ]);
+    adminStore.approvalRun = null;
+    adminStore.filterContext = {};
+    if (!selection) {
+        adminStore.fetchStates(true);
+        adminStore.setFilterError('Invalid queue link. Correct the filters or clear them to continue.');
+        return;
+    }
+    return Promise.all([fetchSelection(), adminStore.refreshLocations(true)]);
+}
 
+onMounted(async () => {
+    await Promise.all([loadRoute(route.query), tagsStore.objects.length === 0 ? tagsStore.GET_ALL_TAGS() : undefined]);
     hydrateCurrentPhoto();
+});
+
+watch(
+    () => route.query,
+    (query) => {
+        if (route.name !== 'AdminQueue' || adminStore.queueLock) return;
+        const selection = parseFilterQuery(query);
+        // Our own router.replace already started the fetch. Keep any unrelated form edits.
+        if (
+            selection &&
+            !adminStore.filterError &&
+            Object.keys(selection).every((key) => String(selection[key]) === String(adminStore.filters[key]))
+        )
+            return;
+        loadRoute(query);
+    }
+);
+
+watch(panel, (open) => {
+    if (open === 'filters') adminStore.refreshLocations();
 });
 
 // Close transient controls on navigation, keeping each photo’s draft.
 watch(currentPhoto, () => {
-    panel.value = '';
+    if (panel.value !== 'dashboard') panel.value = '';
     searchKey.value++;
 });
 
@@ -358,7 +446,7 @@ const handleNavigation = async (direction) => {
 
 const goToPage = async (page, last = false) => {
     if (busy.value) return;
-    if (await adminStore.fetchPhotos(page)) {
+    if (await fetchSelection(page)) {
         currentIndex.value = last ? Math.max(0, photos.value.length - 1) : 0;
     }
 };
@@ -370,7 +458,7 @@ const submitReview = useReviewSubmission({
     busy,
     drafts,
     toast,
-    onSuccess: () => clampIndex(),
+    onSuccess: continueReview,
     approve: (photo) => adminStore.approvePhoto(photo.id, photo.revision),
     save: (photo, tags) => adminStore.updateTagsAndApprove(photo.id, tags, photo.revision),
 });
@@ -384,7 +472,7 @@ const handleResetTags = async () => {
     const success = await adminStore.resetTags(photoId, currentPhoto.value.revision);
     if (success) {
         cleanupPhotoState(photoId);
-        clampIndex();
+        continueReview();
     }
 };
 
@@ -397,7 +485,7 @@ const handleDelete = async () => {
     const success = await adminStore.deletePhoto(photoId, currentPhoto.value.revision);
     if (success) {
         cleanupPhotoState(photoId);
-        clampIndex();
+        continueReview();
     }
 };
 
@@ -413,28 +501,96 @@ const clampIndex = () => {
 // ─── Filters ───────────────────────────────────────────
 
 const handleFilterUpdate = (key, value) => {
+    if (busy.value) return;
     filterForm.value[key] = value || null;
+    if (key === 'country_id') {
+        filterForm.value.state_id = null;
+        draftLabels.value = { country: adminStore.countries[value] };
+        adminStore.fetchStates(true);
+    } else if (key === 'state_id') {
+        draftLabels.value.state = adminStore.states.find((state) => state.id === Number(value));
+    }
 };
 
-const reviewContributor = () => {
-    adminStore.resetFilters();
-    filterForm.value = { ...adminStore.filters, user_id: currentPhoto.value.user_id };
-    applyFilters();
-};
+function emptyUserSelection() {
+    const { filters, photos, photosError, filterError, queueLock, loading } = adminStore;
+    if (disposed || !filters.user_id || photos.total !== 0 || photosError || filterError || queueLock || loading)
+        return false;
+    // Keep an active run accessible for progress and recovery, even with no photos.
+    return !activeRun.value || activeRun.value.state === 'completed';
+}
 
-const applyFilters = async () => {
+// A new lookup with no matches should take the reviewer back to the full queue.
+function recoverEmptyLookup() {
+    if (!emptyUserSelection()) return;
+    toast.info(`No matching photos for user #${adminStore.filters.user_id}. Filters cleared.`);
+    return clearSelection(true);
+}
+
+async function fetchSelection(page = 1) {
+    if (!(await adminStore.fetchPhotos(page))) return false;
+    const fallback = recoverEmptyLookup();
+    if (!fallback) return true;
+    await fallback;
+    return false; // The requested page was replaced by page one of the full queue.
+}
+
+// Finishing an existing review keeps the other filters in place.
+function continueReview() {
+    clampIndex();
+    if (!emptyUserSelection()) return;
+    const { filters } = adminStore;
+    if (Number(filterForm.value.user_id) === Number(filters.user_id)) filterForm.value.user_id = null;
+    return changeFilters({ ...filters, user_id: null }, true);
+}
+
+function changeFilters(filters, continuing = false) {
     panel.value = '';
-    adminStore.filters = { ...filterForm.value };
     currentIndex.value = 0;
-    router.replace({ query: adminStore.filters.user_id ? { user_id: adminStore.filters.user_id } : {} });
-    await adminStore.fetchPhotos(1);
-};
+    if (!continuing) adminStore.approvalRun = null;
+    adminStore.filters = filters;
+    router.replace({ query: filterQuery(filters) });
+    return filters.user_id ? fetchSelection() : adminStore.fetchPhotos(1);
+}
 
-const resetFilters = async () => {
-    adminStore.resetFilters();
-    filterForm.value = { ...adminStore.filters };
-    await applyFilters();
-};
+function setUser(id) {
+    if (busy.value || Number(adminStore.filters.user_id) === Number(id)) return;
+    filterForm.value.user_id = id;
+    return changeFilters({ ...adminStore.filters, user_id: id });
+}
+
+function reviewSelection(selection) {
+    if (busy.value) return;
+    if (hasFilterEdits.value && !window.confirm('Replace your unapplied filter edits with this selection?')) return;
+    const filters = { ...emptyFilters(), ...selection };
+    draftLabels.value = {};
+    filterForm.value = { ...filters };
+    adminStore.states = [];
+    return changeFilters(filters);
+}
+
+function applyFilters() {
+    if (busy.value) return;
+    const filters = parseFilterQuery(filterQuery(filterForm.value));
+    if (!filters) {
+        toast.error('Check the filter IDs and date range.');
+        return;
+    }
+    filterForm.value = { ...filters };
+    return changeFilters(filters);
+}
+
+function resetFilters() {
+    if (busy.value) return;
+    return clearSelection(false);
+}
+
+function clearSelection(keepCompletion) {
+    filterForm.value = emptyFilters();
+    draftLabels.value = {};
+    adminStore.fetchStates(true);
+    return changeFilters(emptyFilters(), keepCompletion);
+}
 
 // ─── Keyboard Shortcuts ───────────────────────────────
 
@@ -446,6 +602,13 @@ const isInputFocused = () => {
 };
 
 const handleKeydown = (e) => {
+    if (panel.value === 'dashboard') {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            panel.value = '';
+        }
+        return;
+    }
     if (
         modalStore.show ||
         busy.value ||
@@ -520,6 +683,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    disposed = true;
     window.removeEventListener('keydown', handleKeydown);
     document.removeEventListener('pointerdown', closeOutside);
     document.removeEventListener('focusin', closeOutside);

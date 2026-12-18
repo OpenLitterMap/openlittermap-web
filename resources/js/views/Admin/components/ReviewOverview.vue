@@ -1,0 +1,310 @@
+<template>
+    <dialog
+        ref="dialog"
+        class="overview bg-gray-900 text-slate-100"
+        aria-labelledby="overview-title"
+        @cancel.prevent="emit('close')"
+    >
+        <div class="mx-auto max-w-6xl px-5 pb-10 sm:px-8">
+            <header
+                class="sticky top-0 z-10 bg-gray-900 flex flex-wrap items-center gap-3 border-b border-slate-700 py-5"
+            >
+                <ChartBarIcon class="size-6 text-amber-300" />
+                <h1 id="overview-title" class="mr-auto text-xl font-semibold">Pending review</h1>
+                <span v-if="data" class="text-xs text-slate-400">Updated {{ data.as_of.slice(11, 16) }} UTC</span>
+                <button class="control" :disabled="loading" @click="load">
+                    <ArrowPathIcon class="size-4" /> Refresh
+                </button>
+                <button class="control" autofocus @click="emit('close')"><XMarkIcon class="size-4" /> Close</button>
+            </header>
+
+            <div class="flex flex-wrap items-center gap-3 py-5">
+                <div class="flex gap-1 rounded-lg bg-slate-950 p-1">
+                    <button class="scope" :aria-pressed="!current" @click="selectScope(false)">All pending</button>
+                    <button class="scope" :aria-pressed="current" :disabled="!hasFilters" @click="selectScope(true)">
+                        Current queue
+                    </button>
+                </div>
+                <button v-if="country" class="control" @click="country = null">
+                    {{ country.name }} <XMarkIcon class="size-4" />
+                </button>
+                <button v-if="data?.total" class="control primary ml-auto" @click="review()">
+                    Review {{ count(data.total) }} {{ data.total === 1 ? 'photo' : 'photos' }}
+                    <ArrowRightIcon class="size-4" />
+                </button>
+            </div>
+            <p v-if="current" class="mb-4 text-sm text-slate-300">{{ selectionLabel }}</p>
+            <p v-else-if="hasFilters" class="mb-4 text-sm text-slate-400">
+                Opening a review from All pending replaces your queue filters.
+            </p>
+
+            <p v-if="loading" role="status" class="p-12 text-center">Loading pending photos…</p>
+            <div v-else-if="!data" class="p-12 text-center" role="alert">
+                Couldn’t load the overview.
+                <button class="ml-2 underline" @click="load">Retry</button>
+            </div>
+            <p v-else-if="!data.total" class="p-12 text-center" role="status">
+                {{ current || country ? 'No photos match this selection.' : 'No pending photos.' }}
+            </p>
+            <template v-else>
+                <dl class="grid grid-cols-2 gap-y-4 rounded-xl border border-slate-700 bg-gray-800 py-5 sm:grid-cols-4">
+                    <div
+                        v-for="metric in metrics"
+                        :key="metric.label"
+                        class="px-5 sm:border-l first:border-0 border-slate-700"
+                    >
+                        <dt class="text-sm text-slate-300">{{ metric.label }}</dt>
+                        <dd class="mt-1 text-2xl font-semibold tracking-tight">{{ metric.value }}</dd>
+                    </div>
+                </dl>
+                <div class="mt-5 grid gap-5 md:grid-cols-2">
+                    <section>
+                        <h2>Upload age <span>UTC</span></h2>
+                        <button
+                            v-for="(age, i) in data.ages"
+                            :key="i"
+                            class="row grid-cols-[6rem_1fr_4rem_1rem]"
+                            :disabled="!age.total"
+                            @click="reviewAge(age)"
+                        >
+                            <span>{{ ages[i] }}</span>
+                            <span class="h-2 overflow-hidden rounded-full bg-slate-700">
+                                <span
+                                    v-if="age.total"
+                                    class="block h-full min-w-px rounded-full bg-amber-300"
+                                    :style="{ width: (100 * age.total) / data.total + '%' }"
+                                />
+                            </span>
+                            <span class="text-right">{{ count(age.total) }}</span>
+                            <ArrowRightIcon class="size-4 text-slate-400" />
+                        </button>
+                        <p v-if="data.undated" class="note">{{ count(data.undated) }} without an upload date</p>
+                    </section>
+                    <section>
+                        <h2>Pending per contributor</h2>
+                        <table class="w-full text-right text-sm">
+                            <thead class="text-slate-400">
+                                <tr>
+                                    <th>Full backlog</th>
+                                    <th>People</th>
+                                    <th>Matching photos</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="band in bands" :key="band.label">
+                                    <td>{{ band.label }}</td>
+                                    <td>{{ count(band.people) }}</td>
+                                    <td>{{ count(band.total) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p v-if="current || country" class="note">
+                            Groups use each person’s pending photos across all locations and dates.
+                        </p>
+                        <p v-else class="note">
+                            {{ count(bands[0].people) }}
+                            {{ bands[0].people === 1 ? 'contributor has' : 'contributors have' }} one photo left.
+                        </p>
+                    </section>
+                    <section>
+                        <h2>Largest contributor queues <span v-if="data.people > 10">Top 10</span></h2>
+                        <div class="labels grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]">
+                            <span>Contributor</span><span>Oldest upload</span><span class="text-right">Photos</span>
+                        </div>
+                        <button
+                            v-for="user in data.contributors"
+                            :key="user.id"
+                            class="row grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]"
+                            @click="review({ user_id: user.id })"
+                        >
+                            <span class="flex min-w-0 gap-1">
+                                <span v-if="user.username" class="truncate">@{{ user.username }}</span>
+                                <span class="text-slate-400">#{{ user.id }}</span>
+                            </span>
+                            <span class="text-slate-300">{{ shortDate(user.oldest) }}</span>
+                            <span class="text-right">{{ count(user.total) }}</span>
+                            <ArrowRightIcon class="size-4 text-sky-300" />
+                        </button>
+                    </section>
+                    <section>
+                        <h2>{{ selection.country_id ? 'States and regions' : 'Countries' }}</h2>
+                        <div class="labels grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]">
+                            <span>{{ selection.country_id ? 'Select to review' : 'Select to see states' }}</span>
+                            <span class="text-right">People</span><span class="text-right">Photos</span>
+                        </div>
+                        <div class="max-h-96 overflow-auto">
+                            <button
+                                v-for="region in data.locations"
+                                :key="region.id"
+                                class="row grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]"
+                                :disabled="!region.id"
+                                @click="selection.country_id ? review({ state_id: region.id }) : (country = region)"
+                            >
+                                <span class="truncate">{{ region.name || 'Unknown' }}</span>
+                                <span class="text-right text-slate-300">{{ count(region.people) }}</span>
+                                <span class="text-right">{{ count(region.total) }}</span>
+                                <ChevronRightIcon v-if="region.id" class="size-4 text-sky-300" />
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            </template>
+        </div>
+    </dialog>
+</template>
+
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ArrowPathIcon, ArrowRightIcon, ChartBarIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/vue/24/outline';
+
+const props = defineProps({ filters: Object, context: Object });
+const emit = defineEmits(['close', 'review', 'total']);
+const dialog = ref(null);
+const current = ref(false);
+const country = ref(null);
+const data = ref(null);
+const loading = ref(true);
+const ages = ['Today', '1–6 days', '7–29 days', '30–89 days', '90+ days'];
+const count = (value) => Number(value).toLocaleString();
+const dateFormat = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+});
+const shortDate = (date) => (date ? dateFormat.format(new Date(date.slice(0, 10))) : 'Unknown');
+const hasFilters = computed(() => Object.keys(props.filters).length > 0);
+const selection = computed(() => ({
+    ...(current.value ? props.filters : {}),
+    ...(country.value ? { country_id: country.value.id } : {}),
+}));
+const selectionLabel = computed(() => {
+    const f = props.filters;
+    return [
+        f.country_id && (props.context.country?.country || 'Country #' + f.country_id),
+        f.state_id && (props.context.state?.state || 'State #' + f.state_id),
+        f.user_id && 'User #' + f.user_id,
+        f.photo_id && 'Photo #' + f.photo_id,
+        f.date_from && 'From ' + f.date_from,
+        f.date_to && 'To ' + f.date_to,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+});
+const bands = computed(() =>
+    [
+        [1, '1'],
+        [2, '2–10'],
+        [11, '11–100'],
+        [101, '101+'],
+    ].map(([min, label]) => ({
+        label,
+        people: 0,
+        total: 0,
+        ...data.value.bands.find((band) => band.minimum === min),
+    }))
+);
+const metrics = computed(() => [
+    { label: 'Pending photos', value: count(data.value.total) },
+    { label: 'Contributors', value: count(data.value.people) },
+    { label: 'Uploaded 90+ days ago', value: count(data.value.ages[4].total) },
+    { label: 'Oldest upload', value: shortDate(data.value.oldest) },
+]);
+
+function selectScope(filtered) {
+    current.value = filtered;
+    country.value = null;
+}
+
+function review(extra = {}) {
+    emit('review', { ...selection.value, ...extra });
+}
+
+// Use the server's UTC boundaries even if the dashboard stays open across midnight.
+function reviewAge(age) {
+    const { date_from, date_to } = selection.value;
+    review({
+        date_from: date_from && (!age.date_from || date_from > age.date_from) ? date_from : age.date_from,
+        date_to: date_to && date_to < age.date_to ? date_to : age.date_to,
+    });
+}
+
+let request;
+async function load() {
+    request?.abort();
+    dialog.value.scrollTop = 0;
+    const controller = new AbortController();
+    request = controller;
+    loading.value = true;
+    data.value = null;
+    try {
+        const response = await axios.get('/api/admin/review-overview', {
+            params: selection.value,
+            signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!Number.isInteger(response.data?.total) || !response.data?.as_of) return;
+        data.value = response.data;
+        emit('total', response.data.total_pending);
+    } catch {
+        // Keep the queue available and offer a retry in the dialog.
+    } finally {
+        if (!controller.signal.aborted) loading.value = false;
+    }
+}
+
+watch(selection, load);
+onMounted(() => {
+    dialog.value.showModal();
+    load();
+});
+onBeforeUnmount(() => {
+    request?.abort();
+    dialog.value.close();
+});
+</script>
+
+<style scoped>
+.overview {
+    @apply m-0 h-dvh w-screen max-w-none max-h-none overflow-y-auto p-0 tabular-nums;
+}
+.control,
+.scope {
+    @apply inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50;
+}
+.control:not(.primary),
+.scope[aria-pressed='true'] {
+    @apply bg-slate-700 hover:bg-slate-600;
+}
+.primary {
+    @apply bg-emerald-700 hover:bg-emerald-600;
+}
+section {
+    @apply rounded-xl border border-slate-700 bg-gray-800 px-5 py-4;
+}
+h2 {
+    @apply flex items-center justify-between mb-3 font-semibold;
+}
+h2 span,
+.note,
+.labels {
+    @apply text-xs font-normal text-slate-400;
+}
+.note {
+    @apply mt-2;
+}
+.row,
+.labels {
+    @apply grid w-full items-center gap-2 py-2 text-left;
+}
+.row {
+    @apply rounded text-sm enabled:hover:bg-slate-700 enabled:hover:text-sky-200 disabled:opacity-60;
+}
+th,
+td {
+    @apply py-2 font-normal first:text-left;
+}
+td {
+    @apply border-t border-slate-700;
+}
+</style>
