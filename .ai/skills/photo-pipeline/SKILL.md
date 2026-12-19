@@ -16,7 +16,6 @@ Photos flow through three phases: Upload (observation only) -> Tag (summary + XP
 - `app/Actions/Photos/MakeImageAction.php` — Image processing + EXIF extraction. Converts HEIC→JPEG by shelling out to **`heif-convert`** (from libheif; NOT ImageMagick — IM's HEIC delegate is unreliable across variants). The binary path comes from `config('services.heif_convert.path')` (env `HEIF_CONVERT_PATH`, default `heif-convert` resolved via PATH). Set an absolute path when the web server's PATH excludes it (e.g. local Valet php-fpm under launchd lacks `/opt/homebrew/bin`).
 - `app/Actions/Photos/UploadPhotoAction.php` — S3 storage (requires non-null Carbon datetime)
 - `app/Services/Tags/GeneratePhotoSummaryService.php` — Builds summary JSON + calculates XP
-- `app/Services/Tags/XpCalculator.php` — Brand, material and custom tag XP
 - `app/Enums/VerificationStatus.php` — Photo verification state machine
 - `app/Enums/XpScore.php` — XP values per tag type
 - `app/Http/Requests/Api/PhotoTagsRequest.php` — V5 tag request validation (POST — blocks already-verified photos)
@@ -97,7 +96,7 @@ Mobile clients should read the `error` field for programmatic handling. Note: `H
 
 `PhotoTagsController::store()` calls `AddTagsToPhotoAction::run()`. Within one transaction the action creates the observations and extras, calls `$photo->generateSummary()`, then refreshes the photo before verification.
 
-`GeneratePhotoSummaryService::run()` writes the summary and `photos.xp` together. Keep observations and extras in insertion order because the first observation supplies photo-level pickup status. It scores each object with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and adds any pickup bonus. `XpCalculator::calculateFromTags()` scores the extras using the brand's own quantity and the parent quantity for materials and custom tags. Upload XP is separate.
+`GeneratePhotoSummaryService::run()` writes the summary and `photos.xp` together. Keep observations and extras in insertion order because the first observation supplies photo-level pickup status. It scores each object with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and adds any pickup bonus. The service scores extras from the summary totals. Brands use their own quantities. Materials and custom tags use the parent quantity. Upload XP is separate.
 
 ### Frontend tag types handled by AddTagsToPhotoAction
 

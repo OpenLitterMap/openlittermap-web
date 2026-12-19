@@ -16,7 +16,6 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
             pending: 0,
             approved: 0,
         },
-        currentPhoto: null,
         mapPoints: [],
         memberStats: [],
         filter: 'all', // 'all' | 'pending' | 'approved'
@@ -25,13 +24,10 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
         appliedParams: {},
         photosError: false,
         submitting: false,
-        approving: false,
-        errors: {},
     }),
 
     getters: {
         pendingCount: (state) => state.stats.pending,
-        hasPending: (state) => state.stats.pending > 0,
     },
 
     actions: {
@@ -76,21 +72,6 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
             }
         },
 
-        /**
-         * Fetch a single photo with tags for editing.
-         */
-        async fetchPhoto(photoId) {
-            try {
-                const { data } = await axios.get(`/api/teams/photos/${photoId}`);
-
-                if (data.success) {
-                    this.currentPhoto = data.photo;
-                }
-            } catch (e) {
-                console.error('fetchPhoto', e);
-            }
-        },
-
         // Both editors save the exact revision they opened. Only the queue follows with approval.
         async updateTags(photoId, tags, revision) {
             if (!revision) throw new Error('Refresh the photo before saving.');
@@ -131,23 +112,15 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
             return saved;
         },
 
-        /**
-         * Approve specific photos or all pending.
-         */
-        async approvePhotos(teamId, photoIds = null, revision) {
-            this.approving = true;
+        async approvePhotos(teamId, photoIds, revision) {
             this.submitting = true;
 
             try {
-                const payload = { team_id: teamId, revision };
-
-                if (photoIds) {
-                    payload.photo_ids = photoIds;
-                } else {
-                    payload.approve_all = true;
-                }
-
-                const { data } = await axios.post('/api/teams/photos/approve', payload);
+                const { data } = await axios.post('/api/teams/photos/approve', {
+                    team_id: teamId,
+                    photo_ids: photoIds,
+                    revision,
+                });
 
                 if (data.success) {
                     this.memberStats = [];
@@ -163,7 +136,6 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
                 toast.error(e.response?.data?.message || 'Failed to approve photos');
                 return 0;
             } finally {
-                this.approving = false;
                 this.submitting = false;
             }
         },
@@ -214,22 +186,15 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
             }
         },
 
-        /**
-         * Revoke approval on photos (teacher only).
-         */
-        async revokePhotos(teamId, photoIds = null, revision) {
+        async revokePhotos(teamId, photoIds, revision) {
             this.submitting = true;
 
             try {
-                const payload = { team_id: teamId, revision };
-
-                if (photoIds) {
-                    payload.photo_ids = photoIds;
-                } else {
-                    payload.revoke_all = true;
-                }
-
-                const { data } = await axios.post('/api/teams/photos/revoke', payload);
+                const { data } = await axios.post('/api/teams/photos/revoke', {
+                    team_id: teamId,
+                    photo_ids: photoIds,
+                    revision,
+                });
 
                 if (data.success) {
                     this.memberStats = [];
@@ -267,10 +232,6 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
 
         setFilter(filter) {
             this.filter = filter;
-        },
-
-        clearCurrentPhoto() {
-            this.currentPhoto = null;
         },
     },
 });

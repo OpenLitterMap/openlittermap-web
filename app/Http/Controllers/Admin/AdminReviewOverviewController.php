@@ -34,7 +34,12 @@ class AdminReviewOverviewController extends Controller
             foreach ([[0, 0], [1, 6], [7, 29], [30, 89], [90, null]] as $i => [$min, $max]) {
                 $from = $max === null ? null : $now->subDays($max)->toDateString();
                 $to = $now->subDays($min)->toDateString();
-                $ages[] = ['date_from' => $from, 'date_to' => $to];
+                $label = match ($max) {
+                    0 => 'Today',
+                    null => "{$min}+ days",
+                    default => "{$min}–{$max} days",
+                };
+                $ages[] = ['label' => $label, 'date_from' => $from, 'date_to' => $to];
                 $summary->selectRaw(
                     "COUNT(CASE WHEN photos.created_at < ?".($from ? ' AND photos.created_at >= ?' : '')." THEN 1 END) AS age_$i",
                     array_filter([$now->subDays($min)->addDay()->startOfDay(), $from])

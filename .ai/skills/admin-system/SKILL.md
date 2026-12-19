@@ -37,7 +37,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 - `resources/js/views/Admin/components/AdminQueueFilters.vue` — Filter popover for country, dependent state, photo ID, user ID and inclusive UTC dates
 - `resources/js/views/Admin/components/ContributorApproval.vue` — Superadmin preview, confirmation, progress and email status
 - `resources/js/composables/useReviewDrafts.js` — Per-photo drafts, revision conflicts and submission guards
-- `resources/js/views/Admin/components/UserRow.vue` — Table row: trust toggle, approve all, username editor (superadmin gated)
+- `resources/js/views/Admin/components/UserRow.vue` — Trust toggle, photo approval (up to 500 per click, no trust change or email) and username editor for superadmins
 
 ### Tests and reference
 - `tests/Feature/Admin/` covers permissions, review, recovery, mail and user management.
@@ -153,7 +153,7 @@ All under `/api/admin/` prefix with `admin` middleware:
 
 ### Pending review dashboard
 
-`GET /api/admin/review-overview` uses admin middleware and `AdminReviewFilters`. `ReviewOverview.vue` opens from the pending count. Keep the queue mounted and shortcuts suspended. Use the server’s UTC age bounds, global contributor bands and filtered match totals. Browsing changes no applied filters until the reviewer opens a selection. Allow browsing during bulk approval and disable review actions. Distinguish null upload dates from dates after today. Match unknown location rows using `missing_location=country` or `missing_location=state` within the selected country, including mismatched states.
+`GET /api/admin/review-overview` uses admin middleware and `AdminReviewFilters`. `ReviewOverview.vue` opens from the pending count. Keep the queue mounted and shortcuts suspended. Use the server’s UTC age labels and bounds, global contributor bands and filtered match totals. The oldest age group has a null `date_from`. Browsing changes no applied filters until the reviewer opens a selection. Allow browsing during bulk approval and disable review actions. Distinguish null upload dates from dates after today. Match unknown location rows using `missing_location=country` or `missing_location=state` within the selected country, including mismatched states.
 
 ### Dashboard stats (admin + superadmin)
 

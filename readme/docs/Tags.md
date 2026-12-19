@@ -221,7 +221,7 @@ XP is defined by the `XpScore` enum (`app/Enums/XpScore.php`) — never hardcode
 
 `GeneratePhotoSummaryService::run()` scores each object with `XpScore::getObjectXp(objectKey, typeKey)` and multiplies by quantity. This keeps different dumping sizes on one photo separate. Two small, one medium and one large earn 95 tag XP before pickup and extras. An object with `picked_up = true` earns another 5 XP per item.
 
-`XpCalculator::calculateFromTags()` scores the extras. Each brand has its own quantity. Materials and custom tags use the parent observation’s quantity. Extra-only observations receive no object or pickup XP. The upload controller awards the 5 XP upload bonus separately.
+The service uses the summary totals to score brands, materials and custom tags. Each brand has its own quantity. Materials and custom tags use the parent observation’s quantity. Extra-only observations receive no object or pickup XP. The upload controller awards the 5 XP upload bonus separately.
 
 Existing photos keep their saved XP until their summaries are regenerated. Edits and tag migrations can recalculate the entire photo. Metrics processing applies the difference against stored XP.
 
@@ -347,7 +347,6 @@ Display names are resolved client-side from translation files (`lang/{locale}/ta
 |---------|----------------|
 | `AddTagsToPhotoAction` | Create PhotoTag + extras, generate summary, handle verification (see pipeline above) |
 | `GeneratePhotoSummaryService` | Build the flat-array `summary`, compute `xp` / `total_tags` / `total_brands` |
-| `XpCalculator` | Score brand, material and custom tag quantities with `calculateFromTags()` |
 | `ClassifyTagsService` | Resolve raw tag/category keys to models; normalise deprecated v4 keys and category aliases |
 
 ### ClassifyTagsService — deprecated key mapping

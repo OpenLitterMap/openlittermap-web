@@ -181,7 +181,7 @@ const openInQueue = () => {
 };
 
 const approveLabel = computed(() =>
-    props.user.pending_photos > APPROVE_ALL_LIMIT ? `Approve up to ${APPROVE_ALL_LIMIT}` : 'Approve All'
+    props.user.pending_photos > APPROVE_ALL_LIMIT ? `Approve up to ${APPROVE_ALL_LIMIT}` : 'Approve photos only'
 );
 
 /**
@@ -280,8 +280,9 @@ const handleApproveAll = async () => {
     const confirmed = await confirm({
         title: `Approve ${props.user.username}'s pending photos?`,
         message:
-            `Every photo they have in the queue is approved, up to ${APPROVE_ALL_LIMIT} at a time. ` +
-            `${props.user.pending_photos} were pending when this page loaded. This cannot be undone here.`,
+            `The pending count was ${props.user.pending_photos} when this page loaded. ` +
+            `This approves up to ${APPROVE_ALL_LIMIT} pending photos. ` +
+            'Trust stays unchanged and no email is sent. You cannot undo this here.',
         confirmLabel: approveLabel.value,
     });
 

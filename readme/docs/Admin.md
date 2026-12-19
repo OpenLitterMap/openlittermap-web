@@ -212,7 +212,7 @@ Trust changes do NOT retroactively approve existing photos. If the admin wants t
 POST /api/admin/users/{user}/approve-all
 ```
 
-The users panel action uses the same eligibility scope with a limit of 500 per call. The queue’s contributor approval handles the full snapshot and notification.
+In **Users**, **Approve photos only** approves up to 500 pending photos per click without changing trust or sending email. Above 500 pending photos, the button reads **Approve up to 500**. The queue uses the same eligibility rules for the full backlog and sends one summary email if any photos are approved.
 
 ---
 

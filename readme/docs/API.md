@@ -2648,7 +2648,7 @@ Admin or superadmin with the same optional filters and validation as `GET /api/a
 | Field | Meaning |
 | --- | --- |
 | `as_of`, `total_pending`, `total`, `people`, `oldest` | UTC snapshot time, global photo count, matching photos, distinct matching contributors and oldest matching upload or null |
-| `ages`, `undated`, `future` | Five ordered groups with `date_from`, `date_to` and `total` for today, 1–6, 7–29, 30–89 and 90+ UTC days. The oldest group has a null lower bound. `undated` counts null timestamps. `future` counts uploads from the next UTC midnight onward. |
+| `ages`, `undated`, `future` | Five ordered groups with `label`, `date_from`, `date_to` and `total` for today, 1–6, 7–29, 30–89 and 90+ UTC days. The oldest group has a null lower bound. `undated` counts null timestamps. `future` counts uploads from the next UTC midnight onward. |
 | `bands` | Four ordered groups including empty ones, with `minimum` (1, 2, 11, 101), `label`, `people` and matching `total`. Membership uses global pending photos per contributor. |
 | `contributors` | Up to ten rows with `id`, `username`, `total` and `oldest`, ordered by matching count descending then ID |
 | `locations` | Countries, or states if a country is selected. Each has `id`, `name`, `people` and `total`. Unresolved or mismatched locations have null IDs. |

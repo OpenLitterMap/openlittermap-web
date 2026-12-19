@@ -22,7 +22,7 @@ Some objects award more than the default 1 XP per item:
 | `dumping` with type `large` or legacy `dumping_large` | 50 |
 | `bags_litter` | 10 |
 
-`GeneratePhotoSummaryService::run()` sets `photos.xp` when it builds the summary. It calls `XpScore::getObjectXp(objectKey, typeKey)` per observation, multiplies by quantity and adds any pickup bonus. This keeps different dumping sizes on the same photo separate. `XpCalculator::calculateFromTags()` scores the extra tags. The upload bonus is counted separately.
+`GeneratePhotoSummaryService::run()` sets `photos.xp` when it builds the summary. It calls `XpScore::getObjectXp(objectKey, typeKey)` per observation, multiplies by quantity and adds any pickup bonus. This keeps different dumping sizes on the same photo separate. The service uses the summary totals to score brands, materials and custom tags. The upload bonus is counted separately.
 
 ---
 
@@ -159,7 +159,6 @@ Test assertions may use literal integers (they verify the enum works), but all p
 | File | Purpose |
 |------|---------|
 | `app/Enums/XpScore.php` | XP multiplier values (single source of truth) |
-| `app/Services/Tags/XpCalculator.php` | Scores brand, material and custom tag quantities |
 | `app/Services/Tags/GeneratePhotoSummaryService.php` | Builds summary + calculates XP + applies per-tag picked-up bonus |
 | `app/Listeners/Metrics/ProcessPhotoMetrics.php` | Listener that triggers MetricsService from TagsVerifiedByAdmin |
 | `resources/js/views/General/Tagging/v2/useXpCalculator.js` | Frontend XP preview (mirrors backend logic with literal integers) |

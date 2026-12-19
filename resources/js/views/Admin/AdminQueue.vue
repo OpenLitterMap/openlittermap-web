@@ -160,6 +160,10 @@
                             >
                                 {{ currentPhoto.user?.is_trusted ? 'Approve all' : 'Trust & approve all' }}
                             </button>
+                            <p class="mt-2 text-xs text-slate-300">
+                                Covers all pending photos for this contributor, even outside your filters.
+                                We’ll send one summary email if any are approved.
+                            </p>
                             <p v-if="approvalBlock" class="mt-2 text-xs text-amber-200">{{ approvalBlock }}</p>
                         </template>
                     </div>

@@ -75,6 +75,7 @@ class AdminReviewOverviewTest extends TestCase
             ->assertJsonPath('contributors.0.id', $this->regularUser->id)
             ->assertJsonMissingPath('contributors.0.email')
             ->assertJsonPath('locations.0.name', 'Ireland')->json();
+        $this->assertSame(['Today', '1–6 days', '7–29 days', '30–89 days', '90+ days'], array_column($result['ages'], 'label'));
         $this->assertSame([1, 3, 2, 2, 1], array_column($result['ages'], 'total'));
         $this->assertEquals([1, 8, 0, 0], array_column($result['bands'], 'total'));
 

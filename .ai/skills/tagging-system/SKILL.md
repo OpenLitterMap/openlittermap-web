@@ -24,7 +24,6 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 - `app/Services/Tags/ClassifyTagsService.php` — Tag classification + deprecated key mapping
 - `app/Services/Tags/UpdateTagsService.php` — V4->V5 migration per photo
 - `app/Services/Tags/GeneratePhotoSummaryService.php` — Summary JSON + XP from PhotoTags
-- `app/Services/Tags/XpCalculator.php` — Brand, material and custom tag XP
 - `app/Enums/Dimension.php` — Tag type enum (object, category, material, brand, custom_tag)
 
 ## Invariants

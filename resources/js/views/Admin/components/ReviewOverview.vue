@@ -70,13 +70,13 @@
                     <section>
                         <h2>Upload age <span>UTC</span></h2>
                         <button
-                            v-for="(age, i) in data.ages"
-                            :key="i"
+                            v-for="age in data.ages"
+                            :key="age.label"
                             class="row grid-cols-[6rem_1fr_4rem_1rem]"
                             :disabled="readOnly || !age.total"
                             @click="reviewAge(age)"
                         >
-                            <span>{{ ages[i] }}</span>
+                            <span>{{ age.label }}</span>
                             <span class="h-2 overflow-hidden rounded-full bg-slate-700">
                                 <span
                                     v-if="age.total"
@@ -179,7 +179,6 @@ const country = ref(null);
 const data = ref(null);
 const loading = ref(true);
 const byState = ref(false);
-const ages = ['Today', '1–6 days', '7–29 days', '30–89 days', '90+ days'];
 const count = (value) => Number(value).toLocaleString();
 const dateFormat = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
@@ -207,12 +206,16 @@ const selectionLabel = computed(() => {
         .filter(Boolean)
         .join(' · ');
 });
-const metrics = computed(() => [
-    { label: 'Pending photos', value: count(data.value.total) },
-    { label: 'Contributors', value: count(data.value.people) },
-    { label: 'Uploaded 90+ days ago', value: count(data.value.ages[4].total) },
-    { label: 'Oldest upload', value: shortDate(data.value.oldest) },
-]);
+const metrics = computed(() => {
+    const { total, people, ages, oldest } = data.value;
+    const oldestRange = ages.find((age) => age.date_from === null);
+    return [
+        { label: 'Pending photos', value: count(total) },
+        { label: 'Contributors', value: count(people) },
+        { label: `Uploaded ${oldestRange.label} ago`, value: count(oldestRange.total) },
+        { label: 'Oldest upload', value: shortDate(oldest) },
+    ];
+});
 
 function selectScope(filtered) {
     current.value = filtered;

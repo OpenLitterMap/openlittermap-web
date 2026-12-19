@@ -124,9 +124,8 @@ final class MetricsService
     /**
      * Record upload-time metrics (XP + 1 upload) so the user appears
      * on time-filtered leaderboards immediately, before tagging.
-     * When MetricsService::processPhoto() runs later at tag time,
-     * it will upsert over these rows with the full XP (which already
-     * includes the upload base via XpCalculator).
+     * At tag time, processPhoto() adds the upload bonus to the photo's
+     * tag XP and applies only the difference from the recorded total.
      */
     public function recordUploadMetrics(Photo $photo, int $uploadXp): void
     {

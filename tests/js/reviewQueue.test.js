@@ -8,6 +8,7 @@ import AddTags from '@/views/General/Tagging/v2/AddTags.vue';
 import { usePhotosStore } from '@stores/photos/index.js';
 import { useRoute } from 'vue-router';
 import AdminQueue from '@/views/Admin/AdminQueue.vue';
+import UserRow from '@/views/Admin/components/UserRow.vue';
 import TeamPhotoEdit from '@/views/Teams/TeamPhotoEdit.vue';
 import FacilitatorQueue from '@/views/Teams/FacilitatorQueue.vue';
 import TwoFactor from '@/components/Modal/Auth/TwoFactor.vue';
@@ -958,6 +959,7 @@ describe('contributor approvals', () => {
     async function open(view, record = preview) {
         axios.post.mockResolvedValueOnce({ data: record });
         await view.get('.contributor').trigger('click');
+        expect(view.text()).toContain('one summary email');
         await button(view, record.was_trusted ? 'Approve all' : 'Trust & approve all').trigger('click');
         await flushPromises();
     }
@@ -1030,6 +1032,21 @@ describe('contributor approvals', () => {
         await jumpPage(view, 2);
         await flushPromises();
         expect(quantity(view)).toBe(5);
+    });
+
+    it('explains the Users panel limit and keeps approval separate from trust and email', async () => {
+        const confirm = vi.fn().mockResolvedValue(false);
+        const user = { id: 45, username: 'testuser', roles: [], pending_photos: 12, created_at: '2026-01-03' };
+        const row = mount(UserRow, { props: { user }, global: { provide: { confirm } } });
+        await button(row, 'Approve photos only').trigger('click');
+        expect(confirm.mock.calls[0][0].message).toContain('Trust stays unchanged and no email is sent.');
+        expect(axios.post).not.toHaveBeenCalled();
+
+        await row.setProps({ user: { ...user, pending_photos: 612 } });
+        confirm.mockResolvedValueOnce(true);
+        await button(row, 'Approve up to 500').trigger('click');
+        await flushPromises();
+        expect(axios.post).toHaveBeenCalledExactlyOnceWith('/api/admin/users/45/approve-all');
     });
 
     it('previews the complete backlog, focuses Cancel, and ignores approval shortcuts', async () => {
@@ -1752,7 +1769,11 @@ describe('pending review dashboard', () => {
         total: 18,
         people: 2,
         oldest: '2026-01-03 10:11:12',
-        ages: [0, 3, 0, 0, 15].map((total) => ({ total, date_from: '2026-12-12', date_to: '2026-12-17' })),
+        ages: [
+            { label: 'Today', total: 0, date_from: '2026-12-18', date_to: '2026-12-18' },
+            { label: '1–6 days', total: 3, date_from: '2026-12-12', date_to: '2026-12-17' },
+            { label: '7+ days', total: 15, date_from: null, date_to: '2026-12-11' },
+        ],
         bands: [
             { minimum: 1, label: '1', people: 0, total: 0 },
             { minimum: 2, label: '2–10', people: 1, total: 3 },
@@ -1776,6 +1797,8 @@ describe('pending review dashboard', () => {
         expect(axios.get.mock.calls.some(([url]) => url === endpoint)).toBe(false);
         const dialog = await openOverview(view);
         expect(dialog.text()).toContain('Pending per contributor');
+        expect(dialog.get('dl').text()).toContain('Uploaded 7+ days ago');
+        expect(button(dialog, '7+ days').text()).toContain('15');
         expect(view.get(trigger).text()).toContain('18');
         await dialog.trigger('pointerdown');
         for (const action of ['a', 'd', 'r', 'e', '/', 'k', 'ArrowRight', '?', 'm']) await key(action);

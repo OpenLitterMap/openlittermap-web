@@ -336,7 +336,7 @@ User model `next_level` accessor calls LevelService. Frontend reads `user.next_l
 
 ## XP Calculation
 
-`GeneratePhotoSummaryService::run()` sets `photos.xp`. It scores each observation with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and applies pickup bonuses. `XpCalculator::calculateFromTags()` scores the extras. Upload XP is separate.
+`GeneratePhotoSummaryService::run()` sets `photos.xp`. It scores each observation with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and applies pickup bonuses. The service uses the summary totals to score brands, materials and custom tags. Upload XP is separate.
 
 | Action | XP | Note |
 |--------|----|------|

@@ -74,7 +74,13 @@ const api = {
         total: 13858,
         people: 824,
         oldest: '2020-03-12',
-        ages: [342, 1216, 2300, 3000, 7000].map((total) => ({ total })),
+        ages: [
+            { label: 'Today', total: 342, date_from: '2026-12-18', date_to: '2026-12-18' },
+            { label: '1–6 days', total: 1216, date_from: '2026-12-12', date_to: '2026-12-17' },
+            { label: '7–29 days', total: 2300, date_from: '2026-11-19', date_to: '2026-12-11' },
+            { label: '30–89 days', total: 3000, date_from: '2026-09-20', date_to: '2026-11-18' },
+            { label: '90+ days', total: 7000, date_from: null, date_to: '2026-09-19' },
+        ],
         bands: [
             [1, '1', 396, 396],
             [2, '2–10', 299, 1410],

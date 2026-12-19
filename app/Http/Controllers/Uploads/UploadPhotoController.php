@@ -39,9 +39,8 @@ class UploadPhotoController extends Controller
      * - Web: extracts lat/lon/date from EXIF (default)
      * - Mobile: accepts explicit lat, lon, date fields (overrides EXIF)
      *
-     * Awards XpScore::Upload (5) XP per upload to MySQL users.xp.
-     * Redis XP is handled by MetricsService when tags are processed
-     * (XpCalculator includes upload base in photo.xp — no Redis push here to avoid double-counting).
+     * Upload XP is separate from the tag XP stored on the photo.
+     * School uploads defer credit until teacher approval.
      */
     public function __invoke(UploadPhotoRequest $request): JsonResponse
     {

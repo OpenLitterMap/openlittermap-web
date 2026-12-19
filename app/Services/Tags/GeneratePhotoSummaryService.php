@@ -69,11 +69,6 @@ class GeneratePhotoSummaryService
         ];
 
         $objectXp = 0;
-        $xpTags = [
-            'materials' => [],
-            'brands' => [],
-            'custom_tags' => [],
-        ];
 
         foreach ($photoTags as $pt) {
             $qty = $pt->quantity;
@@ -128,21 +123,18 @@ class GeneratePhotoSummaryService
                         $materials[] = $extraId;
                         // Materials weighted by parent tag quantity
                         $totalMaterials += $qty;
-                        $xpTags['materials'][$extraId] = ($xpTags['materials'][$extraId] ?? 0) + $qty;
                         break;
 
                     case Dimension::BRAND->value:
                         $brands[(string) $extraId] = $extra->quantity;
                         // Brands have independent quantities
                         $totalBrands += $extra->quantity;
-                        $xpTags['brands'][$extraId] = ($xpTags['brands'][$extraId] ?? 0) + $extra->quantity;
                         break;
 
                     case Dimension::CUSTOM_TAG->value:
                         $customTags[] = $extraId;
                         // Custom tags weighted by parent tag quantity
                         $totalCustomTags += $qty;
-                        $xpTags['custom_tags'][$extraId] = ($xpTags['custom_tags'][$extraId] ?? 0) + $qty;
                         break;
                 }
             }
@@ -179,7 +171,10 @@ class GeneratePhotoSummaryService
             $summary['keys'] = $keyMap;
         }
 
-        $xp = $objectXp + XpCalculator::calculateFromTags($xpTags);
+        $xp = $objectXp
+            + $totalBrands * XpScore::Brand->xp()
+            + $totalMaterials * XpScore::Material->xp()
+            + $totalCustomTags * XpScore::CustomTag->xp();
 
         // Generate result_string for map display
         $resultString = '';

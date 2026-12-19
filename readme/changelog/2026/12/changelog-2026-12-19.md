@@ -11,3 +11,10 @@ OpenLitterMap update 🏫 School photos stay private until they have tags and a 
 - Check photo revisions before revocation and deletion, refresh stale reviews and skip delayed metrics for revoked school photos. (v5.17.1)
 - Keep photo summaries and editors in the same tag order so saving unchanged observations preserves the photo’s pickup status. (v5.17.1)
 - Update school review, upload and metrics guidance for the new approval checks and tag ordering. (v5.17.1)
+
+## Session 2
+
+- Calculate brand, material and custom tag XP directly from the photo summary totals. (v5.17.1)
+- Remove unused team photo store state and send explicit photo IDs for approval and revocation. (v5.17.1)
+- Generate dashboard age labels alongside the UTC date ranges and use the open-ended range for the oldest group. (v5.17.1)
+- Clarify the photo limit, trust changes and email behavior for the Users panel and queue approval actions. (v5.17.1)
