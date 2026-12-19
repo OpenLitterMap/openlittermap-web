@@ -20,7 +20,7 @@ Photos flow through three phases: Upload (observation only) -> Tag (summary + XP
 - `app/Enums/VerificationStatus.php` — Photo verification state machine
 - `app/Enums/XpScore.php` — XP values per tag type
 - `app/Http/Requests/Api/PhotoTagsRequest.php` — V5 tag request validation (POST — blocks already-verified photos)
-- `app/Http/Requests/Api/ReplacePhotoTagsRequest.php` — V5 replace tag request validation (PUT — ownership only, no verification gate)
+- `app/Http/Requests/Api/ReplacePhotoTagsRequest.php` — V5 replace tag request validation (PUT checks ownership, then the controller checks school approval under lock)
 - `app/Http/Controllers/API/GetUntaggedUploadController.php` — Mobile untagged photos (supports `?platform=web|mobile` filter)
 - `app/Observers/PhotoObserver.php` — Sets `is_public = false` for school team photos
 - `app/Helpers/helpers.php` — `getDateTimeForPhoto()`, `getCoordinatesFromPhoto()`, `dmsToDec()`
@@ -97,7 +97,7 @@ Mobile clients should read the `error` field for programmatic handling. Note: `H
 
 `PhotoTagsController::store()` calls `AddTagsToPhotoAction::run()`. Within one transaction the action creates the observations and extras, calls `$photo->generateSummary()`, then refreshes the photo before verification.
 
-`GeneratePhotoSummaryService::run()` writes the summary and `photos.xp` together. It scores each object with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and adds any pickup bonus. `XpCalculator::calculateFromTags()` scores the extras using the brand's own quantity and the parent quantity for materials and custom tags. Upload XP is separate.
+`GeneratePhotoSummaryService::run()` writes the summary and `photos.xp` together. Keep observations and extras in insertion order because the first observation supplies photo-level pickup status. It scores each object with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and adds any pickup bonus. `XpCalculator::calculateFromTags()` scores the extras using the brand's own quantity and the parent quantity for materials and custom tags. Upload XP is separate.
 
 ### Frontend tag types handled by AddTagsToPhotoAction
 
@@ -110,38 +110,7 @@ Each web editor sends one observation per card. All four kinds can include brand
 
 ### Verification routing
 
-```php
-protected function updateVerification(int $userId, Photo $photo): void
-{
-    $user = User::find($userId);
-    $isSchoolStudent = false;
-
-    if ($user->verification_required) {
-        $photo->verification = 0.1;
-        if ($photo->team_id) {
-            $team = Team::find($photo->team_id);
-            if ($team && $team->isSchool()) {
-                $photo->verified = VerificationStatus::VERIFIED->value;
-                $isSchoolStudent = true;
-            }
-        }
-    } else {
-        // Trusted user — immediate approval + map visibility
-        $photo->verification = 1;
-        $photo->verified = VerificationStatus::ADMIN_APPROVED->value;
-    }
-
-    $photo->save();
-
-    // ALL users get leaderboard credit immediately (except school students).
-    // Non-trusted photos stay at verified=0 (not on map) but metrics are processed.
-    if (! $isSchoolStudent) {
-        event(new TagsVerifiedByAdmin(...));
-    }
-}
-```
-
-**Key distinction:** `TagsVerifiedByAdmin` fires for ALL non-school users. Trusted users also get `verified = ADMIN_APPROVED` (photo visible on map). Non-trusted users stay at `verified = 0` (photo NOT on map, but user IS on leaderboard).
+Check the photo’s school before personal trust. Pending school photos stay private at `VERIFIED` until the teacher approves a tagged photo. A teacher correction preserves approval and updates processed metrics. Community contributions trigger `TagsVerifiedByAdmin` at tag time regardless of trust. Trusted contributors also receive `ADMIN_APPROVED`.
 
 ### XP calculation
 
@@ -163,10 +132,10 @@ BagsLitter => 10 // Special objects: 'bags_litter'
 
 `PhotoTagsController::update()` handles `PUT /api/v3/tags` for replacing all tags on an already-tagged photo. The entire operation is wrapped in `DB::transaction()`:
 
-1. Delete all existing PhotoTags + PhotoTagExtraTags
+1. Lock the owned photo and reject approved school photos before deleting any tags or extras.
 2. Reset photo: `summary=null, xp=0, verified=0`
-3. Call `AddTagsToPhotoAction::run()` — regenerates summary, XP, fires `TagsVerifiedByAdmin`
-4. `MetricsService::processPhoto()` detects prior processing (has `processed_at`), calls `doUpdate()` which calculates deltas between old `processed_tags` and new summary, applies adjustments to all metrics
+3. Rebuild tags, summary and XP for non-empty replacements. Pending school photos wait for approval.
+4. For community photos, `MetricsService::processLockedPhoto()` detects prior processing (has `processed_at`), calls `doUpdate()` which calculates deltas between old `processed_tags` and new summary, applies adjustments to all metrics
 5. Marks `onboarding_completed_at` on first tag submission (parity with `store()`), guarded to non-empty `tags`. **PUT-first-time == POST-first-time:** on a never-tagged photo the reset is a no-op and the same `AddTagsToPhotoAction::run(..., skipVerification=false)` runs → identical `verified`/XP/metrics for trusted/school/ordinary users. The mobile auto-upload flow tags exclusively via PUT (idempotent).
 
 **Frontend edit mode** — `/tag?photo=<id>` uses POST for untagged photos and PUT to edit or clear existing tags. The upload and review editors share `hydrateReviewTags()` and `buildReviewPayload()` to preserve one observation per card, including types, details and nullable pickup status.
@@ -220,7 +189,7 @@ Always ensure `geom` stays in `$hidden`. If you need coordinates, use `lat`/`lon
 
 - **Gating summary generation behind trust check.** Summary MUST be unconditional. This is the #1 cause of broken metrics for school photos.
 - **Comparing VerificationStatus enum to int.** `$photo->verified >= 2` fails. Use `$photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value`.
-- **Dispatching `TagsVerifiedByAdmin` for school students.** School photos must wait for teacher approval. Only trusted users get immediate dispatch.
+- **Dispatching `TagsVerifiedByAdmin` for school students.** School photos must wait for teacher approval. Community contributions trigger immediate dispatch.
 - **Including `geom` in API responses.** Binary spatial data. Keep it in `$hidden`.
 - **Using `$photo->toArray()` for queue responses.** The Location model's `updatedAtDiffForHumans` accessor crashes on null `updated_at`. Build response arrays manually when including country relation. See `AdminQueueController` for pattern.
 - **Passing null datetime to `UploadPhotoAction::run()`.** The method type-hints `Carbon $datetime`. If EXIF has no datetime, `getDateTimeForPhoto()` returns null. Validation must reject first; controller has `?? Carbon::now()` safety fallback.

@@ -150,6 +150,7 @@ class ReviewTagRoundTripTest extends TestCase
         $this->actingAs($owner)->postJson('/api/v3/tags', ['photo_id' => $photo->id, 'tags' => $tags])->assertOk();
         $url = "/api/v3/user/photos?id={$photo->id}";
         $row = $this->getJson($url)->assertOk()->json('photos.0');
+        $this->assertTrue($row['picked_up']);
         $observations = collect($row['new_tags']);
         $this->assertTrue($observations->sole('category_litter_object_id', $cup)['picked_up']);
         $this->assertNull($observations->sole('category_litter_object_id', $lid)['picked_up']);
@@ -160,6 +161,7 @@ class ReviewTagRoundTripTest extends TestCase
         $this->assertSame($row['xp'], $editor['xp']);
         $this->putJson('/api/v3/tags', ['photo_id' => $photo->id, 'tags' => $editor['tags']])->assertOk();
         $saved = $this->getJson($url)->assertOk()->json('photos.0');
+        $this->assertTrue($saved['picked_up']);
         $this->assertSame($row['xp'], $saved['xp']);
         $this->assertSame($row['summary'], $saved['summary']);
         $this->assertSame($editor, $this->reopenInEditor($saved, $types));

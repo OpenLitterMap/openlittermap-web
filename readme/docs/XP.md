@@ -125,7 +125,7 @@ Admins earn **1 XP** per verification action (approve, delete, re-tag, reset). A
 1. Non-school uploads earn **5 upload XP** immediately, including photos kept private by choice.
 2. User adds tags → `GeneratePhotoSummaryService` calculates tag XP (including per-tag picked_up bonus), stores in `photo.xp`
 3. `TagsVerifiedByAdmin` event fires (immediate for all non-school users)
-4. `ProcessPhotoMetrics` calls `MetricsService::processPhoto()`, which compares upload plus tag XP with `processed_xp` and applies the difference.
+4. `ProcessPhotoMetrics` locks the photo and calls `MetricsService::processLockedPhoto()`, which compares upload plus tag XP with `processed_xp` and applies the difference.
 
 School students: Upload XP and tag XP are both deferred until teacher approval. `processPhoto()` → `doCreate()` handles everything in one pass.
 

@@ -176,7 +176,8 @@ function close() {
 async function deletePhoto() {
     if (!canEdit.value || busy.value || !window.confirm('Delete this photo? This cannot be undone.')) return;
     busy.value = true;
-    if (await store.deletePhoto(props.teamId, props.photo.id)) emit('deleted');
+    const deleted = await store.deletePhoto(props.teamId, props.photo.id, props.photo.revision);
+    emit(deleted ? 'deleted' : 'close');
     busy.value = false;
 }
 </script>

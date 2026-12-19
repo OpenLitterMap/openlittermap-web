@@ -284,6 +284,10 @@ const submitReview = useReviewSubmission({
     toast,
     onSuccess: () => clampIndex(),
     approve: async (photo) => {
+        if (!photo.new_tags?.length) {
+            toast.info('Add tags before approving this photo.');
+            return false;
+        }
         const count = await photosStore.approvePhotos(props.teamId, [photo.id], photo.revision);
         if (count) toast.success('Photo approved');
         return count > 0;
@@ -293,9 +297,9 @@ const submitReview = useReviewSubmission({
 
 const handleRevoke = async () => {
     if (busy.value || conflict.value || !currentPhoto.value) return;
-    const photoId = currentPhoto.value.id;
+    const { id, revision } = currentPhoto.value;
 
-    const count = await photosStore.revokePhotos(props.teamId, [photoId]);
+    const count = await photosStore.revokePhotos(props.teamId, [id], revision);
     if (count > 0) {
         // Under All the refreshed photo stays selected. Its newly loaded draft must survive.
         toast.success('Photo revoked');
@@ -305,12 +309,12 @@ const handleRevoke = async () => {
 
 const handleDelete = async () => {
     if (busy.value || conflict.value || !currentPhoto.value) return;
-    const photoId = currentPhoto.value.id;
+    const { id, revision } = currentPhoto.value;
 
-    const success = await photosStore.deletePhoto(props.teamId, photoId);
+    const success = await photosStore.deletePhoto(props.teamId, id, revision);
     if (success) {
         toast.success('Photo deleted');
-        cleanupPhotoState(photoId);
+        cleanupPhotoState(id);
         clampIndex();
     }
 };

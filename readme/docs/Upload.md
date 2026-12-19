@@ -32,7 +32,7 @@ UploadPhotoController::__invoke()
 
 **Private-by-choice photos** (user sets `public_photos=false`) still get immediate upload XP. The photo just doesn't appear in `Photo::public()` queries (global map, points API, admin queue). The metrics gate checks school team membership, NOT `is_public`.
 
-**School photos** (school team → `is_public=false` enforced by PhotoObserver) skip XP and metrics entirely at upload time. Both are deferred until teacher approval, when `processPhoto()` → `doCreate()` handles the full XP (upload + tag) in one pass.
+**School photos** (school team → `is_public=false` enforced by PhotoObserver) skip XP and metrics entirely at upload time. Both are deferred until teacher approval, when `processLockedPhoto()` → `doCreate()` handles the full XP (upload + tag) in one pass.
 
 ### `ImageUploaded` listeners (v5)
 
@@ -173,12 +173,12 @@ If `heif-convert` (or the libde265 plugin) is ever missing, conversion fails and
 
 **Idempotent POST guard:** `POST /api/v3/tags` **appends** tags (it does not replace). Since ordinary non-trusted users stay at `verified=0` after tagging, the `verified >= 1` authorize gate does not catch them, so a retried POST (lost response) would double-tag. `PhotoTagsController::store()` therefore checks `summary` first: if the photo is already tagged (`summary !== null`) it returns an idempotent no-op `{ success: true, already_tagged: true, photoTags }` without re-adding. To re-tag/edit an already-tagged photo, use `PUT /api/v3/tags` (replace — see Phase 2b).
 
-This is where `MetricsService::processPhoto()` runs via the `ProcessPhotoMetrics` listener:
+The listener locks the photo and skips private school photos, including those revoked while the event was queued.
 
 ```
 TagsVerifiedByAdmin
   → ProcessPhotoMetrics::handle()
-    → MetricsService::processPhoto()
+    → MetricsService::processLockedPhoto()
       ├── MySQL metrics upsert (all timescales × all scopes)
       ├── Photo::update (processed_at, processed_fp, processed_tags, processed_xp)
       └── DB::afterCommit → RedisMetricsCollector::processPhoto()
@@ -205,7 +205,7 @@ TagsVerifiedByAdmin
 
 | Listener | Status |
 |---|---|
-| `ProcessPhotoMetrics` | **Active** — calls MetricsService::processPhoto() |
+| `ProcessPhotoMetrics` | **Active** — calls `MetricsService::processLockedPhoto()` |
 | `RewardLittercoin` | **Active** — separate domain concern |
 | `CompileResultsString` | **Removed** |
 | `IncrementLocation` | **Removed** — replaced by MetricsService |
@@ -215,7 +215,7 @@ TagsVerifiedByAdmin
 | `UpdateUserIdLastUpdatedLocation` | **Removed** — column dropped |
 
 **Note:** `TagsVerifiedByAdmin` constructor takes `($photo_id, $user_id, $country_id, $state_id, $city_id, $team_id)`. It is dispatched from:
-1. `AddTagsToPhotoAction::updateVerification()` — for trusted users/teams (immediate verification)
+1. `AddTagsToPhotoAction::updateVerification()` — for community contributions at tag time
 2. `TeamPhotosController::approve()` — for school teams (teacher approval triggers metrics)
 3. `AdminController::verify()` — manual admin approval of a tagged photo
 4. `AdminController::updateDelete()` — admin re-tags and approves (first-time approval only)
@@ -230,15 +230,16 @@ See **SchoolPipeline.md** for the full school approval flow.
 PUT /api/v3/tags  (auth:sanctum)
 
 PhotoTagsController::update()
+├── Lock the owned photo and reject edits after school approval (403)
 ├── Delete all existing PhotoTags + PhotoTagExtraTags
 ├── Reset: summary=null, xp=0, verified=0
-├── AddTagsToPhotoAction::run()           → regenerates summary, XP, fires event
-└── MetricsService::processPhoto()        → doUpdate() calculates deltas vs old processed_tags
+├── Rebuild the summary and XP for non-empty replacements
+└── Defer school metrics until approval and process community contributions immediately
 ```
 
 `update()` also stamps `onboarding_completed_at` on the first non-empty tag submission (parity with `store()`), so the mobile auto-upload flow can tag exclusively via PUT. On a never-tagged photo, PUT's reset is a no-op and it runs the same `AddTagsToPhotoAction::run(..., skipVerification=false)` as POST — identical `verified`/XP/metrics for trusted, school, and ordinary users.
 
-Frontend: `/tag?photo=<id>` loads a specific photo. If it has tags, enters edit mode (PUT). If untagged, uses normal tagging (POST). Security: `ReplacePhotoTagsRequest` enforces ownership. `GET_SINGLE_PHOTO` calls `/api/v3/user/photos` which filters by `Auth::user()->id`.
+Approved school photos open read-only in Uploads. A direct edit link redirects there. For editable photos, `/tag?photo=<id>` loads the selected photo. If it has tags, enters edit mode (PUT). If untagged, uses normal tagging (POST). Security: `ReplacePhotoTagsRequest` enforces ownership. `GET_SINGLE_PHOTO` calls `/api/v3/user/photos` which filters by `Auth::user()->id`.
 
 ---
 

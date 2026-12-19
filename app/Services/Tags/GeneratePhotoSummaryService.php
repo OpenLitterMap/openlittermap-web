@@ -47,7 +47,9 @@ class GeneratePhotoSummaryService
 {
     public function run(Photo $photo): Photo
     {
+        // Match the editors' order. The first observation supplies photo-level picked_up.
         $photoTags = $photo->photoTags()
+            ->orderBy('id')
             ->with(['category', 'object', 'type', 'extraTags.extraTag'])
             ->get();
 
@@ -105,7 +107,7 @@ class GeneratePhotoSummaryService
             $brands = [];
             $customTags = [];
 
-            foreach ($pt->extraTags as $extra) {
+            foreach ($pt->extraTags->sortBy('id') as $extra) {
                 $extraId = $extra->tag_type_id;
 
                 // Track key if available

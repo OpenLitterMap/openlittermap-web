@@ -539,7 +539,7 @@ For **active** object-only submissions, prefer an existing `other` CLO; otherwis
 **Auth:** Required (Sanctum)
 
 Same request format as POST. Key differences:
-- **No verification gate** — allows re-tagging verified photos
+- Owners can replace or clear tags while a school photo is pending. Once a teacher approves it, both operations return HTTP 403. School reviewers can still edit through the team photo endpoint.
 - Deletes all existing tags + extras first
 - Resets summary, XP, and verified status to 0
 - Re-runs full tag pipeline (summary + XP + metrics delta)
@@ -810,7 +810,7 @@ Tags are under the `new_tags` key (v5 format with nested category/object/extra_t
 
 Each `new_tags[].picked_up` records that observation’s own status. Preserve `true` (collected), `false` (left behind) and `null` (unknown) when editing. The photo-level `picked_up` reflects the first summary row and is null for an untagged photo. The API omits the deprecated `remaining` field.
 
-**Additional fields per photo:** `is_public` (boolean — whether the photo is currently visible on the public map) and `school_team` (boolean — whether the photo belongs to a school team, used to gate the per-photo visibility toggle in the UI).
+Each photo includes `is_public`, `school_team` and `team_approved_at`. A non-null approval timestamp makes the owner’s tag view read-only. School teams control visibility through approval and revocation.
 
 ---
 
@@ -1875,7 +1875,7 @@ Use `"all": true` instead of `team_id` to apply to all user's teams.
 }
 ```
 
-The `new_tags` array contains CLO-based tags with full category/object/extra_tags — same format used by the web frontend's `hydrateTagsForPhoto()`. Student names are masked to pseudonyms when safeguarding is active and viewer is not the team leader.
+The list, detail and edit responses include `new_tags` and a photo `revision`. With safeguarding enabled, only the leader and viewers with `view student identities` see student names.
 
 ---
 
@@ -1893,9 +1893,7 @@ Same `new_tags` format as the index endpoint.
 
 ### GET /api/teams/photos/member-stats?team_id=X — Per-Student Stats
 
-**Auth:** Required (team leader / `manage school team` permission)
-
-Returns stats for each team member (excluding leader). Applies safeguarding pseudonyms when enabled.
+Any team member can request these stats. School teams use pseudonyms for members and slot numbers for participants.
 
 **Response:**
 ```json
@@ -1916,13 +1914,13 @@ Returns stats for each team member (excluding leader). Applies safeguarding pseu
 }
 ```
 
-When safeguarding is off, `name` and `username` show real values.
+For school teams, member names stay pseudonymous and usernames stay null even if safeguarding is off.
 
 ---
 
 ### PATCH /api/teams/photos/{photo}/tags — Update Team Photo Tags
 
-**Auth:** Required (team leader / `manage school team` permission)
+Requires the school team leader or a member of that school with `manage school team`.
 
 Replaces all observations and recalculates the summary and tag XP for the photo owner. On school teams, pending photos stay private and approved photos retain their approval and visibility. Publishing is a separate request.
 
@@ -1967,7 +1965,7 @@ The response includes `success: true`, `photo.new_tags` and the saved `photo.rev
 
 ### POST /api/teams/photos/approve — Approve Photos
 
-**Auth:** Required (team leader / `manage school team` permission)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Request:**
 ```json
@@ -1975,15 +1973,15 @@ The response includes `success: true`, `photo.new_tags` and the saved `photo.rev
 ```
 Or: `{ "team_id": 1, "approve_all": true }`
 
-**Response:** `{ "success": true, "approved_count": 3, "message": "3 photos approved and published." }`
+**Response:** `{ "success": true, "approved_count": 2, "message": "2 photos approved and published." }`
 
-Idempotent (WHERE `is_public = 0`). Sets `is_public=true`, fires `TagsVerifiedByAdmin` for metrics.
+Only private photos with a saved summary count towards `approved_count`. Untagged photos stay private. Each new approval publishes the photo and fires `TagsVerifiedByAdmin` for metrics and rewards. Send `revision` with a single photo ID to check for changes under the photo lock.
 
 ---
 
 ### POST /api/teams/photos/revoke — Revoke Photo Approval
 
-**Auth:** Required (team leader / `manage school team` permission)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Request:**
 ```json
@@ -1993,13 +1991,13 @@ Or: `{ "team_id": 1, "revoke_all": true }`
 
 **Response:** `{ "success": true, "revoked_count": 2, "message": "2 photos revoked." }`
 
-Idempotent (WHERE `is_public = true`). Reverses metrics, sets `is_public=false`, `verified=1`.
+Send `revision` with a single photo ID. A stale revision on an approved photo returns HTTP 409 before metrics change. Revocation reverses metrics, clears the approval and returns the photo to private review. Repeated revocations have no effect.
 
 ---
 
 ### DELETE /api/teams/photos/{photo}?team_id=X — Delete Team Photo
 
-**Auth:** Required (team leader / `manage school team` permission)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response:**
 ```json
@@ -2010,7 +2008,7 @@ Idempotent (WHERE `is_public = true`). Reverses metrics, sets `is_public=false`,
 }
 ```
 
-Reverses metrics, removes S3 files, soft-deletes.
+Include `revision` in the query string. A stale revision returns HTTP 409. The server reverses processed metrics and permanently deletes the photo in one transaction, then removes its files.
 
 ---
 
@@ -2096,7 +2094,7 @@ Queues background CSV export (only `verified >= ADMIN_APPROVED` photos). Emails 
 
 ### GET /api/teams/{team}/participants — List Participant Slots
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response (200):**
 ```json
@@ -2121,7 +2119,7 @@ Note: `session_token` is hidden from JSON responses. Only revealed on create and
 
 ### POST /api/teams/{team}/participants — Create Participant Slots
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Request:** `{ "count": 5 }` or `{ "slots": [{ "display_name": "Alice" }, { "display_name": "Bob" }] }`
 
@@ -2143,7 +2141,7 @@ Tokens are only returned on creation and reset.
 
 ### POST /api/teams/{team}/participants/{id}/deactivate — Deactivate Slot
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response (200):** `{ "success": true, "message": "Participant deactivated." }`
 
@@ -2151,7 +2149,7 @@ Tokens are only returned on creation and reset.
 
 ### POST /api/teams/{team}/participants/{id}/activate — Activate Slot
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response (200):** `{ "success": true, "message": "Participant activated." }`
 
@@ -2159,7 +2157,7 @@ Tokens are only returned on creation and reset.
 
 ### POST /api/teams/{team}/participants/{id}/reset-token — Reset Token
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response (200):** `{ "success": true, "session_token": "new-64-char-token" }`
 
@@ -2167,7 +2165,7 @@ Tokens are only returned on creation and reset.
 
 ### DELETE /api/teams/{team}/participants/{id} — Delete Slot
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 Hard deletes the participant. Photos get `participant_id = NULL` (FK SET NULL).
 

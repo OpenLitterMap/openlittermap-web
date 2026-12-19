@@ -2,7 +2,7 @@
 
 ## Overview
 
-School team photos follow a gated pipeline where student data is private until a teacher (school_manager) approves it. This prevents unapproved data from appearing on the public map or in aggregate metrics.
+School team photos follow a gated pipeline where student data is private until the school leader or a member with `manage school team` approves it. This prevents unapproved data from appearing on the public map or in aggregate metrics.
 
 ```
 Student uploads photo
@@ -13,12 +13,12 @@ Student uploads photo
 Student tags photo
   → AddTagsToPhotoAction generates summary + XP on photo model
   → Photo stays at verified = VERIFIED (1)
-  → TagsVerifiedByAdmin does NOT fire (team not trusted)
+  → TagsVerifiedByAdmin waits for school approval
   → Photo invisible on public map, excluded from all aggregates
 
 Teacher approves
   → TeamPhotosController sets is_public = true, verified = ADMIN_APPROVED (2)
-  → TagsVerifiedByAdmin fires → MetricsService::processPhoto() → doCreate()
+  → TagsVerifiedByAdmin fires → MetricsService::processLockedPhoto() → doCreate()
   → doCreate() writes 1 upload + full XP (upload + tag) + increments users.xp
   → SchoolDataApproved fires → notification broadcast
   → Photo visible on public map, counted in metrics
@@ -40,11 +40,11 @@ AddTagsToPhotoAction::run()
 ├── GeneratePhotoSummaryService → writes photo.summary JSON
 ├── Calculate XP → writes photo.xp
 └── updateVerification()
-    ├── Team is NOT trusted → verified = VERIFIED (1)
+    ├── Pending school photo → verified = VERIFIED (1)
     └── TagsVerifiedByAdmin does NOT fire
 ```
 
-**Critical invariant:** Summary and XP MUST be generated here, regardless of trust level. If summary generation is gated behind the trust check, the photo reaches the approval controller with a null summary. MetricsService reads null, extracts zero metrics, and the photo counts for nothing.
+Students can replace and clear tags while the photo is pending. Once approved, the owner endpoints reject changes under the photo lock. School reviewers can correct tags without changing visibility or granting another reward.
 
 ### Step 2: Photo is Private
 
@@ -70,7 +70,7 @@ All public-facing queries use `Photo::public()` scope or `where('is_public', tru
 Two gates prevent metrics from leaking:
 
 1. **Upload gate:** `UploadPhotoController` checks `$photo->team->isSchool()` (NOT `is_public`) and skips upload metrics entirely for school photos. This distinction is critical: private-by-choice photos (where a non-school user has `public_photos=false`) still receive immediate upload XP — only school photos defer. No upload count, no upload XP, no leaderboard entry for school photos.
-2. **Tag gate:** Because the school team has `is_trusted = false`, `AddTagsToPhotoAction::updateVerification()` stops at `VERIFIED (1)`. `TagsVerifiedByAdmin` does NOT fire. `processPhoto()` never runs.
+2. **Tag gate:** For a pending school photo, regardless of personal trust, `AddTagsToPhotoAction::updateVerification()` stops at `VERIFIED (1)`. `TagsVerifiedByAdmin` does NOT fire. `processPhoto()` never runs.
 
 Result: `processed_at` stays null. No location totals, no leaderboard entries, no XP credits in aggregate data.
 
@@ -88,8 +88,8 @@ The teacher views pending photos via `GET /api/teams/photos?team_id=X&status=pen
 
 ```
 TeamPhotosController::approve()
-├── Build query: team photos WHERE is_public = false
-├── Pluck IDs of photos to approve
+├── Select private photos with a saved summary for this school
+├── Lock matching rows in ID order and check any supplied revision
 ├── Atomic UPDATE inside DB::transaction()
 │   ├── is_public = true
 │   ├── verified = ADMIN_APPROVED (2)
@@ -102,7 +102,7 @@ TeamPhotosController::approve()
 
 ### Step 6: MetricsService Processes
 
-`TagsVerifiedByAdmin` fires with the photo's location data. `ProcessPhotoMetrics` listener calls `MetricsService::processPhoto()`, which:
+`TagsVerifiedByAdmin` fires with the photo's location data. The `ProcessPhotoMetrics` listener locks the photo and skips private school photos, including those revoked while the event was queued. It then calls `MetricsService::processLockedPhoto()`, which:
 
 1. Reads photo.summary JSON
 2. Extracts tag counts by category, object, material, brand
@@ -124,15 +124,7 @@ With `is_public = true` and `verified >= ADMIN_APPROVED`, the photo passes the `
 
 ## Idempotency
 
-Approving an already-approved photo is a no-op. The `WHERE is_public = false` clause in the atomic UPDATE means re-approval cannot double-process:
-
-```php
-$affectedRows = Photo::whereIn('id', $approvedIds)
-    ->where('is_public', false)  // Already-approved photos filtered out
-    ->update([...]);
-```
-
-Events only fire for `$affectedRows > 0`. A second approval request for the same photos returns `approved_count: 0` and dispatches nothing.
+Only newly published photos generate events. A second approval for the same photos returns `approved_count: 0`. Littercoin credit is claimed once per photo, including across revocation and reapproval.
 
 ### Step 8: Teacher Revokes Approval (Optional)
 
@@ -141,6 +133,7 @@ Events only fire for `$affectedRows > 0`. A second approval request for the same
 ```
 TeamPhotosController::revoke()
 ├── Build query: team photos WHERE is_public = true AND team_approved_at IS NOT NULL
+├── Lock rows and check any supplied revision
 ├── For each processed photo:
 │   └── MetricsService::deletePhoto()  ← reverses metrics
 ├── Atomic UPDATE:
@@ -159,9 +152,9 @@ After revoke, the photo returns to Step 2 (private, no metrics). It can be re-ap
 
 ```
 TeamPhotosController::destroy()
-├── If processed: MetricsService::deletePhoto() → reverses metrics + users.xp
-├── DeletePhotoAction → S3 cleanup
-└── Photo::delete() → soft-delete
+├── Lock the photo and check any supplied revision
+├── Reverse processed metrics and permanently delete the photo
+└── Remove the files after the transaction completes
 ```
 
 ### Safeguarding on Global Map
@@ -184,23 +177,13 @@ The map popup shows "Contributed by [Team Name]" instead of the student's name o
 
 ## What Can Go Wrong
 
-### 1. Summary is null at approval time
+### 1. Missing summary
 
-**Cause:** `AddTagsToPhotoAction` skipped summary generation for non-trusted teams.
+Individual and bulk approval skip photos without a summary. Add tags and use **Save & approve** to publish an untagged photo.
 
-**Effect:** MetricsService reads null summary, extracts zero metrics. Photo appears on the map but doesn't count in any totals.
+### 2. Personal trust
 
-**Detection:** `TeamPhotosController::approve()` logs a warning: `"Approving photo {id} with null summary — metrics will be incomplete"`.
-
-**Prevention:** Summary generation must run regardless of trust level. Tested in `SchoolApprovalPipelineTest::test_step1`.
-
-### 2. School team marked as trusted
-
-**Cause:** Manual DB change or migration bug sets `is_trusted = true`.
-
-**Effect:** `TagsVerifiedByAdmin` fires immediately on tagging (before teacher review). MetricsService processes the photo. Aggregate data leaks — Ireland's litter count increases before the teacher even sees the data. The photo is still hidden from the map (`is_public = false`), but totals, leaderboards, and XP are corrupted.
-
-**Prevention:** School teams must always have `is_trusted = false`. Tested in `TeamPhotosTest::test_approval_fires_tags_verified_for_metrics`.
+School review takes precedence over personal trust. `SchoolApprovalPipelineTest` covers pending edits and approved photos for both trusted and untrusted owners.
 
 ### 3. Public query missing is_public filter
 
@@ -261,9 +244,9 @@ Controller-level tests for all photo endpoints:
 - Privacy defaults (school vs community)
 - Photo listing with status filters
 - Approval flow (specific, all, student-blocked)
-- Tag editing with CLO format (leader/school_manager only)
+- Tag editing with CLO format by the school leader or authorized members
 - **new_tags format:** index and show return CLO-based `new_tags` with category/object/extra_tags
-- **Member stats:** per-student counts (photos, pending, approved, litter), safeguarding pseudonyms, leader-only auth
+- **Member stats:** per-student counts (photos, pending, approved, litter), school pseudonyms, team membership checks
 - Map points (members only)
 - Dashboard verification breakdown
 - MetricsService event integration

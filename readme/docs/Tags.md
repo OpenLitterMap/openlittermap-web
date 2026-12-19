@@ -151,7 +151,7 @@ How it works:
 
 ## Photo Summary JSON
 
-`GeneratePhotoSummaryService::run()` builds the photo `summary` column as a **flat array**, where each entry in `tags[]` maps **1:1 to a `photo_tags` row**. (An earlier v5.0 nested-dict format — `tags.{cat_id}.{obj_id}` — collided when the same category+object appeared with different types; it has been replaced.)
+Summary generation and both editors read observations and their extras in insertion order. Each `photo_tags` row has one entry in `summary.tags`, including repeated objects with different sizes. The first entry supplies the photo-level `picked_up` value.
 
 ```json
 {
@@ -257,7 +257,7 @@ XP details and level thresholds: see `readme/docs/XP.md`.
    - `createExtraTagOnly()` when the tag is brand-only / material-only / custom-only (null CLO fields).
    - `createPhotoTagFromObject()` for an object/category payload, such as `{ object: {id, key}, category_id, quantity }` (preserves an explicit category and resolves retired objects before creating the PhotoTag).
 2. **Generate summary + XP** — `$photo->generateSummary()` calls `GeneratePhotoSummaryService`, populating `summary`, `xp`, `total_tags`, `total_brands`.
-3. **Verification** — unless `skipVerification` is true, `updateVerification()` runs. For trusted/non-school users it fires `TagsVerifiedByAdmin`, which drives `ProcessPhotoMetrics → MetricsService::processPhoto()`. Admin controllers pass `skipVerification = true` because they handle verification + metrics atomically themselves.
+3. **Verification** — unless `skipVerification` is true, `updateVerification()` runs. For trusted/non-school users it fires `TagsVerifiedByAdmin`, which drives `ProcessPhotoMetrics → MetricsService::processLockedPhoto()`. Admin controllers pass `skipVerification = true` because they handle verification + metrics atomically themselves.
 
 A null summary (zero tags) yields zero metrics. Summary + XP are generated regardless of trust level; metrics processing is what's gated by trust/school status (see `readme/docs/SchoolPipeline.md`).
 
@@ -436,25 +436,11 @@ The action also accepts the **legacy per-tag formats** the current Vue frontend 
 
 The `/tag?photo=<id>` URL loads a specific photo for editing. If it already has tags, `AddTags.vue` enters **edit mode** and uses `PUT /api/v3/tags` to replace all tags. An empty `tags: []` clears all tags from the photo.
 
-`PhotoTagsController::update()` wraps the whole operation in `DB::transaction()` so a partial failure can't lose data:
+Both tag endpoints lock the photo and check school approval before writing. Owners can edit pending photos. Once approved, uploads open in a read-only view and owner tag writes return HTTP 403. School reviewers can correct tags through the team photo endpoint.
 
-```php
-DB::transaction(function () use ($photo, $validatedData) {
-    // 1. Delete old tags + extras
-    $photo->photoTags()->each(function ($tag) {
-        $tag->extraTags()->delete();
-        $tag->delete();
-    });
+For an editable photo, `PhotoTagsController::update()` removes the old observations, clears the summary and rebuilds the tags and XP in a single transaction. A failed replacement leaves the original tags intact.
 
-    // 2. Reset summary, XP, verification
-    $photo->update(['summary' => null, 'xp' => 0, 'verified' => 0]);
-
-    // 3. Re-add tags (regenerates summary + XP, fires TagsVerifiedByAdmin)
-    $this->addTagsToPhotoAction->run(Auth::id(), $photo->id, $validatedData['tags']);
-});
-```
-
-**Metrics delta handling:** when `TagsVerifiedByAdmin` fires, `ProcessPhotoMetrics → MetricsService::processPhoto()` detects the photo was previously processed (has `processed_at`) and calls `doUpdate()`, which diffs old `processed_tags` against the new summary and applies positive/negative adjustments to all MySQL + Redis metrics.
+**Metrics delta handling:** when `TagsVerifiedByAdmin` fires, `ProcessPhotoMetrics → MetricsService::processLockedPhoto()` detects the photo was previously processed (has `processed_at`) and calls `doUpdate()`, which diffs old `processed_tags` against the new summary and applies positive/negative adjustments to all MySQL + Redis metrics.
 
 **Security / ownership:** both `PhotoTagsRequest` (POST) and `ReplacePhotoTagsRequest` (PUT) enforce `$photo->user_id === $this->user()->id`, returning 403 for non-owners. `GET_SINGLE_PHOTO` loads via `/api/v3/user/photos?id=X&id_operator==&per_page=1`, which is filtered by `Auth::user()->id` server-side, so a user cannot load another user's photo.
 

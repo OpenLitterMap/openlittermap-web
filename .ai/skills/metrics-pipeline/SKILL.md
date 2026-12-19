@@ -31,27 +31,9 @@ MetricsService is the **single writer** for all metrics — MySQL time-series an
 
 ### How MetricsService processes a photo
 
-```php
-// MetricsService::processPhoto() — called by ProcessPhotoMetrics listener
-DB::transaction(function () use ($photo) {
-    $photo = Photo::whereKey($photo->id)->lockForUpdate()->first();
-    $metrics = $this->extractMetricsFromPhoto($photo);  // reads photo.summary
-    $fingerprint = $this->computeFingerprint($metrics['tags']);
+`MetricsService::processPhoto()` acquires a row lock. Callers that already hold it use `processLockedPhoto()`. The queued listener locks the photo itself so it can skip private school photos before applying metrics or dispatching achievement checks.
 
-    // Skip if nothing changed (fingerprint + XP both match)
-    if ($photo->processed_fp === $fingerprint &&
-        (int)$photo->processed_xp === (int)$metrics['xp']) {
-        return;
-    }
-
-    // Route to create (first time) or update (re-tag)
-    if ($photo->processed_at !== null) {
-        $this->doUpdate($photo, $metrics, $fingerprint);
-    } else {
-        $this->doCreate($photo, $metrics, $fingerprint);
-    }
-});
-```
+The service skips unchanged fingerprints and XP, applies `doUpdate()` to previously processed photos and uses `doCreate()` for first-time credit.
 
 ### MySQL upsert across timescales and locations
 

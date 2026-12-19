@@ -43,9 +43,9 @@
             <button
                 v-if="!hasEdits"
                 @click="$emit('submit', false)"
-                :disabled="!photo || submitting || conflict"
+                :disabled="!photo?.new_tags?.length || submitting || conflict"
                 class="px-4 py-1.5 text-sm font-medium bg-green-600 text-white rounded hover:bg-green-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                title="Approve photo (A)"
+                :title="photo && !photo.new_tags?.length ? 'Add tags before approving this photo.' : 'Approve photo (A)'"
             >
                 {{ submitting ? 'Working...' : 'Approve photo' }}
                 <span class="hidden sm:inline text-green-300 text-xs ml-1">A</span>

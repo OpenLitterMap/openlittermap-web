@@ -280,7 +280,7 @@ This prevents two concurrent requests (e.g., admin verify + queue retry) from bo
 
 ## ProcessPhotoMetrics Listener
 
-The `ProcessPhotoMetrics` listener handles the `TagsVerifiedByAdmin` event and calls `MetricsService::processPhoto()`. If the photo cannot be found (e.g., soft-deleted between event dispatch and processing), the listener logs a warning (`Log::warning('ProcessPhotoMetrics: photo not found...')`) rather than silently dropping the event or throwing an exception.
+The `ProcessPhotoMetrics` listener locks the photo before calling `MetricsService::processLockedPhoto()`. If a teacher has revoked approval, the listener skips the private school photo and its achievement check. For a missing photo it logs a warning and returns.
 
 ---
 

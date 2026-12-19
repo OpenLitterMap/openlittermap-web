@@ -4,6 +4,7 @@ namespace App\Models\Teams;
 
 use App\Models\Photo;
 use App\Models\Teams\TeamType;
+use App\Models\Users\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -94,6 +95,14 @@ class Team extends Model
     public function isLeader(int $userId): bool
     {
         return $this->leader === $userId;
+    }
+
+    public function canManageSchool(User $user): bool
+    {
+        return $this->isSchool() && (
+            $this->isLeader($user->id) ||
+            ($user->can('manage school team') && $user->isMemberOfTeam($this->id))
+        );
     }
 
     /**

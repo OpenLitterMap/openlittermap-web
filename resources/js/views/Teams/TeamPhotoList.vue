@@ -72,9 +72,9 @@
                         by {{ photo.user.name }}
                     </p>
                     <button
-                        v-if="isLeader && photo.is_public && photo.team_approved_at"
+                        v-if="isLeader && isSchoolTeam && photo.is_public && photo.team_approved_at"
                         class="mt-2 w-full px-2 py-1 text-xs font-medium rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 transition-colors"
-                        @click.stop="revokePhoto(photo.id)"
+                        @click.stop="revokePhoto(photo)"
                     >
                         Revoke
                     </button>
@@ -216,9 +216,9 @@ const onPhotoDeleted = () => {
     selectedPhoto.value = null;
 };
 
-const revokePhoto = async (photoId) => {
+const revokePhoto = async (photo) => {
     if (!confirm('Revoke approval? This photo will become private and metrics will be reversed.')) return;
-    await store.revokePhotos(props.teamId, [photoId]);
+    await store.revokePhotos(props.teamId, [photo.id], photo.revision);
 };
 
 const formatDate = (date) => {

@@ -188,12 +188,12 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
         /**
          * Delete a team photo (teacher only).
          */
-        async deletePhoto(teamId, photoId) {
+        async deletePhoto(teamId, photoId, revision) {
             this.submitting = true;
 
             try {
                 const { data } = await axios.delete(`/api/teams/photos/${photoId}`, {
-                    params: { team_id: teamId },
+                    params: { team_id: teamId, revision },
                 });
 
                 if (data.success) {
@@ -205,8 +205,9 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
 
                 return false;
             } catch (e) {
-                console.error('deletePhoto', e);
-                toast.error('Failed to delete photo');
+                if (e.response?.status === 409)
+                    await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
+                toast.error(e.response?.data?.message || 'Failed to delete photo');
                 return false;
             } finally {
                 this.submitting = false;
@@ -216,11 +217,11 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
         /**
          * Revoke approval on photos (teacher only).
          */
-        async revokePhotos(teamId, photoIds = null) {
+        async revokePhotos(teamId, photoIds = null, revision) {
             this.submitting = true;
 
             try {
-                const payload = { team_id: teamId };
+                const payload = { team_id: teamId, revision };
 
                 if (photoIds) {
                     payload.photo_ids = photoIds;
@@ -238,8 +239,9 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
 
                 return 0;
             } catch (e) {
-                console.error('revokePhotos', e);
-                toast.error('Failed to revoke photos');
+                if (e.response?.status === 409)
+                    await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
+                toast.error(e.response?.data?.message || 'Failed to revoke photos');
                 return 0;
             } finally {
                 this.submitting = false;

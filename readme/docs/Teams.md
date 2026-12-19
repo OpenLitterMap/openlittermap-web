@@ -240,7 +240,7 @@ Uses Spatie Laravel Permission 6. All on `web` guard.
 | Permission | Purpose |
 |-----------|---------|
 | `create school team` | Create a school-type team |
-| `manage school team` | Approve photos, edit tags, manage team |
+| `manage school team` | Review photos and manage participants on school teams the user belongs to |
 | `toggle safeguarding` | Enable/disable safeguarding on a team |
 | `view student identities` | See real student names even with safeguarding |
 
@@ -260,14 +260,9 @@ Both the artisan command and `AdminUsersController::toggleSchoolManager()` queue
 
 ## Trust Model
 
-| Team Property | Effect |
-|---------------|--------|
-| `is_trusted = true` | Tags auto-verify → `TagsVerifiedByAdmin` fires immediately → MetricsService processes |
-| `is_trusted = false` | Tags stay at `VERIFIED` (1) — no metrics event until approval |
+School teams default to `is_trusted = false`. The photo’s school determines the review path before personal trust is considered. Pending school photos stay private and receive metrics only after a reviewer approves them.
 
-**School teams MUST be `is_trusted = false`.** If a school team were trusted, student tags would immediately flow through MetricsService into public aggregate data (country totals, leaderboards) before teacher review. The photo would be hidden from the map (`is_public = false`), but aggregate data would leak.
-
-Teacher approval IS the verification event for school photos. See `readme/docs/SchoolPipeline.md`.
+See [School approval pipeline](SchoolPipeline.md) for the full flow.
 
 ---
 
@@ -300,7 +295,7 @@ $memberOrder = DB::table('team_user')
 Numbering is deterministic — "Student 3" is always the same person regardless of which page or endpoint.
 
 ### Where masking is applied
-- `TeamPhotosController::index()` — photo listing
+- `TeamPhotosController::index()`, `show()` and `updateTags()` — photo lists, details and saved edits
 - `TeamPhotosController::memberStats()` — per-student stats
 - `TeamsController::members()` — member listing
 - Any endpoint that uses the `MasksStudentIdentity` trait
@@ -313,12 +308,9 @@ Numbering is deterministic — "Student 3" is always the same person regardless 
 
 `DELETE /api/teams/photos/{photo}?team_id=X` — Teacher permanently removes a photo.
 
-1. Validates authorization (leader or `manage school team` permission)
-2. If photo was processed (`processed_at` set): calls `MetricsService::deletePhoto()` to reverse all metrics
-3. Runs `DeletePhotoAction` to clean up S3 files
-4. Soft-deletes the photo
-5. Decrements the **photo owner's** XP and `total_images` (not the teacher's)
-6. Returns updated team stats
+Only the school leader or a member with `manage school team` can review photos and manage participant sessions for that school. Community teams cannot use these actions.
+
+The web client sends the photo revision with single-photo actions. Under a row lock, the server checks the revision before reversing processed metrics and permanently deleting the photo. It removes the files after the transaction completes and returns updated team stats.
 
 ### Revoke Approval
 
@@ -326,13 +318,7 @@ Numbering is deterministic — "Student 3" is always the same person regardless 
 
 Accepts `{ team_id, photo_ids: [...] }` or `{ team_id, revoke_all: true }`.
 
-1. Validates authorization (leader or `manage school team`)
-2. Builds query: photos WHERE `team_id = X AND is_public = true AND team_approved_at IS NOT NULL`
-3. For each processed photo: calls `MetricsService::deletePhoto()` to reverse metrics
-4. Atomic UPDATE: `is_public = false`, `verified = VERIFIED`, `team_approved_at = null`, `team_approved_by = null`
-5. Returns `{ success, revoked_count }`
-
-**Idempotent:** Already-private photos are filtered out by the WHERE clause. Revoking twice is a no-op.
+The server locks approved public photos in ID order, checks any supplied revision and reverses processed metrics. It then sets `is_public = false` and `verified = 1` and clears both approval fields. Already-private photos are skipped.
 
 ### Safeguarding on Global Map
 
@@ -384,7 +370,9 @@ Both index and show endpoints return `new_tags` — the CLO-based format that `h
 
 ### Editing a school photo
 
-In **Photos**, select a photo and choose **Edit tags** as the school leader. **Save changes** preserves the current approval and visibility. The **Approval Queue** also offers **Save & approve**. Its Pending, Approved and All filters stay available on empty results.
+Owners can edit or clear tags until the teacher approves the photo. Approved uploads open in a read-only detail view. Revoking approval restores owner editing.
+
+In **Photos**, select a photo and choose **Edit tags** as the school leader. **Save changes** preserves the current approval and visibility. The **Approval Queue** also offers **Save & approve** so a reviewer can add the first tag before publication. Its Pending, Approved and All filters stay available on empty results.
 
 Both editors send the complete list of observations and the photo’s `revision` to `PATCH /api/teams/photos/{photo}/tags`. The server checks the revision while holding the photo lock and rejects stale edits with HTTP 409. An example request follows.
 
@@ -418,7 +406,7 @@ The queue uses the revision returned by the save for the subsequent approval req
 | Escape | Clear search |
 
 ### Member Stats
-`GET /api/teams/photos/member-stats?team_id=X` — Leader/school_manager only.
+`GET /api/teams/photos/member-stats?team_id=X` is available to team members. School teams use pseudonyms and participant slot numbers.
 
 Returns per-student stats:
 ```json
@@ -438,7 +426,7 @@ Returns per-student stats:
 }
 ```
 
-When safeguarding is enabled, names are deterministic pseudonyms and usernames are null.
+School team member stats always use pseudonyms and null usernames.
 
 ---
 

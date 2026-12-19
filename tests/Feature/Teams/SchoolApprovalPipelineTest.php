@@ -6,6 +6,7 @@ use App\Enums\VerificationStatus;
 use App\Events\SchoolDataApproved;
 use App\Events\TagsVerifiedByAdmin;
 use App\Jobs\EvaluateUserAchievements;
+use App\Listeners\Metrics\ProcessPhotoMetrics;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\PhotoTag;
@@ -372,12 +373,41 @@ class SchoolApprovalPipelineTest extends TestCase
         $payload['tags'][0]['quantity'] = 5;
         $this->patchJson($url, $payload)->assertOk();
         $this->patchJson($url, $payload)->assertConflict();
+        $stale = ['team_id' => $this->schoolTeam->id, 'revision' => $payload['revision']];
+        $this->postJson('/api/teams/photos/revoke', $stale + ['photo_ids' => [$photo->id]])->assertConflict();
+        $this->deleteJson("/api/teams/photos/{$photo->id}", $stale)->assertConflict();
         $this->assertTrue($photo->refresh()->is_public);
         $this->assertEquals($approvedAt, $photo->team_approved_at);
         $this->assertSame($this->teacher->id, $photo->team_approved_by);
         $this->assertNull($photo->photoTags()->sole()->picked_up);
         $this->assertEquals($before + 3, $this->student->fresh()->xp);
         Event::assertDispatchedTimes(SchoolDataApproved::class, 1);
+
+        $revision = $this->getJson($list)->assertOk()->json('photos.data.0.revision');
+        $this->postJson('/api/teams/photos/revoke', [
+            'team_id' => $this->schoolTeam->id, 'photo_ids' => [$photo->id], 'revision' => $revision,
+        ])->assertOk()->assertJsonPath('revoked_count', 1);
+        $this->actingAs($this->student)->putJson('/api/v3/tags', [
+            'photo_id' => $photo->id, 'tags' => [],
+        ])->assertOk();
+        $this->assertFalse($photo->refresh()->is_public);
+        $this->assertNull($photo->summary);
+    }
+
+    public function test_delayed_approval_event_cannot_restore_revoked_school_metrics(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
+        Bus::fake([EvaluateUserAchievements::class]);
+        $photo = $this->createTaggedSchoolPhoto();
+        $body = ['team_id' => $this->schoolTeam->id, 'photo_ids' => [$photo->id]];
+        $this->actingAs($this->teacher)->postJson('/api/teams/photos/approve', $body)
+            ->assertOk()->assertJsonPath('approved_count', 1);
+        $this->postJson('/api/teams/photos/revoke', $body)->assertOk()->assertJsonPath('revoked_count', 1);
+
+        $event = Event::dispatched(TagsVerifiedByAdmin::class)->sole()[0];
+        app(ProcessPhotoMetrics::class)->handle($event);
+        $this->assertNull($photo->refresh()->processed_at);
+        Bus::assertNotDispatched(EvaluateUserAchievements::class);
     }
 
     // ── Helper ────────────────────────────────────────
@@ -465,9 +495,16 @@ class SchoolApprovalPipelineTest extends TestCase
             'team_id' => $this->schoolTeam->id, 'photo_ids' => [$photo->id],
         ])->assertOk()->assertJsonPath('approved_count', 1);
         Event::assertDispatchedTimes(TagsVerifiedByAdmin::class, 1);
-        $this->actingAs($this->student)->putJson('/api/v3/tags', [
-            'photo_id' => $photo->id, 'tags' => $tags,
-        ])->assertOk();
+        $approvedTag = $photo->photoTags()->sole();
+        $this->actingAs($this->student);
+        $this->getJson("/api/v3/user/photos?id={$photo->id}")->assertOk()
+            ->assertJsonPath('photos.0.team_approved_at', $photo->fresh()->team_approved_at->toJSON());
+        foreach ([[['custom' => true, 'key' => 'unreviewed']], []] as $replacement) {
+            $this->putJson('/api/v3/tags', [
+                'photo_id' => $photo->id, 'tags' => $replacement,
+            ])->assertForbidden();
+        }
+        $this->assertSame($approvedTag->id, $photo->photoTags()->sole()->id);
         $photo->refresh();
         $this->assertSame(VerificationStatus::ADMIN_APPROVED, $photo->verified);
         $this->assertTrue($photo->is_public);
@@ -522,8 +559,12 @@ class SchoolApprovalPipelineTest extends TestCase
         $this->assertSame(1, $this->student->littercoin_progress);
         Bus::assertDispatchedTimes(EvaluateUserAchievements::class, 1);
 
-        $payload['tags'][0]['quantity'] = 5;
-        $this->actingAs($this->student)->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->patchJson("/api/teams/photos/{$photo->id}/tags", [
+            'tags' => [[
+                'category_litter_object_id' => $this->getCloId($this->smokingCategory->id, $this->cigaretteButt->id),
+                'quantity' => 5,
+            ]],
+        ])->assertOk();
         $this->assertNotSame($photo->processed_fp, $photo->fresh()->processed_fp);
         $this->assertSame(1, $this->student->littercoin_progress);
     }

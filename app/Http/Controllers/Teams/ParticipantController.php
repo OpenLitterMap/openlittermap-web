@@ -12,7 +12,7 @@ class ParticipantController extends Controller
 {
     public function index(Team $team): JsonResponse
     {
-        $this->authorizeTeamLeader($team);
+        $this->authorizeManagement($team);
 
         $participants = $team->participants()
             ->orderBy('slot_number')
@@ -35,7 +35,7 @@ class ParticipantController extends Controller
 
     public function store(CreateParticipantsRequest $request, Team $team): JsonResponse
     {
-        $this->authorizeTeamLeader($team);
+        $this->authorizeManagement($team);
 
         if (! $team->hasParticipantSessions()) {
             return response()->json([
@@ -87,8 +87,7 @@ class ParticipantController extends Controller
 
     public function deactivate(Team $team, Participant $participant): JsonResponse
     {
-        $this->authorizeTeamLeader($team);
-        $this->ensureBelongsToTeam($team, $participant);
+        $this->authorizeManagement($team, $participant);
 
         $participant->deactivate();
 
@@ -97,8 +96,7 @@ class ParticipantController extends Controller
 
     public function activate(Team $team, Participant $participant): JsonResponse
     {
-        $this->authorizeTeamLeader($team);
-        $this->ensureBelongsToTeam($team, $participant);
+        $this->authorizeManagement($team, $participant);
 
         $participant->activate();
 
@@ -107,8 +105,7 @@ class ParticipantController extends Controller
 
     public function resetToken(Team $team, Participant $participant): JsonResponse
     {
-        $this->authorizeTeamLeader($team);
-        $this->ensureBelongsToTeam($team, $participant);
+        $this->authorizeManagement($team, $participant);
 
         $newToken = $participant->resetToken();
 
@@ -120,26 +117,18 @@ class ParticipantController extends Controller
 
     public function destroy(Team $team, Participant $participant): JsonResponse
     {
-        $this->authorizeTeamLeader($team);
-        $this->ensureBelongsToTeam($team, $participant);
+        $this->authorizeManagement($team, $participant);
 
         $participant->delete();
 
         return response()->json(['success' => true, 'message' => 'Participant deleted.']);
     }
 
-    private function authorizeTeamLeader(Team $team): void
+    private function authorizeManagement(Team $team, ?Participant $participant = null): void
     {
-        $user = auth()->user();
+        abort_unless($team->canManageSchool(auth()->user()), 403, 'Unauthorized.');
 
-        if (! $team->isLeader($user->id) && ! $user->can('manage school team')) {
-            abort(403, 'Unauthorized.');
-        }
-    }
-
-    private function ensureBelongsToTeam(Team $team, Participant $participant): void
-    {
-        if ((int) $participant->team_id !== (int) $team->id) {
+        if ($participant && (int) $participant->team_id !== (int) $team->id) {
             abort(404, 'Participant not found in this team.');
         }
     }

@@ -201,6 +201,64 @@ class TeamPhotosTest extends TestCase
 
     // ─── Approval Flow ────────────────────────────────
 
+    public function test_school_review_requires_authority_on_that_school(): void
+    {
+        $community = Team::factory()->create(['leader' => $this->teacher->id, 'type_name' => 'community']);
+        $community->users()->attach($this->teacher->id);
+        $otherSchool = Team::factory()->create(['leader' => $this->student->id, 'type_name' => 'school']);
+
+        $this->actingAs($this->teacher);
+        foreach ([$community, $otherSchool] as $team) {
+            $photo = Photo::factory()->create([
+                'user_id' => $this->student->id, 'team_id' => $team->id,
+                'summary' => ['tags' => [['quantity' => 1]]],
+            ]);
+            $photo->update(['is_public' => false]);
+            $payload = ['team_id' => $team->id, 'photo_ids' => [$photo->id]];
+            $this->postJson('/api/teams/photos/approve', $payload)->assertForbidden();
+            $this->postJson('/api/teams/photos/revoke', $payload)->assertForbidden();
+            $this->patchJson("/api/teams/photos/{$photo->id}/tags", [])->assertForbidden();
+            $this->deleteJson("/api/teams/photos/{$photo->id}", $payload)->assertForbidden();
+            $this->assertFalse($photo->refresh()->is_public);
+        }
+    }
+
+    public function test_member_manager_can_review_without_seeing_student_names(): void
+    {
+        $manager = User::factory()->create();
+        $manager->givePermissionTo('manage school team');
+        $this->schoolTeam->users()->attach($manager->id);
+        $photo = Photo::factory()->create(['user_id' => $this->student->id, 'team_id' => $this->schoolTeam->id]);
+
+        $this->actingAs($manager);
+        $url = "/api/teams/photos/{$photo->id}";
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('photo.user.name', 'Student 1')->assertJsonPath('photo.user.username', null);
+        $this->patchJson("$url/tags", [
+            'tags' => [['category_litter_object_id' => CategoryObject::firstOrFail()->id, 'quantity' => 1]],
+        ])->assertOk()->assertJsonPath('photo.user.name', 'Student 1')->assertJsonPath('photo.user.username', null);
+    }
+
+    public function test_untagged_photos_stay_pending_for_individual_and_bulk_approval(): void
+    {
+        Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);
+        $photo = Photo::factory()->create([
+            'user_id' => $this->student->id, 'team_id' => $this->schoolTeam->id,
+            'verified' => VerificationStatus::VERIFIED, 'summary' => null,
+        ]);
+
+        foreach ([['photo_ids' => [$photo->id]], ['approve_all' => true]] as $selection) {
+            $this->actingAs($this->teacher)->postJson('/api/teams/photos/approve', [
+                'team_id' => $this->schoolTeam->id,
+            ] + $selection)->assertOk()->assertJsonPath('approved_count', 0);
+        }
+
+        $this->assertFalse($photo->refresh()->is_public);
+        $this->assertNull($photo->team_approved_at);
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+        Event::assertNotDispatched(SchoolDataApproved::class);
+    }
+
     public function test_teacher_can_approve_specific_photos()
     {
         Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);

@@ -460,6 +460,10 @@ onMounted(async () => {
         editPhotoId.value = parseInt(photoIdParam);
 
         const photo = await photosStore.GET_SINGLE_PHOTO(editPhotoId.value);
+        if (photo?.team_approved_at) {
+            toast.info(t('Only a school reviewer can edit an approved photo.'));
+            return router.replace('/uploads');
+        }
         if (photo) {
             // Set up the store with just this photo
             photosStore.paginated = {

@@ -58,6 +58,7 @@ class UsersUploadsController extends Controller
                 'team_id' => $photo->team_id,
                 'team' => $photo->team,
                 'is_public' => (bool) $photo->is_public,
+                'team_approved_at' => $photo->team_approved_at,
                 'school_team' => $photo->team && $photo->team->isSchool(),
                 'created_at' => $photo->created_at,
 

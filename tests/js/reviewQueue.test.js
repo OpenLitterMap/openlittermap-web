@@ -124,6 +124,7 @@ beforeEach(() => {
             return config ? response(config.params.page) : { data: {} };
         }),
         post: vi.fn(async () => ({ data: { success: true, approved: true, approved_count: 1 } })),
+        delete: vi.fn(),
         patch: vi.fn(async () => ({ data: { success: true, photo: photo(1, 'saved') } })),
     });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -174,6 +175,20 @@ describe('team photo details', () => {
         });
         expect(axios.post).not.toHaveBeenCalled();
         expect(view.emitted('saved')).toHaveLength(1);
+    });
+
+    it('closes stale details and refreshes the list on a delete conflict', async () => {
+        const view = details(photo(8));
+        axios.delete.mockRejectedValueOnce({ response: { status: 409, data: { message: 'Changed photo' } } });
+        await button(view, 'Delete photo').trigger('click');
+        await flushPromises();
+        expect(axios.delete).toHaveBeenCalledWith('/api/teams/photos/8', {
+            params: { team_id: 7, revision: 'original' },
+        });
+        expect(axios.get).toHaveBeenCalledTimes(1);
+        expect(view.emitted('deleted')).toBeUndefined();
+        expect(view.emitted('close')).toHaveLength(1);
+        expect(toast.error).toHaveBeenCalledWith('Changed photo');
     });
 
     it('asks before closing a dirty editor and never saves on cancel', async () => {
@@ -1200,6 +1215,40 @@ describe('contributor approvals', () => {
     });
 });
 
+it('requires tags before approval and allows a facilitator to add them', async () => {
+    axios.get.mockResolvedValueOnce(response(1, 42, [{ ...photo(1), new_tags: [] }]));
+    const view = await queue(FacilitatorQueue);
+    expect(button(view, 'Approve photo').element.disabled).toBe(true);
+    await key('a');
+    expect(axios.post).not.toHaveBeenCalled();
+
+    const search = view.getComponent({ name: 'UnifiedTagSearch' });
+    search.vm.$emit('tag-selected', { type: 'object', cloId: 5, raw: { id: 1, key: 'cup' } });
+    await nextTick();
+    await button(view, 'Save & approve').trigger('click');
+    await flushPromises();
+    expect(axios.patch.mock.calls[0][1].tags[0].category_litter_object_id).toBe(5);
+    expect(axios.post).toHaveBeenCalledWith('/api/teams/photos/approve', {
+        team_id: 7, photo_ids: [1], revision: 'saved',
+    });
+});
+
+it.each(['r', 'd'])('refreshes a stale facilitator photo after pressing %s', async (shortcut) => {
+    await queue(FacilitatorQueue);
+    const request = shortcut === 'r' ? axios.post : axios.delete;
+    request.mockRejectedValueOnce({ response: { status: 409, data: { message: 'Changed photo' } } });
+    axios.get.mockResolvedValueOnce(response(1, 42, [photo(1, 'updated')]));
+    await key(shortcut);
+    const params = { team_id: 7, revision: 'original' };
+    if (shortcut === 'r') {
+        expect(axios.post).toHaveBeenCalledWith('/api/teams/photos/revoke', { ...params, photo_ids: [1] });
+    } else {
+        expect(axios.delete).toHaveBeenCalledWith('/api/teams/photos/1', { params });
+    }
+    expect(toast.error).toHaveBeenCalledWith('Changed photo');
+    expect(useTeamPhotosStore().photos.data[0].revision).toBe('updated');
+});
+
 it('keeps reloaded tags editable after revoking the selected photo in All', async () => {
     const view = await queue(FacilitatorQueue);
     await button(view, 'All').trigger('click');
@@ -1268,6 +1317,12 @@ async function uploadEditor(row) {
     await flushPromises();
     return view;
 }
+
+it('returns owners to uploads when opening an approved school photo for editing', async () => {
+    await uploadEditor({ ...photo(1), team_approved_at: '2026-12-19T12:00:00Z' });
+    expect(replaceRoute).toHaveBeenCalledWith('/uploads');
+    expect(usePhotosStore().REPLACE_TAGS).not.toHaveBeenCalled();
+});
 
 it('adds a second object from the main search as a separate observation', async () => {
     const view = await uploadEditor({ ...photo(1), new_tags: [] });
