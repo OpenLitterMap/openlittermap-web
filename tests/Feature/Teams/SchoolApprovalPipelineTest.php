@@ -202,6 +202,18 @@ class SchoolApprovalPipelineTest extends TestCase
         Event::assertNotDispatched(TagsVerifiedByAdmin::class);
     }
 
+    public function test_clearing_pending_school_tags_does_not_award_upload_xp(): void
+    {
+        $photo = $this->createTaggedSchoolPhoto();
+        $before = $this->student->fresh()->xp;
+        $this->actingAs($this->student)->putJson('/api/v3/tags', [
+            'photo_id' => $photo->id, 'tags' => [],
+        ])->assertOk();
+
+        $this->assertNull($photo->fresh()->processed_at);
+        $this->assertSame($before, $this->student->fresh()->xp);
+    }
+
     /**
      * STEP 4: Teacher approves → photo becomes public, metrics fire.
      */

@@ -433,7 +433,7 @@ The action also accepts the **legacy per-tag formats** the current Vue frontend 
 
 ### Replace / edit tags — `PUT /api/v3/tags`
 
-The `/tag?photo=<id>` URL loads a specific photo for editing. If it already has tags, `AddTags.vue` enters **edit mode** and uses `PUT /api/v3/tags` to replace all tags. An empty `tags: []` clears all tags from the photo.
+The `/tag?photo=<id>` URL loads a specific photo for editing. If it already has tags, `AddTags.vue` enters **edit mode** and uses `PUT /api/v3/tags` to replace all tags. An empty `tags: []` clears the tags and their XP while retaining any existing upload credit.
 
 Both tag endpoints lock the photo and check school approval before writing. Owners can edit pending photos. Once approved, uploads open in a read-only view and owner tag writes return HTTP 403. School reviewers can correct tags through the team photo endpoint.
 

@@ -7,6 +7,7 @@ use App\Http\Requests\Api\PhotoTagsRequest;
 use App\Http\Requests\Api\ReplacePhotoTagsRequest;
 use App\Http\Controllers\Controller;
 use App\Models\Photo;
+use App\Services\Metrics\MetricsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -53,11 +54,11 @@ class PhotoTagsController extends Controller
      * Replace all tags on a photo (delete old tags, add new ones).
      * MetricsService handles the delta via processPhoto → doUpdate.
      */
-    public function update(ReplacePhotoTagsRequest $request): JsonResponse
+    public function update(ReplacePhotoTagsRequest $request, MetricsService $metrics): JsonResponse
     {
         $validatedData = $request->validated();
 
-        $photoTags = DB::transaction(function () use ($validatedData) {
+        $photoTags = DB::transaction(function () use ($validatedData, $metrics) {
             $photo = $this->lockForTagging($validatedData['photo_id']);
 
             // Delete existing tags (extra_tags cascade via FK)
@@ -76,8 +77,12 @@ class PhotoTagsController extends Controller
                 'verified' => 0,
             ]);
 
-            // If no new tags, just clear — photo returns to untagged state
             if (empty($validatedData['tags'])) {
+                // Keep the upload credit without starting metrics for a pending school photo.
+                if ($photo->processed_at !== null) {
+                    $metrics->processLockedPhoto($photo);
+                }
+
                 return [];
             }
 

@@ -46,10 +46,15 @@
             >
                 <div class="flex items-center justify-between text-xs">
                     <span class="text-white/40">{{ tags.length }} {{ tags.length === 1 ? $t('tag') : $t('tags') }}</span>
-                    <span class="text-white/40 cursor-help">
-                        {{ formatNumber(xpIntoLevel)
-                        }}<span v-if="xpPreview > 0" class="text-emerald-400 ml-0.5">+{{ xpPreview }}</span> /
-                        {{ formatNumber(xpRequired) }} XP
+                    <span v-if="currentPhoto?.school_team" class="text-amber-300">
+                        {{ $t('XP after teacher approval') }}
+                    </span>
+                    <span v-else class="text-white/40 cursor-help">
+                        {{ formatNumber(xpIntoLevel) }} / {{ formatNumber(xpRequired) }} XP
+                        <span v-if="xpChange" :class="xpChange > 0 ? 'text-emerald-400' : 'text-red-400'">
+                            {{ xpChange > 0 ? '+' : '' }}{{ xpChange }} XP
+                        </span>
+                        <span v-else-if="isEditMode">{{ $t('No XP change') }}</span>
                     </span>
                 </div>
                 <div class="relative h-1.5 bg-white/5 rounded-full overflow-hidden">
@@ -58,11 +63,12 @@
                         :style="{ width: existingXPProgress + '%' }"
                     />
                     <div
-                        v-if="xpPreview > 0"
-                        class="absolute top-0 h-full bg-emerald-400/70 transition-all duration-500"
+                        v-if="xpChange"
+                        class="absolute top-0 h-full transition-all duration-500"
+                        :class="xpChange > 0 ? 'bg-emerald-400/70' : 'bg-red-400'"
                         :style="{
-                            left: existingXPProgress + '%',
-                            width: Math.max(0, totalXPProgress - existingXPProgress) + '%',
+                            left: Math.min(existingXPProgress, totalXPProgress) + '%',
+                            width: Math.abs(totalXPProgress - existingXPProgress) + '%',
                         }"
                     />
                 </div>
@@ -80,7 +86,9 @@
                         v-if="xpHover && xpBreakdown.length > 0"
                         class="absolute top-full left-0 right-0 mt-1 z-20 bg-slate-800/95 backdrop-blur border border-white/10 rounded-lg p-3 shadow-xl"
                     >
-                        <div class="text-xs font-semibold text-emerald-400 mb-2">+{{ xpPreview }} XP total</div>
+                        <div class="text-xs font-semibold text-emerald-400 mb-2">
+                            {{ $t('Tag total') }} · {{ xpPreview }} XP
+                        </div>
                         <div class="space-y-1">
                             <div
                                 v-for="(line, i) in xpBreakdown"
@@ -244,13 +252,17 @@ const canGoNext = computed(
 
 // XP — uses LevelService threshold data from next_level accessor
 const levelInfo = computed(() => userStore.user?.next_level || {});
-const currentXP = computed(() => userStore.user?.xp || 0);
 const xpRequired = computed(() => levelInfo.value.xp_for_next || 1000);
 const userLevel = computed(() => levelInfo.value.level || 1);
 const xpIntoLevel = computed(() => levelInfo.value.xp_into_level || 0);
 
-const existingXPProgress = computed(() => xpRequired.value > 0 ? Math.min((xpIntoLevel.value / xpRequired.value) * 100, 100) : 100);
-const totalXPProgress = computed(() => xpRequired.value > 0 ? Math.min(((xpIntoLevel.value + props.xpPreview) / xpRequired.value) * 100, 100) : 100);
+const xpChange = computed(() => {
+    if (props.currentPhoto?.school_team) return 0;
+    return props.xpPreview - (props.currentPhoto?.xp ?? 0);
+});
+const progress = (xp) => Math.min(100, Math.max(0, (xp / xpRequired.value) * 100));
+const existingXPProgress = computed(() => progress(xpIntoLevel.value));
+const totalXPProgress = computed(() => progress(xpIntoLevel.value + xpChange.value));
 
 const xpBreakdown = computed(() => getHeaderBreakdown(props.tags));
 

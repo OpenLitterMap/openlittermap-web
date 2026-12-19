@@ -771,9 +771,7 @@ const submitTags = async () => {
     if (!canSubmit.value) return;
 
     isSubmitting.value = true;
-    const photoId = currentPhoto.value.id;
-    const photoLat = currentPhoto.value.lat;
-    const photoLon = currentPhoto.value.lon;
+    const { id: photoId, lat: photoLat, lon: photoLon, school_team: schoolTeam } = currentPhoto.value;
 
     // Snapshot XP before tags are cleared
     const submittedXp = calculateXP.value;
@@ -803,8 +801,13 @@ const submitTags = async () => {
             // Refresh user XP/level (non-blocking)
             userStore.REFRESH_USER();
 
-            // Show XP toast
-            toast.success(`+${submittedXp} XP earned\n${getToastSummary(submittedTags)}`, { timeout: 3000 });
+            if (result?.already_tagged) {
+                toast.info(t('This photo was already tagged. No new tags were saved.'));
+            } else if (schoolTeam) {
+                toast.success(t('Tags saved. XP will be awarded after teacher approval.'));
+            } else {
+                toast.success(`+${submittedXp} XP earned\n${getToastSummary(submittedTags)}`, { timeout: 3000 });
+            }
 
             // Clear only this photo's tags after successful submit
             delete tagsByPhoto.value[photoId];

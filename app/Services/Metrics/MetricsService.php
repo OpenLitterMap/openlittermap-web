@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\{DB, Log, Redis};
  * - Redis contains derived aggregates & rankings (rebuildable)
  * - Operations are idempotent via fingerprinting
  * - Deltas: create +1 upload, update 0 uploads, delete -1 upload
- * - Tags count = objects + materials + brands (not categories to avoid double-counting)
+ * - Tags count = objects + materials + brands + custom tags
  * - XP is reversible on updates/deletes
  * - All timestamps in UTC, ISO weeks use ISO year
  * - Row locking prevents concurrent processing
@@ -79,19 +79,8 @@ final class MetricsService
             $oldTags = json_decode($photo->processed_tags ?? '{}', true);
             $oldXp = (int)($photo->processed_xp ?? 0);
 
-            // Calculate negative metrics from stored values
-            $negativeMetrics = [
-                'tags_count' => -(
-                    array_sum($oldTags['objects'] ?? []) +
-                    array_sum($oldTags['materials'] ?? []) +
-                    array_sum($oldTags['brands'] ?? [])
-                ),
-                'brands_count' => -array_sum($oldTags['brands'] ?? []),
-                'materials_count' => -array_sum($oldTags['materials'] ?? []),
-                'custom_tags_count' => -array_sum($oldTags['custom_tags'] ?? []),
-                'litter' => -array_sum($oldTags['objects'] ?? []),
-                'xp' => -$oldXp,
-            ];
+            $negativeMetrics = $this->tagCounts($oldTags, -1);
+            $negativeMetrics['xp'] = -$oldXp;
 
             // Apply negative deltas with -1 upload
             $rows = $this->buildTimeSeriesRows($photo, $negativeMetrics, -1);
@@ -112,10 +101,10 @@ final class MetricsService
                     ->update(['xp' => DB::raw("GREATEST(CAST(xp AS SIGNED) - {$oldXp}, 0)")]);
             }
 
-            // FIX #3: Use unified Redis update (pass positive values, collector will negate)
+            // Redis negates the original counts on deletion.
             $this->updateRedis($photo, [
                 'tags' => $oldTags,
-                'litter' => array_sum($oldTags['objects'] ?? []),
+                'litter' => -$negativeMetrics['litter'],
                 'xp' => $oldXp,
             ], 'delete');
         });
@@ -129,21 +118,7 @@ final class MetricsService
      */
     public function recordUploadMetrics(Photo $photo, int $uploadXp): void
     {
-        // Skip metrics for private photos (school team) — deferred until
-        // teacher approval, when processPhoto() → doCreate() handles the
-        // full XP (upload + tag) in one pass.
-        if ($photo->is_public === false) {
-            return;
-        }
-
-        $metrics = [
-            'tags_count' => 0,
-            'brands_count' => 0,
-            'materials_count' => 0,
-            'custom_tags_count' => 0,
-            'litter' => 0,
-            'xp' => $uploadXp,
-        ];
+        $metrics = ['xp' => $uploadXp];
 
         // Write to MySQL metrics table (upload appears on time-filtered leaderboards)
         $rows = $this->buildTimeSeriesRows($photo, $metrics, 1);
@@ -220,19 +195,8 @@ final class MetricsService
             return;
         }
 
-        // Build delta metrics
-        $deltaMetrics = [
-            'tags_count' => (
-                array_sum($tagDeltas['objects'] ?? []) +
-                array_sum($tagDeltas['materials'] ?? []) +
-                array_sum($tagDeltas['brands'] ?? [])
-            ),
-            'brands_count' => array_sum($tagDeltas['brands'] ?? []),
-            'materials_count' => array_sum($tagDeltas['materials'] ?? []),
-            'custom_tags_count' => array_sum($tagDeltas['custom_tags'] ?? []),
-            'litter' => array_sum($tagDeltas['objects'] ?? []),
-            'xp' => $xpDelta,
-        ];
+        $deltaMetrics = $this->tagCounts($tagDeltas);
+        $deltaMetrics['xp'] = $xpDelta;
 
         // Apply deltas (0 uploads for updates)
         $rows = $this->buildTimeSeriesRows($photo, $deltaMetrics, 0);
@@ -272,33 +236,40 @@ final class MetricsService
      */
     private function extractMetricsFromPhoto(Photo $photo): array
     {
-        $summary = $photo->summary ?? [];
-        $summaryTags = $summary['tags'] ?? [];
+        $rows = $photo->summary['tags'] ?? [];
+        $tags = array_is_list($rows)
+            ? $this->extractFromFlatSummary($rows)
+            : $this->extractFromNestedSummary($rows);
 
-        // Detect format: flat array (list) vs nested dict (associative)
-        if (is_array($summaryTags) && array_is_list($summaryTags)) {
-            $metrics = $this->extractFromFlatSummary($summaryTags, $photo);
-        } else {
-            $metrics = $this->extractFromNestedSummary($summaryTags, $photo);
-        }
+        return $this->tagCounts($tags) + [
+            'tags' => $tags,
+            'xp' => (int) $photo->xp + XpScore::Upload->xp(),
+        ];
+    }
 
-        // photo.xp is tag-only; add upload base so effective XP matches
-        // what's stored in processed_xp and metrics table (upload + tag)
-        $metrics['xp'] = (int) ($photo->xp ?? 0) + XpScore::Upload->xp();
+    /** Sum either a full snapshot or signed changes. Only objects count as litter. */
+    private function tagCounts(array $tags, int $sign = 1): array
+    {
+        $objects = $sign * array_sum($tags['objects'] ?? []);
+        $materials = $sign * array_sum($tags['materials'] ?? []);
+        $brands = $sign * array_sum($tags['brands'] ?? []);
+        $custom = $sign * array_sum($tags['custom_tags'] ?? []);
 
-        return $metrics;
+        return [
+            'tags_count' => $objects + $materials + $brands + $custom,
+            'brands_count' => $brands,
+            'materials_count' => $materials,
+            'custom_tags_count' => $custom,
+            'litter' => $objects,
+        ];
     }
 
     /**
-     * Extract metrics from flat array summary format (v5.1).
+     * Extract tag quantities from flat array summary format (v5.1).
      */
-    private function extractFromFlatSummary(array $summaryTags, Photo $photo): array
+    private function extractFromFlatSummary(array $summaryTags): array
     {
         $tags = ['categories' => [], 'objects' => [], 'materials' => [], 'brands' => [], 'custom_tags' => [], 'types' => []];
-        $totalLitter = 0;
-        $totalBrands = 0;
-        $totalMaterials = 0;
-        $totalCustom = 0;
 
         foreach ($summaryTags as $tag) {
             $quantity = (int) ($tag['quantity'] ?? 0);
@@ -320,8 +291,6 @@ final class MetricsService
                 $tags['objects'][$objectId] = ($tags['objects'][$objectId] ?? 0) + $quantity;
             }
 
-            $totalLitter += $quantity;
-
             // Types
             if ($typeId) {
                 $tags['types'][$typeId] = ($tags['types'][$typeId] ?? 0) + $quantity;
@@ -330,20 +299,17 @@ final class MetricsService
             // Materials — set membership, weighted by parent tag quantity
             foreach ($tag['materials'] ?? [] as $materialId) {
                 $tags['materials'][$materialId] = ($tags['materials'][$materialId] ?? 0) + $quantity;
-                $totalMaterials += $quantity;
             }
 
             // Brands — independent quantities
             foreach ((array) ($tag['brands'] ?? []) as $brandId => $brandQty) {
                 $brandQty = (int) $brandQty;
                 $tags['brands'][$brandId] = ($tags['brands'][$brandId] ?? 0) + $brandQty;
-                $totalBrands += $brandQty;
             }
 
             // Custom tags — set membership, weighted by parent tag quantity
             foreach ($tag['custom_tags'] ?? [] as $customTagId) {
                 $tags['custom_tags'][$customTagId] = ($tags['custom_tags'][$customTagId] ?? 0) + $quantity;
-                $totalCustom += $quantity;
             }
         }
 
@@ -352,32 +318,15 @@ final class MetricsService
             unset($tags['types']);
         }
 
-        $tagsCount = array_sum($tags['objects'] ?? []) +
-            array_sum($tags['materials'] ?? []) +
-            array_sum($tags['brands'] ?? []) +
-            array_sum($tags['custom_tags'] ?? []);
-
-        return [
-            'tags' => $tags,
-            'tags_count' => $tagsCount,
-            'brands_count' => $totalBrands,
-            'materials_count' => $totalMaterials,
-            'custom_tags_count' => $totalCustom,
-            'litter' => $totalLitter,
-            'xp' => 0, // placeholder — caller adds upload base
-        ];
+        return $tags;
     }
 
     /**
-     * Extract metrics from nested dict summary format (v5.0 legacy).
+     * Extract tag quantities from nested dict summary format (v5.0 legacy).
      */
-    private function extractFromNestedSummary(array $summaryTags, Photo $photo): array
+    private function extractFromNestedSummary(array $summaryTags): array
     {
         $tags = ['categories' => [], 'objects' => [], 'materials' => [], 'brands' => [], 'custom_tags' => []];
-        $totalLitter = 0;
-        $totalBrands = 0;
-        $totalMaterials = 0;
-        $totalCustom = 0;
 
         foreach ($summaryTags as $categoryKey => $objects) {
             if (!is_array($objects)) {
@@ -398,27 +347,23 @@ final class MetricsService
                 $objectId = is_numeric($objectKey) ? (int) $objectKey : $objectKey;
                 $tags['objects'][$objectId] = ($tags['objects'][$objectId] ?? 0) + $quantity;
                 $categoryTotal += $quantity;
-                $totalLitter += $quantity;
 
                 foreach ($data['materials'] ?? [] as $key => $count) {
                     $id = is_numeric($key) ? (int) $key : $key;
                     $qty = (int) $count;
                     $tags['materials'][$id] = ($tags['materials'][$id] ?? 0) + $qty;
-                    $totalMaterials += $qty;
                 }
 
                 foreach ($data['brands'] ?? [] as $key => $count) {
                     $id = is_numeric($key) ? (int) $key : $key;
                     $qty = (int) $count;
                     $tags['brands'][$id] = ($tags['brands'][$id] ?? 0) + $qty;
-                    $totalBrands += $qty;
                 }
 
                 foreach ($data['custom_tags'] ?? [] as $key => $count) {
                     $id = is_numeric($key) ? (int) $key : $key;
                     $qty = (int) $count;
                     $tags['custom_tags'][$id] = ($tags['custom_tags'][$id] ?? 0) + $qty;
-                    $totalCustom += $qty;
                 }
             }
 
@@ -428,20 +373,7 @@ final class MetricsService
             }
         }
 
-        $tagsCount = array_sum($tags['objects']) +
-            array_sum($tags['materials']) +
-            array_sum($tags['brands']) +
-            array_sum($tags['custom_tags']);
-
-        return [
-            'tags' => $tags,
-            'tags_count' => $tagsCount,
-            'brands_count' => $totalBrands,
-            'materials_count' => $totalMaterials,
-            'custom_tags_count' => $totalCustom,
-            'litter' => $totalLitter,
-            'xp' => 0, // placeholder — caller adds upload base
-        ];
+        return $tags;
     }
 
     /**

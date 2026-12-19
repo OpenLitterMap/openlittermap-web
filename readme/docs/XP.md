@@ -4,7 +4,7 @@
 
 | Action | XP | Notes |
 |--------|-----|-------|
-| Upload a photo | **5** | Base XP, always awarded |
+| Upload a photo | **5** | Deferred until teacher approval for school photos |
 | Each litter object tagged | **1** | Multiplied by quantity |
 | Each material tagged | **2** | Multiplied by parent tag's quantity |
 | Each brand tagged | **3** | Brands have their own independent quantity |
@@ -127,7 +127,11 @@ Admins earn **1 XP** per verification action (approve, delete, re-tag, reset). A
 3. `TagsVerifiedByAdmin` event fires (immediate for all non-school users)
 4. `ProcessPhotoMetrics` locks the photo and calls `MetricsService::processLockedPhoto()`, which compares upload plus tag XP with `processed_xp` and applies the difference.
 
-School students: Upload XP and tag XP are both deferred until teacher approval. `processPhoto()` → `doCreate()` handles everything in one pass.
+Clearing tags on a processed photo removes the tag XP and counts while keeping the upload and its 5 XP. A pending school photo earns both upload and tag XP at teacher approval.
+
+### Tagging preview
+
+The card and header breakdown show the proposed tag total. The level bar previews the difference from the photo’s saved tag XP, including decreases. Pending school photos show when credit will be awarded. An `already_tagged` response tells the user that no new tags were saved.
 
 ---
 
@@ -167,4 +171,4 @@ Test assertions may use literal integers (they verify the enum works), but all p
 | `app/Helpers/helpers.php` | `rewardXpToAdmin()` |
 | `tests/Feature/Tags/v2/CalculatePhotoXpTest.php` | XP calculation tests |
 
-**Note:** The frontend `useXpCalculator.js` uses literal integers (e.g., `3` for brands, `5` for picked_up) because it has no access to the PHP enum. These must be kept in sync manually with `XpScore`.
+Keep `scoreTag()` in `useXpCalculator.js` aligned with `XpScore`. `ReviewTagRoundTripTest` compares the JavaScript total and header breakdown with the XP saved by PHP for upload, admin and school edits.

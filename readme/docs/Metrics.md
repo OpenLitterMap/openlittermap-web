@@ -16,8 +16,8 @@ This document covers **how it works internally**.
 Called when tags are verified. Determines whether this is a first-time process or a re-process based on `processed_at`.
 
 **Routing logic:**
-- **Public photos:** `recordUploadMetrics()` sets `processed_at` at upload time, so the tagging flow hits `doUpdate()` (delta-based).
-- **School photos:** `recordUploadMetrics()` is skipped (`team->isSchool()` check — NOT `is_public`), so `processed_at` stays null. When the teacher approves and `processPhoto()` runs, it routes to `doCreate()` — writing 1 upload + full XP (upload + tag) in one pass. Private-by-choice photos (non-school users with `public_photos=false`) still get immediate `recordUploadMetrics()` — the gate is school team membership only.
+- **Community photos** earn the upload bonus immediately, including photos kept private by choice. `recordUploadMetrics()` sets `processed_at` and `processed_xp` so tagging adds only the change in XP.
+- **School photos** wait for teacher approval. `UploadPhotoController` checks `isSchool()` and skips upload credit. At approval, `doCreate()` records the upload and all XP together.
 - **Revoke + re-approve:** `deletePhoto()` clears `processed_at`, so re-approval also routes to `doCreate()`.
 
 `doCreate()` increments `users.xp` directly (added for the school pipeline so XP is awarded atomically at approval time).
@@ -116,9 +116,21 @@ This means `processPhoto()` is safe to call multiple times on the same photo. Th
 ]
 ```
 
-**XP hoisting:** The format-specific extractors (`extractFromFlatSummary`, `extractFromNestedSummary`) return `'xp' => 0` as a placeholder. The caller `extractMetricsFromPhoto()` overwrites this with `(int)($photo->xp ?? 0) + XpScore::Upload->xp()`, combining tag XP with upload base in one place.
+Both summary formats yield quantities by tag ID. `extractMetricsFromPhoto()` adds the upload bonus to `photo.xp`. Creation, edits and deletion all use `tagCounts()`. The tag total includes objects, materials, brands and custom tags. Only object quantities count as litter. Categories and types describe those objects.
 
-**Important:** `tags_count` excludes categories to avoid double-counting. An object like `butts: 5` is counted once in objects, not again in the smoking category total.
+### Checking historical totals
+
+Earlier updates could omit custom tags from `metrics.tags`. First-time processing could also count standalone details as litter. Before relying on existing counts, check for inconsistent rows across all scopes and time periods.
+
+```sql
+SELECT COUNT(*) AS mismatched_rows
+FROM metrics
+WHERE tags <> litter + materials + brands + custom_tags;
+```
+
+Each photo contributes to multiple rows. Compare mismatches with `photos.processed_tags` before correcting old totals. The check cannot detect errors that cancel out. Reprocessing an unchanged photo skips it when the fingerprint and XP match.
+
+Older private community uploads may have received 5 XP without a corresponding upload record. If `processed_at` is still null, first-time tagging can award those 5 XP again. Verify previous credit before adjusting balances. School photos awaiting approval also have a null `processed_at`.
 
 ---
 
@@ -136,6 +148,8 @@ When a photo is re-processed (tags changed), MetricsService computes deltas betw
     materials: {3: -2},            // 3 plastic instead of 5
 }
 ```
+
+When an owner clears all tags, `PhotoTagsController` calls `processLockedPhoto()` under the existing photo lock only if `processed_at` is set. The empty summary and zero tag XP leave one upload and its bonus. An unprocessed photo stays unprocessed.
 
 Only non-zero deltas are written. This means updates are efficient — changing one tag on a photo with 50 tags only writes the differences.
 

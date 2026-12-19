@@ -519,7 +519,7 @@ use `PUT /api/v3/tags` (replace).
 }
 ```
 
-Category is auto-resolved from `category_litter_object_id`. Generates summary, calculates XP, triggers metrics processing via `TagsVerifiedByAdmin` event if user is trusted.
+The server resolves the category from `category_litter_object_id`, builds the summary and calculates tag XP. Community photos trigger metrics processing via `TagsVerifiedByAdmin` regardless of trust. School photos wait for teacher approval.
 
 ---
 
@@ -543,7 +543,7 @@ Same request format as POST. Key differences:
 - Deletes all existing tags + extras first
 - Resets summary, XP, and verified status to 0
 - Re-runs full tag pipeline (summary + XP + metrics delta)
-- **Accepts empty `tags: []`** to clear all tags from a photo. Validation uses `present|array` (not `required|array|min:1`). With empty tags, photo resets to untagged state (null summary, 0 XP, verified=0).
+- **Accepts empty `tags: []`** to clear all tags from a photo. Validation uses `present|array` (not `required|array|min:1`). The photo returns to an untagged state (null summary, 0 tag XP, verified=0). For previously processed photos the same transaction removes tag credit and preserves the upload bonus. Pending school photos receive no XP.
 - **Marks `onboarding_completed_at`** on first tag submission (parity with POST) when `tags` is non-empty — so clients can tag exclusively via PUT (idempotent). On a first-time, never-tagged photo, PUT produces the same `verified`/XP/metrics outcome as POST for trusted, school, and ordinary users.
 
 For loose/extra-tag-only tags, `category`, `object`, and `category_litter_object_id` fields in the `new_tags` response may be null.

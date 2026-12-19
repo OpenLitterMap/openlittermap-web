@@ -172,13 +172,17 @@ class ReviewTagRoundTripTest extends TestCase
         $process = new Process(['node', '--input-type=module', '-e', <<<'JS'
             import { readFileSync } from 'node:fs';
             import { hydrateReviewTags, buildReviewPayload } from './resources/js/composables/reviewTags.js';
-            import { calculateTotalXp } from './resources/js/views/General/Tagging/v2/useXpCalculator.js';
+            import { calculateTotalXp, getHeaderBreakdown } from './resources/js/views/General/Tagging/v2/useXpCalculator.js';
             const { photo, types } = JSON.parse(readFileSync(0, 'utf8'));
             const tags = hydrateReviewTags(photo, { types });
-            process.stdout.write(JSON.stringify({tags: buildReviewPayload(tags), xp: calculateTotalXp(tags)}));
+            const headerXp = getHeaderBreakdown(tags).reduce((sum, line) => sum + line.xp, 0);
+            process.stdout.write(JSON.stringify({tags: buildReviewPayload(tags), xp: calculateTotalXp(tags), headerXp}));
             JS], base_path());
         $process->setInput(json_encode(compact('photo', 'types'), JSON_THROW_ON_ERROR))->mustRun();
 
-        return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        $editor = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame($editor['xp'], $editor['headerXp']);
+
+        return $editor;
     }
 }

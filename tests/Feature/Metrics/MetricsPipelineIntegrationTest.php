@@ -145,6 +145,32 @@ class MetricsPipelineIntegrationTest extends TestCase
         $this->assertEquals(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'litter'));
     }
 
+    public function test_standalone_details_change_tag_counts_without_adding_litter(): void
+    {
+        $object = ['category_id' => 1, 'object_id' => 7, 'type_id' => 4, 'quantity' => 2];
+        $photo = Photo::factory()->create(['summary' => ['tags' => [
+            $object,
+            ['quantity' => 3, 'custom_tags' => [10]],
+            ['quantity' => 4, 'materials' => [11]],
+            ['quantity' => 1, 'brands' => [12 => 5]],
+        ]]]);
+        $this->metricsService->processPhoto($photo);
+        $global = $this->getGlobalAggregate();
+        $this->assertEquals(14, $global->tags);
+        $this->assertEquals(2, $global->litter);
+        $this->assertEquals(2, Redis::hGet(RedisKeys::stats(RedisKeys::global()), 'litter'));
+
+        $photo->update(['summary' => ['tags' => [$object + ['custom_tags' => [10]]]]]);
+        $this->metricsService->processPhoto($photo);
+        $this->assertEquals(4, $this->getGlobalAggregate()->tags);
+        $this->assertEquals(2, $this->getGlobalAggregate()->litter);
+
+        $this->metricsService->deletePhoto($photo);
+        $this->assertEquals(0, $this->getGlobalAggregate()->tags);
+        $this->assertEquals(0, $this->getGlobalAggregate()->litter);
+        $this->assertEquals(0, Redis::hGet(RedisKeys::stats(RedisKeys::global()), 'litter'));
+    }
+
     public function test_update_calculates_correct_deltas(): void
     {
         $user = User::factory()->create();

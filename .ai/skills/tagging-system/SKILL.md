@@ -243,6 +243,8 @@ Translation prefixes: objects use `litter.{categoryKey}.{objectKey}`, brands use
 
 `hasUnresolvedTags` computed blocks submit when any object tag lacks a `cloId`. Keyboard shortcuts guard against firing inside form inputs (INPUT/SELECT/TEXTAREA).
 
+`useXpCalculator.js` scores each observation for the cards, header and total. Preview the change from saved `photo.xp` on edits. Defer school credit until teacher approval and handle `already_tagged` before displaying an XP reward.
+
 ### Dark glass design system
 
 All tagging components use a dark glass UI with emerald accent:

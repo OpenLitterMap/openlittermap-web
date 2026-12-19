@@ -126,6 +126,7 @@ These are legacy commands that write to old Redis key patterns. May be supersede
 | `email:import-suppressions {file}` | Import the SES account-level suppression list (backfill) |
 | `olm:unify-translation-files {path}` | Copy missing translation keys from English |
 | `littercoin:reset` | Reset littercoin owed to all users |
+| `littercoin:backfill-reward-claims` | Mark tagged photos as counted once during the [initial migration](Admin.md#operations-and-recovery). Run or retry only after draining jobs and migrating, with writes and workers still paused. |
 | `school:assign-manager {email}` | Assign school_manager role to a user |
 
 ### `olm:send-email-to-subscribed` (email deliverability)

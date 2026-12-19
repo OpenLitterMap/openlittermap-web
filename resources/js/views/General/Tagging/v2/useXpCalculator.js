@@ -1,198 +1,107 @@
-/**
- * Shared XP calculation logic for the tagging UI.
- *
- * XP values match backend XpScore enum:
- *   Upload=5, Object=1, Brand=3, Material=2, CustomTag=1, PickedUp=5
- *   Special objects: bags_litter=10, dumping+small=10, dumping+medium=25, dumping+large=50
- */
-
+// Mirror XpScore.php. Upload credit is separate from the tag preview.
+const BRAND = 3;
+const MATERIAL = 2;
+const CUSTOM = 1;
+const PICKUP = 5;
 const SPECIAL_OBJECT_XP = { dumping_small: 10, dumping_medium: 25, dumping_large: 50, bags_litter: 10 };
-const DUMPING_TYPE_XP = { small: 10, medium: 25, large: 50 };
 
-const formatKey = (key) => {
-    if (!key) return '';
-    return key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-};
-
-/**
- * Get the XP value for an object, accounting for type-based overrides (e.g., dumping + size).
- */
-function getObjectXp(tag) {
+function objectXp(tag) {
     const key = tag.object?.key;
-    if (SPECIAL_OBJECT_XP[key]) return SPECIAL_OBJECT_XP[key];
-    if (key === 'dumping' && tag.typeKey) return DUMPING_TYPE_XP[tag.typeKey] || 1;
-    return 1;
+    // Both typed dumping observations and legacy keys use the same rates.
+    const scoreKey = key === 'dumping' && tag.typeKey ? `dumping_${tag.typeKey}` : key;
+    return Object.hasOwn(SPECIAL_OBJECT_XP, scoreKey) ? SPECIAL_OBJECT_XP[scoreKey] : 1;
 }
 
-function extraBrandXp(tag) {
-    return (tag.brands || []).reduce((xp, brand) => xp + (brand.quantity || 1) * 3, 0);
+function scoreTag(tag) {
+    const qty = tag.quantity ?? 1;
+    let quantity = qty;
+    let kind = 'object';
+    let unit = objectXp(tag);
+
+    if (tag.type === 'brand-only') {
+        kind = 'brand';
+        quantity = tag.brand?.quantity ?? qty;
+        unit = BRAND;
+    } else if (tag.type === 'material-only') {
+        kind = 'material';
+        unit = MATERIAL;
+    } else if (tag.custom) {
+        kind = 'custom';
+        unit = CUSTOM;
+    }
+
+    const primary = quantity * unit;
+    const brands = (tag.brands ?? []).reduce((sum, brand) => sum + (brand.quantity ?? 1) * BRAND, 0);
+    const materials = (tag.materials?.length ?? 0) * qty * MATERIAL;
+    const custom = (tag.customTags?.length ?? 0) * qty * CUSTOM;
+    const pickup = kind === 'object' && tag.pickedUp ? qty * PICKUP : 0;
+    const total = primary + brands + materials + custom + pickup;
+
+    return { kind, quantity, unit, primary, brands, materials, custom, pickup, total };
 }
 
-/**
- * Calculate XP for a single tag (excludes upload bonus).
- */
 export function calculateTagXp(tag) {
-    const qty = tag.quantity || 1;
-    const objectXp = getObjectXp(tag);
-    let xp = 0;
-
-    if (tag.type === 'brand-only') {
-        xp += (tag.brand?.quantity ?? qty) * 3;
-    } else if (tag.type === 'material-only') {
-        xp += qty * 2;
-    } else if (tag.custom) {
-        xp += qty;
-    } else {
-        xp += qty * objectXp;
-    }
-
-    // Every primary kind can carry additional observations.
-    xp += extraBrandXp(tag);
-    xp += (tag.materials?.length || 0) * qty * 2;
-    xp += (tag.customTags?.length || 0) * qty;
-
-    if (tag.pickedUp && !tag.custom && tag.type !== 'brand-only' && tag.type !== 'material-only') {
-        xp += qty * 5;
-    }
-
-    return xp;
+    return scoreTag(tag).total;
 }
 
-/**
- * Calculate total XP from tags only (upload +5 is already awarded at upload time).
- */
 export function calculateTotalXp(tags) {
-    let xp = 0;
-    tags.forEach((tag) => (xp += calculateTagXp(tag)));
-    return xp;
+    return tags.reduce((sum, tag) => sum + calculateTagXp(tag), 0);
 }
 
-/**
- * Get a compact breakdown string for a single tag (no upload bonus).
- * e.g. "×1 · picked up +5" or "×1 · 2 materials (+4) · picked up +5"
- */
 export function getTagBreakdownParts(tag) {
-    const parts = [];
-    const qty = tag.quantity || 1;
-    const objectXp = getObjectXp(tag);
+    const { kind, quantity, unit, primary, brands, materials, custom, pickup } = scoreTag(tag);
+    const parts = [`×${quantity}`];
+    if (kind !== 'object') parts.push(`${kind} (+${primary})`);
+    else if (unit > 1) parts[0] += ` @ +${unit}`;
 
-    if (tag.type === 'brand-only') {
-        const count = tag.brand?.quantity ?? qty;
-        parts.push(`×${count}`, `brand (+${count * 3})`);
-    } else if (tag.type === 'material-only') {
-        parts.push(`×${qty}`, `material (+${qty * 2})`);
-    } else if (tag.custom) {
-        parts.push(`×${qty}`, `custom (+${qty})`);
-    } else {
-        parts.push(objectXp > 1 ? `×${qty} @ +${objectXp}` : `×${qty}`);
-    }
-
-    const brandCount = tag.brands?.length || 0;
-    if (brandCount) parts.push(`${brandCount} brand${brandCount > 1 ? 's' : ''} (+${extraBrandXp(tag)})`);
-
-    const matCount = tag.materials?.length || 0;
-    if (matCount) parts.push(`${matCount} material${matCount > 1 ? 's' : ''} (+${matCount * qty * 2})`);
-
-    const customCount = tag.customTags?.length || 0;
-    if (customCount) parts.push(`${customCount} ${tag.custom ? 'more ' : ''}custom (+${customCount * qty})`);
-
-    if (tag.pickedUp && !tag.custom && tag.type !== 'brand-only' && tag.type !== 'material-only') {
-        parts.push(`picked up (+${qty * 5})`);
-    }
-
+    if (brands) parts.push(`${tag.brands.length} brand${tag.brands.length > 1 ? 's' : ''} (+${brands})`);
+    if (materials) parts.push(`${tag.materials.length} material${tag.materials.length > 1 ? 's' : ''} (+${materials})`);
+    if (custom) parts.push(`${tag.customTags.length} ${tag.custom ? 'more ' : ''}custom (+${custom})`);
+    if (pickup) parts.push(`picked up (+${pickup})`);
     return parts;
 }
 
-/**
- * Get breakdown lines for the header hover panel.
- * Returns [{ label, xp }] — one line per tag + aggregated extras.
- */
+// One line per primary observation, then totals for its details across the photo.
 export function getHeaderBreakdown(tags) {
     const lines = [];
+    let materials = 0,
+        brands = 0,
+        custom = 0,
+        pickup = 0;
+    let materialCount = 0,
+        brandCount = 0,
+        customCount = 0,
+        pickedCount = 0;
 
-    tags.forEach((tag) => {
-        const qty = tag.quantity || 1;
-        const objectXp = getObjectXp(tag);
+    for (const tag of tags) {
+        const score = scoreTag(tag);
+        const name = tag.custom
+            ? `"${tag.key}"`
+            : (tag[score.kind]?.key ?? '').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+        lines.push({ label: `${name} (×${score.quantity})`, xp: score.primary });
 
-        if (tag.type === 'brand-only') {
-            const count = tag.brand?.quantity ?? qty;
-            lines.push({ label: `${formatKey(tag.brand?.key)} (×${count})`, xp: count * 3 });
-        } else if (tag.type === 'material-only') {
-            lines.push({ label: `${formatKey(tag.material?.key)} (×${qty})`, xp: qty * 2 });
-        } else if (tag.custom) {
-            lines.push({ label: `"${tag.key}" (×${qty})`, xp: qty });
-        } else {
-            lines.push({ label: `${formatKey(tag.object?.key)} (×${qty})`, xp: qty * objectXp });
-        }
-    });
-
-    // Aggregate materials across all standard object tags
-    let totalMaterialXp = 0;
-    let totalMaterialCount = 0;
-    tags.forEach((t) => {
-        if (t.materials?.length) {
-            totalMaterialCount += t.materials.length;
-            totalMaterialXp += t.materials.length * (t.quantity || 1) * 2;
-        }
-    });
-    if (totalMaterialCount > 0) {
-        lines.push({ label: `Materials (${totalMaterialCount})`, xp: totalMaterialXp });
+        materials += score.materials;
+        brands += score.brands;
+        custom += score.custom;
+        pickup += score.pickup;
+        materialCount += tag.materials?.length ?? 0;
+        brandCount += tag.brands?.length ?? 0;
+        customCount += tag.customTags?.length ?? 0;
+        if (score.pickup) pickedCount += score.quantity;
     }
 
-    // Aggregate brands
-    let totalBrandXp = 0;
-    let totalBrandCount = 0;
-    tags.forEach((t) => {
-        if (t.brands?.length) {
-            t.brands.forEach((b) => {
-                totalBrandCount++;
-                totalBrandXp += (b.quantity || 1) * 3;
-            });
-        }
-    });
-    if (totalBrandCount > 0) {
-        lines.push({ label: `Brands (${totalBrandCount})`, xp: totalBrandXp });
-    }
-
-    // Aggregate custom tags
-    let totalCustomXp = 0;
-    let totalCustomCount = 0;
-    tags.forEach((t) => {
-        if (t.customTags?.length) {
-            totalCustomCount += t.customTags.length;
-            totalCustomXp += t.customTags.length * (t.quantity || 1);
-        }
-    });
-    if (totalCustomCount > 0) {
-        lines.push({ label: `Custom tags (${totalCustomCount})`, xp: totalCustomXp });
-    }
-
-    // Aggregate picked up — per-object quantity, excludes brand-only/material-only/custom
-    let pickedUpXp = 0;
-    let pickedUpObjects = 0;
-    tags.forEach((t) => {
-        if (t.pickedUp && !t.custom && t.type !== 'brand-only' && t.type !== 'material-only') {
-            const qty = t.quantity || 1;
-            pickedUpXp += qty * 5;
-            pickedUpObjects += qty;
-        }
-    });
-    if (pickedUpObjects > 0) {
-        lines.push({ label: `Picked up (${pickedUpObjects} object${pickedUpObjects > 1 ? 's' : ''})`, xp: pickedUpXp });
-    }
-
+    if (materials) lines.push({ label: `Materials (${materialCount})`, xp: materials });
+    if (brands) lines.push({ label: `Brands (${brandCount})`, xp: brands });
+    if (custom) lines.push({ label: `Custom tags (${customCount})`, xp: custom });
+    if (pickup) lines.push({ label: `Picked up (${pickedCount} object${pickedCount > 1 ? 's' : ''})`, xp: pickup });
     return lines;
 }
 
-/**
- * Get a one-line toast summary string.
- * e.g. "Upload · 2 tags · 1 picked up · 3 materials"
- */
 export function getToastSummary(tags) {
     const parts = [];
     parts.push(`${tags.length} tag${tags.length !== 1 ? 's' : ''}`);
 
-    const pickedUpCount = tags.filter((t) => t.pickedUp).length;
+    const pickedUpCount = tags.filter((t) => t.object && t.pickedUp).length;
     if (pickedUpCount > 0) {
         parts.push(`${pickedUpCount} picked up`);
     }

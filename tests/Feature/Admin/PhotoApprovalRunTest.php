@@ -14,7 +14,6 @@ use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
 use App\Models\PhotoApprovalRun;
-use App\Models\Teams\Team;
 use App\Models\Users\User;
 use App\Services\Auth\AdminTwoFactor;
 use App\Services\Clustering\ClusteringService;
@@ -429,20 +428,14 @@ class PhotoApprovalRunTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_historical_claims_cover_existing_contributions_but_leave_teacher_review_pending(): void
+    public function test_backfill_counts_tagged_photos_once_while_writes_are_paused(): void
     {
-        $school = Team::factory()->create(['type_name' => 'school']);
-        $pending = Photo::factory()->awaitingAdminReview()->create(['team_id' => $school->id]);
-        $approved = Photo::factory()->awaitingAdminReview()->create([
-            'team_id' => $school->id, 'team_approved_at' => now(), 'verified' => 2,
-        ]);
+        $tagged = Photo::factory()->awaitingAdminReview()->create();
         $untagged = Photo::factory()->create(['summary' => null]);
-        $migration = require database_path('migrations/2026_12_17_000002_create_photo_reward_claims.php');
-        $migration->markHistoricalContributions();
-        $migration->markHistoricalContributions();
+        $this->artisan('littercoin:backfill-reward-claims')->expectsOutput('Recorded 2 new claims.')->assertSuccessful();
+        $this->artisan('littercoin:backfill-reward-claims')->expectsOutput('Recorded 0 new claims.')->assertSuccessful();
         $this->assertDatabaseHas('photo_reward_claims', ['photo_id' => $this->photo->id]);
-        $this->assertDatabaseHas('photo_reward_claims', ['photo_id' => $approved->id]);
-        $this->assertDatabaseMissing('photo_reward_claims', ['photo_id' => $pending->id]);
+        $this->assertDatabaseHas('photo_reward_claims', ['photo_id' => $tagged->id]);
         $this->assertDatabaseMissing('photo_reward_claims', ['photo_id' => $untagged->id]);
         $this->assertDatabaseCount('littercoin_progress', 0);
     }

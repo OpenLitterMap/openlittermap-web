@@ -3,7 +3,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createPinia, setActivePinia } from 'pinia';
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils';
 import { nextTick, reactive, ref } from 'vue';
-import { calculateTotalXp } from '@/views/General/Tagging/v2/useXpCalculator.js';
+import {
+    calculateTotalXp,
+    getHeaderBreakdown,
+    getTagBreakdownParts,
+} from '@/views/General/Tagging/v2/useXpCalculator.js';
 import AddTags from '@/views/General/Tagging/v2/AddTags.vue';
 import { usePhotosStore } from '@stores/photos/index.js';
 import { useRoute } from 'vue-router';
@@ -1328,7 +1332,7 @@ async function uploadEditor(row) {
         attachTo: document.body,
         global: {
             mocks: { $t: (s) => s },
-            stubs: { RouterLink: true, TaggingHeader: true, OnboardingChips: true, StepIndicator: true },
+            stubs: { RouterLink: true, OnboardingChips: true, StepIndicator: true },
         },
     });
     await flushPromises();
@@ -1388,11 +1392,68 @@ it.each(['brand', 'material'])('keeps a standalone %s and its details together a
     });
 });
 
-it('allows clearing the last upload tag', async () => {
-    const view = await uploadEditor(photo(1));
+it('previews the difference from saved XP, including when clearing the last tag', async () => {
+    const view = await uploadEditor({ ...photo(1), xp: 6 });
+    const header = view.getComponent({ name: 'TaggingHeader' });
+    expect(header.text()).toContain('No XP change');
+    await edit(view, 5);
+    expect(header.text()).toContain('+9 XP');
+    await edit(view, 1);
+    expect(header.text()).toContain('-3 XP');
     await view.get('[aria-label="Remove tag"]').trigger('click');
+    expect(header.text()).toContain('-6 XP');
     await button(view, 'Clear All Tags').trigger('click');
     expect(usePhotosStore().REPLACE_TAGS).toHaveBeenCalledWith({ photoId: 1, tags: [] });
+});
+
+it.each([
+    [false, false, '+1 XP earned'],
+    [true, false, 'XP will be awarded after teacher approval'],
+    [false, true, 'No new tags were saved'],
+    [true, true, 'No new tags were saved'],
+])('reports tag credit for school=%s and duplicate=%s', async (school, duplicate, message) => {
+    const view = await uploadEditor({ ...photo(1), new_tags: [], school_team: school });
+    usePhotosStore().UPLOAD_TAGS.mockResolvedValue({ success: true, already_tagged: duplicate });
+    view.getComponent({ name: 'UnifiedTagSearch' }).vm.$emit('tag-selected', {
+        type: 'object',
+        cloId: 5,
+        raw: { id: 1, key: 'cup' },
+    });
+    await nextTick();
+    const header = view.getComponent({ name: 'TaggingHeader' });
+    expect(header.text()).toContain(school ? 'XP after teacher approval' : '+1 XP');
+    await button(view, 'Confirm Tags').trigger('click');
+    await flushPromises();
+    const notification = duplicate ? toast.info : toast.success;
+    expect(notification.mock.calls[0][0]).toContain(message);
+    if (duplicate) expect(toast.success).not.toHaveBeenCalled();
+    localStorage.removeItem('recentTags');
+});
+
+it('matches backend special object scores and uses independent brand quantities', () => {
+    const tags = ['dumping_small', 'dumping_medium', 'dumping_large', 'bags_litter'].map((key) => ({
+        object: { key },
+        quantity: 2,
+    }));
+    expect(calculateTotalXp(tags)).toBe(190);
+    expect(getHeaderBreakdown(tags).map((line) => line.xp)).toEqual([20, 50, 100, 20]);
+
+    const tag = {
+        object: { key: 'cup' },
+        quantity: 2,
+        pickedUp: true,
+        brands: [{ quantity: 3 }],
+        materials: [{ id: 1 }],
+        customTags: ['dirty'],
+    };
+    expect(getTagBreakdownParts(tag)).toEqual([
+        '×2',
+        '1 brand (+9)',
+        '1 material (+4)',
+        '1 custom (+2)',
+        'picked up (+10)',
+    ]);
+    expect(calculateTotalXp([tag])).toBe(27);
 });
 
 it('leaves historical upload quantities alone when reselecting a brand or custom tag', async () => {

@@ -24,7 +24,7 @@ MetricsService is the **single writer** for all metrics — MySQL time-series an
 4. **Summary must exist before metrics fire.** `GeneratePhotoSummaryService::run()` MUST be called before `TagsVerifiedByAdmin` dispatches. MetricsService reads from `photo.summary`.
 5. **Redis is a derived cache.** Rebuildable from the `metrics` table. `RedisKeys::*` is single source of truth for key naming.
 6. **`processed_xp` must be INT UNSIGNED**, not TINYINT. Overflow bug documented in migration `2026_02_23_182605`.
-7. **Tags count excludes categories** to avoid double-counting: `tags_count = objects + materials + brands + custom_tags`.
+7. `MetricsService::tagCounts()` sums objects, materials, brands and custom tags for creates, edits and deletes. Only objects count as litter. Categories and types are excluded from both totals.
 8. **`ProcessPhotoMetrics` logs a warning when photo not found.** If a photo is soft-deleted before the queued listener runs, `ProcessPhotoMetrics::handle()` logs a warning and returns gracefully. It does NOT throw or retry.
 
 ## Patterns
@@ -84,6 +84,8 @@ RedisKeys::userBitmap($userId)        // {u:$userId}:bitmap (activity bitmap)
 
 1. **Non-school users tag a photo:** `AddTagsToPhotoAction::updateVerification()` — dispatches immediately after summary + XP (both web and mobile use this path).
 2. **Teacher approves school photos:** `TeamPhotosController::approve()` — dispatches per photo after atomic `is_public = true` update.
+
+When an owner clears tags, `PhotoTagsController` uses `processLockedPhoto()` only for previously processed photos. Keep the upload bonus and remove tag credit. Pending school photos stay unprocessed.
 
 ### Delete flow (metrics reversal)
 
