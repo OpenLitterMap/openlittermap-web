@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils';
-import { nextTick, reactive } from 'vue';
+import { nextTick, reactive, ref } from 'vue';
+import { calculateTotalXp } from '@/views/General/Tagging/v2/useXpCalculator.js';
 import AddTags from '@/views/General/Tagging/v2/AddTags.vue';
 import { usePhotosStore } from '@stores/photos/index.js';
 import { useRoute } from 'vue-router';
 import AdminQueue from '@/views/Admin/AdminQueue.vue';
+import TeamPhotoEdit from '@/views/Teams/TeamPhotoEdit.vue';
 import FacilitatorQueue from '@/views/Teams/FacilitatorQueue.vue';
 import TwoFactor from '@/components/Modal/Auth/TwoFactor.vue';
 import { useTagsStore } from '@stores/tags/index.js';
@@ -15,13 +17,14 @@ import { useTeamPhotosStore } from '@stores/teamPhotos.js';
 import { useModalStore } from '@/stores/modal';
 import { useUserStore } from '@stores/user/index.js';
 import { buildReviewPayload, hydrateReviewTags } from '@/composables/reviewTags.js';
+import { useTagEdits } from '@/composables/useTagEdits.js';
 
 const replaceRoute = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
 vi.mock('vue-toastification', () => ({ useToast: () => toast }));
 vi.mock('vue-router', () => ({
     useRoute: vi.fn(() => ({ name: 'AdminQueue', query: {} })),
-    useRouter: () => ({ replace: replaceRoute }),
+    useRouter: () => ({ replace: replaceRoute, push: vi.fn() }),
 }));
 vi.mock('@stores/photos/index.js', () => ({ usePhotosStore: vi.fn() }));
 vi.mock('@stores/user/index.js', () => ({ useUserStore: vi.fn() }));
@@ -131,10 +134,131 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
+describe('team photo details', () => {
+    mockDialogs();
+    const details = (row, props = {}) =>
+        mount(TeamPhotoEdit, {
+            attachTo: document.body,
+            props: { photo: row, teamId: 7, isLeader: true, isSchoolTeam: true, ...props },
+        });
+
+    it.each([{ isLeader: false }, { isSchoolTeam: false }])('keeps photos read-only for %o', (props) => {
+        const view = details(photo(8), props);
+        expect(view.text()).toContain('example');
+        expect(button(view, 'Edit tags')).toBeUndefined();
+        expect(button(view, 'Delete photo')).toBeUndefined();
+    });
+
+    it.each([true, false])('saves the selected photo without publishing it (public=%s)', async (is_public) => {
+        const row = { ...photo(8), is_public };
+        row.new_tags[0].picked_up = null;
+        row.new_tags[0].extra_tags[0].quantity = 9;
+        row.new_tags[0].extra_tags.push({ type: 'material', tag: { id: 12, key: 'plastic' } });
+        const view = details(row);
+        await button(view, 'Edit tags').trigger('click');
+        expect(button(view, 'Save changes').element.disabled).toBe(true);
+        await edit(view, 5);
+        await button(view, 'Save changes').trigger('click');
+        await flushPromises();
+        expect(axios.patch).toHaveBeenCalledWith('/api/teams/photos/8/tags', {
+            revision: 'original',
+            tags: [
+                expect.objectContaining({
+                    quantity: 5,
+                    picked_up: null,
+                    brand_only: true,
+                    brand: { id: 44, key: 'example', quantity: 9 },
+                    materials: [12],
+                }),
+            ],
+        });
+        expect(axios.post).not.toHaveBeenCalled();
+        expect(view.emitted('saved')).toHaveLength(1);
+    });
+
+    it('asks before closing a dirty editor and never saves on cancel', async () => {
+        const view = details(photo(8));
+        await button(view, 'Edit tags').trigger('click');
+        await edit(view);
+        window.confirm.mockReturnValueOnce(false);
+        await view.get('dialog').trigger('cancel');
+        expect(view.emitted('close')).toBeUndefined();
+        expect(quantity(view)).toBe(5);
+        await button(view, 'Cancel').trigger('click');
+        expect(view.emitted('close')).toHaveLength(1);
+        expect(axios.patch).not.toHaveBeenCalled();
+    });
+
+    it('keeps edits on failure and blocks stale resubmission without approving', async () => {
+        const view = details(photo(8));
+        await button(view, 'Edit tags').trigger('click');
+        await edit(view, 5);
+        axios.patch.mockRejectedValueOnce({ response: { status: 422, data: { message: 'Invalid tag' } } });
+        await button(view, 'Save changes').trigger('click');
+        await flushPromises();
+        expect(view.get('[role=alert]').text()).toBe('Invalid tag');
+        expect(quantity(view)).toBe(5);
+        axios.patch.mockRejectedValueOnce({ response: { status: 409 } });
+        await button(view, 'Save changes').trigger('click');
+        await flushPromises();
+        expect(view.get('[role=alert]').text()).toContain('changed');
+        expect(button(view, 'Save changes').element.disabled).toBe(true);
+        expect(axios.post).not.toHaveBeenCalled();
+        expect(view.emitted('saved')).toBeUndefined();
+    });
+});
+
+it('keeps status filters accessible when a school has no pending photos', async () => {
+    axios.get.mockResolvedValueOnce(emptyQueue());
+    const view = await queue(FacilitatorQueue);
+    expect(view.text()).toContain('No matching photos');
+    await button(view, 'Approved').trigger('click');
+    await flushPromises();
+    expect(axios.get.mock.lastCall[1].params).toMatchObject({ team_id: 7, status: 'approved', page: 1 });
+    expect(quantity(view)).toBe(2);
+});
+
 describe.each([
     ['admin', AdminQueue],
     ['facilitator', FacilitatorQueue],
 ])('%s queue', (name, component) => {
+    it('scores dumping sizes on load, selection, type changes and removal', async () => {
+        const catalogue = useTagsStore();
+        catalogue.objects[0].key = 'dumping';
+        catalogue.types = ['small', 'medium', 'large'].map((key, i) => ({ id: i + 4, key }));
+        catalogue.getTypesForClo = () => catalogue.types;
+        catalogue.categoryObjectTypes = catalogue.types.map(({ id }) => ({
+            category_litter_object_id: 5,
+            litter_object_type_id: id,
+        }));
+        useTagsStore.mockReturnValueOnce(catalogue);
+        const row = photo(1);
+        row.new_tags = [
+            {
+                id: 1,
+                quantity: 2,
+                object: catalogue.objects[0],
+                category_litter_object_id: 5,
+                litter_object_type_id: 4,
+            },
+        ];
+        axios.get.mockResolvedValueOnce(response(1, 42, [row]));
+        const view = await queue(component);
+        const cards = list(view);
+        const xp = () => calculateTotalXp(cards.props('tags'));
+        expect(xp()).toBe(20);
+        const search = view.getComponent({ name: 'UnifiedTagSearch' });
+        for (const option of search.props('tags').filter((tag) => tag.typeId > 4)) {
+            search.vm.$emit('tag-selected', option);
+            cards.vm.$emit('set-picked-up', cards.props('tags').at(-1).id, false);
+        }
+        expect(xp()).toBe(95);
+        cards.vm.$emit('set-type', 'existing-1', 6);
+        expect(xp()).toBe(175);
+        cards.vm.$emit('set-type', 'existing-1', null);
+        expect(xp()).toBe(77);
+    });
+
     it('saves the selected category and type when two search results have the same name', async () => {
         const view = await queue(component);
         const search = view.getComponent({ name: 'UnifiedTagSearch' });
@@ -405,12 +529,12 @@ it('resolves a legacy object in its original category, including typed and tri-s
         object: { id: 5, key: 'cup' },
         litter_object_type_id: 8,
     }));
-    const saved = buildReviewPayload(hydrateReviewTags({ new_tags: rows }, lookup));
+    const saved = buildReviewPayload(hydrateReviewTags({ new_tags: rows }, { getCloId: lookup }));
     expect(lookup).toHaveBeenCalledWith(4, 5);
     expect(saved[0]).toMatchObject({ category_litter_object_id: 11, litter_object_type_id: 8 });
     expect(saved.map((row) => row.picked_up)).toEqual([true, false, null, true, false]);
     rows[0].picked_up = 'invalid';
-    expect(() => buildReviewPayload(hydrateReviewTags({ new_tags: rows }, lookup))).toThrow();
+    expect(() => buildReviewPayload(hydrateReviewTags({ new_tags: rows }, { getCloId: lookup }))).toThrow();
 });
 
 it('ignores a page response arriving after access was lost', async () => {
@@ -645,7 +769,7 @@ it('confirms Reset tags on R and leaves browser reload shortcuts alone', async (
 });
 
 function mockDialogs() {
-    beforeEach(() => {
+    beforeAll(() => {
         HTMLDialogElement.prototype.showModal = function () {
             this.open = true;
         };
@@ -653,7 +777,7 @@ function mockDialogs() {
             this.open = false;
         };
     });
-    afterEach(() => {
+    afterAll(() => {
         delete HTMLDialogElement.prototype.showModal;
         delete HTMLDialogElement.prototype.close;
     });
@@ -1091,9 +1215,49 @@ it('keeps reloaded tags editable after revoking the selected photo in All', asyn
     expect(axios.patch.mock.calls[0][1]).toMatchObject({ revision: 'revoked', tags: [{ quantity: 8 }] });
 });
 
+describe('shared tag edits', () => {
+    it('sets and clears the saved type and XP key together', () => {
+        const tags = ref([{ id: 1 }]);
+        const { setTagType } = useTagEdits(tags, { types: [{ id: 4, key: 'large' }] });
+        setTagType(1, 4);
+        expect(tags.value[0]).toMatchObject({ typeId: 4, typeKey: 'large' });
+        setTagType(1, null);
+        expect(tags.value[0]).toMatchObject({ typeId: null, typeKey: null });
+    });
+
+    it.each([
+        ['brand', 'brands', { id: 2, key: 'example', quantity: 3 }],
+        ['material', 'materials', { id: 3, key: 'plastic' }],
+        ['custom', 'customTags', 'stained'],
+    ])('adds a %s detail once and removes it', (type, field, value) => {
+        const tags = ref([{ id: 1 }]);
+        const { addTagDetail, removeTagDetail } = useTagEdits(tags);
+        addTagDetail(1, { type, value });
+        addTagDetail(1, { type, value });
+        expect(tags.value[0][field]).toEqual([value]);
+        removeTagDetail(1, { type, value });
+        expect(tags.value[0][field]).toEqual([]);
+    });
+
+    it.each(['brand', 'material'])('rejects a detail matching the primary %s ID', (type) => {
+        const tags = ref([{ id: 1, [type]: { id: 42, key: 'primary' } }]);
+        const { addTagDetail } = useTagEdits(tags);
+        addTagDetail(1, { type, value: { id: 42 } });
+        expect(tags.value[0][type + 's'] ?? []).toEqual([]);
+    });
+});
+
 async function uploadEditor(row) {
     useRoute.mockReturnValueOnce({ query: { photo: '1' } });
-    usePhotosStore.mockReturnValue(reactive({ GET_SINGLE_PHOTO: async () => row, untaggedStats: {} }));
+    useUserStore().REFRESH_USER = vi.fn();
+    usePhotosStore.mockReturnValue(
+        reactive({
+            GET_SINGLE_PHOTO: async () => row,
+            REPLACE_TAGS: vi.fn(),
+            UPLOAD_TAGS: vi.fn(),
+            untaggedStats: {},
+        })
+    );
     const view = mount(AddTags, {
         attachTo: document.body,
         global: {
@@ -1105,10 +1269,64 @@ async function uploadEditor(row) {
     return view;
 }
 
+it('adds a second object from the main search as a separate observation', async () => {
+    const view = await uploadEditor({ ...photo(1), new_tags: [] });
+    const search = view.getComponent({ name: 'UnifiedTagSearch' });
+    search.vm.$emit('tag-selected', { type: 'object', cloId: 5, raw: { id: 1, key: 'cup' } });
+    await nextTick();
+    await button(view, 'Add more tags').trigger('click');
+    expect(view.find('[placeholder="Add more objects..."]').exists()).toBe(false);
+    expect(view.find('[placeholder="Add brand..."]').exists()).toBe(true);
+    search.vm.$emit('tag-selected', { type: 'object', cloId: 8, raw: { id: 2, key: 'lid' } });
+    await nextTick();
+    await button(view, 'Confirm Tags').trigger('click');
+    expect(usePhotosStore().UPLOAD_TAGS).toHaveBeenCalledWith({
+        photoId: 1,
+        tags: [5, 8].map((id) => expect.objectContaining({ category_litter_object_id: id, quantity: 1 })),
+    });
+    localStorage.removeItem('recentTags');
+});
+
+it.each(['brand', 'material'])('keeps a standalone %s and its details together after editing', async (type) => {
+    const row = photo(1);
+    row.new_tags[0].picked_up = null;
+    row.new_tags[0].extra_tags[0].type = type;
+    const view = await uploadEditor(row);
+    const cards = list(view);
+    const tag = cards.props('tags')[0];
+    expect(tag.pickedUp).toBeNull();
+    cards.vm.$emit('add-detail', tag.id, { type: 'brand', value: { id: 10, key: 'second', quantity: 7 } });
+    cards.vm.$emit('add-detail', tag.id, { type: 'material', value: { id: 12, key: 'glass' } });
+    cards.vm.$emit('add-detail', tag.id, { type: 'custom', value: 'stained' });
+    await edit(view, 3);
+    await button(view, 'Update Tags').trigger('click');
+    expect(usePhotosStore().REPLACE_TAGS).toHaveBeenCalledWith({
+        photoId: 1,
+        tags: [
+            {
+                [type + '_only']: true,
+                [type]: { id: 44, key: 'example' },
+                quantity: 3,
+                picked_up: null,
+                brands: [{ id: 10, quantity: 7 }],
+                materials: [12],
+                custom_tags: ['stained'],
+            },
+        ],
+    });
+});
+
+it('allows clearing the last upload tag', async () => {
+    const view = await uploadEditor(photo(1));
+    await view.get('[aria-label="Remove tag"]').trigger('click');
+    await button(view, 'Clear All Tags').trigger('click');
+    expect(usePhotosStore().REPLACE_TAGS).toHaveBeenCalledWith({ photoId: 1, tags: [] });
+});
+
 it('leaves historical upload quantities alone when reselecting a brand or custom tag', async () => {
     const row = photo(1);
     row.new_tags[0].quantity = 175;
-    row.new_tags.push({ id: 2, quantity: 150, extra_tags: [{ type: 'custom_tag', tag: { key: 'example' } }] });
+    row.new_tags.push({ id: 2, quantity: 150, extra_tags: [{ type: 'custom_tag', tag: { id: 9, key: 'example' } }] });
     const view = await uploadEditor(row);
     const search = view.getComponent({ name: 'UnifiedTagSearch' });
     search.vm.$emit('tag-selected', { id: 'brand-44', type: 'brand', raw: { id: 44, key: 'example' } });
@@ -1120,6 +1338,41 @@ it('leaves historical upload quantities alone when reselecting a brand or custom
             .map((tag) => tag.quantity)
     ).toEqual([175, 150]);
     localStorage.removeItem('recentTags');
+});
+
+it('keeps upload XP in sync when changing a dumping size and adding or removing details', async () => {
+    const catalogue = useTagsStore();
+    catalogue.types = [
+        { id: 4, key: 'small' },
+        { id: 5, key: 'large' },
+    ];
+    useTagsStore.mockReturnValueOnce(catalogue);
+    const row = photo(1);
+    row.new_tags = [
+        {
+            id: 1,
+            quantity: 2,
+            picked_up: false,
+            object: { id: 1, key: 'dumping' },
+            category_litter_object_id: 5,
+            litter_object_type_id: 4,
+        },
+    ];
+    const view = await uploadEditor(row);
+    const cards = list(view);
+    const id = cards.props('tags')[0].id;
+    const xp = () => view.getComponent({ name: 'TaggingHeader' }).props('xpPreview');
+    expect(xp()).toBe(20);
+    cards.vm.$emit('set-type', id, 5);
+    cards.vm.$emit('set-picked-up', id, true);
+    const detail = { type: 'brand', value: { id: 18, key: 'example', quantity: 3 } };
+    cards.vm.$emit('add-detail', id, detail);
+    cards.vm.$emit('add-detail', id, detail);
+    await nextTick();
+    expect(xp()).toBe(119);
+    cards.vm.$emit('remove-detail', id, detail);
+    await nextTick();
+    expect(xp()).toBe(110);
 });
 
 it('calculates XP from the edited card quantity for a saved brand-only upload', async () => {

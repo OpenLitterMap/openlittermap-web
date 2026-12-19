@@ -16,7 +16,7 @@ Photos flow through three phases: Upload (observation only) -> Tag (summary + XP
 - `app/Actions/Photos/MakeImageAction.php` — Image processing + EXIF extraction. Converts HEIC→JPEG by shelling out to **`heif-convert`** (from libheif; NOT ImageMagick — IM's HEIC delegate is unreliable across variants). The binary path comes from `config('services.heif_convert.path')` (env `HEIF_CONVERT_PATH`, default `heif-convert` resolved via PATH). Set an absolute path when the web server's PATH excludes it (e.g. local Valet php-fpm under launchd lacks `/opt/homebrew/bin`).
 - `app/Actions/Photos/UploadPhotoAction.php` — S3 storage (requires non-null Carbon datetime)
 - `app/Services/Tags/GeneratePhotoSummaryService.php` — Builds summary JSON + calculates XP
-- `app/Services/Tags/XpCalculator.php` — XP scoring rules
+- `app/Services/Tags/XpCalculator.php` — Brand, material and custom tag XP
 - `app/Enums/VerificationStatus.php` — Photo verification state machine
 - `app/Enums/XpScore.php` — XP values per tag type
 - `app/Http/Requests/Api/PhotoTagsRequest.php` — V5 tag request validation (POST — blocks already-verified photos)
@@ -38,7 +38,7 @@ Photos flow through three phases: Upload (observation only) -> Tag (summary + XP
 7. **`TagsVerifiedByAdmin` fires for ALL non-school users.** This ensures all users get immediate leaderboard credit. Trusted users also get `ADMIN_APPROVED` (visible on map). Non-trusted users stay at `verified=0` (not on map). School students' photos stop at `VERIFIED(1)` and wait for teacher approval — event does NOT fire for them.
 8. **VerificationStatus is an enum cast.** `$photo->verified` returns the enum, not an int. Use `->value` for `>=`/`<` comparisons, `===` for equality checks. Never compare enum to raw int.
 9. **`remaining` is deprecated and NO LONGER read for picked-up.** DB column is `photos.remaining` (`tinyint(1) NOT NULL DEFAULT 1`). The `Photo::getPickedUpAttribute()` accessor (appended via `$appends`) now derives picked-up from the **first tag** — `data_get($this->summary, 'tags.0.picked_up')` — returning `?bool` (**null for untagged**), NOT `!$this->remaining`. So `$photo->picked_up` reflects per-tag edits everywhere (map popups, profile, uploads, team views). Requires `summary` to be loaded (all readers select it). `photos.remaining` is now only **written** at upload (a user default) and **hidden from API serialization** (`$hidden = ['geom', 'remaining']`) — it is no longer returned in any response. Clients use `picked_up`. Per-tag `photo_tags.picked_up` is the source of truth (nullable true/false/null). `users.picked_up` defaults to `true` for new users; column stays nullable tri-state.
-10. **Loose PhotoTags (nullable CLO).** `photo_tags.category_litter_object_id`, `category_id`, and `litter_object_id` are now NULLABLE. Extra-tag-only tags (brands, materials, custom tags) can exist as standalone PhotoTags without a litter object. `AddTagsToPhotoAction::createExtraTagOnly()` creates these with null CLO fields. `GeneratePhotoSummaryService` only counts objects when `objectId > 0` (variable renamed `$totalLitter` → `$totalObjects`). `XpCalculator` only awards object XP when `object_id > 0`.
+10. **Loose PhotoTags (nullable CLO).** `photo_tags.category_litter_object_id`, `category_id`, and `litter_object_id` are now NULLABLE. Extra-tag-only tags (brands, materials, custom tags) can exist as standalone PhotoTags without a litter object. `AddTagsToPhotoAction::createExtraTagOnly()` creates these with null CLO fields. `GeneratePhotoSummaryService` only counts objects and awards object and pickup XP when `objectId > 0`. Loose tags earn only their extra tag XP.
 11. **Replace tags accepts empty tags array.** `PUT /api/v3/tags` with `tags: []` clears all tags on a photo (resets summary, XP, verified). `ReplacePhotoTagsRequest` validates `tags` as `present|array` (not `required|array|min:1`).
 12. **Photo visibility is user-controlled (except school teams).** Non-school users can set `is_public = false` per photo or globally via `users.public_photos` default. Private-by-choice photos still receive immediate upload XP — the metrics gate in `recordUploadMetrics()` uses a school team check (`$photo->team_id && $team->isSchool()`), NOT an `is_public` check. Never change the gate to `$photo->is_public === false` — that would incorrectly defer metrics for private-by-choice photos.
 
@@ -95,33 +95,15 @@ Mobile clients should read the `error` field for programmatic handling. Note: `H
 
 **POST is append-only + has an idempotent guard.** `store()` first checks the target photo's `summary`: if non-null (already tagged), it returns an idempotent no-op `{ success: true, already_tagged: true, photoTags: [...] }` WITHOUT re-adding — because POST appends, a retried POST would otherwise double-tag/double-count (the `verified >= 1` authorize gate does NOT catch ordinary users, who stay `verified = 0`). To re-tag/edit an already-tagged photo, use `PUT /api/v3/tags` (replace).
 
-`PhotoTagsController::store()` -> `AddTagsToPhotoAction::run()`:
+`PhotoTagsController::store()` calls `AddTagsToPhotoAction::run()`. Within one transaction the action creates the observations and extras, calls `$photo->generateSummary()`, then refreshes the photo before verification.
 
-```php
-// AddTagsToPhotoAction::run() is wrapped in DB::transaction() — all tag creation,
-// summary generation, and verification update are atomic.
-public function run(int $userId, int $photoId, array $tags): array
-{
-    $photoTags = $this->addTagsToPhoto($userId, $photoId, $tags);
-    // Creates PhotoTag + PhotoTagExtraTags (materials, brands, custom)
-    // Handles 4 tag types: object, custom-only, brand-only, material-only
-
-    $photo->generateSummary();
-    // ALWAYS — generates summary JSON from PhotoTag records
-
-    $photo->xp = $this->calculateXp($photoTags);
-    // ALWAYS — uses XpScore enum multipliers (Upload=5, Object=1, Brand=3, Material=2, Custom=1)
-
-    $this->updateVerification($userId, $photo);
-    // Routes to trusted path or school-pending path
-}
-```
+`GeneratePhotoSummaryService::run()` writes the summary and `photos.xp` together. It scores each object with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and adds any pickup bonus. `XpCalculator::calculateFromTags()` scores the extras using the brand's own quantity and the parent quantity for materials and custom tags. Upload XP is separate.
 
 ### Frontend tag types handled by AddTagsToPhotoAction
 
-The web frontend sends 4 distinct tag types. `resolveTag()` handles each:
+Each web editor sends one observation per card. All four kinds can include brands, materials and custom tags.
 
-1. **Object tag** — `{ object: { id, key }, quantity, materials?, brands? }`. Category auto-resolved from `object->categories()->first()`.
+1. **Object tag** — `{ category_litter_object_id, litter_object_type_id, quantity }`. Select each object through the main search to preserve its category.
 2. **Custom-only** — `{ custom: true, key: "dirty-bench", quantity }`. Uses `$tag['key']` (not `$tag['custom']`).
 3. **Brand-only** — `{ brand_only: true, brand: { id, key }, quantity }`. PhotoTag with null category/object.
 4. **Material-only** — `{ material_only: true, material: { id, key }, quantity }`. Same as brand-only pattern.
@@ -187,7 +169,7 @@ BagsLitter => 10 // Special objects: 'bags_litter'
 4. `MetricsService::processPhoto()` detects prior processing (has `processed_at`), calls `doUpdate()` which calculates deltas between old `processed_tags` and new summary, applies adjustments to all metrics
 5. Marks `onboarding_completed_at` on first tag submission (parity with `store()`), guarded to non-empty `tags`. **PUT-first-time == POST-first-time:** on a never-tagged photo the reset is a no-op and the same `AddTagsToPhotoAction::run(..., skipVerification=false)` runs → identical `verified`/XP/metrics for trusted/school/ordinary users. The mobile auto-upload flow tags exclusively via PUT (idempotent).
 
-**Frontend edit mode:** `/tag?photo=<id>` loads a specific photo. If it has existing tags, `isEditMode=true` → uses PUT. If untagged, uses POST. `convertExistingTags()` transforms API `new_tags` format back to frontend format (including `litter_object_type_id` for the type dimension).
+**Frontend edit mode** — `/tag?photo=<id>` uses POST for untagged photos and PUT to edit or clear existing tags. The upload and review editors share `hydrateReviewTags()` and `buildReviewPayload()` to preserve one observation per card, including types, details and nullable pickup status.
 
 **Frontend guards:** Double-submit prevention via `isSubmitting` ref. After success, `REFRESH_USER()` updates the nav XP bar (non-blocking). Stats and photos refresh in parallel via `Promise.all()`.
 

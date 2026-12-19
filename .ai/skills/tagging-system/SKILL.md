@@ -24,7 +24,7 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 - `app/Services/Tags/ClassifyTagsService.php` — Tag classification + deprecated key mapping
 - `app/Services/Tags/UpdateTagsService.php` — V4->V5 migration per photo
 - `app/Services/Tags/GeneratePhotoSummaryService.php` — Summary JSON + XP from PhotoTags
-- `app/Services/Tags/XpCalculator.php` — XP scoring rules
+- `app/Services/Tags/XpCalculator.php` — Brand, material and custom tag XP
 - `app/Enums/Dimension.php` — Tag type enum (object, category, material, brand, custom_tag)
 
 ## Invariants
@@ -34,9 +34,9 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 3. **Namespace is `App\Models\Litter\Tags\PhotoTag`**, not `App\Models\PhotoTag`.
 4. **Summary generation MUST follow any tag change.** Call `$photo->generateSummary()` after creating/updating/deleting PhotoTags.
 5. **Unknown tags are auto-created:** `LitterObject::firstOrCreate(['key' => $key], ['crowdsourced' => true])`.
-6. **Loose PhotoTags (nullable CLO).** `category_litter_object_id`, `category_id`, `litter_object_id` are all nullable. `AddTagsToPhotoAction::createExtraTagOnly()` creates standalone extra-tag PhotoTags with null CLO fields. `GeneratePhotoSummaryService` counts objects only when `objectId > 0` (variable renamed `$totalLitter` → `$totalObjects`). `XpCalculator` awards object XP only when `object_id > 0` — extra-tag-only tags don't get phantom object XP. Frontend `useXpCalculator.js` mirrors this logic.
+6. **Loose PhotoTags (nullable CLO).** `category_litter_object_id`, `category_id`, `litter_object_id` are all nullable. `AddTagsToPhotoAction::createExtraTagOnly()` creates standalone extra-tag PhotoTags with null CLO fields. `GeneratePhotoSummaryService` only counts objects and awards object and pickup XP when `objectId > 0`. Loose tags earn only their extra tag XP.
 7. **No unique constraint on `photo_tags` for (CLO, type) pairs.** There is no DB-level unique constraint on `(photo_id, category_litter_object_id, litter_object_type_id)`. Duplicate CLO+type pairs are possible (each is a separate PhotoTag row). Do NOT assume uniqueness. Extra-tag deduplication (materials/brands within a single tag) is handled via `upsert` inside a single PhotoTag's extra tags, not across multiple PhotoTag rows.
-8. **`getNewTags()` serializer contract.** `UsersUploadsController::getNewTags()` conditionally includes `category` and `object` only when both `category_id` and `litter_object_id` resolve. For extra-tag-only PhotoTags (brand/material/custom-only), `category` and `object` are returned as `null`. Always includes `litter_object_type_id` (may be null), `quantity`, `picked_up` (cast to bool with photo-level fallback), and `extra_tags` array.
+8. **`getNewTags()` serializer contract.** The uploads API includes `category` and `object` only when both resolve. It returns each observation’s `quantity`, nullable `litter_object_type_id` and nullable `picked_up`. Extras appear in insertion order when present.
 
 ## Object retirement
 
@@ -71,27 +71,9 @@ $photoTag->attachExtraTags([
 ], 'brand', 0);
 ```
 
-### Custom-tag-only tags (no category/object)
+### Standalone brand, material and custom observations
 
-```php
-$photoTag = PhotoTag::create([
-    'photo_id' => $photo->id,
-    'custom_tag_primary_id' => $customTag->id,
-    'quantity' => $quantity,
-    'picked_up' => $pickedUp,
-]);
-```
-
-### Brand-only tags (no specific object)
-
-```php
-$photoTag = PhotoTag::create([
-    'photo_id' => $photo->id,
-    'category_id' => Category::where('key', 'brands')->value('id'),
-    'quantity' => array_sum($brandQuantities),
-]);
-$photoTag->attachExtraTags($brands, Dimension::BRAND->value, 0);
-```
+`AddTagsToPhotoAction::createExtraTagOnly()` creates a row with null category and object fields. It writes the primary detail first, followed by any other details on that card. Keep this order when serialising the extras.
 
 ### Deprecated key normalization (v4 -> v5)
 
@@ -187,14 +169,14 @@ Three-layer cache: in-memory array -> Redis hash (24h TTL) -> database fallback.
 
 ## Web Frontend Tag Types (POST /api/v3/tags)
 
-The Vue frontend sends 4 distinct tag types to `AddTagsToPhotoAction`:
+The Vue frontend sends one row per card. All four kinds can include materials, brands and custom tags.
 
-### 1. Object tag (with optional materials/brands/custom_tags)
+### 1. Object tag
+
 ```json
-{ "object": { "id": 5, "key": "butts" }, "quantity": 3, "picked_up": true,
-  "materials": [{ "id": 2, "key": "plastic" }], "brands": [], "custom_tags": [] }
+{ "category_litter_object_id": 42, "litter_object_type_id": null, "quantity": 3,
+  "picked_up": true, "materials": [2], "brands": [], "custom_tags": [] }
 ```
-Backend auto-resolves category from `object->categories()->first()`. Category need NOT be sent.
 
 **Materials and brands accept flexible formats:**
 - Materials: `[50, 51]` (plain IDs) or `[{"id": 50}]` (objects). Quantity inherits from parent tag.
@@ -281,13 +263,13 @@ All tagging components use a dark glass UI with emerald accent:
 - **Looking for PhotoTag in `App\Models\`.** The namespace is `App\Models\Litter\Tags\PhotoTag`.
 - **Confusing `brandslist` table name.** Not `brands` — the table is literally `brandslist`.
 - **Attaching brands directly to objects.** Brand matching is deferred. Brands go through `attachExtraTags()` or as brand-only PhotoTags.
-- **Not handling `custom_tag_primary_id`.** Custom-only tags have no `category_id` or `litter_object_id` — they use `custom_tag_primary_id` instead.
-- **Expecting category from frontend.** The web frontend sends `object.id` but NOT `category`. Backend auto-resolves category from `object->categories()->first()`.
+- **Custom observations.** Store custom tags as extras on the same observation. Separate cards have independent quantities.
+- **Object selection.** Use the main search to add objects with their category-specific CLO IDs. Card details accept brands, materials and custom tags.
 - **Reading `$tag['custom']` as the tag name.** It's a boolean flag. The actual name is `$tag['key']`.
-- **Checking `$tag['brands']` for brand-only tags.** Brand-only tags use `$tag['brand']` (singular) + `$tag['brand_only']` flag.
+- **Standalone brand.** `brand_only` uses `brand` for the primary selection and `brands` for any additional brands.
 - **Using `cot.id` for type entries.** The `category_object_types` API only returns `category_litter_object_id` and `litter_object_type_id` — no `id` column. Use composite key `type-${cot.category_litter_object_id}-${cot.litter_object_type_id}`.
 - **Relying on old localStorage recentTags.** Entries from before category disambiguation lack `cloId`. Filter them out on mount: `parsed.filter((t) => t.type !== 'object' || t.cloId)`.
-- **Losing `litter_object_type_id` on edit round-trip.** `UsersUploadsController::getNewTags()` must include `litter_object_type_id` in the response, and `convertExistingTags()` must read it into `typeId`. Without this, the type dimension (e.g., "beer" on a "bottle") is lost when editing tags.
+- **Preserve the type.** `hydrateReviewTags()` reads `litter_object_type_id` from uploads and reviews to restore the type ID and XP key.
 - **Replace tags without DB::transaction.** `PhotoTagsController::update()` must wrap delete + reset + add in `DB::transaction()`. If `AddTagsToPhotoAction::run()` throws after tags are deleted, the photo loses all data.
 - **Using `||` instead of `??` for counts that can be zero.** `photosStore.untaggedStats.leftToTag || fallback` treats `0` as falsy. Use `??` (nullish coalescing) to only fall through on `null`/`undefined`.
 - **Assuming one PhotoTag row per (photo, CLO, type).** There is no unique constraint. Multiple rows with the same `category_litter_object_id` and `litter_object_type_id` can exist on the same photo. Don't add a UNIQUE index or query logic that assumes uniqueness across rows.

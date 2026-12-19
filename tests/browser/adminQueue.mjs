@@ -556,14 +556,20 @@ try {
             (name, i) => document.querySelectorAll('form select')[i]?.selectedOptions[0]?.textContent.trim() === name
         )
     );
-    await clickButton('Clear all filters');
+    // The URL can change before the server sees the new selection.
+    const selectFilters = (label) =>
+        Promise.all([
+            page.waitForResponse((response) => new URL(response.url()).pathname === '/api/admin/photos'),
+            clickButton(label),
+        ]);
+    await selectFilters('Clear all filters');
     await page.waitForFunction(() => !location.search);
     assert.deepEqual(photoQueries.at(-1), { page: '1', per_page: '20' });
     await page.click(trigger);
     await page.waitForSelector('dialog[open] table');
     await clickButton('Ireland');
     await page.waitForFunction(() => document.querySelector('dialog')?.textContent.includes('Cork'));
-    await clickButton('Cork');
+    await selectFilters('Cork');
     await page.waitForFunction(() => location.search.includes('state_id=7'));
     assert.deepEqual(photoQueries.at(-1), locationQuery);
     await page.waitForSelector(trigger + ':not(:disabled)');
@@ -571,7 +577,7 @@ try {
     await page.waitForSelector('dialog[open] table');
     await clickButton('Ireland');
     await page.waitForFunction(() => document.querySelector('dialog')?.textContent.includes('Unknown state'));
-    await clickButton('Unknown state');
+    await selectFilters('Unknown state');
     await page.waitForFunction(() => location.search.includes('missing_location=state'));
     assert.deepEqual(photoQueries.at(-1), { country_id: '1', missing_location: 'state', page: '1', per_page: '20' });
     await page.reload();

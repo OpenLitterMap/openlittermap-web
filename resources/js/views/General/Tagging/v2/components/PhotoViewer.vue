@@ -3,7 +3,7 @@
         <div class="relative w-full h-full flex items-center justify-center">
             <!-- Delete button -->
             <button
-                v-if="resolvedSrc && !loading && !error"
+                v-if="showDelete && resolvedSrc && !loading && !error"
                 @click.stop="emit('delete')"
                 :disabled="deleting"
                 class="absolute top-2 right-2 z-10 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg p-2 transition-colors shadow-lg"
@@ -91,6 +91,7 @@ import { resolvePhotoUrl } from '@/composables/usePhotoUrl';
 
 const props = defineProps({
     photoSrc: String,
+    showDelete: Boolean,
     loading: {
         type: Boolean,
         default: true,

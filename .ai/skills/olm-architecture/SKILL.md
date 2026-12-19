@@ -336,12 +336,12 @@ User model `next_level` accessor calls LevelService. Frontend reads `user.next_l
 
 ## XP Calculation
 
-`AddTagsToPhotoAction::calculateXp()` uses `XpScore` enum multipliers:
+`GeneratePhotoSummaryService::run()` sets `photos.xp`. It scores each observation with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and applies pickup bonuses. `XpCalculator::calculateFromTags()` scores the extras. Upload XP is separate.
 
 | Action | XP | Note |
 |--------|----|------|
 | Upload | 5 | Base per photo |
-| Object | 1 | Per item (special objects: small=10, medium=25, large=50, bagsLitter=10) |
+| Object | 1 | Per item (dumping small=10, medium=25, large=50 and bags_litter=10) |
 | Brand | 3 | Per brand (uses brand's own quantity) |
 | Material | 2 | Per material (uses parent tag's quantity — set membership) |
 | Custom Tag | 1 | Per custom tag (uses parent tag's quantity) |

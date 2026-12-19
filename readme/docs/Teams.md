@@ -349,7 +349,8 @@ School team leaders have access to a full verification queue similar to the admi
 
 ### Frontend Components
 - `FacilitatorQueue.vue` — 3-panel layout (filters | photo viewer | tag editor)
-- `FacilitatorQueueHeader.vue` — Navigation, action buttons (Approve, Save Edits, Revoke, Delete)
+- `FacilitatorQueueHeader.vue` — Navigation, action buttons (Approve, Save & approve, Revoke, Delete)
+- `TeamTagEditor.vue` — Shared tag search and observation cards in the queue and Photos tab
 - `FacilitatorQueueFilters.vue` — Status toggle (pending/approved/all), date range
 - `TeamMembersList.vue` — Per-student stats table
 
@@ -360,7 +361,7 @@ School team leaders have access to a full verification queue similar to the admi
 - `TagCard.vue` — Individual tag display
 
 ### Tag Format
-Both index and show endpoints return `new_tags` — the CLO-based format that `hydrateTagsForPhoto()` uses:
+Both index and show endpoints return `new_tags` — the CLO-based format that `hydrateReviewTags()` uses:
 
 ```json
 {
@@ -381,32 +382,36 @@ Both index and show endpoints return `new_tags` — the CLO-based format that `h
 }
 ```
 
-### Tag Editing (CLO Format)
-`PATCH /api/teams/photos/{photo}/tags` now accepts CLO-based payload (same as `PhotoTagsController::store`):
+### Editing a school photo
+
+In **Photos**, select a photo and choose **Edit tags** as the school leader. **Save changes** preserves the current approval and visibility. The **Approval Queue** also offers **Save & approve**. Its Pending, Approved and All filters stay available on empty results.
+
+Both editors send the complete list of observations and the photo’s `revision` to `PATCH /api/teams/photos/{photo}/tags`. The server checks the revision while holding the photo lock and rejects stale edits with HTTP 409. An example request follows.
 
 ```json
 {
+    "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a",
     "tags": [
         {
             "category_litter_object_id": 45,
             "quantity": 3,
             "picked_up": true,
-            "materials": [{ "id": 1, "quantity": 1 }],
+            "materials": [1],
             "brands": [{ "id": 5, "quantity": 1 }],
-            "custom_tags": [{ "tag": "stained", "quantity": 1 }]
+            "custom_tags": ["stained"]
         }
     ]
 }
 ```
 
-Internally deletes existing tags, resets summary/xp/verified, then calls `AddTagsToPhotoAction::run()`.
+The queue uses the revision returned by the save for the subsequent approval request. A failed approval leaves the saved tags in place.
 
 ### Keyboard Shortcuts
 | Key | Action |
 |-----|--------|
 | A | Approve current photo |
 | D | Delete (with confirmation) |
-| E | Save edits (when modified) |
+| E | Save & approve (when modified) |
 | R | Revoke approval (with confirmation) |
 | S / K / ArrowRight | Next photo |
 | J / ArrowLeft | Previous photo |

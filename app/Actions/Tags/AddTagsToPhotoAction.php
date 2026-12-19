@@ -3,7 +3,6 @@
 namespace App\Actions\Tags;
 
 use App\Enums\VerificationStatus;
-use App\Enums\XpScore;
 use App\Events\TagsVerifiedByAdmin;
 use App\Models\Litter\Tags\BrandList;
 use App\Models\Litter\Tags\Category;
@@ -406,44 +405,6 @@ class AddTagsToPhotoAction
             max(1, (int) ($tag['quantity'] ?? 1)),
             $tag['picked_up'] ?? null,
         ];
-    }
-
-    /**
-     * Calculate XP from PhotoTag records using XpScore enum multipliers.
-     *
-     * Upload=5, Object=1 (special objects override), Brand=3, Material=2, CustomTag=1.
-     * Materials and custom tags use the parent tag's quantity (set membership).
-     * Brands use their own independent quantity.
-     */
-    protected function calculateXp(array $photoTags): int
-    {
-        $xp = 0; // Tag XP only — upload XP is awarded separately by UploadPhotoController
-
-        foreach ($photoTags as $photoTag) {
-            // Object XP — only if there's an actual object
-            $objectKey = $photoTag->object?->key;
-            if ($objectKey) {
-                $typeKey = $photoTag->type?->key;
-                $objectXp = XpScore::getObjectXp($objectKey, $typeKey);
-                $xp += $photoTag->quantity * $objectXp;
-            }
-
-            // Reload extra tags if not already loaded
-            if (! $photoTag->relationLoaded('extraTags')) {
-                $photoTag->load('extraTags');
-            }
-
-            foreach ($photoTag->extraTags as $extraTag) {
-                $xp += match ($extraTag->tag_type) {
-                    'brand'      => $extraTag->quantity * XpScore::Brand->xp(),
-                    'material'   => $photoTag->quantity * XpScore::Material->xp(),
-                    'custom_tag' => $photoTag->quantity * XpScore::CustomTag->xp(),
-                    default      => $extraTag->quantity,
-                };
-            }
-        }
-
-        return $xp;
     }
 
     protected function updateVerification(int $userId, Photo $photo): void

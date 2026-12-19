@@ -69,7 +69,7 @@ class AdminQueueController extends Controller
         });
 
         // Total pending count (unfiltered)
-        $totalPending = Photo::query()->awaitingAdminReview()->count();
+        $totalPending = $filters->isEmpty() ? $paginated->total() : Photo::awaitingAdminReview()->count();
 
         $run = null;
         if ($request->filled('user_id') && $request->user()->hasRole('superadmin')) {

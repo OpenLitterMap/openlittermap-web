@@ -91,40 +91,13 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
             }
         },
 
-        /**
-         * Update tags on a photo (teacher edit, CLO format).
-         */
-        async updateTags(photoId, tags) {
-            this.errors = {};
-            this.submitting = true;
-
-            try {
-                const { data } = await axios.patch(`/api/teams/photos/${photoId}/tags`, {
-                    tags,
-                });
-
-                if (data.success) {
-                    this.currentPhoto = data.photo;
-
-                    // Update in list
-                    const idx = this.photos.data.findIndex((p) => p.id === photoId);
-                    if (idx !== -1) {
-                        this.photos.data[idx] = data.photo;
-                    }
-
-                    return true;
-                }
-
-                return false;
-            } catch (e) {
-                if (e?.response?.status === 422) {
-                    this.errors = e.response.data.errors || {};
-                }
-                toast.error('Failed to update tags');
-                return false;
-            } finally {
-                this.submitting = false;
-            }
+        // Both editors save the exact revision they opened. Only the queue follows with approval.
+        async updateTags(photoId, tags, revision) {
+            if (!revision) throw new Error('Refresh the photo before saving.');
+            const { data } = await axios.patch(`/api/teams/photos/${photoId}/tags`, { tags, revision });
+            if (!data.success) throw new Error('Failed to save edits');
+            this.memberStats = [];
+            return data.photo;
         },
 
         /**
@@ -134,17 +107,15 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
             this.submitting = true;
             let saved = false;
             try {
-                const { data } = await axios.patch(`/api/teams/photos/${photoId}/tags`, { tags, revision });
-                if (!data.success) throw new Error('Failed to save edits');
+                const photo = await this.updateTags(photoId, tags, revision);
                 saved = true;
 
                 const { data: approval } = await axios.post('/api/teams/photos/approve', {
                     team_id: teamId,
                     photo_ids: [photoId],
-                    revision: data.photo.revision,
+                    revision: photo.revision,
                 });
                 if (approval.approved_count === 1) {
-                    this.memberStats = [];
                     toast.success('Tags updated and photo approved');
                 } else {
                     toast.warning('Tags saved. No new approval was recorded.');

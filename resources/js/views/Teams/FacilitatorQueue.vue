@@ -56,21 +56,6 @@
             <button class="underline ml-3" @click="resetFilters">Clear filters</button>
         </div>
 
-        <!-- Empty state -->
-        <div v-else-if="photos.length === 0" class="flex-1 flex flex-col items-center justify-center text-center px-4">
-            <svg class="w-20 h-20 text-green-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-            </svg>
-            <h2 class="text-white text-xl font-semibold mb-2">Queue is clear!</h2>
-            <p class="text-gray-300">No photos match the current filters.</p>
-            <button class="underline text-white" @click="resetFilters">Clear filters</button>
-        </div>
-
         <!-- Main content: 3-panel layout -->
         <div v-else :inert="busy" class="flex-1 overflow-hidden">
             <div class="flex h-full">
@@ -93,48 +78,41 @@
                     />
                 </div>
 
-                <!-- Center: Photo viewer -->
-                <div class="flex-1 p-4 min-w-0">
-                    <PhotoViewer
-                        :photo-src="currentPhoto?.filename"
-                        :loading="imageLoading"
-                        @image-loaded="imageLoading = false"
+                <!-- Empty state -->
+                <div v-if="photos.length === 0" class="flex-1 flex flex-col items-center justify-center text-center px-4">
+                    <svg class="w-20 h-20 text-green-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            stroke-width="2"
+                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                        />
+                    </svg>
+                    <h2 class="text-white text-xl font-semibold mb-2">No matching photos</h2>
+                    <p class="text-gray-300">Try a different status or date range.</p>
+                    <button class="underline text-white" @click="resetFilters">Clear filters</button>
+                </div>
+
+                <template v-else>
+                    <!-- Center: Photo viewer -->
+                    <div class="flex-1 p-4 min-w-0">
+                        <PhotoViewer
+                            :photo-src="currentPhoto?.filename"
+                            :loading="imageLoading"
+                            @image-loaded="imageLoading = false"
+                        />
+                    </div>
+
+                    <div v-if="conflict" role="alert" class="w-[480px] p-4 text-amber-300">
+                        This photo changed while you were editing. Discard the draft to review the latest saved tags.
+                    </div>
+                    <TeamTagEditor
+                        v-else
+                        v-model="searchQuery"
+                        :drafts="drafts"
+                        class="w-[480px] shrink-0 p-4"
                     />
-                </div>
-
-                <div v-if="conflict" role="alert" class="w-[480px] p-4 text-amber-300">
-                    This photo changed while you were editing. Discard the draft to review the latest saved tags.
-                </div>
-                <div v-else class="w-[480px] flex-shrink-0 h-full flex flex-col overflow-hidden p-4">
-                    <!-- Search -->
-                    <div class="space-y-3 mb-4 flex-shrink-0">
-                        <UnifiedTagSearch
-                            v-model="searchQuery"
-                            :tags="searchableTags"
-                            :brands="tagsStore.brands"
-                            :materials="tagsStore.materials"
-                            @tag-selected="handleTagSelection"
-                            @custom-tag="handleCustomTag"
-                            placeholder="Search tags to add..."
-                        />
-                    </div>
-
-                    <!-- Active tags list -->
-                    <div class="flex-1 min-h-0">
-                        <ActiveTagsList
-                            :tags="activeTags"
-                            :searchable-tags="searchableTags"
-                            :brands="tagsStore.brands"
-                            :materials="tagsStore.materials"
-                            @update-quantity="updateTagQuantity"
-                            @set-picked-up="setPickedUp"
-                            @set-type="setTagType"
-                            @add-detail="addTagDetail"
-                            @remove-tag="removeTag"
-                            @remove-detail="removeTagDetail"
-                        />
-                    </div>
-                </div>
+                </template>
             </div>
         </div>
 
@@ -175,8 +153,7 @@ import { useToast } from 'vue-toastification';
 import FacilitatorQueueHeader from './components/FacilitatorQueueHeader.vue';
 import FacilitatorQueueFilters from './components/FacilitatorQueueFilters.vue';
 import PhotoViewer from '@/views/General/Tagging/v2/components/PhotoViewer.vue';
-import UnifiedTagSearch from '@/views/General/Tagging/v2/components/UnifiedTagSearch.vue';
-import ActiveTagsList from '@/views/General/Tagging/v2/components/ActiveTagsList.vue';
+import TeamTagEditor from './components/TeamTagEditor.vue';
 
 const props = defineProps({
     teamId: {
@@ -226,23 +203,7 @@ const canGoNext = computed(
 );
 
 const drafts = useReviewDrafts(currentPhoto, tagsStore);
-const {
-    activeTags,
-    hasEdits,
-    conflict,
-    hydrateCurrentPhoto,
-    cleanupPhotoState,
-    discardDraft,
-    searchableTags,
-    handleTagSelection,
-    handleCustomTag,
-    updateTagQuantity,
-    setPickedUp,
-    setTagType,
-    addTagDetail,
-    removeTagDetail,
-    removeTag,
-} = drafts;
+const { hasEdits, conflict, hydrateCurrentPhoto, cleanupPhotoState, discardDraft } = drafts;
 
 // ─── Init ──────────────────────────────────────────────
 

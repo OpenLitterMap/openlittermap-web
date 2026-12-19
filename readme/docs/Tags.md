@@ -186,7 +186,7 @@ How it works:
 
 ### Format rules
 
-- **`tags[]`** — one entry per `photo_tags` row (1:1). `clo_id` is the `category_litter_object_id` (null for extra-tag-only tags); `category_id`/`object_id` are the denormalised ids (`0` when absent); `type_id` is the optional `litter_object_type_id`; `picked_up` is cast to a strict boolean.
+- **`tags[]`** — one entry per `photo_tags` row (1:1). `clo_id` is the `category_litter_object_id` (null for extra-tag-only tags); `category_id`/`object_id` are the denormalised ids (`0` when absent); `type_id` is the optional `litter_object_type_id`; `picked_up` preserves true, false or null (unknown).
 - **`materials`** and **`custom_tags`** are **ID arrays** — set membership, no per-item quantity (the parent tag's `quantity` weights them in metrics).
 - **`brands`** is an **`{id: quantity}` map** — brands carry independent quantities. Serialised as a JSON object (empty = `{}`).
 - **`totals.litter`** = sum of object quantities across all tags (extra-tag-only tags excluded). `totals.materials`/`custom_tags` are weighted by parent tag quantity (2 glass beer bottles + 1 glass wine bottle = 3 glass items). `totals.brands` = sum of independent brand quantities.
@@ -219,15 +219,11 @@ XP is defined by the `XpScore` enum (`app/Enums/XpScore.php`) — never hardcode
 
 ### How XP is computed
 
-- **Tag XP** is calculated inside `GeneratePhotoSummaryService::run()` via `XpCalculator::calculateFromTags()`:
-  - **Object:** `quantity × objectXp`. Default object XP is 1; special objects override via `XpScore::getObjectXp()` (supports both legacy keys like `dumping_small` and v5 `dumping` + size-type keys).
-  - **Brand:** `brand.quantity × 3` (brands have independent quantities).
-  - **Material:** `parentTag.quantity × 2` (set membership — weighted by parent tag quantity).
-  - **Custom tag:** `parentTag.quantity × 1` (same set-membership weighting).
-- **Picked-up bonus** is then added per tag: `XpScore::PickedUp->xp() × quantity` for every PhotoTag with `picked_up = true` **and** a non-null `litter_object_id` (objects only — brand/material/custom-only loose tags get no picked-up bonus).
-- **Upload base (5 XP)** is awarded separately by `UploadPhotoController` at upload time, not inside the summary service. `XpCalculator::calculateFromTags()` intentionally returns tag XP only.
+`GeneratePhotoSummaryService::run()` scores each object with `XpScore::getObjectXp(objectKey, typeKey)` and multiplies by quantity. This keeps different dumping sizes on one photo separate. Two small, one medium and one large earn 95 tag XP before pickup and extras. An object with `picked_up = true` earns another 5 XP per item.
 
-> `LitterObjectType` selection earns 0 XP — it is optional enrichment data, not something to incentivise guessing on.
+`XpCalculator::calculateFromTags()` scores the extras. Each brand has its own quantity. Materials and custom tags use the parent observation’s quantity. Extra-only observations receive no object or pickup XP. The upload controller awards the 5 XP upload bonus separately.
+
+Existing photos keep their saved XP until their summaries are regenerated. Edits and tag migrations can recalculate the entire photo. Metrics processing applies the difference against stored XP.
 
 ### Worked example
 
@@ -351,7 +347,7 @@ Display names are resolved client-side from translation files (`lang/{locale}/ta
 |---------|----------------|
 | `AddTagsToPhotoAction` | Create PhotoTag + extras, generate summary, handle verification (see pipeline above) |
 | `GeneratePhotoSummaryService` | Build the flat-array `summary`, compute `xp` / `total_tags` / `total_brands` |
-| `XpCalculator` | Centralised XP math (`calculateFromTags`, `calculateFromSummary` — supports flat-array v5.1 and legacy nested-dict) |
+| `XpCalculator` | Score brand, material and custom tag quantities with `calculateFromTags()` |
 | `ClassifyTagsService` | Resolve raw tag/category keys to models; normalise deprecated v4 keys and category aliases |
 
 ### ClassifyTagsService — deprecated key mapping
@@ -469,9 +465,9 @@ Tests: `tests/Feature/Tags/ReplacePhotoTagsTest.php` (replace tags, already-tagg
 `UsersUploadsController::index()` returns each photo's tags under the key `new_tags` (frontend reads `photo.new_tags`). `UsersUploadsController::getNewTags()` builds the array:
 
 - `category` and `object` keys are included only when **both** relations resolve (`category_id != null && litter_object_id != null`). Extra-tag-only PhotoTags omit them.
-- `extra_tags` is included only when the PhotoTag has at least one extra tag (empty arrays are not serialised).
+- `extra_tags` is omitted when empty. On objectless rows, the first saved detail supplies the card label. Additional details stay on the same card.
 - `litter_object_type_id` is **always** included — required for edit round-trips to restore the type dimension.
-- `quantity` is always ≥ 1.
+- `quantity` is always ≥ 1. Each observation keeps its own `picked_up` value, including `null` for unknown.
 
 ## MetricsService Impact
 
@@ -519,7 +515,7 @@ The Vue tagging page (`/tag` route → `AddTags.vue`) builds a search index, let
 7. PICKED UP?        →  Yes                  (optional)
 ```
 
-Steps 3–5 are optional chips/dropdowns on the tag card. If no types exist for a category+object pair (e.g. smoking + butts), step 3 is not shown.
+Use the main search for each additional object. A cup and lid have separate cards with their own category, quantity and pickup status. Add brands, materials and custom tags as details on a card. Type choices appear when the category and object have matching types.
 
 ### Search index (category disambiguation)
 
@@ -538,12 +534,12 @@ Steps 3–5 are optional chips/dropdowns on the tag card. If no types exist for 
 
 ### Validation (frontend)
 
-`hasUnresolvedTags` blocks submit when any object tag lacks a pre-resolved `cloId`. Unresolved tags show a red border, the `TaggingHeader` shows a warning, and the submit button is disabled.
+`hasUnresolvedTags` blocks saving if a card has an unresolved detail or an object lacks a category–object association (`cloId`). The editor highlights the affected card.
 
 ### Edit mode
 
 - `GET_SINGLE_PHOTO(id)` loads the photo (ownership enforced server-side).
-- `convertExistingTags(photo)` transforms the `new_tags` API format back into the frontend tag format (handles object, brand-only, material-only, custom-only) and reads `litter_object_type_id` to restore `typeId` — so the type dimension survives edit round-trips.
+- Uploads and review queues use `hydrateReviewTags()` and `buildReviewPayload()` to restore and save one observation per card. This preserves category, type, pickup status, extras and independent brand quantities. Separate custom cards keep their own quantities. Existing combined observations stay together.
 - Submit calls `REPLACE_TAGS({ photoId, tags })` → `PUT /api/v3/tags`.
 
 ### Frontend guards

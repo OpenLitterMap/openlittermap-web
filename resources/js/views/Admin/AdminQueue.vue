@@ -185,7 +185,6 @@
                         :key="currentPhoto.id"
                         compact
                         :tags="activeTags"
-                        :searchable-tags="searchableTags"
                         :brands="tagsStore.brands"
                         :materials="tagsStore.materials"
                         @update-quantity="updateTagQuantity"
@@ -484,31 +483,19 @@ const submitReview = useReviewSubmission({
     save: (photo, tags) => adminStore.updateTagsAndApprove(photo.id, tags, photo.revision),
 });
 
-const handleResetTags = async () => {
-    if (busy.value || conflict.value || !currentPhoto.value) return;
+async function confirmPhotoAction(message, action) {
+    const photo = currentPhoto.value;
+    if (busy.value || conflict.value || !photo) return;
     panel.value = '';
-    if (!window.confirm('Reset all tags and return this photo to the untagged queue?')) return;
-    const photoId = currentPhoto.value.id;
-
-    const success = await adminStore.resetTags(photoId, currentPhoto.value.revision);
-    if (success) {
-        cleanupPhotoState(photoId);
+    if (window.confirm(message) && (await action(photo.id, photo.revision))) {
+        cleanupPhotoState(photo.id);
         continueReview();
     }
-};
+}
 
-const handleDelete = async () => {
-    if (busy.value || conflict.value || !currentPhoto.value) return;
-    panel.value = '';
-    if (!window.confirm('Delete this photo? This cannot be undone.')) return;
-    const photoId = currentPhoto.value.id;
-
-    const success = await adminStore.deletePhoto(photoId, currentPhoto.value.revision);
-    if (success) {
-        cleanupPhotoState(photoId);
-        continueReview();
-    }
-};
+const handleResetTags = () =>
+    confirmPhotoAction('Reset all tags and return this photo to the untagged queue?', adminStore.resetTags);
+const handleDelete = () => confirmPhotoAction('Delete this photo? This cannot be undone.', adminStore.deletePhoto);
 
 const clampIndex = () => {
     const len = photos.value.length;

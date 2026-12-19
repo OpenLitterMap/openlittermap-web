@@ -342,6 +342,44 @@ class SchoolApprovalPipelineTest extends TestCase
         }
     }
 
+    public function test_teacher_saves_only_the_selected_photo_without_changing_approval(): void
+    {
+        Event::fake([SchoolDataApproved::class]);
+        Bus::fake([EvaluateUserAchievements::class]);
+        $photo = $this->createTaggedSchoolPhoto();
+        $this->actingAs($this->teacher);
+        $url = "/api/teams/photos/{$photo->id}/tags";
+        $list = "/api/teams/photos?team_id={$this->schoolTeam->id}&status=all";
+        $payload = [
+            'revision' => $this->getJson($list)->assertOk()->json('photos.data.0.revision'),
+            'tags' => [[
+                'category_litter_object_id' => $this->getCloId($this->foodCategory->id, $this->wrapper->id),
+                'quantity' => 2, 'picked_up' => null,
+            ]],
+        ];
+
+        $this->patchJson($url, $payload)->assertOk();
+        $this->assertFalse($photo->refresh()->is_public);
+        $this->assertNull($photo->team_approved_at);
+        $this->assertNull($photo->processed_at);
+
+        $this->postJson('/api/teams/photos/approve', [
+            'team_id' => $this->schoolTeam->id, 'photo_ids' => [$photo->id],
+        ])->assertOk()->assertJsonPath('approved_count', 1);
+        $approvedAt = $photo->refresh()->team_approved_at;
+        $before = $this->student->fresh()->xp;
+        $payload['revision'] = $this->getJson($list)->assertOk()->json('photos.data.0.revision');
+        $payload['tags'][0]['quantity'] = 5;
+        $this->patchJson($url, $payload)->assertOk();
+        $this->patchJson($url, $payload)->assertConflict();
+        $this->assertTrue($photo->refresh()->is_public);
+        $this->assertEquals($approvedAt, $photo->team_approved_at);
+        $this->assertSame($this->teacher->id, $photo->team_approved_by);
+        $this->assertNull($photo->photoTags()->sole()->picked_up);
+        $this->assertEquals($before + 3, $this->student->fresh()->xp);
+        Event::assertDispatchedTimes(SchoolDataApproved::class, 1);
+    }
+
     // ── Helper ────────────────────────────────────────
 
     /**

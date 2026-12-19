@@ -66,14 +66,12 @@ class GeneratePhotoSummaryService
             'custom_tags' => [],
         ];
 
-        // XP tracking
+        $objectXp = 0;
         $xpTags = [
-            'objects' => [],
             'materials' => [],
             'brands' => [],
             'custom_tags' => [],
         ];
-        $objectIdToKey = [];
 
         foreach ($photoTags as $pt) {
             $qty = $pt->quantity;
@@ -82,9 +80,13 @@ class GeneratePhotoSummaryService
             $cloId = $pt->category_litter_object_id;
             $typeId = $pt->litter_object_type_id;
 
-            // Only count as litter if there's an actual object
+            // The same object can have different sizes and pickup states on one photo.
             if ($objectId > 0) {
                 $totalObjects += $qty;
+                $objectXp += $qty * XpScore::getObjectXp($pt->object?->key ?? '', $pt->type?->key);
+                if ($pt->picked_up) {
+                    $objectXp += $qty * XpScore::PickedUp->xp();
+                }
             }
 
             // Track keys
@@ -93,15 +95,9 @@ class GeneratePhotoSummaryService
             }
             if ($objectId > 0 && $pt->object) {
                 $keyMap['objects'][$objectId] = $pt->object->key;
-                $objectIdToKey[$objectId] = $pt->object->key;
             }
             if ($typeId && $pt->type) {
                 $keyMap['types'][$typeId] = $pt->type->key;
-            }
-
-            // XP: objects
-            if ($objectId > 0) {
-                $xpTags['objects'][$objectId] = ($xpTags['objects'][$objectId] ?? 0) + $qty;
             }
 
             // Process extras
@@ -181,15 +177,7 @@ class GeneratePhotoSummaryService
             $summary['keys'] = $keyMap;
         }
 
-        // Calculate XP
-        $xp = XpCalculator::calculateFromTags($xpTags, $objectIdToKey);
-
-        // +5 XP per object that was picked up — per-tag granularity
-        foreach ($photoTags as $pt) {
-            if ($pt->picked_up && $pt->litter_object_id) {
-                $xp += XpScore::PickedUp->xp() * $pt->quantity;
-            }
-        }
+        $xp = $objectXp + XpCalculator::calculateFromTags($xpTags);
 
         // Generate result_string for map display
         $resultString = '';

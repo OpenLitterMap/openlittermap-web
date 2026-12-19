@@ -37,7 +37,6 @@
                 @expand="expandedId = $event ? tag.id : null"
                 :brands="brands"
                 :materials="materials"
-                :searchable-tags="searchableTags"
                 :available-types="getTypesForTag(tag)"
                 :suggested-materials="getSuggestedMaterials(tag)"
                 @update-quantity="(q) => $emit('update-quantity', tag.id, q)"
@@ -77,10 +76,6 @@ defineProps({
         default: () => [],
     },
     materials: {
-        type: Array,
-        default: () => [],
-    },
-    searchableTags: {
         type: Array,
         default: () => [],
     },

@@ -808,7 +808,7 @@ Pagination: Configurable via `per_page` (default 8, max 100), ordered by `create
 
 Tags are under the `new_tags` key (v5 format with nested category/object/extra_tags). For loose/extra-tag-only tags, `category`, `object`, and `category_litter_object_id` may be null. `filename` is a full URL, usable directly as image source.
 
-**`picked_up`:** Photo-level `picked_up` is derived from the first tag (`Photo::picked_up` accessor → `summary.tags[0].picked_up`); it is `true`/`false`/`null` (**null for untagged** photos). The deprecated photo-level `remaining` field is **no longer returned** in any API response (removed; it's hidden on the model). Per-tag `picked_up` (inside `new_tags`) is cast to `(bool)`. Use `picked_up` everywhere.
+Each `new_tags[].picked_up` records that observation’s own status. Preserve `true` (collected), `false` (left behind) and `null` (unknown) when editing. The photo-level `picked_up` reflects the first summary row and is null for an untagged photo. The API omits the deprecated `remaining` field.
 
 **Additional fields per photo:** `is_public` (boolean — whether the photo is currently visible on the public map) and `school_team` (boolean — whether the photo belongs to a school team, used to gate the per-photo visibility toggle in the UI).
 
@@ -1924,26 +1924,44 @@ When safeguarding is off, `name` and `username` show real values.
 
 **Auth:** Required (team leader / `manage school team` permission)
 
-Accepts the same CLO-based format as `POST /api/v3/tags`. Deletes existing tags, resets summary/xp/verified, calls `AddTagsToPhotoAction` to recreate.
+Replaces all observations and recalculates the summary and tag XP for the photo owner. On school teams, pending photos stay private and approved photos retain their approval and visibility. Publishing is a separate request.
+
+Send the photo's `revision` from the team photo list with every edit. The server checks it under a row lock before replacing tags. Older clients may omit it, in which case the server skips the conflict check.
+
+`tags` must be a non-empty list. Each row needs a positive integer `quantity`, may include `picked_up` (boolean or null), and must have exactly one primary observation.
+
+| Observation | Fields |
+|---|---|
+| Object | `category_litter_object_id` and optional `litter_object_type_id`. An `object` field or category/object strings cannot replace the CLO ID. |
+| Brand | `brand_only: true`, `brand: { id, quantity? }` |
+| Material | `material_only: true`, `material: { id }` |
+| Custom | `custom: true`, `key` (non-empty string, up to 255 characters) |
+
+Optional extras are lists of `brands` (objects with `id` and optional positive `quantity`), `materials` (IDs or objects with `id`) and `custom_tags` (strings or objects with `key` or `tag`). Entries must be distinct within each list and cannot duplicate the primary tag.
 
 **Request:**
 ```json
 {
+  "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a",
   "tags": [
     {
       "category_litter_object_id": 42,
       "litter_object_type_id": 1,
       "quantity": 3,
       "picked_up": true,
-      "materials": [{ "id": 10, "quantity": 1 }],
+      "materials": [10],
       "brands": [{ "id": 5, "quantity": 1 }],
-      "custom_tags": [{ "tag": "stained", "quantity": 1 }]
+      "custom_tags": ["stained"]
     }
   ]
 }
 ```
 
-**Response:** `{ "success": true, "photo": { ..., "new_tags": [...] } }`
+The response includes `success: true`, `photo.new_tags` and the saved `photo.revision`. Use that revision for the next edit or approval.
+
+- **403** — The caller lacks permission.
+- **409** — The supplied revision is stale. Reload the photo and review the latest tags before submitting again.
+- **422** — The replacement list or an observation is invalid.
 
 ---
 

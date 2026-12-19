@@ -2,13 +2,13 @@
     <div
         :class="[
             compact ? 'compact-card rounded-lg' : 'rounded-xl p-3 transition-all duration-200',
-            tag.object && !tag.cloId
+            tag.unresolved || (tag.object && !tag.cloId)
                 ? 'bg-amber-500/10 border border-amber-500/30 border-l-4 border-l-amber-400'
                 : 'bg-gradient-to-r from-white/[0.08] to-white/[0.03] border border-white/15 hover:border-emerald-500/30',
         ]"
     >
         <!-- Row 1: Tag name, quantity, actions -->
-        <div :class="compact ? 'compact-controls' : 'flex items-center gap-2'">
+        <div :class="compact ? 'compact-controls' : 'tag-controls flex items-center gap-2'">
             <!-- Custom tag badge -->
             <span
                 v-if="tag.custom && !compact"
@@ -173,17 +173,6 @@
                     <button @click="removeMaterial(material)" aria-label="Remove material" class="hover:text-red-300 transition-colors">×</button>
                 </span>
             </div>
-            <div v-if="tag.objects?.length" class="flex items-center gap-1">
-                <span class="text-white/40 text-xs">Objects:</span>
-                <span
-                    v-for="obj in tag.objects"
-                    :key="'o-' + obj.id"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-500/20 text-blue-300 rounded text-xs border border-blue-500/20"
-                >
-                    {{ formatKey(obj.key) }}
-                    <button @click="removeObject(obj)" aria-label="Remove object" class="hover:text-red-300 transition-colors">×</button>
-                </span>
-            </div>
             <div v-if="tag.customTags?.length" class="flex items-center gap-1">
                 <span class="text-white/40 text-xs">Custom:</span>
                 <span
@@ -201,7 +190,7 @@
         <div v-if="showDetails" class="space-y-2 pt-3 mt-3 border-t border-white/10">
             <!-- Hint text -->
             <p v-if="!hasDetails && !compact" class="text-xs text-white/40 mb-2">
-                Add optional details: brand, material, related objects, or custom tags.
+                Add brands, materials or custom tags here. Use the main search for another object.
             </p>
 
             <!-- Current details with remove capability -->
@@ -221,14 +210,6 @@
                 >
                     {{ translateTag(material.key, 'material') }}
                     <button @click="removeMaterial(material)" aria-label="Remove material" class="hover:text-red-300 transition-colors">×</button>
-                </span>
-                <span
-                    v-for="obj in tag.objects"
-                    :key="'o-' + obj.id"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-500/20 text-blue-300 rounded text-xs border border-blue-500/20"
-                >
-                    {{ formatKey(obj.key) }}
-                    <button @click="removeObject(obj)" aria-label="Remove object" class="hover:text-red-300 transition-colors">×</button>
                 </span>
                 <span
                     v-for="custom in tag.customTags"
@@ -270,21 +251,6 @@
                 />
             </div>
 
-            <!-- Add More Objects (only for non-brand/material tags) -->
-            <div v-if="!compact && (!tag.type || tag.type === 'object')" class="relative">
-                <UnifiedTagSearch
-                    ref="objectSearchRef"
-                    v-model="objectQuery"
-                    :tags="objectsForSelect"
-                    placeholder="Add more objects..."
-                    custom-tag-label="Create custom object tag:"
-                    @tag-selected="addObject"
-                    @custom-tag="addCustomFromObject"
-                    :autofocus="!compact"
-                    class="detail-select"
-                />
-            </div>
-
             <!-- Add Custom Tags -->
             <input
                 v-model="customTagInput"
@@ -320,10 +286,6 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
-    searchableTags: {
-        type: Array,
-        default: () => [],
-    },
     availableTypes: {
         type: Array,
         default: () => [],
@@ -346,12 +308,10 @@ const showDetails = computed({
 });
 const brandQuery = ref('');
 const materialQuery = ref('');
-const objectQuery = ref('');
 const customTagInput = ref('');
 
 const brandSearchRef = ref(null);
 const materialSearchRef = ref(null);
-const objectSearchRef = ref(null);
 
 // Open details panel and focus brand input
 const openDetails = () => {
@@ -422,18 +382,6 @@ const materialsForSelect = computed(() =>
     }))
 );
 
-// Filter objects from searchable tags (deduplicate — detail panel doesn't need per-category entries)
-const objectsForSelect = computed(() => {
-    const seen = new Set();
-    return props.searchableTags.filter((t) => {
-        if (t.type !== 'object') return false;
-        const objId = t.raw?.id;
-        if (seen.has(objId)) return false;
-        seen.add(objId);
-        return true;
-    });
-});
-
 const formatKey = (key) => {
     if (!key) return '';
     return key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
@@ -485,14 +433,9 @@ const quickAddMaterial = (material) => {
     emit('add-detail', { type: 'material', value: material });
 };
 
-const hasDetails = computed(() => {
-    return (
-        props.tag.brands?.length > 0 ||
-        props.tag.materials?.length > 0 ||
-        props.tag.objects?.length > 0 ||
-        props.tag.customTags?.length > 0
-    );
-});
+const hasDetails = computed(() =>
+    Boolean(props.tag.brands?.length || props.tag.materials?.length || props.tag.customTags?.length)
+);
 
 const increaseQuantity = () => {
     if (localQuantity.value < 100) {
@@ -529,21 +472,6 @@ const addMaterial = (selected) => {
             value: selected.raw,
         });
         materialQuery.value = '';
-        if (props.compact) return;
-        // Move focus to objects input
-        nextTick(() => {
-            objectSearchRef.value?.$el?.querySelector('input')?.focus();
-        });
-    }
-};
-
-const addObject = (selected) => {
-    if (selected?.raw) {
-        emit('add-detail', {
-            type: 'object',
-            value: selected.raw,
-        });
-        objectQuery.value = '';
     }
 };
 
@@ -569,17 +497,6 @@ const addCustomFromMaterial = (customTag) => {
     }
 };
 
-const addCustomFromObject = (customTag) => {
-    const value = customTag?.key?.trim().replace(/\s+/g, ' ').slice(0, 64);
-    if (value) {
-        emit('add-detail', {
-            type: 'custom',
-            value: `object:${value}`,
-        });
-        objectQuery.value = '';
-    }
-};
-
 const addCustomTag = () => {
     const value = customTagInput.value.trim().replace(/\s+/g, ' ').slice(0, 64);
     if (value) {
@@ -598,10 +515,6 @@ const removeBrand = (brand) => {
 
 const removeMaterial = (material) => {
     emit('remove-detail', { type: 'material', value: material });
-};
-
-const removeObject = (obj) => {
-    emit('remove-detail', { type: 'object', value: obj });
 };
 
 const removeCustom = (custom) => {

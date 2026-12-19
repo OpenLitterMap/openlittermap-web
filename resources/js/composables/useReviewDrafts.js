@@ -1,4 +1,5 @@
 import { computed, ref, watch } from 'vue';
+import { tagType, useTagEdits } from './useTagEdits.js';
 import { hydrateReviewTags, buildReviewPayload, reviewSearchOptions } from './reviewTags.js';
 
 // Scoped to the mounted queue. Never persist drafts in Pinia or browser storage.
@@ -32,7 +33,7 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
     function hydrateCurrentPhoto() {
         const photo = currentPhoto.value;
         if (!photo || hasEdits.value) return;
-        const tags = hydrateReviewTags(photo, (category, object) => tagsStore.getCloId(category, object));
+        const tags = hydrateReviewTags(photo, tagsStore);
         tagsByPhoto.value[photo.id] = tags;
         originals.value[photo.id] = { json: JSON.stringify(tags), revision: photo.revision, userId: photo.user_id };
     }
@@ -79,7 +80,7 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
                 cloId: selected.cloId ?? null,
                 categoryId: selected.categoryId ?? raw.category?.id ?? null,
                 categoryKey: selected.categoryKey ?? raw.category?.key ?? null,
-                typeId: selected.typeId ?? null,
+                ...tagType(tagsStore.types, selected.typeId),
                 pickedUp: true,
             });
         } else if (type === 'brand' || type === 'material') {
@@ -96,65 +97,11 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
         if (index >= 0) activeTags.value.splice(index, 1);
     }
 
-    const updateTagQuantity = (tagId, quantity) => {
-        const tag = activeTags.value.find((t) => t.id === tagId);
-        if (tag) tag.quantity = Math.max(1, Math.min(100, quantity));
-    };
-
-    const setPickedUp = (tagId, value) => {
-        const tag = activeTags.value.find((t) => t.id === tagId);
-        if (tag) tag.pickedUp = value;
-    };
-
-    const setTagType = (tagId, typeId) => {
-        const tag = activeTags.value.find((t) => t.id === tagId);
-        if (tag) tag.typeId = typeId;
-    };
-
-    const addTagDetail = (tagId, detail) => {
-        const tag = activeTags.value.find((t) => t.id === tagId);
-        if (!tag) return;
-
-        if (detail.type === 'brand') {
-            if (!tag.brands) tag.brands = [];
-            if (tag.brand?.id !== detail.value.id && !tag.brands.some((b) => b.id === detail.value.id)) {
-                tag.brands.push(detail.value);
-            }
-        } else if (detail.type === 'material') {
-            if (!tag.materials) tag.materials = [];
-            if (tag.material?.id !== detail.value.id && !tag.materials.some((m) => m.id === detail.value.id)) {
-                tag.materials.push(detail.value);
-            }
-        } else if (detail.type === 'custom') {
-            if (!tag.customTags) tag.customTags = [];
-            if (tag.key !== detail.value && !tag.customTags.includes(detail.value)) {
-                tag.customTags.push(detail.value);
-            }
-        }
-    };
-
-    const removeTagDetail = (tagId, detail) => {
-        const tag = activeTags.value.find((t) => t.id === tagId);
-        if (!tag) return;
-
-        if (detail.type === 'brand') {
-            tag.brands = tag.brands?.filter((b) => b.id !== detail.value.id) || [];
-        } else if (detail.type === 'material') {
-            tag.materials = tag.materials?.filter((m) => m.id !== detail.value.id) || [];
-        } else if (detail.type === 'custom') {
-            tag.customTags = tag.customTags?.filter((c) => c !== detail.value) || [];
-        }
-    };
-
     return {
         searchableTags,
         handleTagSelection,
         handleCustomTag,
-        updateTagQuantity,
-        setPickedUp,
-        setTagType,
-        addTagDetail,
-        removeTagDetail,
+        ...useTagEdits(activeTags, tagsStore),
         removeTag,
         tagsByPhoto,
         activeTags,

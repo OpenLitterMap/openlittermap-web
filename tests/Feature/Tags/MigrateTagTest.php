@@ -452,7 +452,7 @@ class MigrateTagTest extends TestCase
         $this->assertDatabaseCount('photo_tags', 0);
     }
 
-    public function test_xp_difference_is_reported_without_blocking_and_types_must_be_prepared(): void
+    public function test_typed_dumping_migration_preserves_xp_and_requires_a_prepared_type(): void
     {
         $this->category->update(['key' => 'dumping']);
         $this->old->update(['key' => 'dumping_small']);
@@ -467,10 +467,10 @@ class MigrateTagTest extends TestCase
         $this->assertEquals(20, $tag->photo->fresh()->xp);
         $options = ['old' => $this->old->key, 'new' => $this->new->key, '--type' => 'small'];
         $this->artisan('olm:migrate-tag', $options)
-            ->expectsOutput('Per-item object XP delta: -9')->assertSuccessful();
+            ->expectsOutput('Per-item object XP delta: 0')->assertSuccessful();
         $this->assertEquals(20, $tag->photo->fresh()->xp);
         $this->migrate($options);
-        $this->assertEquals(2, $tag->photo->fresh()->xp);
+        $this->assertEquals(20, $tag->photo->fresh()->xp);
         $this->assertEquals($small->id, $tag->fresh()->litter_object_type_id);
         $this->assertDatabaseCount('category_object_types', 1);
         $this->assertDatabaseCount('taggables', 0);

@@ -1,7 +1,9 @@
+import { tagType } from './useTagEdits.js';
+
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
 const validKey = (key) => typeof key === 'string' && key.trim() && key.length <= 255;
 
-export function hydrateReviewTags(photo, getCloId) {
+export function hydrateReviewTags(photo, { getCloId, types = [] } = {}) {
     return (photo.new_tags ?? []).map((row) => {
         const tag = {
             id: `existing-${row.id}`,
@@ -10,7 +12,7 @@ export function hydrateReviewTags(photo, getCloId) {
             cloId: row.category_litter_object_id ?? null,
             categoryId: row.category?.id ?? null,
             categoryKey: row.category?.key ?? null,
-            typeId: row.litter_object_type_id ?? null,
+            ...tagType(types, row.litter_object_type_id),
             brands: [],
             materials: [],
             customTags: [],
@@ -30,21 +32,22 @@ export function hydrateReviewTags(photo, getCloId) {
             }
         }
 
-        // Objectless observations are one row with a set of extras. Promote one
-        // for the card without splitting the row or guessing a litter object.
+        // On objectless rows the writer inserts the primary detail first.
+        // Both photo endpoints return extras in insertion order.
+        const primary = row.extra_tags?.[0]?.type;
         if (row.object) {
             tag.object = row.object;
             if (!tag.cloId && tag.categoryId) tag.cloId = getCloId?.(tag.categoryId, row.object.id);
         } else if (tag.cloId || tag.typeId || tag.categoryId) {
             tag.unresolved = true;
-        } else if (row.primary_custom_tag || tag.customTags.length) {
+        } else if (primary === 'custom_tag' && tag.customTags.length) {
             tag.custom = true;
-            tag.key = row.primary_custom_tag?.key ?? tag.customTags.shift();
+            tag.key = tag.customTags.shift();
             tag.customTags = tag.customTags.filter((key) => key !== tag.key);
-        } else if (tag.materials.length) {
+        } else if (primary === 'material' && tag.materials.length) {
             tag.type = 'material-only';
             tag.material = tag.materials.shift();
-        } else if (tag.brands.length) {
+        } else if (primary === 'brand' && tag.brands.length) {
             tag.type = 'brand-only';
             tag.brand = tag.brands.shift();
             // The primary brand normally follows the card quantity.

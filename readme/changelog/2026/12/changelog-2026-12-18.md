@@ -22,3 +22,20 @@ OpenLitterMap update 🔎 If you open an admin link without access, you’ll go 
 ## Session 3
 
 - Prepare the verification release with admin page redirects, the pending review dashboard, location and contributor filters, keyboard shortcuts and an adjustable magnifier. (v5.17.0)
+
+## Session 4
+
+- Keep school review filters accessible on empty results and reuse the unfiltered admin queue count. (v5.17.0)
+- Score dumping sizes per observation and align upload, review and migration XP previews. (v5.17.0)
+- Share tag editing controls and let school leaders save corrections from Photos without changing approval or visibility. (v5.17.0)
+- Keep tag names visible in the school review panel and show a single working Delete action. (v5.17.0)
+
+## Session 5
+
+- Document team photo tag replacement, optional legacy revisions, stale edits and school approval behaviour. (v5.17.0)
+- Remove unused XP calculation paths and align the developer guides with per-observation scoring. (v5.17.0)
+- Cover type changes, detail editing, duplicate prevention and related object controls on upload cards. (v5.17.0)
+- Add each object through the main search and keep its category, quantity and pickup status on its own card. (v5.17.0)
+- Preserve standalone brand and material details, separate custom cards and unknown pickup values when reopening uploads. (v5.17.0)
+- Remove the unused team approval queue and share tag loading and saving across uploads and reviews. (v5.17.0)
+- Verify saved observations and XP through the upload and replacement endpoints. (v5.17.0)
