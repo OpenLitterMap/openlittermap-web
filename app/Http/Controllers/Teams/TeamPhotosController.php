@@ -2,25 +2,23 @@
 
 namespace App\Http\Controllers\Teams;
 
+use App\Actions\Photos\ApprovePhotosAction;
 use App\Actions\Photos\DeletePhotoAction;
 use App\Actions\Tags\AddTagsToPhotoAction;
-use App\Enums\CategoryKey;
 use App\Enums\VerificationStatus;
 use App\Events\SchoolDataApproved;
 use App\Events\TagsVerifiedByAdmin;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ReviewTagReplacement;
 use App\Models\Photo;
-use App\Models\Litter\Tags\Category;
-use App\Models\Litter\Tags\CategoryObject;
-use App\Models\Litter\Tags\LitterObject;
-use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Teams\Team;
 use App\Services\Metrics\MetricsService;
+use App\Services\Tags\ReviewTags;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class TeamPhotosController extends Controller
 {
@@ -34,6 +32,8 @@ class TeamPhotosController extends Controller
         $request->validate([
             'team_id' => 'required|exists:teams,id',
             'status' => 'nullable|in:pending,approved,all',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date',
             'per_page' => 'nullable|integer|min:1|max:100',
         ]);
 
@@ -52,7 +52,7 @@ class TeamPhotosController extends Controller
                 'participant:id,slot_number,display_name',
             ])
             ->where('team_id', $team->id)
-            ->orderByDesc('created_at');
+            ->orderByDesc('created_at')->orderByDesc('id');
 
         $status = $request->input('status', 'all');
 
@@ -67,18 +67,11 @@ class TeamPhotosController extends Controller
         $perPage = min((int) $request->input('per_page', 20), 100);
         $photos = $query->paginate($perPage);
 
-        // Safeguarding — mask student names at API level
-        $applySafeguarding = $team->safeguarding
-            && ! $team->isLeader($user->id)
-            && ! $user->can('view student identities');
-
-        if ($applySafeguarding) {
-            $this->applySafeguarding($photos->getCollection(), $team);
-        }
+        $this->applySafeguarding($photos->getCollection(), $team);
 
         // Transform to include new_tags format for frontend tag hydration
         $photos->getCollection()->transform(function (Photo $photo) {
-            $photo->setAttribute('new_tags', $this->getNewTags($photo));
+            $this->addReviewTags($photo);
             return $photo;
         });
 
@@ -113,7 +106,8 @@ class TeamPhotosController extends Controller
             'user:id,name,username',
         ]);
 
-        $photo->setAttribute('new_tags', $this->getNewTags($photo));
+        $this->applySafeguarding([$photo], Team::findOrFail($photo->team_id));
+        $this->addReviewTags($photo);
 
         return response()->json([
             'success' => true,
@@ -122,76 +116,40 @@ class TeamPhotosController extends Controller
     }
 
     /**
-     * Update tags on a team photo (teacher edit before approval).
+     * Edit a pending or approved school photo.
      *
      * PATCH /api/teams/photos/{photo}/tags
      *
-     * Accepts CLO-based payload (same format as PhotoTagsController::store).
-     * Deletes existing tags, resets summary/xp/verified, then delegates
-     * to AddTagsToPhotoAction to recreate tags with proper summary + XP.
+     * Rebuild the observations and summary without changing the teacher's decision.
      *
-     * Only the team leader (teacher) or users with 'manage school team' permission.
+     * The school leader or a member with review permission can edit.
      */
     public function updateTags(Request $request, Photo $photo): JsonResponse
     {
-        $user = auth()->user();
         $team = Team::findOrFail($photo->team_id);
+        abort_unless($team->canManageSchool($request->user()), 403, 'unauthorized');
 
-        if (! $team->isLeader($user->id) && ! $user->can('manage school team')) {
-            return response()->json(['success' => false, 'message' => 'unauthorized'], 403);
-        }
+        $tags = ReviewTagReplacement::validated($request);
+        $photo = DB::transaction(function () use ($request, $photo, $tags, $team) {
+            $locked = $team->photos()->lockForUpdate()->findOrFail($photo->id);
+            ReviewTags::checkRevision($request, $locked);
+            $locked->photoTags()->delete();
 
-        $request->validate([
-            'tags' => 'required|array|min:1',
-            'tags.*.category_litter_object_id' => 'required|exists:category_litter_object,id',
-            'tags.*.litter_object_type_id' => 'nullable|exists:litter_object_types,id',
-            'tags.*.quantity' => 'required|integer|min:1',
-            'tags.*.picked_up' => 'nullable|boolean',
-            'tags.*.materials' => 'nullable|array',
-            'tags.*.materials.*.id' => 'required|exists:materials,id',
-            'tags.*.materials.*.quantity' => 'required|integer|min:1',
-            'tags.*.brands' => 'nullable|array',
-            'tags.*.brands.*.id' => 'required|exists:brands,id',
-            'tags.*.brands.*.quantity' => 'required|integer|min:1',
-            'tags.*.custom_tags' => 'nullable|array',
-            'tags.*.custom_tags.*.tag' => 'required|string|max:100',
-            'tags.*.custom_tags.*.quantity' => 'required|integer|min:1',
-        ]);
+            // The photo owner receives credit. A facilitator's trust never approves a student.
+            app(AddTagsToPhotoAction::class)->run($locked->user_id, $locked->id, $tags);
 
-        DB::transaction(function () use ($request, $photo, $user) {
-            // Delete existing tags (extra_tags cascade via FK)
-            $photo->photoTags()->each(function ($tag) {
-                $tag->extraTags()->delete();
-                $tag->delete();
-            });
-
-            // Reset summary and XP so AddTagsToPhotoAction regenerates them.
-            // Use VERIFIED (not UNVERIFIED) so school photos remain in the
-            // facilitator queue's pending filter (verified >= VERIFIED).
-            $photo->update([
-                'summary' => null,
-                'xp' => 0,
-                'verified' => VerificationStatus::VERIFIED->value,
+            // Capture the exact revision just saved for the subsequent approval.
+            $locked->refresh()->load([
+                'photoTags.category:id,key',
+                'photoTags.object:id,key',
+                'photoTags.extraTags.extraTag',
+                'user:id,name,username',
             ]);
+            $this->addReviewTags($locked);
 
-            // Add new tags via the standard action (generates summary, XP)
-            app(AddTagsToPhotoAction::class)->run(
-                $user->id,
-                $photo->id,
-                $request->tags
-            );
+            return $locked;
         });
-
-        // Reload with full relationships for response
-        $photo->refresh();
-        $photo->load([
-            'photoTags.category:id,key',
-            'photoTags.object:id,key',
-            'photoTags.extraTags.extraTag',
-            'user:id,name,username',
-        ]);
-
-        $photo->setAttribute('new_tags', $this->getNewTags($photo));
+        $this->applySafeguarding([$photo], $team);
 
         return response()->json([
             'success' => true,
@@ -206,21 +164,10 @@ class TeamPhotosController extends Controller
      *
      * Body: { photo_ids: [1, 2, 3] } or { team_id: X, approve_all: true }
      *
-     * IDEMPOTENT: approving already-approved photos is a no-op.
-     *   The WHERE clause includes is_public = 0, so re-approving does nothing.
-     *
-     * ATOMIC: all DB updates happen in a single UPDATE statement inside a
-     *   transaction. Concurrent requests by two teachers won't double-process
-     *   because the WHERE is_public = 0 condition eliminates already-flipped rows.
-     *
-     * SUMMARY REQUIREMENT: Each photo MUST have a non-null summary JSON
-     *   before approval. The summary is generated by AddTagsToPhotoAction
-     *   when the student tags the photo (regardless of trust level).
-     *   If summary is null, MetricsService will extract zero metrics.
-     *   We log a warning but still approve — the photo appears on the map,
-     *   and the summary can be backfilled later.
+     * Only tagged, private photos can be published. Approval locks the eligible
+     * rows and returns only those published by this request.
      */
-    public function approve(Request $request): JsonResponse
+    public function approve(Request $request, ApprovePhotosAction $approvePhotos): JsonResponse
     {
         $user = auth()->user();
 
@@ -232,14 +179,11 @@ class TeamPhotosController extends Controller
         ]);
 
         $team = Team::findOrFail($request->team_id);
+        abort_unless($team->canManageSchool($request->user()), 403, 'unauthorized');
 
-        if (! $team->isLeader($user->id) && ! $user->can('manage school team')) {
-            return response()->json(['success' => false, 'message' => 'unauthorized'], 403);
-        }
-
-        // Build query for unapproved photos only (idempotent)
-        $query = Photo::where('team_id', $team->id)
-            ->where('is_public', false);
+        $query = Photo::forTeam($team->id)
+            ->where('is_public', false)
+            ->whereNotNull('summary');
 
         if ($request->approve_all) {
             $query->where('verified', '>=', VerificationStatus::VERIFIED->value);
@@ -247,40 +191,24 @@ class TeamPhotosController extends Controller
             $query->whereIn('id', $request->photo_ids);
         }
 
-        $approvedIds = $query->pluck('id')->toArray();
-
-        if (empty($approvedIds)) {
-            return response()->json([
-                'success' => true,
-                'approved_count' => 0,
-                'message' => 'No photos to approve.',
-            ]);
+        if ($request->has('revision')) {
+            abort_unless(! $request->approve_all && count($request->photo_ids) === 1, 422);
         }
 
-        // Single atomic update — WHERE is_public = 0 prevents double-processing
-        $affectedRows = DB::transaction(function () use ($approvedIds, $user) {
-            return Photo::whereIn('id', $approvedIds)
-                ->where('is_public', false)
-                ->update([
-                    'is_public' => true,
-                    'verified' => VerificationStatus::ADMIN_APPROVED->value,
-                    'team_approved_at' => now(),
-                    'team_approved_by' => $user->id,
-                ]);
+        $approvedPhotos = $approvePhotos->run($query, [
+            'is_public' => true,
+            'team_approved_at' => now(),
+            'team_approved_by' => $user->id,
+        ], function (Photo $photo) use ($request) {
+            ReviewTags::checkRevision($request, $photo);
+
+            return true;
         });
 
-        // Dispatch events only for actually-updated photos
+        $affectedRows = $approvedPhotos->count();
         if ($affectedRows > 0) {
-            $approvedPhotos = Photo::whereIn('id', $approvedIds)
-                ->where('is_public', true)
-                ->get();
-
+            Cache::forget("team:{$team->id}:photo_stats");
             foreach ($approvedPhotos as $photo) {
-                // Warn if summary is missing — metrics will extract zero
-                if (empty($photo->summary)) {
-                    Log::warning("Approving photo {$photo->id} with null summary — metrics will be incomplete");
-                }
-
                 // Teacher approval IS the verification event for school photos.
                 // This triggers MetricsService through the existing
                 // ProcessPhotoMetrics listener pipeline.
@@ -291,6 +219,7 @@ class TeamPhotosController extends Controller
                     state_id: $photo->state_id,
                     city_id: $photo->city_id,
                     team_id: $photo->team_id,
+                    rewardEligible: true,
                 ));
             }
 
@@ -304,7 +233,7 @@ class TeamPhotosController extends Controller
         return response()->json([
             'success' => true,
             'approved_count' => $affectedRows,
-            'message' => "{$affectedRows} photos approved and published.",
+            'message' => $affectedRows ? "{$affectedRows} photos approved and published." : 'No photos to approve.',
         ]);
     }
 
@@ -415,7 +344,7 @@ class TeamPhotosController extends Controller
 
                 return [
                     'participant_id' => $p->id,
-                    'name' => $p->display_name,
+                    'name' => 'Student ' . $p->slot_number,
                     'username' => null,
                     'is_participant' => true,
                     'total_photos' => $stats ? (int) $stats->total_photos : 0,
@@ -503,12 +432,10 @@ class TeamPhotosController extends Controller
      *
      * DELETE /api/teams/photos/{photo}?team_id=X
      *
-     * Reverses metrics, deletes S3 files, soft-deletes the photo.
+     * Reverse metrics and delete the photo before removing its files.
      */
     public function destroy(Request $request, Photo $photo): JsonResponse
     {
-        $user = auth()->user();
-
         $request->validate([
             'team_id' => 'required|exists:teams,id',
         ]);
@@ -519,22 +446,22 @@ class TeamPhotosController extends Controller
             return response()->json(['success' => false, 'message' => 'photo-not-in-team'], 404);
         }
 
-        if (! $team->isLeader($user->id) && ! $user->can('manage school team')) {
-            return response()->json(['success' => false, 'message' => 'unauthorized'], 403);
-        }
+        abort_unless($team->canManageSchool($request->user()), 403, 'unauthorized');
 
-        // Reverse metrics before delete (if photo was processed)
-        // MetricsService::deletePhoto() reverses both upload XP and tag XP
-        // from MySQL metrics, Redis, and users.xp
-        if ($photo->processed_at !== null) {
-            app(MetricsService::class)->deletePhoto($photo);
-        }
+        $deleted = DB::transaction(function () use ($request, $photo, $team) {
+            $locked = $team->photos()->lockForUpdate()->findOrFail($photo->id);
+            ReviewTags::checkRevision($request, $locked);
 
-        // Delete S3 files
-        app(DeletePhotoAction::class)->run($photo);
+            if ($locked->processed_at !== null) {
+                app(MetricsService::class)->deletePhoto($locked);
+            }
+            $locked->forceDelete();
 
-        // Hard delete — cascading FKs clean up photo_tags and extras
-        $photo->forceDelete();
+            return $locked;
+        });
+
+        Cache::forget("team:{$team->id}:photo_stats");
+        app(DeletePhotoAction::class)->run($deleted);
 
         return response()->json([
             'success' => true,
@@ -553,10 +480,8 @@ class TeamPhotosController extends Controller
      * IDEMPOTENT: WHERE clause filters out already-private photos.
      * Reverses metrics for any processed photos before un-publishing.
      */
-    public function revoke(Request $request): JsonResponse
+    public function revoke(Request $request, MetricsService $metrics): JsonResponse
     {
-        $user = auth()->user();
-
         $request->validate([
             'photo_ids' => 'required_without:revoke_all|array',
             'photo_ids.*' => 'exists:photos,id',
@@ -565,121 +490,52 @@ class TeamPhotosController extends Controller
         ]);
 
         $team = Team::findOrFail($request->team_id);
+        abort_unless($team->canManageSchool($request->user()), 403, 'unauthorized');
 
-        if (! $team->isLeader($user->id) && ! $user->can('manage school team')) {
-            return response()->json(['success' => false, 'message' => 'unauthorized'], 403);
+        if ($request->has('revision')) {
+            abort_unless(! $request->revoke_all && count($request->photo_ids) === 1, 422);
         }
 
-        // Build query for approved photos only (idempotent)
-        $query = Photo::where('team_id', $team->id)
-            ->where('is_public', true)
-            ->whereNotNull('team_approved_at');
-
+        $query = Photo::teamApproved($team->id)->where('is_public', true);
         if (! $request->revoke_all) {
             $query->whereIn('id', $request->photo_ids);
         }
 
-        $photosToRevoke = $query->get();
-
-        if ($photosToRevoke->isEmpty()) {
-            return response()->json([
-                'success' => true,
-                'revoked_count' => 0,
-                'message' => 'No photos to revoke.',
-            ]);
-        }
-
-        $metricsService = app(MetricsService::class);
-
-        $revokedCount = DB::transaction(function () use ($photosToRevoke, $metricsService) {
-            // Reverse metrics for each processed photo (BEFORE state change)
-            foreach ($photosToRevoke as $photo) {
+        $revokedCount = DB::transaction(function () use ($query, $request, $metrics) {
+            $photos = $query->orderBy('id')->lockForUpdate()->get();
+            foreach ($photos as $photo) {
+                ReviewTags::checkRevision($request, $photo);
                 if ($photo->processed_at !== null) {
-                    $metricsService->deletePhoto($photo);
+                    $metrics->deletePhoto($photo);
                 }
             }
 
-            // Atomic update with idempotency guard — only revoke still-public photos
-            return Photo::whereIn('id', $photosToRevoke->pluck('id'))
-                ->where('is_public', true)
-                ->update([
-                    'is_public' => false,
-                    'verified' => VerificationStatus::VERIFIED->value,
-                    'team_approved_at' => null,
-                    'team_approved_by' => null,
-                ]);
+            return Photo::whereKey($photos->modelKeys())->update([
+                'is_public' => false,
+                'verified' => VerificationStatus::VERIFIED->value,
+                'team_approved_at' => null,
+                'team_approved_by' => null,
+            ]);
         });
+
+        if ($revokedCount) {
+            Cache::forget("team:{$team->id}:photo_stats");
+        }
 
         return response()->json([
             'success' => true,
             'revoked_count' => $revokedCount,
-            'message' => "{$revokedCount} photos revoked.",
+            'message' => $revokedCount ? "{$revokedCount} photos revoked." : 'No photos to revoke.',
         ]);
     }
 
     // ─── Helpers ──────────────────────────────────────
 
-    /**
-     * Transform PhotoTag relationships into the new_tags format.
-     *
-     * Same pattern as AdminQueueController::getNewTags().
-     */
-    private function getNewTags(Photo $photo): array
+    private function addReviewTags(Photo $photo): void
     {
-        if (! $photo->photoTags || $photo->photoTags->count() === 0) {
-            return [];
-        }
-
-        $newTags = [];
-
-        foreach ($photo->photoTags as $photoTag) {
-            $tag = [
-                'id' => $photoTag->id,
-                'category_litter_object_id' => $photoTag->category_litter_object_id,
-                'litter_object_type_id' => $photoTag->litter_object_type_id,
-                'quantity' => $photoTag->quantity,
-                'picked_up' => $photoTag->picked_up,
-            ];
-
-            if ($photoTag->category) {
-                $tag['category'] = [
-                    'id' => $photoTag->category->id,
-                    'key' => $photoTag->category->key,
-                ];
-            }
-
-            if ($photoTag->object) {
-                $tag['object'] = [
-                    'id' => $photoTag->object->id,
-                    'key' => $photoTag->object->key,
-                ];
-            }
-
-            $extraTags = [];
-            foreach ($photoTag->extraTags as $extra) {
-                $extraTag = [
-                    'type' => $extra->tag_type,
-                    'quantity' => $extra->quantity,
-                ];
-
-                if ($extra->extraTag) {
-                    $extraTag['tag'] = [
-                        'id' => $extra->extraTag->id,
-                        'key' => $extra->extraTag->key,
-                    ];
-                }
-
-                $extraTags[] = $extraTag;
-            }
-
-            if (! empty($extraTags)) {
-                $tag['extra_tags'] = $extraTags;
-            }
-
-            $newTags[] = $tag;
-        }
-
-        return $newTags;
+        $tags = ReviewTags::forPhoto($photo);
+        $photo->setAttribute('new_tags', $tags);
+        $photo->setAttribute('revision', ReviewTags::revision($photo, $tags));
     }
 
     /**
@@ -769,12 +625,23 @@ class TeamPhotosController extends Controller
         }
 
         if ($request->filled('date_to')) {
-            $query->where('datetime', '<=', $request->input('date_to'));
+            $end = $request->input('date_to');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) {
+                $request->validate(['date_to' => 'date_format:Y-m-d']);
+                $query->where('datetime', '<', CarbonImmutable::parse($end)->addDay());
+            } else {
+                $query->where('datetime', '<=', $end);
+            }
         }
     }
 
-    protected function applySafeguarding($photos, Team $team): void
+    private function applySafeguarding(iterable $photos, Team $team): void
     {
+        $user = auth()->user();
+        if (! $team->safeguarding || $team->isLeader($user->id) || $user->can('view student identities')) {
+            return;
+        }
+
         // Build stable mapping: user_id → "Student N"
         // Ordered by pivot row creation (team_user.id), so numbering is
         // deterministic regardless of which photos are on which page.
@@ -787,12 +654,14 @@ class TeamPhotosController extends Controller
             ->map(fn ($index) => 'Student ' . ($index + 1))
             ->toArray();
 
-        $photos->transform(function ($photo) use ($memberOrder, $team) {
+        foreach ($photos as $photo) {
+            if ($photo->relationLoaded('participant') && $photo->participant) {
+                $photo->participant->display_name = 'Student ' . $photo->participant->slot_number;
+            }
             if ($photo->user && $photo->user_id !== $team->leader) {
                 $photo->user->name = $memberOrder[$photo->user_id] ?? 'Student';
                 $photo->user->username = null;
             }
-            return $photo;
-        });
+        }
     }
 }

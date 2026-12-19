@@ -24,6 +24,10 @@ function getObjectXp(tag) {
     return 1;
 }
 
+function extraBrandXp(tag) {
+    return (tag.brands || []).reduce((xp, brand) => xp + (brand.quantity || 1) * 3, 0);
+}
+
 /**
  * Calculate XP for a single tag (excludes upload bonus).
  */
@@ -33,32 +37,19 @@ export function calculateTagXp(tag) {
     let xp = 0;
 
     if (tag.type === 'brand-only') {
-        xp += qty * 3;
+        xp += (tag.brand?.quantity ?? qty) * 3;
     } else if (tag.type === 'material-only') {
         xp += qty * 2;
     } else if (tag.custom) {
-        xp += qty; // primary custom tag key
-        if (tag.brands?.length) {
-            tag.brands.forEach((b) => (xp += (b.quantity || 1) * 3));
-        }
-        if (tag.materials?.length) {
-            xp += tag.materials.length * qty * 2;
-        }
-        if (tag.customTags?.length) {
-            xp += tag.customTags.length * qty;
-        }
+        xp += qty;
     } else {
         xp += qty * objectXp;
-        if (tag.brands?.length) {
-            tag.brands.forEach((b) => (xp += (b.quantity || 1) * 3));
-        }
-        if (tag.materials?.length) {
-            xp += tag.materials.length * qty * 2;
-        }
-        if (tag.customTags?.length) {
-            xp += tag.customTags.length * qty;
-        }
     }
+
+    // Every primary kind can carry additional observations.
+    xp += extraBrandXp(tag);
+    xp += (tag.materials?.length || 0) * qty * 2;
+    xp += (tag.customTags?.length || 0) * qty;
 
     if (tag.pickedUp && !tag.custom && tag.type !== 'brand-only' && tag.type !== 'material-only') {
         xp += qty * 5;
@@ -86,55 +77,24 @@ export function getTagBreakdownParts(tag) {
     const objectXp = getObjectXp(tag);
 
     if (tag.type === 'brand-only') {
-        parts.push(`×${qty}`);
-        parts.push(`brand (+${qty * 3})`);
+        const count = tag.brand?.quantity ?? qty;
+        parts.push(`×${count}`, `brand (+${count * 3})`);
     } else if (tag.type === 'material-only') {
-        parts.push(`×${qty}`);
-        parts.push(`material (+${qty * 2})`);
+        parts.push(`×${qty}`, `material (+${qty * 2})`);
     } else if (tag.custom) {
-        parts.push(`×${qty}`);
-        parts.push(`custom (+${qty})`);
-
-        const brandCount = tag.brands?.length || 0;
-        if (brandCount > 0) {
-            let brandXp = 0;
-            tag.brands.forEach((b) => (brandXp += (b.quantity || 1) * 3));
-            parts.push(`${brandCount} brand${brandCount > 1 ? 's' : ''} (+${brandXp})`);
-        }
-
-        const matCount = tag.materials?.length || 0;
-        if (matCount > 0) {
-            parts.push(`${matCount} material${matCount > 1 ? 's' : ''} (+${matCount * qty * 2})`);
-        }
-
-        const customCount = tag.customTags?.length || 0;
-        if (customCount > 0) {
-            parts.push(`${customCount} more custom (+${customCount * qty})`);
-        }
+        parts.push(`×${qty}`, `custom (+${qty})`);
     } else {
-        if (objectXp > 1) {
-            parts.push(`×${qty} @ +${objectXp}`);
-        } else {
-            parts.push(`×${qty}`);
-        }
-
-        const brandCount = tag.brands?.length || 0;
-        if (brandCount > 0) {
-            let brandXp = 0;
-            tag.brands.forEach((b) => (brandXp += (b.quantity || 1) * 3));
-            parts.push(`${brandCount} brand${brandCount > 1 ? 's' : ''} (+${brandXp})`);
-        }
-
-        const matCount = tag.materials?.length || 0;
-        if (matCount > 0) {
-            parts.push(`${matCount} material${matCount > 1 ? 's' : ''} (+${matCount * qty * 2})`);
-        }
-
-        const customCount = tag.customTags?.length || 0;
-        if (customCount > 0) {
-            parts.push(`${customCount} custom (+${customCount * qty})`);
-        }
+        parts.push(objectXp > 1 ? `×${qty} @ +${objectXp}` : `×${qty}`);
     }
+
+    const brandCount = tag.brands?.length || 0;
+    if (brandCount) parts.push(`${brandCount} brand${brandCount > 1 ? 's' : ''} (+${extraBrandXp(tag)})`);
+
+    const matCount = tag.materials?.length || 0;
+    if (matCount) parts.push(`${matCount} material${matCount > 1 ? 's' : ''} (+${matCount * qty * 2})`);
+
+    const customCount = tag.customTags?.length || 0;
+    if (customCount) parts.push(`${customCount} ${tag.custom ? 'more ' : ''}custom (+${customCount * qty})`);
 
     if (tag.pickedUp && !tag.custom && tag.type !== 'brand-only' && tag.type !== 'material-only') {
         parts.push(`picked up (+${qty * 5})`);
@@ -155,7 +115,8 @@ export function getHeaderBreakdown(tags) {
         const objectXp = getObjectXp(tag);
 
         if (tag.type === 'brand-only') {
-            lines.push({ label: `${formatKey(tag.brand?.key)} (×${qty})`, xp: qty * 3 });
+            const count = tag.brand?.quantity ?? qty;
+            lines.push({ label: `${formatKey(tag.brand?.key)} (×${count})`, xp: count * 3 });
         } else if (tag.type === 'material-only') {
             lines.push({ label: `${formatKey(tag.material?.key)} (×${qty})`, xp: qty * 2 });
         } else if (tag.custom) {
@@ -169,7 +130,7 @@ export function getHeaderBreakdown(tags) {
     let totalMaterialXp = 0;
     let totalMaterialCount = 0;
     tags.forEach((t) => {
-        if (t.materials?.length && t.type !== 'material-only') {
+        if (t.materials?.length) {
             totalMaterialCount += t.materials.length;
             totalMaterialXp += t.materials.length * (t.quantity || 1) * 2;
         }
@@ -182,7 +143,7 @@ export function getHeaderBreakdown(tags) {
     let totalBrandXp = 0;
     let totalBrandCount = 0;
     tags.forEach((t) => {
-        if (t.brands?.length && t.type !== 'brand-only') {
+        if (t.brands?.length) {
             t.brands.forEach((b) => {
                 totalBrandCount++;
                 totalBrandXp += (b.quantity || 1) * 3;

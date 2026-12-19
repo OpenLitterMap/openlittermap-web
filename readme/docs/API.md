@@ -539,7 +539,7 @@ For **active** object-only submissions, prefer an existing `other` CLO; otherwis
 **Auth:** Required (Sanctum)
 
 Same request format as POST. Key differences:
-- **No verification gate** — allows re-tagging verified photos
+- Owners can replace or clear tags while a school photo is pending. Once a teacher approves it, both operations return HTTP 403. School reviewers can still edit through the team photo endpoint.
 - Deletes all existing tags + extras first
 - Resets summary, XP, and verified status to 0
 - Re-runs full tag pipeline (summary + XP + metrics delta)
@@ -808,9 +808,9 @@ Pagination: Configurable via `per_page` (default 8, max 100), ordered by `create
 
 Tags are under the `new_tags` key (v5 format with nested category/object/extra_tags). For loose/extra-tag-only tags, `category`, `object`, and `category_litter_object_id` may be null. `filename` is a full URL, usable directly as image source.
 
-**`picked_up`:** Photo-level `picked_up` is derived from the first tag (`Photo::picked_up` accessor → `summary.tags[0].picked_up`); it is `true`/`false`/`null` (**null for untagged** photos). The deprecated photo-level `remaining` field is **no longer returned** in any API response (removed; it's hidden on the model). Per-tag `picked_up` (inside `new_tags`) is cast to `(bool)`. Use `picked_up` everywhere.
+Each `new_tags[].picked_up` records that observation’s own status. Preserve `true` (collected), `false` (left behind) and `null` (unknown) when editing. The photo-level `picked_up` reflects the first summary row and is null for an untagged photo. The API omits the deprecated `remaining` field.
 
-**Additional fields per photo:** `is_public` (boolean — whether the photo is currently visible on the public map) and `school_team` (boolean — whether the photo belongs to a school team, used to gate the per-photo visibility toggle in the UI).
+Each photo includes `is_public`, `school_team` and `team_approved_at`. A non-null approval timestamp makes the owner’s tag view read-only. School teams control visibility through approval and revocation.
 
 ---
 
@@ -1875,7 +1875,7 @@ Use `"all": true` instead of `team_id` to apply to all user's teams.
 }
 ```
 
-The `new_tags` array contains CLO-based tags with full category/object/extra_tags — same format used by the web frontend's `hydrateTagsForPhoto()`. Student names are masked to pseudonyms when safeguarding is active and viewer is not the team leader.
+The list, detail and edit responses include `new_tags` and a photo `revision`. With safeguarding enabled, only the leader and viewers with `view student identities` see student names.
 
 ---
 
@@ -1893,9 +1893,7 @@ Same `new_tags` format as the index endpoint.
 
 ### GET /api/teams/photos/member-stats?team_id=X — Per-Student Stats
 
-**Auth:** Required (team leader / `manage school team` permission)
-
-Returns stats for each team member (excluding leader). Applies safeguarding pseudonyms when enabled.
+Any team member can request these stats. School teams use pseudonyms for members and slot numbers for participants.
 
 **Response:**
 ```json
@@ -1916,40 +1914,58 @@ Returns stats for each team member (excluding leader). Applies safeguarding pseu
 }
 ```
 
-When safeguarding is off, `name` and `username` show real values.
+For school teams, member names stay pseudonymous and usernames stay null even if safeguarding is off.
 
 ---
 
 ### PATCH /api/teams/photos/{photo}/tags — Update Team Photo Tags
 
-**Auth:** Required (team leader / `manage school team` permission)
+Requires the school team leader or a member of that school with `manage school team`.
 
-Accepts the same CLO-based format as `POST /api/v3/tags`. Deletes existing tags, resets summary/xp/verified, calls `AddTagsToPhotoAction` to recreate.
+Replaces all observations and recalculates the summary and tag XP for the photo owner. On school teams, pending photos stay private and approved photos retain their approval and visibility. Publishing is a separate request.
+
+Send the photo's `revision` from the team photo list with every edit. The server checks it under a row lock before replacing tags. Older clients may omit it, in which case the server skips the conflict check.
+
+`tags` must be a non-empty list. Each row needs a positive integer `quantity`, may include `picked_up` (boolean or null), and must have exactly one primary observation.
+
+| Observation | Fields |
+|---|---|
+| Object | `category_litter_object_id` and optional `litter_object_type_id`. An `object` field or category/object strings cannot replace the CLO ID. |
+| Brand | `brand_only: true`, `brand: { id, quantity? }` |
+| Material | `material_only: true`, `material: { id }` |
+| Custom | `custom: true`, `key` (non-empty string, up to 255 characters) |
+
+Optional extras are lists of `brands` (objects with `id` and optional positive `quantity`), `materials` (IDs or objects with `id`) and `custom_tags` (strings or objects with `key` or `tag`). Entries must be distinct within each list and cannot duplicate the primary tag.
 
 **Request:**
 ```json
 {
+  "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a",
   "tags": [
     {
       "category_litter_object_id": 42,
       "litter_object_type_id": 1,
       "quantity": 3,
       "picked_up": true,
-      "materials": [{ "id": 10, "quantity": 1 }],
+      "materials": [10],
       "brands": [{ "id": 5, "quantity": 1 }],
-      "custom_tags": [{ "tag": "stained", "quantity": 1 }]
+      "custom_tags": ["stained"]
     }
   ]
 }
 ```
 
-**Response:** `{ "success": true, "photo": { ..., "new_tags": [...] } }`
+The response includes `success: true`, `photo.new_tags` and the saved `photo.revision`. Use that revision for the next edit or approval.
+
+- **403** — The caller lacks permission.
+- **409** — The supplied revision is stale. Reload the photo and review the latest tags before submitting again.
+- **422** — The replacement list or an observation is invalid.
 
 ---
 
 ### POST /api/teams/photos/approve — Approve Photos
 
-**Auth:** Required (team leader / `manage school team` permission)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Request:**
 ```json
@@ -1957,15 +1973,15 @@ Accepts the same CLO-based format as `POST /api/v3/tags`. Deletes existing tags,
 ```
 Or: `{ "team_id": 1, "approve_all": true }`
 
-**Response:** `{ "success": true, "approved_count": 3, "message": "3 photos approved and published." }`
+**Response:** `{ "success": true, "approved_count": 2, "message": "2 photos approved and published." }`
 
-Idempotent (WHERE `is_public = 0`). Sets `is_public=true`, fires `TagsVerifiedByAdmin` for metrics.
+Only private photos with a saved summary count towards `approved_count`. Untagged photos stay private. Each new approval publishes the photo and fires `TagsVerifiedByAdmin` for metrics and rewards. Send `revision` with a single photo ID to check for changes under the photo lock.
 
 ---
 
 ### POST /api/teams/photos/revoke — Revoke Photo Approval
 
-**Auth:** Required (team leader / `manage school team` permission)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Request:**
 ```json
@@ -1975,13 +1991,13 @@ Or: `{ "team_id": 1, "revoke_all": true }`
 
 **Response:** `{ "success": true, "revoked_count": 2, "message": "2 photos revoked." }`
 
-Idempotent (WHERE `is_public = true`). Reverses metrics, sets `is_public=false`, `verified=1`.
+Send `revision` with a single photo ID. A stale revision on an approved photo returns HTTP 409 before metrics change. Revocation reverses metrics, clears the approval and returns the photo to private review. Repeated revocations have no effect.
 
 ---
 
 ### DELETE /api/teams/photos/{photo}?team_id=X — Delete Team Photo
 
-**Auth:** Required (team leader / `manage school team` permission)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response:**
 ```json
@@ -1992,7 +2008,7 @@ Idempotent (WHERE `is_public = true`). Reverses metrics, sets `is_public=false`,
 }
 ```
 
-Reverses metrics, removes S3 files, soft-deletes.
+Include `revision` in the query string. A stale revision returns HTTP 409. The server reverses processed metrics and permanently deletes the photo in one transaction, then removes its files.
 
 ---
 
@@ -2078,7 +2094,7 @@ Queues background CSV export (only `verified >= ADMIN_APPROVED` photos). Emails 
 
 ### GET /api/teams/{team}/participants — List Participant Slots
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response (200):**
 ```json
@@ -2103,7 +2119,7 @@ Note: `session_token` is hidden from JSON responses. Only revealed on create and
 
 ### POST /api/teams/{team}/participants — Create Participant Slots
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Request:** `{ "count": 5 }` or `{ "slots": [{ "display_name": "Alice" }, { "display_name": "Bob" }] }`
 
@@ -2125,7 +2141,7 @@ Tokens are only returned on creation and reset.
 
 ### POST /api/teams/{team}/participants/{id}/deactivate — Deactivate Slot
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response (200):** `{ "success": true, "message": "Participant deactivated." }`
 
@@ -2133,7 +2149,7 @@ Tokens are only returned on creation and reset.
 
 ### POST /api/teams/{team}/participants/{id}/activate — Activate Slot
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response (200):** `{ "success": true, "message": "Participant activated." }`
 
@@ -2141,7 +2157,7 @@ Tokens are only returned on creation and reset.
 
 ### POST /api/teams/{team}/participants/{id}/reset-token — Reset Token
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 **Response (200):** `{ "success": true, "session_token": "new-64-char-token" }`
 
@@ -2149,7 +2165,7 @@ Tokens are only returned on creation and reset.
 
 ### DELETE /api/teams/{team}/participants/{id} — Delete Slot
 
-**Auth:** Required (Sanctum, team leader only)
+Requires the school team leader or a member of that school with `manage school team`.
 
 Hard deletes the participant. Photos get `participant_id = NULL` (FK SET NULL).
 
@@ -2462,11 +2478,13 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `country_id` | int | Filter by country |
+| `country_id` | int | Existing country, required with `state_id` |
+| `state_id` | int | Existing state belonging to that country |
+| `missing_location` | string | `country` for absent or unresolved countries, with neither location ID. `state` for absent, unresolved or mismatched states, with a valid `country_id` and no `state_id`. |
 | `user_id` | int | Filter by uploader |
 | `photo_id` | int | Find specific photo |
-| `date_from` | date | Created after (YYYY-MM-DD) |
-| `date_to` | date | Created before (YYYY-MM-DD) |
+| `date_from` | date | First creation date, inclusive (YYYY-MM-DD, UTC) |
+| `date_to` | date | Last creation date, inclusive (YYYY-MM-DD, UTC) |
 | `per_page` | int | Results per page (default 20, max 50) |
 | `page` | int | Page number |
 
@@ -2474,11 +2492,18 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 ```json
 {
   "success": true,
+  "reviewer_id": 7,
+  "approval_run": null,
+  "filter_context": {"country": null, "state": null, "user": null},
   "photos": {
     "data": [
       {
         "id": 123,
         "user_id": 42,
+        "user_pending": 12,
+        "lat": 40.73,
+        "lon": -73.99,
+        "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a",
         "filename": "photos/abc123.jpg",
         "country_id": 1,
         "state_id": 5,
@@ -2488,14 +2513,15 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
         "total_tags": 3,
         "xp": 18,
         "created_at": "2025-02-27T10:00:00.000000Z",
-        "user": {"id": 42, "name": "John"},
+        "user": {"id": 42, "name": "John", "username": "john42", "is_trusted": false},
         "country_relation": {"id": 1, "country": "United States", "shortcode": "us"},
         "new_tags": [
           {
+            "id": 789,
             "category_litter_object_id": 45,
             "litter_object_type_id": null,
-            "category": "smoking",
-            "object": "cigarette_butt",
+            "category": {"id": 1, "key": "smoking"},
+            "object": {"id": 8, "key": "cigarette_butt"},
             "quantity": 3,
             "picked_up": false,
             "extra_tags": []
@@ -2511,7 +2537,20 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 }
 ```
 
-**Query:** `is_public=true`, `verified < ADMIN_APPROVED`, `summary NOT NULL`, ordered by `created_at ASC`.
+The queue uses `Photo::awaitingAdminReview()` and sorts by creation time, then ID, oldest first. The end date includes the entire day up to the next UTC midnight. Empty optional values are ignored. Invalid or reversed dates, nonpositive IDs, unknown location IDs and incompatible location filters return 422.
+
+`filter_context` resolves the selected country `{id, country}`, state `{id, state}` and user `{id, username}` independently of the current page. Absent selections and missing users return null for their respective keys. The filtered total is `photos.total`. Global and contributor pending counts ignore all filters.
+
+`photos.total` counts filtered results. `stats.total_pending` counts the whole queue. Each `user_pending` counts that contributor’s eligible backlog across all filters. For a superadmin filtering by `user_id`, `approval_run` contains the latest confirmed review if one exists, even on an empty page.
+
+#### Concurrent reviews
+
+Send the opaque 64-character `revision` from the selected photo with `photoId` for approve, edit, delete and reset. The server checks eligibility and revision under lock. A conflict leaves the photo unchanged.
+
+- On HTTP 409 with `code: "photo_left_queue"`, remove just that photo’s draft and warn the reviewer.
+- On any other HTTP 409, keep the draft and refresh the queue. A photo may have moved to another page.
+
+Older clients can omit `revision` and receive the legacy responses described below.
 
 ---
 
@@ -2521,7 +2560,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 
 **Request:**
 ```json
-{ "photoId": 123 }
+{ "photoId": 123, "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a" }
 ```
 
 **Response (200):**
@@ -2529,7 +2568,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 { "success": true, "approved": true }
 ```
 
-Returns `"approved": false` if already approved (idempotent). Returns 422 if `summary` is null, or if the photo is not approved and is not one the review queue lists (`Photo::scopeAwaitingAdminReview()`).
+Without a revision, an already approved photo returns `"approved": false`. An untagged or otherwise ineligible pending photo returns 422.
 
 ---
 
@@ -2541,6 +2580,7 @@ Returns `"approved": false` if already approved (idempotent). Returns 422 if `su
 ```json
 {
   "photoId": 123,
+  "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a",
   "tags": [
     {
       "category_litter_object_id": 45,
@@ -2554,12 +2594,12 @@ Returns `"approved": false` if already approved (idempotent). Returns 422 if `su
 }
 ```
 
-**Response (200):**
+**Example response (200), abbreviated**
 ```json
-{ "success": true, "approved": true, "photo": {...} }
+{ "success": true, "approved": true, "photo": { "id": 123, "verified": 2 } }
 ```
 
-Returns 422, and leaves the existing tags in place, if the photo is not yet approved and either `tags` is empty or the photo would not be one the review queue lists with its new tags. The tag change and the approval commit together. Re-tagging an already approved photo returns `"approved": false`.
+Submit the complete replacement list. Each observation requires a positive integer quantity and one primary tag. Use `category_litter_object_id` with optional `litter_object_type_id`, `brand_only` with `brand.id`, `material_only` with `material.id`, or `custom` with `key`. Pickup status can be true, false or null. Empty or invalid replacements return 422 and preserve the original tags. Legacy edits of an approved public photo without a revision return `"approved": false`.
 
 Wrapped in `DB::transaction()`: deletes existing PhotoTags, creates new via `AddTagsToPhotoAction`, then approves.
 
@@ -2571,7 +2611,7 @@ Wrapped in `DB::transaction()`: deletes existing PhotoTags, creates new via `Add
 
 **Request:**
 ```json
-{ "photoId": 123 }
+{ "photoId": 123, "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a" }
 ```
 
 **Response (200):**
@@ -2589,7 +2629,7 @@ Calls `MetricsService::deletePhoto()` before soft delete (if `processed_at` set)
 
 **Request:**
 ```json
-{ "photoId": 123 }
+{ "photoId": 123, "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a" }
 ```
 
 **Response (200):**
@@ -2597,15 +2637,31 @@ Calls `MetricsService::deletePhoto()` before soft delete (if `processed_at` set)
 { "success": true }
 ```
 
-Reverses metrics, deletes PhotoTags, resets `verified=0`, `summary=null`, `xp=0`. Skips already-approved photos.
+Reverses metrics and deletes PhotoTags. Clears the summary and result string and resets verification, XP, tag and brand counts to zero. A legacy reset without a revision skips already approved photos.
+
+---
+
+### GET /api/admin/review-overview — Pending review dashboard
+
+Admin or superadmin with the same optional filters and validation as `GET /api/admin/photos`. The unpaginated snapshot covers every eligible match. The response is private and uncached.
+
+| Field | Meaning |
+| --- | --- |
+| `as_of`, `total_pending`, `total`, `people`, `oldest` | UTC snapshot time, global photo count, matching photos, distinct matching contributors and oldest matching upload or null |
+| `ages`, `undated`, `future` | Five ordered groups with `label`, `date_from`, `date_to` and `total` for today, 1–6, 7–29, 30–89 and 90+ UTC days. The oldest group has a null lower bound. `undated` counts null timestamps. `future` counts uploads from the next UTC midnight onward. |
+| `bands` | Four ordered groups including empty ones, with `minimum` (1, 2, 11, 101), `label`, `people` and matching `total`. Membership uses global pending photos per contributor. |
+| `contributors` | Up to ten rows with `id`, `username`, `total` and `oldest`, ordered by matching count descending then ID |
+| `locations` | Countries, or states if a country is selected. Each has `id`, `name`, `people` and `total`. Unresolved or mismatched locations have null IDs. |
 
 ---
 
 ### GET /api/admin/get-countries-with-photos — Countries with Pending
 
-**Auth:** Admin middleware
+Admin access required. Returns country records `{id, country, total}` keyed by ID. An empty collection serializes as `[]`.
 
-**Response (200):** Array of `{id, country, total}` — countries with pending public photos.
+### GET /api/admin/get-states-with-photos — States with Pending
+
+Admin access required. Supply `country_id` as a positive integer. Missing, invalid or unknown countries return 422. Returns an alphabetical array of `{id, state, total}` or `[]`. Counts include all eligible photos in that country with a matching state, independent of other filters. Country totals also include photos without a valid state.
 
 ---
 
@@ -2703,6 +2759,38 @@ Sets `verification_required = !trusted`. Does NOT retroactively approve existing
 
 ---
 
+### Contributor approval runs
+
+Superadmins with the required two-factor proof use the following paths under `/api/admin/users/{user}/photo-approvals`. Each run covers the full eligible backlog for that contributor at preview time, regardless of other queue filters.
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| `POST /preview` | `photo_id` and `revision` from the queue | 200 with a ten-minute preview or `{"total":0}` |
+| `POST /{run}/confirm` | Same `photo_id` and reviewer | 202 with progress. Repeating confirmation returns the existing run. |
+| `GET /{run}` | No body | 200 with confirmed progress and email status |
+| `POST /{run}/resume` | Original reviewer, no body | 202 after resuming a paused run with the expected trust state |
+| `POST /{run}/finish` | No body | 202 after skipping a paused run’s remaining items |
+| `POST /{run}/retry-mail` | No body | 202 for a failed notification only |
+
+Example status after completion
+
+```json
+{
+  "id": 21, "user_id": 42, "admin_id": 7, "photo_id": 123,
+  "state": "completed", "total": 12, "approved": 11, "skipped": 1,
+  "was_trusted": false, "granted_trust": true,
+  "pause_reason": null, "mail_status": "accepted"
+}
+```
+
+A run moves from `preview` to `running` and can become `paused` or `completed`. Only one run per contributor can be running or paused. The worker rechecks up to 100 photos per transaction and skips changed or ineligible items. The first approval grants trust if needed. A run with zero approvals sends no email.
+
+The visible queue checks status every five seconds while running or while mail is `queued` or `sending`. Mail starts as `pending`. Final values are `accepted`, `skipped`, `failed` and `unknown`. Only `failed` permits a retry. An unknown delivery may already have reached the recipient.
+
+Refresh on 409 for conflicting runs, stale previews or changes to trust. An expired preview removed by the scheduler returns 404. See [contributor approval operations](Admin.md#operations-and-recovery).
+
+---
+
 ### POST /api/admin/users/{user}/approve-all — Bulk Approve
 
 **Auth:** Superadmin only (403 for admin/helper)
@@ -2712,7 +2800,7 @@ Sets `verification_required = !trusted`. Does NOT retroactively approve existing
 { "approved_count": 15 }
 ```
 
-Approves all pending public photos for user (max 500). Same atomic WHERE + `TagsVerifiedByAdmin` event as `verify()`.
+The Users panel approves up to 500 eligible photos per request. It leaves trust unchanged and sends no notification.
 
 ---
 

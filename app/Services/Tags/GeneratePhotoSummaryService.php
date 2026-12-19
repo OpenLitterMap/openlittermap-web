@@ -47,7 +47,9 @@ class GeneratePhotoSummaryService
 {
     public function run(Photo $photo): Photo
     {
+        // Match the editors' order. The first observation supplies photo-level picked_up.
         $photoTags = $photo->photoTags()
+            ->orderBy('id')
             ->with(['category', 'object', 'type', 'extraTags.extraTag'])
             ->get();
 
@@ -66,14 +68,7 @@ class GeneratePhotoSummaryService
             'custom_tags' => [],
         ];
 
-        // XP tracking
-        $xpTags = [
-            'objects' => [],
-            'materials' => [],
-            'brands' => [],
-            'custom_tags' => [],
-        ];
-        $objectIdToKey = [];
+        $objectXp = 0;
 
         foreach ($photoTags as $pt) {
             $qty = $pt->quantity;
@@ -82,9 +77,13 @@ class GeneratePhotoSummaryService
             $cloId = $pt->category_litter_object_id;
             $typeId = $pt->litter_object_type_id;
 
-            // Only count as litter if there's an actual object
+            // The same object can have different sizes and pickup states on one photo.
             if ($objectId > 0) {
                 $totalObjects += $qty;
+                $objectXp += $qty * XpScore::getObjectXp($pt->object?->key ?? '', $pt->type?->key);
+                if ($pt->picked_up) {
+                    $objectXp += $qty * XpScore::PickedUp->xp();
+                }
             }
 
             // Track keys
@@ -93,15 +92,9 @@ class GeneratePhotoSummaryService
             }
             if ($objectId > 0 && $pt->object) {
                 $keyMap['objects'][$objectId] = $pt->object->key;
-                $objectIdToKey[$objectId] = $pt->object->key;
             }
             if ($typeId && $pt->type) {
                 $keyMap['types'][$typeId] = $pt->type->key;
-            }
-
-            // XP: objects
-            if ($objectId > 0) {
-                $xpTags['objects'][$objectId] = ($xpTags['objects'][$objectId] ?? 0) + $qty;
             }
 
             // Process extras
@@ -109,7 +102,7 @@ class GeneratePhotoSummaryService
             $brands = [];
             $customTags = [];
 
-            foreach ($pt->extraTags as $extra) {
+            foreach ($pt->extraTags->sortBy('id') as $extra) {
                 $extraId = $extra->tag_type_id;
 
                 // Track key if available
@@ -130,21 +123,18 @@ class GeneratePhotoSummaryService
                         $materials[] = $extraId;
                         // Materials weighted by parent tag quantity
                         $totalMaterials += $qty;
-                        $xpTags['materials'][$extraId] = ($xpTags['materials'][$extraId] ?? 0) + $qty;
                         break;
 
                     case Dimension::BRAND->value:
                         $brands[(string) $extraId] = $extra->quantity;
                         // Brands have independent quantities
                         $totalBrands += $extra->quantity;
-                        $xpTags['brands'][$extraId] = ($xpTags['brands'][$extraId] ?? 0) + $extra->quantity;
                         break;
 
                     case Dimension::CUSTOM_TAG->value:
                         $customTags[] = $extraId;
                         // Custom tags weighted by parent tag quantity
                         $totalCustomTags += $qty;
-                        $xpTags['custom_tags'][$extraId] = ($xpTags['custom_tags'][$extraId] ?? 0) + $qty;
                         break;
                 }
             }
@@ -155,7 +145,7 @@ class GeneratePhotoSummaryService
                 'object_id' => $objectId,
                 'type_id' => $typeId,
                 'quantity' => $qty,
-                'picked_up' => (bool) $pt->picked_up,
+                'picked_up' => $pt->picked_up === null ? null : (bool) $pt->picked_up,
                 'materials' => $materials,
                 'brands' => (object) $brands,
                 'custom_tags' => $customTags,
@@ -181,15 +171,10 @@ class GeneratePhotoSummaryService
             $summary['keys'] = $keyMap;
         }
 
-        // Calculate XP
-        $xp = XpCalculator::calculateFromTags($xpTags, $objectIdToKey);
-
-        // +5 XP per object that was picked up — per-tag granularity
-        foreach ($photoTags as $pt) {
-            if ($pt->picked_up && $pt->litter_object_id) {
-                $xp += XpScore::PickedUp->xp() * $pt->quantity;
-            }
-        }
+        $xp = $objectXp
+            + $totalBrands * XpScore::Brand->xp()
+            + $totalMaterials * XpScore::Material->xp()
+            + $totalCustomTags * XpScore::CustomTag->xp();
 
         // Generate result_string for map display
         $resultString = '';

@@ -1,40 +1,40 @@
 <template>
     <div
         :class="[
-            'rounded-xl p-3 transition-all duration-200',
-            tag.object && !tag.cloId
+            compact ? 'compact-card rounded-lg' : 'rounded-xl p-3 transition-all duration-200',
+            tag.unresolved || (tag.object && !tag.cloId)
                 ? 'bg-amber-500/10 border border-amber-500/30 border-l-4 border-l-amber-400'
                 : 'bg-gradient-to-r from-white/[0.08] to-white/[0.03] border border-white/15 hover:border-emerald-500/30',
         ]"
     >
         <!-- Row 1: Tag name, quantity, actions -->
-        <div class="flex items-center gap-2">
+        <div :class="compact ? 'compact-controls' : 'tag-controls flex items-center gap-2'">
             <!-- Custom tag badge -->
             <span
-                v-if="tag.custom"
+                v-if="tag.custom && !compact"
                 class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex-shrink-0"
             >
                 Custom
             </span>
 
             <!-- Tag name -->
-            <span class="text-white font-semibold truncate min-w-0" :title="tagDisplay">
-                {{ tagDisplay }}
+            <span class="tag-name text-white font-semibold min-w-0" :class="{ truncate: !compact || !showDetails }" :title="tagDisplay">
+                {{ tagDisplay }}<span v-if="compact && selectedTypeName" class="text-emerald-300"> · {{ selectedTypeName }}</span>
             </span>
 
             <!-- Type badge (when type is selected) -->
             <span
-                v-if="selectedTypeName"
+                v-if="selectedTypeName && !compact"
                 class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium bg-emerald-500/30 text-white border border-emerald-400/50 flex-shrink-0"
             >
                 {{ selectedTypeName }}
             </span>
 
             <!-- Spacer -->
-            <div class="flex-1 min-w-0"></div>
+            <div v-if="!compact" class="flex-1 min-w-0"></div>
 
             <!-- Quantity controls -->
-            <div class="flex items-center gap-0.5 flex-shrink-0 bg-white/5 rounded-lg p-0.5">
+            <div class="quantity-controls flex items-center gap-0.5 flex-shrink-0 bg-white/5 rounded-lg p-0.5">
                 <button
                     @click="decreaseQuantity"
                     :disabled="tag.quantity <= 1"
@@ -84,12 +84,17 @@
                 <span v-else>Unknown</span>
             </button>
 
+            <span v-if="compact" class="truncate text-xs text-slate-300" :title="extrasLabel">{{ extrasLabel }}</span>
+
             <!-- Add details button -->
             <button
                 @click="showDetails ? (showDetails = false) : openDetails()"
+                :aria-expanded="showDetails"
+                :aria-label="compact ? (showDetails ? 'Close details' : 'Edit details') : undefined"
                 class="px-3 py-2 text-xs font-medium text-emerald-400/70 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-lg transition-colors flex-shrink-0 border border-transparent hover:border-emerald-500/20"
             >
-                {{ showDetails ? 'Hide tagging menu' : '+ Add more tags' }}
+                <template v-if="compact">{{ showDetails ? 'Done' : 'Details' }}</template>
+                <template v-else>{{ showDetails ? 'Hide tagging menu' : '+ Add more tags' }}</template>
             </button>
 
             <!-- Remove button -->
@@ -106,11 +111,11 @@
         </div>
 
         <!-- XP + Type pills (single row) -->
-        <div class="flex items-center gap-2 mt-2 pt-2 border-t border-white/5 text-xs min-w-0">
+        <div v-if="!compact || showDetails" class="flex items-center gap-2 mt-2 pt-2 border-t border-white/5 text-xs min-w-0" :class="{ 'flex-wrap': compact }">
             <span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded flex-shrink-0">+{{ tagXp }} XP</span>
             <span v-if="!props.availableTypes.length" class="text-white/30 truncate">{{ tagBreakdown }}</span>
             <div class="flex-1 min-w-0"></div>
-            <div v-if="props.availableTypes.length > 0" class="flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-hide">
+            <div v-if="props.availableTypes.length > 0" :class="{ 'flex-wrap': compact }" class="flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-hide">
                 <button
                     v-for="t in props.availableTypes"
                     :key="t.id"
@@ -143,7 +148,7 @@
 
         <!-- Line 2: Detail badges (when panel closed and has details) -->
         <div
-            v-if="!showDetails && hasDetails"
+            v-if="!compact && !showDetails && hasDetails"
             class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 pt-2 border-t border-white/10"
         >
             <div v-if="tag.brands?.length" class="flex items-center gap-1">
@@ -168,17 +173,6 @@
                     <button @click="removeMaterial(material)" aria-label="Remove material" class="hover:text-red-300 transition-colors">×</button>
                 </span>
             </div>
-            <div v-if="tag.objects?.length" class="flex items-center gap-1">
-                <span class="text-white/40 text-xs">Objects:</span>
-                <span
-                    v-for="obj in tag.objects"
-                    :key="'o-' + obj.id"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-500/20 text-blue-300 rounded text-xs border border-blue-500/20"
-                >
-                    {{ formatKey(obj.key) }}
-                    <button @click="removeObject(obj)" aria-label="Remove object" class="hover:text-red-300 transition-colors">×</button>
-                </span>
-            </div>
             <div v-if="tag.customTags?.length" class="flex items-center gap-1">
                 <span class="text-white/40 text-xs">Custom:</span>
                 <span
@@ -195,8 +189,8 @@
         <!-- Detail inputs section (collapsible) -->
         <div v-if="showDetails" class="space-y-2 pt-3 mt-3 border-t border-white/10">
             <!-- Hint text -->
-            <p v-if="!hasDetails" class="text-xs text-white/40 mb-2">
-                Add optional details: brand, material, related objects, or custom tags.
+            <p v-if="!hasDetails && !compact" class="text-xs text-white/40 mb-2">
+                Add brands, materials or custom tags here. Use the main search for another object.
             </p>
 
             <!-- Current details with remove capability -->
@@ -218,14 +212,6 @@
                     <button @click="removeMaterial(material)" aria-label="Remove material" class="hover:text-red-300 transition-colors">×</button>
                 </span>
                 <span
-                    v-for="obj in tag.objects"
-                    :key="'o-' + obj.id"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-500/20 text-blue-300 rounded text-xs border border-blue-500/20"
-                >
-                    {{ formatKey(obj.key) }}
-                    <button @click="removeObject(obj)" aria-label="Remove object" class="hover:text-red-300 transition-colors">×</button>
-                </span>
-                <span
                     v-for="custom in tag.customTags"
                     :key="'c-' + custom"
                     class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded text-xs border border-amber-500/20"
@@ -245,6 +231,7 @@
                     custom-tag-label="Create custom brand tag:"
                     @tag-selected="addBrand"
                     @custom-tag="addCustomFromBrand"
+                    :autofocus="!compact"
                     class="detail-select"
                 />
             </div>
@@ -259,20 +246,7 @@
                     custom-tag-label="Create custom material tag:"
                     @tag-selected="addMaterial"
                     @custom-tag="addCustomFromMaterial"
-                    class="detail-select"
-                />
-            </div>
-
-            <!-- Add More Objects (only for non-brand/material tags) -->
-            <div v-if="!tag.type || tag.type === 'object'" class="relative">
-                <UnifiedTagSearch
-                    ref="objectSearchRef"
-                    v-model="objectQuery"
-                    :tags="objectsForSelect"
-                    placeholder="Add more objects..."
-                    custom-tag-label="Create custom object tag:"
-                    @tag-selected="addObject"
-                    @custom-tag="addCustomFromObject"
+                    :autofocus="!compact"
                     class="detail-select"
                 />
             </div>
@@ -298,6 +272,8 @@ import { calculateTagXp, getTagBreakdownParts } from '../useXpCalculator.js';
 const { t } = useI18n();
 
 const props = defineProps({
+    compact: Boolean,
+    expanded: Boolean,
     tag: {
         type: Object,
         required: true,
@@ -307,10 +283,6 @@ const props = defineProps({
         default: () => [],
     },
     materials: {
-        type: Array,
-        default: () => [],
-    },
-    searchableTags: {
         type: Array,
         default: () => [],
     },
@@ -324,21 +296,27 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['update-quantity', 'set-picked-up', 'set-type', 'add-detail', 'remove-detail', 'remove']);
+const emit = defineEmits(['expand', 'update-quantity', 'set-picked-up', 'set-type', 'add-detail', 'remove-detail', 'remove']);
 
-const showDetails = ref(false);
+const localDetails = ref(false);
+const showDetails = computed({
+    get: () => props.compact ? props.expanded : localDetails.value,
+    set: (value) => {
+        if (props.compact) emit('expand', value);
+        else localDetails.value = value;
+    },
+});
 const brandQuery = ref('');
 const materialQuery = ref('');
-const objectQuery = ref('');
 const customTagInput = ref('');
 
 const brandSearchRef = ref(null);
 const materialSearchRef = ref(null);
-const objectSearchRef = ref(null);
 
 // Open details panel and focus brand input
 const openDetails = () => {
     showDetails.value = true;
+    if (props.compact) return;
     // Double nextTick ensures Headless UI Combobox is fully mounted
     nextTick(() => nextTick(() => {
         brandSearchRef.value?.$el?.querySelector('input')?.focus();
@@ -355,6 +333,8 @@ watch(
 );
 
 const commitQuantity = () => {
+    // A saved quantity can predate the editor limit. Blur alone must leave it intact.
+    if (localQuantity.value === props.tag.quantity) return;
     let val = localQuantity.value;
     if (val === null || val === '' || isNaN(val)) {
         val = 1;
@@ -402,18 +382,6 @@ const materialsForSelect = computed(() =>
     }))
 );
 
-// Filter objects from searchable tags (deduplicate — detail panel doesn't need per-category entries)
-const objectsForSelect = computed(() => {
-    const seen = new Set();
-    return props.searchableTags.filter((t) => {
-        if (t.type !== 'object') return false;
-        const objId = t.raw?.id;
-        if (seen.has(objId)) return false;
-        seen.add(objId);
-        return true;
-    });
-});
-
 const formatKey = (key) => {
     if (!key) return '';
     return key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
@@ -440,6 +408,12 @@ const tagDisplay = computed(() => {
     return 'Unknown tag';
 });
 
+const extrasLabel = computed(() => [
+    ...(props.tag.brands ?? []).map((b) => translateTag(b.key, 'brands') + (b.quantity > 1 ? ' ×' + b.quantity : '')),
+    ...(props.tag.materials ?? []).map((m) => translateTag(m.key, 'material')),
+    ...(props.tag.customTags ?? []),
+].join(' · '));
+
 const selectedTypeName = computed(() => {
     if (!props.tag.typeId) return null;
     const t = props.availableTypes.find((t) => t.id === props.tag.typeId);
@@ -459,14 +433,9 @@ const quickAddMaterial = (material) => {
     emit('add-detail', { type: 'material', value: material });
 };
 
-const hasDetails = computed(() => {
-    return (
-        props.tag.brands?.length > 0 ||
-        props.tag.materials?.length > 0 ||
-        props.tag.objects?.length > 0 ||
-        props.tag.customTags?.length > 0
-    );
-});
+const hasDetails = computed(() =>
+    Boolean(props.tag.brands?.length || props.tag.materials?.length || props.tag.customTags?.length)
+);
 
 const increaseQuantity = () => {
     if (localQuantity.value < 100) {
@@ -503,20 +472,6 @@ const addMaterial = (selected) => {
             value: selected.raw,
         });
         materialQuery.value = '';
-        // Move focus to objects input
-        nextTick(() => {
-            objectSearchRef.value?.$el?.querySelector('input')?.focus();
-        });
-    }
-};
-
-const addObject = (selected) => {
-    if (selected?.raw) {
-        emit('add-detail', {
-            type: 'object',
-            value: selected.raw,
-        });
-        objectQuery.value = '';
     }
 };
 
@@ -542,17 +497,6 @@ const addCustomFromMaterial = (customTag) => {
     }
 };
 
-const addCustomFromObject = (customTag) => {
-    const value = customTag?.key?.trim().replace(/\s+/g, ' ').slice(0, 64);
-    if (value) {
-        emit('add-detail', {
-            type: 'custom',
-            value: `object:${value}`,
-        });
-        objectQuery.value = '';
-    }
-};
-
 const addCustomTag = () => {
     const value = customTagInput.value.trim().replace(/\s+/g, ' ').slice(0, 64);
     if (value) {
@@ -573,16 +517,37 @@ const removeMaterial = (material) => {
     emit('remove-detail', { type: 'material', value: material });
 };
 
-const removeObject = (obj) => {
-    emit('remove-detail', { type: 'object', value: obj });
-};
-
 const removeCustom = (custom) => {
     emit('remove-detail', { type: 'custom', value: custom });
 };
 </script>
 
 <style scoped>
+.compact-card { padding: 8px 10px; overflow-wrap: anywhere; }
+.compact-controls {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 5px 8px;
+}
+.compact-controls .tag-name { grid-column: 1 / 3; font-size: 14px; }
+.compact-controls .quantity-controls { grid-column: 3 / -1; justify-self: end; }
+.compact-controls .quantity-controls button { width: 26px; height: 26px; }
+.compact-controls .quantity-controls input { height: 26px; width: 36px; appearance: textfield; }
+.compact-controls input::-webkit-inner-spin-button { appearance: none; }
+.compact-controls > button { padding: 4px 8px; height: 26px; }
+.compact-controls > button:last-child { padding: 0; width: 26px; color: #94a3b8; }
+.compact-controls > button:last-child:hover { color: #fca5a5; }
+.compact-controls > button[aria-expanded] { color: #6ee7b7; }
+.compact-controls > button[aria-label="Picked up status"]:not(.text-emerald-300):not(.text-orange-300) { color: #cbd5e1; }
+@media (max-height: 660px) {
+    .compact-card { padding: 4px 8px; }
+    .compact-controls { row-gap: 2px; }
+    .compact-controls .quantity-controls button, .compact-controls .quantity-controls input { height: 22px; }
+    .compact-controls > button { height: 24px; }
+}
+.compact-card :deep([role='listbox']) { position: relative; max-height: 12rem; }
+
 :deep(.detail-select input) {
     padding: 0.5rem 0.75rem;
     font-size: 0.875rem;

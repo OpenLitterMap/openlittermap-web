@@ -27,35 +27,26 @@ class PhotoTagsController extends Controller
     {
         $validatedData = $request->validated();
 
-        // Idempotent guard: a photo that already has a summary is already tagged.
-        // POST appends, so a retried POST (e.g. a client that lost the first
-        // response) would double-count. Return the existing tags as an idempotent
-        // success instead of re-adding them.
-        $photo = Photo::find($validatedData['photo_id']);
-        if ($photo && $photo->summary !== null) {
-            return response()->json([
-                'success' => true,
-                'already_tagged' => true,
-                'photoTags' => $photo->photoTags()->get(),
-            ]);
-        }
+        $result = DB::transaction(function () use ($validatedData) {
+            $photo = $this->lockForTagging($validatedData['photo_id']);
 
-        $photoTags = $this->addTagsToPhotoActionNew->run(
-            Auth::id(),
-            $validatedData['photo_id'],
-            $validatedData['tags']
-        );
+            // A retried POST must not append the same tags twice.
+            if ($photo->summary !== null) {
+                return ['already_tagged' => true, 'photoTags' => $photo->photoTags()->get()];
+            }
+
+            return ['photoTags' => $this->addTagsToPhotoActionNew->run(
+                Auth::id(), $photo->id, $validatedData['tags']
+            )];
+        });
 
         // Mark onboarding complete on first tag submission
         $user = Auth::user();
-        if ($user->onboarding_completed_at === null) {
+        if (! isset($result['already_tagged']) && $user->onboarding_completed_at === null) {
             $user->update(['onboarding_completed_at' => now()]);
         }
 
-        return response()->json([
-            'success' => true,
-            'photoTags' => $photoTags,
-        ]);
+        return response()->json(['success' => true] + $result);
     }
 
     /**
@@ -67,9 +58,7 @@ class PhotoTagsController extends Controller
         $validatedData = $request->validated();
 
         $photoTags = DB::transaction(function () use ($validatedData) {
-            // Lock the photo row so overlapping replace/retry requests serialize
-            // (delete + reset + re-add must not interleave).
-            $photo = Photo::whereKey($validatedData['photo_id'])->lockForUpdate()->firstOrFail();
+            $photo = $this->lockForTagging($validatedData['photo_id']);
 
             // Delete existing tags (extra_tags cascade via FK)
             $photo->photoTags()->each(function ($tag) {
@@ -111,5 +100,14 @@ class PhotoTagsController extends Controller
             'success' => true,
             'photoTags' => $photoTags,
         ]);
+    }
+
+    private function lockForTagging(int $photoId): Photo
+    {
+        // A teacher can approve between request authorization and the tag write.
+        $photo = Photo::where('user_id', Auth::id())->lockForUpdate()->findOrFail($photoId);
+        abort_if($photo->team_approved_at !== null, 403, 'Only a school reviewer can edit an approved photo.');
+
+        return $photo;
     }
 }

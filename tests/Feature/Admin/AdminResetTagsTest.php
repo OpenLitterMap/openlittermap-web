@@ -74,6 +74,7 @@ class AdminResetTagsTest extends TestCase
     public function test_admin_can_reset_tags_on_photo(): void
     {
         $photo = $this->createTaggedPhoto();
+        $photo->update(['total_brands' => 3, 'result_string' => 'smoking.cigarette_butt 3,']);
 
         $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/reset-tags', ['photoId' => $photo->id]);
@@ -91,6 +92,8 @@ class AdminResetTagsTest extends TestCase
         $this->assertNull($photo->summary);
         $this->assertEquals(0, $photo->xp);
         $this->assertEquals(0, $photo->total_tags);
+        $this->assertSame(0, $photo->total_brands);
+        $this->assertSame('', $photo->result_string);
 
         // PhotoTags deleted
         $this->assertEquals(0, PhotoTag::where('photo_id', $photo->id)->count());

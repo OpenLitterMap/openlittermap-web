@@ -35,7 +35,7 @@ AddTagsToPhotoAction::run($userId, $photoId, $tags)  ← wrapped in DB::transact
     │   ├── Calculates XP via XpScore enum multipliers
     │   └── Writes photo.summary, photo.xp, photo.total_tags
     ↓
-updateVerification() — WHO tagged it?
+updateVerification() — check school review before contributor trust
     ├── Trusted user → verified = ADMIN_APPROVED, fires TagsVerifiedByAdmin
     ├── Non-trusted user → verified = UNVERIFIED (0), fires TagsVerifiedByAdmin
     │   (Photo NOT on map, but user gets immediate leaderboard credit)
@@ -43,8 +43,8 @@ updateVerification() — WHO tagged it?
     │   (Waits for teacher approval — safeguarding invariant)
     ↓
 TagsVerifiedByAdmin event (fires for ALL non-school users)
-    → ProcessPhotoMetrics listener
-        → MetricsService::processPhoto($photo)
+    → ProcessPhotoMetrics locks the photo and skips private school photos
+        → MetricsService::processLockedPhoto($photo)
             ├── Computes fingerprint from summary JSON
             ├── If new (processed_at null): creates metric rows
             ├── If re-edit (processed_at set): computes delta
@@ -226,7 +226,7 @@ Photo::public()  // →where('is_public', true)
 ->where('is_public', true)
 ```
 
-School pipeline: student uploads → `is_public = false` → NO upload metrics (deferred) → teacher reviews in Facilitator Queue → teacher approves → `is_public = true` + `verified = ADMIN_APPROVED` → `TagsVerifiedByAdmin` fires → `processPhoto()` → `doCreate()` handles full XP (upload + tag) in one pass + increments `users.xp`.
+School pipeline: student uploads → `is_public = false` → NO upload metrics (deferred) → teacher reviews in Facilitator Queue → teacher approves a tagged photo → `is_public = true` + `verified = ADMIN_APPROVED` → `TagsVerifiedByAdmin` fires → `processLockedPhoto()` → `doCreate()` handles full XP (upload + tag) in one pass + increments `users.xp`.
 
 Admin queue never sees school photos (`WHERE is_public = true` excludes them). Teachers are the sole approvers for their team via the Facilitator Queue (3-panel admin-like UI).
 
@@ -336,12 +336,12 @@ User model `next_level` accessor calls LevelService. Frontend reads `user.next_l
 
 ## XP Calculation
 
-`AddTagsToPhotoAction::calculateXp()` uses `XpScore` enum multipliers:
+`GeneratePhotoSummaryService::run()` sets `photos.xp`. It scores each observation with `XpScore::getObjectXp(objectKey, typeKey)`, multiplies by quantity and applies pickup bonuses. The service uses the summary totals to score brands, materials and custom tags. Upload XP is separate.
 
 | Action | XP | Note |
 |--------|----|------|
 | Upload | 5 | Base per photo |
-| Object | 1 | Per item (special objects: small=10, medium=25, large=50, bagsLitter=10) |
+| Object | 1 | Per item (dumping small=10, medium=25, large=50 and bags_litter=10) |
 | Brand | 3 | Per brand (uses brand's own quantity) |
 | Material | 2 | Per material (uses parent tag's quantity — set membership) |
 | Custom Tag | 1 | Per custom tag (uses parent tag's quantity) |

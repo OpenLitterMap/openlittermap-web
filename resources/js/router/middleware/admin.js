@@ -1,16 +1,11 @@
 import { useUserStore } from '@/stores/user';
 import { useModalStore } from '@/stores/modal';
-import auth from './auth';
 
 export default function admin({ to, from, next }) {
     const userStore = useUserStore();
 
-    if (!userStore.auth) {
-        return auth({ to, next });
-    }
-
-    if (!userStore.hasRole('admin', 'superadmin')) {
-        return next({ path: '/' });
+    if (!userStore.auth || !userStore.hasRole('admin', 'superadmin')) {
+        return next({ path: '/', replace: true });
     }
 
     // A filter change only rewrites the query string of the same page.

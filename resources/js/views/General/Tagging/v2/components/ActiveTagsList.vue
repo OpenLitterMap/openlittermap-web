@@ -1,6 +1,6 @@
 <template>
-    <div class="bg-white/5 border border-white/10 rounded-xl p-4 h-full overflow-y-auto">
-        <h3 class="text-white font-semibold mb-4 flex items-center justify-between">
+    <div :class="compact ? 'review-tags flex flex-col min-h-0 flex-1 px-3' : 'bg-white/5 border border-white/10 rounded-xl p-4 h-full overflow-y-auto'">
+        <h3 :class="compact ? 'flex items-center justify-between text-sm font-semibold py-2.5' : 'text-white font-semibold mb-4 flex items-center justify-between'">
             <span>Tags</span>
             <span v-if="tags.length > 0" class="text-sm font-normal text-white/40">
                 {{ tags.length }} {{ tags.length === 1 ? 'tag' : 'tags' }}
@@ -27,14 +27,16 @@
         </div>
 
         <!-- Tags list -->
-        <div v-else class="space-y-3">
+        <div v-else :class="compact ? 'review-list min-h-0 overflow-y-auto overscroll-contain space-y-2 pb-3' : 'space-y-3'">
             <TagCard
                 v-for="tag in tags"
                 :key="tag.id"
                 :tag="tag"
+                :compact="compact"
+                :expanded="expandedId === tag.id"
+                @expand="expandedId = $event ? tag.id : null"
                 :brands="brands"
                 :materials="materials"
-                :searchable-tags="searchableTags"
                 :available-types="getTypesForTag(tag)"
                 :suggested-materials="getSuggestedMaterials(tag)"
                 @update-quantity="(q) => $emit('update-quantity', tag.id, q)"
@@ -49,7 +51,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import TagCard from './TagCard.vue';
 import { useTagsStore } from '@stores/tags/index.js';
 
@@ -57,7 +59,10 @@ const tagsStore = useTagsStore();
 
 const materialsByKey = computed(() => new Map(tagsStore.materials.map((m) => [m.key, m])));
 
+const expandedId = ref(null);
+
 defineProps({
+    compact: Boolean,
     hasPhotos: {
         type: Boolean,
         default: true,
@@ -71,10 +76,6 @@ defineProps({
         default: () => [],
     },
     materials: {
-        type: Array,
-        default: () => [],
-    },
-    searchableTags: {
         type: Array,
         default: () => [],
     },

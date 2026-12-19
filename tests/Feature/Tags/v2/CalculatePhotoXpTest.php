@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Tags\v2;
 
+use App\Actions\Tags\AddTagsToPhotoAction;
 use App\Enums\CategoryKey;
+use App\Models\Litter\Tags\CategoryObject;
+use App\Models\Litter\Tags\LitterObjectType;
 use App\Models\Litter\Categories\Smoking;
 use App\Models\Litter\Tags\BrandList;
 use App\Models\Litter\Tags\Category;
@@ -77,6 +80,28 @@ class CalculatePhotoXpTest extends TestCase
         // Brand: 1 × 3 = 3 (independent)
         // Picked up: 2 × 5 = 10 (per-object qty × PickedUp XP)
         $this->assertSame(27, $photo->xp);
+    }
+
+    public function test_dumping_sizes_are_scored_per_observation_on_the_same_photo(): void
+    {
+        $photo = Photo::factory()->create();
+        $category = Category::firstOrCreate(['key' => 'dumping']);
+        $object = LitterObject::firstOrCreate(['key' => 'dumping']);
+        $clo = CategoryObject::findOrFail($this->getCloId($category->id, $object->id));
+        $tags = [];
+        foreach (['small' => 2, 'medium' => 1, 'large' => 1] as $size => $quantity) {
+            $type = LitterObjectType::firstOrCreate(['key' => $size], ['name' => ucfirst($size)]);
+            $clo->types()->syncWithoutDetaching([$type->id]);
+            $tags[] = [
+                'category_litter_object_id' => $clo->id,
+                'litter_object_type_id' => $type->id,
+                'quantity' => $quantity,
+                'picked_up' => false,
+            ];
+        }
+
+        app(AddTagsToPhotoAction::class)->run($photo->user_id, $photo->id, $tags, skipVerification: true);
+        $this->assertSame(95, $photo->fresh()->xp); // 2 × 10 + 25 + 50
     }
 
     /** @test */

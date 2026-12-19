@@ -199,6 +199,44 @@ class AdminVerificationTest extends TestCase
             ->assertJsonPath("{$france->id}.total", 1);
     }
 
+    public function test_states_include_only_eligible_photos_in_the_requested_country(): void
+    {
+        $other = Country::factory()->create(['shortcode' => 'FR']);
+        $galway = State::factory()->create(['state' => 'Galway', 'country_id' => $this->country->id]);
+        $this->createTaggedPhoto()->update(['state_id' => $galway->id]);
+        $this->createTaggedPhoto();
+        $this->createTaggedPhoto();
+        $this->createTaggedPhoto()->update(['state_id' => null]);
+        $this->createTaggedPhoto()->update(['country_id' => $other->id]);
+        $this->createTaggedPhoto()->update(['is_public' => false]);
+        $this->createTaggedPhoto()->update(['verified' => VerificationStatus::ADMIN_APPROVED]);
+        $this->createTaggedPhoto()->delete();
+
+        $url = '/api/admin/get-states-with-photos?country_id=';
+        $this->actingAsAdmin($this->admin)->getJson($url.$this->country->id)->assertOk()->assertExactJson([
+            ['id' => $this->state->id, 'state' => 'Cork', 'total' => 2],
+            ['id' => $galway->id, 'state' => 'Galway', 'total' => 1],
+        ]);
+        $this->getJson($url.$other->id)->assertOk()->assertExactJson([]);
+    }
+
+    public function test_states_require_admin_access_and_a_valid_country(): void
+    {
+        $url = '/api/admin/get-states-with-photos';
+        $valid = $url.'?country_id='.$this->country->id;
+        $this->actingAs($this->regularUser)->getJson($valid)->assertForbidden();
+        Role::firstOrCreate(['name' => 'helper', 'guard_name' => 'web']);
+        $this->regularUser->assignRole('helper');
+        $this->actingAs($this->regularUser)->getJson($valid)->assertForbidden();
+
+        Role::firstOrCreate(['name' => 'superadmin', 'guard_name' => 'web']);
+        $this->admin->syncRoles(['superadmin']);
+        $this->actingAsAdmin($this->admin)->getJson($valid)->assertOk();
+        foreach (['', '?country_id=no', '?country_id=999999'] as $query) {
+            $this->getJson($url.$query)->assertUnprocessable()->assertJsonValidationErrors('country_id');
+        }
+    }
+
     public function test_countries_list_is_refused_to_a_regular_user(): void
     {
         $this->actingAs($this->regularUser)
@@ -389,6 +427,41 @@ class AdminVerificationTest extends TestCase
     }
 
     // ─── School exclusion ────────────────────────────────
+
+    public function test_private_photos_cannot_be_edited_reset_or_deleted_by_id(): void
+    {
+        $photo = $this->createTaggedPhoto();
+        $photo->update(['is_public' => false]);
+        $xp = $this->admin->fresh()->xp;
+        $this->actingAsAdmin($this->admin);
+
+        foreach (['contentsupdatedelete', 'update-tags', 'reset-tags', 'destroy'] as $action) {
+            $this->postJson("/api/admin/$action", [
+                'photoId' => $photo->id,
+                'tags' => [['custom' => true, 'key' => 'edited', 'quantity' => 1]],
+            ])->assertUnprocessable()->assertJsonPath('success', false);
+        }
+
+        $this->assertFalse($photo->fresh()->trashed());
+        $this->assertSame(2, $photo->photoTags()->count());
+        $this->assertSame($xp, $this->admin->fresh()->xp);
+        $this->assertDatabaseMissing('admin_verification_logs', ['photo_id' => $photo->id]);
+    }
+
+    public function test_withdrawn_photo_cannot_be_edited_even_if_it_was_previously_verified(): void
+    {
+        $photo = $this->createTaggedPhoto();
+        $photo->update(['verified' => VerificationStatus::ADMIN_APPROVED, 'team_approved_at' => now()]);
+        $edit = ['photoId' => $photo->id, 'tags' => [['custom' => true, 'key' => 'corrected', 'quantity' => 3]]];
+        $this->actingAsAdmin($this->admin)->postJson('/api/admin/contentsupdatedelete', $edit)
+            ->assertOk()->assertJsonPath('approved', false);
+        $photo->update(['is_public' => false, 'team_approved_at' => null]);
+        $edit['tags'][0]['quantity'] = 7;
+        $this->postJson('/api/admin/contentsupdatedelete', $edit)->assertUnprocessable();
+        $this->postJson('/api/admin/destroy', $edit + ['revision' => 'old'])->assertConflict();
+        $this->assertSame(3, $photo->photoTags()->sole()->quantity);
+        $this->assertFalse($photo->fresh()->trashed());
+    }
 
     public function test_approving_a_photo_outside_the_queue_is_refused(): void
     {

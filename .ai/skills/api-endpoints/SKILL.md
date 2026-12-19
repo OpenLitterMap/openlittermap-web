@@ -167,9 +167,9 @@ GET /api/v3/user/photos?tagged=false&per_page=100&page=1&picked_up=true
 // Returns: { photos: [...], pagination: { current_page, last_page, per_page, total }, user }
 ```
 
-Response includes `picked_up` (boolean, never null) and `remaining` (deprecated inverse). Use `picked_up`. Also includes `is_public` (boolean) and `school_team` (boolean) — use these to show visibility state and to gate the per-photo toggle (`PATCH /api/v3/photos/{id}/visibility` is blocked for `school_team = true`).
+The response includes nullable `picked_up`, `is_public` and `school_team`. School team photos use the teacher approval flow for visibility.
 
-**`new_tags` response shape:** Each tag includes `category_litter_object_id`, `litter_object_type_id`, `quantity`, `picked_up` (bool, cast with fallback to photo-level), `category` (object or null), `object` (object or null), `extra_tags` (array). For loose/extra-tag-only tags, `category`, `object`, and `category_litter_object_id` are null. `filename` field on photo is a full URL, usable directly as image source.
+Each `new_tags` row includes `category_litter_object_id`, `litter_object_type_id`, `quantity` and its own nullable `picked_up`. Objectless rows omit `category` and `object`. The API omits `extra_tags` when empty. The photo’s `filename` is a full URL.
 
 **PUT /api/v3/tags accepts empty tags.** `ReplacePhotoTagsRequest` validates `tags` as `present|array` (not `required|array|min:1`). Sending `tags: []` clears all tags from a photo (resets summary, XP, verified to untagged state).
 
@@ -214,6 +214,6 @@ GET /api/clusters?zoom=5&bbox=-180,-90,180,90
 - **Using removed legacy endpoints.** All v1/v2 endpoints (`/api/photos/submit`, `/api/add-tags`, `/api/v2/*`) were removed 2026-03-01. Mobile uses v3 endpoints only.
 - **Using old category/object strings in team tag edits.** `PATCH /api/teams/photos/{photo}/tags` uses CLO format (`category_litter_object_id`), same as `POST /api/v3/tags`. Not the old `{ category, object }` string format.
 - **Forgetting `new_tags` in team photo responses.** Both `index()` and `show()` return `new_tags` with CLO IDs + extra_tags for the facilitator queue tag editor.
-- **Reading `remaining` instead of `picked_up`.** `remaining` is deprecated (inverse boolean). Use `picked_up` (boolean, never null at photo level). Per-tag `new_tags[].picked_up` is separate and nullable (true/false/null).
+- Use the nullable per-tag `new_tags[].picked_up` for edits. The photo-level field reflects the first summary row.
 - **Sending Unix milliseconds for upload `date` field.** Backend expects **seconds**: `Carbon::createFromTimestamp((int) $dateInput)`. JS `Date.now()` returns milliseconds — divide by 1000.
 - **Wrong delete param name.** `POST /api/profile/photos/delete` expects `photoid` (all lowercase, no underscore). Not `photoId` or `photo_id`.

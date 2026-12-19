@@ -239,8 +239,8 @@ See `MOBILE_API_CHANGES.md` at the project root for the full RN v7 change log.
 
 - **`filename` is a full URL.** The `filename` field in photo responses is a complete S3/CDN URL. Use it directly as an image source — do NOT prefix with a base URL.
 - **Tag editing via `PUT /api/v3/tags`.** Same CLO format as `POST`. Accepts empty `tags: []` to clear all tags from a photo (resets to untagged state).
-- **`new_tags` format.** Each tag includes `category`, `object`, `type`, `extra_tags`, and `picked_up` (bool). For loose/extra-tag-only tags, `category`, `object`, and `category_litter_object_id` may be null.
-- **`picked_up` is cast to `(bool)`** with fallback to photo-level `picked_up`.
+- **`new_tags` format.** Each observation includes its quantity and pickup status. Object, category, type and extra details appear when available.
+- Keep `new_tags[].picked_up` as `true`, `false` or `null`. Unknown pickup status stays null through edits.
 
 ---
 

@@ -142,6 +142,13 @@ class ParticipantSessionTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_manager_of_another_school_cannot_access_participants(): void
+    {
+        $manager = User::factory()->create();
+        $manager->assignRole('school_manager');
+        $this->actingAs($manager)->getJson("/api/teams/{$this->schoolTeam->id}/participants")->assertForbidden();
+    }
+
     public function test_facilitator_can_list_participants(): void
     {
         $this->createSlots(3);
@@ -400,6 +407,7 @@ class ParticipantSessionTest extends TestCase
     {
         $participants = $this->createSlots(1);
 
+        $participants[0]->update(['display_name' => 'Private name']);
         Photo::factory()->create([
             'user_id' => $this->facilitator->id,
             'team_id' => $this->schoolTeam->id,
@@ -414,7 +422,14 @@ class ParticipantSessionTest extends TestCase
 
         $photo = $response->json('photos.data.0');
         $this->assertNotNull($photo['participant']);
-        $this->assertEquals('Student 1', $photo['participant']['display_name']);
+        $this->assertEquals('Private name', $photo['participant']['display_name']);
+
+        $member = User::factory()->create();
+        $this->schoolTeam->users()->attach($member->id);
+        $this->actingAs($member)->getJson('/api/teams/photos?team_id=' . $this->schoolTeam->id)
+            ->assertOk()->assertJsonPath('photos.data.0.participant.display_name', 'Student 1');
+        $this->getJson('/api/teams/photos/member-stats?team_id=' . $this->schoolTeam->id)
+            ->assertOk()->assertJsonMissing(['name' => 'Private name']);
     }
 
     public function test_member_stats_includes_participant_stats(): void

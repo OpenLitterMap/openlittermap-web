@@ -17,12 +17,12 @@ Some objects award more than the default 1 XP per item:
 
 | Object Key | XP per item |
 |------------|-------------|
-| `dumping_small` | 10 |
-| `dumping_medium` | 25 |
-| `dumping_large` | 50 |
+| `dumping` with type `small` or legacy `dumping_small` | 10 |
+| `dumping` with type `medium` or legacy `dumping_medium` | 25 |
+| `dumping` with type `large` or legacy `dumping_large` | 50 |
 | `bags_litter` | 10 |
 
-These are litter size categories — tagging a large item rewards more because it takes more effort to document and pick up.
+`GeneratePhotoSummaryService::run()` sets `photos.xp` when it builds the summary. It calls `XpScore::getObjectXp(objectKey, typeKey)` per observation, multiplies by quantity and adds any pickup bonus. This keeps different dumping sizes on the same photo separate. The service uses the summary totals to score brands, materials and custom tags. The upload bonus is counted separately.
 
 ---
 
@@ -48,7 +48,7 @@ Picked Up    = Σ(quantity × 5)                  per tag where picked_up=true A
 
 ### Extra-Tag-Only (Loose) Tags
 
-PhotoTags with null CLO (brand-only, material-only, custom-only) receive **no object XP** — `XpCalculator::calculateFromFlatSummary()` only awards object XP when `object_id > 0`. They still earn their extra-tag XP:
+Brand-only, material-only and custom-only observations have no object ID. Summary generation skips both object XP and pickup bonuses for these rows. They still earn their extra-tag XP.
 
 - Brand-only tag: `brand_quantity × 3` XP
 - Material-only tag: `parent_quantity × 2` XP
@@ -122,10 +122,10 @@ Admins earn **1 XP** per verification action (approve, delete, re-tag, reset). A
 
 ## When XP Is Processed
 
-1. User uploads a photo → **5 upload XP** awarded immediately to `users.xp` + metrics (public photos only; school photos deferred)
+1. Non-school uploads earn **5 upload XP** immediately, including photos kept private by choice.
 2. User adds tags → `GeneratePhotoSummaryService` calculates tag XP (including per-tag picked_up bonus), stores in `photo.xp`
 3. `TagsVerifiedByAdmin` event fires (immediate for all non-school users)
-4. `ProcessPhotoMetrics` listener → `MetricsService::processPhoto()` adds full XP (upload + tag) to leaderboards and metrics
+4. `ProcessPhotoMetrics` locks the photo and calls `MetricsService::processLockedPhoto()`, which compares upload plus tag XP with `processed_xp` and applies the difference.
 
 School students: Upload XP and tag XP are both deferred until teacher approval. `processPhoto()` → `doCreate()` handles everything in one pass.
 
@@ -159,7 +159,6 @@ Test assertions may use literal integers (they verify the enum works), but all p
 | File | Purpose |
 |------|---------|
 | `app/Enums/XpScore.php` | XP multiplier values (single source of truth) |
-| `app/Services/Tags/XpCalculator.php` | XP calculation from tags or summary |
 | `app/Services/Tags/GeneratePhotoSummaryService.php` | Builds summary + calculates XP + applies per-tag picked-up bonus |
 | `app/Listeners/Metrics/ProcessPhotoMetrics.php` | Listener that triggers MetricsService from TagsVerifiedByAdmin |
 | `resources/js/views/General/Tagging/v2/useXpCalculator.js` | Frontend XP preview (mirrors backend logic with literal integers) |

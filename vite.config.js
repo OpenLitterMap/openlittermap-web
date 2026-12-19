@@ -7,10 +7,12 @@ const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
 
 export default defineConfig({
     plugins: [
-        laravel({
-            input: ['resources/js/app.js'],
-            refresh: true,
-        }),
+        // Vitest starts Vite internally. Laravel's HMR server guard rejects that in CI.
+        !process.env.VITEST &&
+            laravel({
+                input: ['resources/js/app.js'],
+                refresh: true,
+            }),
         vue(),
     ],
     resolve: {

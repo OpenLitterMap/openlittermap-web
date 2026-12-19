@@ -4,7 +4,7 @@
 
 Admins review photos from untrusted users, edit/approve tags, delete bad uploads, and manage user trust levels. The admin system is the quality gate between user submissions and public data.
 
-**Scale context:** OLM currently has 1–3 admins. The spec below is designed for that reality. Multi-admin concurrency, claim queues, and workload distribution are noted as future considerations but not implemented.
+The queue uses conditional updates for individual reviews and allows one active bulk review per contributor. Superadmins can [trust a contributor and approve their backlog](#contributor-approval) from the queue.
 
 ---
 
@@ -42,6 +42,8 @@ Uses Spatie Laravel Permission 6 on `web` guard.
 
 ### Authorization boundaries
 
+Opening `/admin` takes admins and superadmins to `/admin/queue`. Guests and everyone without either role go straight to `/` from any admin page. The redirect skips the login dialog and leaves no admin destination for a later sign-in. Admin API calls retain their JSON access checks and two-factor challenges.
+
 - Admins **cannot** view or act on school team photos (`is_public = false`). School photos go through teacher approval via the **Facilitator Queue** — a parallel 3-panel UI with the same tagging components, scoped to the teacher's team. See `readme/docs/Teams.md` → Facilitator Queue.
 - Admins **can** re-edit tags on already-approved photos (re-triggers MetricsService via fingerprint delta).
 - Admins **can** delete any photo (including approved), but MetricsService reversal runs first.
@@ -72,7 +74,7 @@ any status ─── delete ──────→ soft deleted (deleted_at set)
 ADMIN_APPROVED+ ── edit tags ──→ ADMIN_APPROVED (stays, re-processed via delta)
 ```
 
-**Note:** Untrusted non-school users' photos stay at `UNVERIFIED (0)` after tagging (only `verification` is set to 0.1, `verified` is never changed). School students' photos are set to `VERIFIED (1)`. Both appear in the admin queue via `WHERE verified < ADMIN_APPROVED AND summary IS NOT NULL`.
+Tagged community photos can remain at `UNVERIFIED` until approval. School photos awaiting a teacher are private and stay out of the admin queue, even for trusted contributors.
 
 ### Prohibited
 
@@ -83,112 +85,99 @@ ADMIN_APPROVED+ ── edit tags ──→ ADMIN_APPROVED (stays, re-processed v
 
 | State | `verified` | `processed_at` | In metrics? |
 |-------|-----------|----------------|-------------|
-| Uploaded, no tags | 0 | null | No |
-| Tagged by untrusted user | 1 | null | No — awaiting admin |
+| Community upload | 0 | set by upload processing | Upload XP |
+| Tagged community photo awaiting review | 0 or 1 | set by metrics processing | Includes tag credit |
+| Private school submission | 1 | null | Deferred until teacher approval |
 | Admin approved | 2 | set by MetricsService | Yes |
-| Admin re-edited tags | 2 | updated (fingerprint delta) | Yes (corrected) |
-| Soft deleted | any | cleared by MetricsService | No (reversed) |
-
----
-
-## Current State
-
-**Status:** Complete — atomic approve/reject, 3-panel verification queue UI (filters | photo viewer | tag editor), tag editing, hard-delete with metrics reversal, user management, username moderation, school-manager toggle, and stats dashboard. The queue reuses the tagging components (`PhotoViewer`, `UnifiedTagSearch`, `ActiveTagsList`, `TagCard`) and the `admin.js` Pinia store. 51 admin tests passing across `AdminVerificationTest`, `AdminQueueTest`, `AdminResetTagsTest`, `AdminUsersTest`, `AdminTrustTest`, `AdminUsernameModerationTest`, and `AdminStatsTest`.
-
----
+| Admin re-edited tags | 2 | fingerprint checked | Yes, corrected by delta |
+| Soft deleted | any | cleared by MetricsService | No, reversed |
 
 ## v5 Admin Features
 
-### 1. Photo Review Queue
+### 1. Photo review queue
 
-#### Queue query
+At `/admin/queue`, use the toolbar to filter by country, state or region, photo ID, user ID and inclusive UTC dates. The queue uses `Photo::awaitingAdminReview()` ordered by creation time and ID. The photo ID opens the map in another tab. The contributor panel above the tag editor shows their full backlog across all filters.
 
-```php
-Photo::where('verified', '<', VerificationStatus::ADMIN_APPROVED)
-    ->where('is_public', true)           // ENFORCED: excludes school/private
-    ->whereNotNull('summary')            // only tagged photos
-    ->whereNull('deleted_at')            // excludes soft-deleted
-    ->orderBy('created_at', 'asc')       // oldest first
-```
+Select **Country** to load **State / region**, then **Apply** to start at the first matching photo. Location counts cover the full pending backlog for each location. **All states** also includes photos with missing or mismatched states. Changing country clears the draft state. An empty selection stays visible with zero pending, even after reload.
 
-**Hard rule:** The `is_public = true` filter is non-negotiable. School team photos are invisible to the admin queue regardless of verification status.
+**Review this user** applies the photo owner immediately while preserving the other applied filters. The toolbar’s User chip removes just that person. Both actions replace the draft User ID and leave other form edits untouched. Selecting the same user again keeps your place. **Clear all filters** resets the entire selection. The URL keeps all applied filters so reloading opens page one of the same selection. Save photo edits before reloading.
 
-#### Filtering
+After approval, saving and approving, resetting tags, deleting a photo or finishing a bulk review, the queue checks for remaining matches. When the contributor has none left in the current selection, the queue removes User and loads the oldest photo matching the other filters. A completed bulk review keeps its status and email controls until dismissed or the selection changes. If you open a user link or apply a User filter and the lookup succeeds with no matches, the queue clears all filters, updates the URL and loads the oldest pending photo overall. An empty global queue stays empty. Failed requests, invalid filters and running or paused bulk reviews keep the original selection.
 
-| Filter | Parameter | Query addition |
-|--------|-----------|----------------|
-| Country | `country_id` | `WHERE country_id = ?` |
-| State | `state_id` | `WHERE state_id = ?` |
-| City | `city_id` | `WHERE city_id = ?` |
-| User | `user_id` | `WHERE user_id = ?` |
+Press **?** or click **?** next to the zoom controls for the keyboard guide. Close it with **?**, **Esc** or **Close**. Review shortcuts pause inside the guide and while typing.
 
-No filtering by verification float values (0.1 etc.) — v5 uses enum values only. The queue shows all photos where `verified < ADMIN_APPROVED`.
+Press **M** or click **🧭** beside Fit to magnify the area under the pointer. The lens starts at 180 px and 2×. Scroll over the photo to change lens magnification (1.5–6×). Hold **Shift** while scrolling to change the lens size (100–320 px). Scroll up to increase or down to decrease. With the magnifier off, scrolling zooms the photo. The queue keeps these settings as you move between photos. Press **M** again to return to regular viewing.
 
-#### Skip (MVP — single admin)
+The toolbar shows **Approve photo** (A), **Delete photo** (D) and **Reset tags** (R) side by side. Delete and reset ask for confirmation. Editing changes **Approve photo** to **Save & approve** (E) and adds **Discard draft**. Use **J** or **←** for the previous photo, **K**, **S** or **→** for the next, and **/** to focus tag search.
 
-Frontend-only. Skipped photo IDs tracked in browser session state. Not persisted server-side.
+The toolbar opens filters on demand. The photo fits the remaining height alongside a separately scrolling tag list. The queue loads the tag catalogue, country counts and first page together. Tag search preserves the category and object type for matches with the same name. The editor limits new quantities to 100. Focusing an older, larger quantity and leaving it unchanged preserves the original value.
 
-**Declared limitation:** This works for 1–3 admins. If multiple admins work the queue simultaneously, they may review the same photo. The atomic `WHERE verified < ADMIN_APPROVED` on approve makes this safe (second admin gets `approved_count: 0`, not a double-process). For workload distribution across many admins, a server-side claim system would be needed — that's Phase 3.
+Approve, save, delete and reset include the selected photo’s `revision`. A changed revision keeps the draft for comparison and blocks submission. When the server returns 409 with `code: "photo_left_queue"`, the queue warns the reviewer and discards only that photo’s draft. A page change alone preserves drafts. Save or discard any remaining drafts for the contributor before bulk approval.
 
-#### Batch approve
+Reset removes the tags, reverses processed metrics and clears the summary, result string, XP, tag and brand counts. It returns the photo to the untagged queue.
 
-```
-POST /api/admin/photos/batch-approve
-{ photo_ids: [1, 2, 3, ...] }
-```
+### Pending review dashboard
 
-**Limits:** Max 200 photo_ids per request. Each fires `TagsVerifiedByAdmin`. Uses the same atomic `WHERE is_public = true AND verified < ADMIN_APPROVED` pattern as `TeamPhotosController::approve()`.
+Click the **pending** count in the queue toolbar to open the full-screen overview. **All pending** shows every eligible photo. **Current queue** applies the queue’s saved filters. The dashboard loads on demand and Refresh requests a new snapshot.
+
+Select an upload age, contributor or state to start reviewing the matching photos. Choose a country to explore its states or use the green review button for the whole selection. Dates are UTC upload dates. The contributor table groups people by their full backlog even within a filtered view. The ranked list shows up to ten contributors by matching photos. **Unknown country** opens photos without a resolvable country. Within a country, **Unknown state** opens photos with a missing, unresolved or mismatched state. Both options are also available in Filters.
+
+Missing upload dates and dates after today are counted separately. While a bulk approval runs you can browse the dashboard. Opening a review is disabled until the run finishes. If the last match disappears before you open a dashboard selection, the queue keeps your filters and offers **Back to dashboard**. Opening a User URL directly, including on reload, follows the empty lookup behaviour above.
+
+Escape or Close returns to the same photo and draft. Review shortcuts are suspended inside the dashboard. Starting a new selection replaces applied filters and asks before discarding unapplied filter edits. Photo drafts stay in memory.
+
+### Contributor approval
+
+1. Open the contributor panel and select **Review this user**. Apply any additional filters for inspection. Save or discard that contributor’s drafts.
+2. As a superadmin, open the panel again and select **Trust & approve all** or **Approve all**. Review the full count before confirming. Secondary filters and pagination never narrow this operation.
+3. Trust begins on the first successful approval and applies to future eligible community tags. Email verification, privacy and roles stay unchanged. A zero-approval run grants no trust and sends no email.
+4. Return to the contributor’s queue to see progress and email status. While a run is processing or its email is queued or sending, a visible tab checks every five seconds. Hiding the tab pauses checks. Processing continues on the server. On pause, the original superadmin can resume once authorized and the expected trust state matches. Any superadmin can end a paused review, skipping outstanding items. Earlier approvals and reviewer XP remain in place.
+
+All endpoints below require the superadmin middleware and the applicable two-factor proof. Paths are relative to `/api/admin/users/{user}/photo-approvals`.
+
+| Request | Effect |
+| --- | --- |
+| `POST /preview` | Send `photo_id` and `revision`. Saves a ten-minute snapshot scoped to reviewer and contributor. |
+| `POST /{run}/confirm` | Send `photo_id`. Returns 202 with persisted progress. Repeating the confirmation returns the existing run. |
+| `GET /{run}` | Read progress and mail status. |
+| `POST /{run}/resume` | Continue outstanding items in a paused run. |
+| `POST /{run}/finish` | End a paused review and finalize the actual count. |
+| `POST /{run}/retry-mail` | Retry a confirmed failure independently of photo processing. |
+
+Each transaction rechecks up to 100 photos under lock. Changed tags, ineligible records and already handled photos are skipped. New arrivals are outside the snapshot. The run and item tables retain outcomes, and `admin_action_logs` records who authorized each operation. Each approval adds one XP to the reviewer in the same transaction. The worker reconciles stale metrics, schedules achievement evaluation for affected contributors and marks changed tiles dirty. The existing scheduled global and team cluster rebuilds handle lower zooms and team views.
+
+### Operations and recovery
+
+- Apply the migrations before serving the new code. Drain older tagging and reward jobs before backfilling historical contribution claims, then restart workers with the new release. Existing balances are imported from Redis on the next eligible contribution. Keep Redis data intact during rollout.
+- Run an asynchronous default queue worker and the Laravel scheduler. Jobs have a 45-second timeout with three attempts. `photos:recover-approvals` runs every minute to expire previews and redispatch work stalled for over three minutes. Each recovery claims a fresh three-minute window before dispatch, so a backlog cannot trigger duplicate jobs every minute.
+- The mail worker checks the current address and suppression list. **Accepted** means the mail transport accepted the message. **Unknown** blocks automatic and manual retries. Check provider logs using the `approval_run` metadata before reconciling an uncertain outcome. Never rerun approvals to retry an email.
+- Community tagging and school teacher approval can earn one Littercoin progress credit per photo. Review, edits and retries cannot add a second credit. Bulk processing does not broadcast per-photo verification events.
 
 ### 2. Approve
 
 ```
-POST /api/admin/photos/{photo}/approve
+POST /api/admin/verify
 ```
 
-**Idempotency rule:** Atomic update with `WHERE verified < ADMIN_APPROVED AND is_public = true`. If the photo was already approved (by this admin, another admin, or a trust change), the WHERE matches zero rows and no event fires. Response returns `{ success: true, approved: false, reason: 'already_approved' }`.
-
-**Flow:**
-1. Precondition check: `summary` must not be null → 422 if null
-2. Atomic update: `verified = ADMIN_APPROVED` WHERE `verified < ADMIN_APPROVED AND is_public = true`
-3. If row updated: fire `TagsVerifiedByAdmin($photo->id, $photo->user_id, $photo->country_id, $photo->state_id, $photo->city_id, $photo->team_id)`
-4. `rewardXpToAdmin()` — only if row was updated (no XP for no-op)
-5. `logAdminAction()`
+The server locks the photo, checks its revision and uses the same eligibility scope as the list. An approved photo leaves the queue. A second request with a queue revision receives 409. A legacy request without a revision returns `{"success":true,"approved":false}` for an already approved photo. Only a new approval fires `TagsVerifiedByAdmin` and awards reviewer XP.
 
 **S3 policy: No deletion on approve.** Photos remain viewable after approval. The v4 behaviour of replacing filenames with `/assets/verified.jpg` is removed.
 
 ### 3. Edit Tags + Approve
 
 ```
-PATCH /api/admin/photos/{photo}/tags
-{ tags: [...v5 format...] }
+POST /api/admin/contentsupdatedelete
+{ photoId, revision, tags }
 ```
 
-**Transaction boundary:** Tag deletion + creation + summary regeneration wrapped in `DB::transaction()`.
+The client sends the complete list of observations in the [review tag format](API.md#post-apiadmincontentsupdatedelete--edit-tags--approve). `ReviewTagReplacement` validates the list before any deletion. Under a single transaction the server checks the saved revision, replaces the tags, regenerates summary and XP with `AddTagsToPhotoAction` and approves the photo. Failed approval rolls back the replacement.
 
-**Flow:**
-1. `DB::transaction()`:
-   a. Delete existing PhotoTags for this photo
-   b. Create new PhotoTags via `AddTagsToPhotoAction::run()` (resolves string keys → FK IDs)
-   c. `GeneratePhotoSummaryService` runs (summary + XP written)
-2. Set `verified = ADMIN_APPROVED`
-3. Fire `TagsVerifiedByAdmin` → MetricsService
-    - If `processed_at` was null: MetricsService does a "create" (first processing)
-    - If `processed_at` was set: MetricsService computes fingerprint delta (corrects metrics)
-4. `rewardXpToAdmin()`
-5. `logAdminAction()`
-
-**Post-conditions:**
-- `photo.summary` is not null
-- `photo.xp` matches summary calculation
-- PhotoTags reflect the new tag set
-- `verified == ADMIN_APPROVED`
-
-**Tag format:** Same as `TeamPhotosController::updateTags()` — accepts category/object as string keys, resolves to FK IDs via `Category::where('key', ...)` and `LitterObject::where('key', ...)`.
+A first approval fires `TagsVerifiedByAdmin`. Legacy edits to previously approved public photos reconcile existing metrics directly. The server records the action and awards reviewer XP after a successful save.
 
 ### 4. Delete Photo
 
 ```
-DELETE /api/admin/photos/{photo}
+POST /api/admin/destroy
 ```
 
 **Hard sequencing rule:** `MetricsService::deletePhoto()` runs BEFORE `$photo->delete()`. If metrics reversal fails, the delete is aborted (exception propagates).
@@ -223,7 +212,7 @@ Trust changes do NOT retroactively approve existing photos. If the admin wants t
 POST /api/admin/users/{user}/approve-all
 ```
 
-Same as batch-approve, filtered to `WHERE user_id = ? AND verified < ADMIN_APPROVED AND is_public = true AND summary IS NOT NULL`. Max 500 per call.
+In **Users**, **Approve photos only** approves up to 500 pending photos per click without changing trust or sending email. Above 500 pending photos, the button reads **Approve up to 500**. The queue uses the same eligibility rules for the full backlog and sends one summary email if any photos are approved.
 
 ---
 
@@ -269,11 +258,13 @@ All under `admin` middleware (checks `hasRole('admin')` or `hasRole('superadmin'
 
 | Method | Route | Action | Controller | Auth |
 |--------|-------|--------|------------|------|
+| GET | `/api/admin/review-overview` | Pending review dashboard | `AdminReviewOverviewController` | admin |
 | GET | `/api/admin/photos` | Paginated queue with filters | `AdminQueueController` | admin |
 | POST | `/api/admin/verify` | Approve photo | `AdminController@verify` | admin |
 | POST | `/api/admin/destroy` | Delete photo | `AdminController@destroy` | admin |
 | POST | `/api/admin/contentsupdatedelete` | Edit tags + approve | `AdminController@updateDelete` | admin |
 | GET | `/api/admin/get-countries-with-photos` | Countries with pending counts | `AdminController@getCountriesWithPhotos` | admin |
+| GET | `/api/admin/get-states-with-photos` | States with pending counts for a country | `AdminController@getStatesWithPhotos` | admin |
 
 ### Phase 3 routes (IMPLEMENTED)
 
@@ -295,7 +286,7 @@ All under `admin` middleware (checks `hasRole('admin')` or `hasRole('superadmin'
 | 404 | Photo or user not found |
 | 422 | Validation error (null summary on approve, invalid tag payload, batch over 200) |
 
-No 409 Conflict — idempotent approve returns success with `approved: false` instead.
+A stale revision, expired preview or conflicting run can return HTTP 409. Refresh the queue before confirming again.
 
 ---
 

@@ -12,6 +12,8 @@ class TagsVerifiedByAdmin implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
+    // Ordinary admin approval never earns contribution credit, including historical backlogs.
+    public bool $rewardEligible = false;
     public int $photo_id;
     public int $user_id;
     public int $country_id;
@@ -32,8 +34,10 @@ class TagsVerifiedByAdmin implements ShouldBroadcast
         int $country_id,
         ?int $state_id,
         ?int $city_id = null,
-        ?int $team_id = null
+        ?int $team_id = null,
+        bool $rewardEligible = false
     ) {
+        $this->rewardEligible = $rewardEligible;
         $this->photo_id = $photo_id;
         $this->user_id = $user_id;
         $this->country_id = $country_id;

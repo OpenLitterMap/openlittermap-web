@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Photo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ParticipantPhotoController extends Controller
 {
@@ -44,26 +45,16 @@ class ParticipantPhotoController extends Controller
     {
         $participant = $request->attributes->get('participant');
 
-        // Must be own photo
-        if ((int) $photo->participant_id !== (int) $participant->id) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Not your photo.',
-            ], 403);
-        }
+        $deleted = DB::transaction(function () use ($photo, $participant) {
+            $locked = Photo::lockForUpdate()->findOrFail($photo->id);
+            abort_unless((int) $locked->participant_id === (int) $participant->id, 403, 'Not your photo.');
+            abort_if($locked->team_approved_at !== null, 422, 'Cannot delete approved photos.');
 
-        // Cannot delete after teacher approval
-        if ($photo->team_approved_at !== null) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Cannot delete approved photos.',
-            ], 422);
-        }
+            $locked->forceDelete();
 
-        // Delete S3 files and hard-delete the photo
-        // No metrics reversal needed — school photos not processed until approval
-        $deletePhotoAction->run($photo);
-        $photo->forceDelete();
+            return $locked;
+        });
+        $deletePhotoAction->run($deleted);
 
         return response()->json([
             'success' => true,

@@ -39,22 +39,28 @@ final class MetricsService
                 return;
             }
 
-            $metrics = $this->extractMetricsFromPhoto($photo);
-            $fingerprint = $this->computeFingerprint($metrics['tags']);
-
-            // FIX #1: Check both fingerprint AND XP to detect changes
-            if ($photo->processed_fp === $fingerprint &&
-                (int)$photo->processed_xp === (int)$metrics['xp']) {
-                return; // Nothing changed
-            }
-
-            // Route to appropriate handler within the transaction
-            if ($photo->processed_at !== null) {
-                $this->doUpdate($photo, $metrics, $fingerprint);
-            } else {
-                $this->doCreate($photo, $metrics, $fingerprint);
-            }
+            $this->processLockedPhoto($photo);
         });
+    }
+
+    /** Caller holds the photo row lock inside a transaction. Returns true only for changed metrics. */
+    public function processLockedPhoto(Photo $photo): bool
+    {
+        $metrics = $this->extractMetricsFromPhoto($photo);
+        $fingerprint = $this->computeFingerprint($metrics['tags']);
+
+        if ($photo->processed_at !== null && $photo->processed_fp === $fingerprint &&
+            (int) $photo->processed_xp === (int) $metrics['xp']) {
+            return false;
+        }
+
+        if ($photo->processed_at !== null) {
+            $this->doUpdate($photo, $metrics, $fingerprint);
+        } else {
+            $this->doCreate($photo, $metrics, $fingerprint);
+        }
+
+        return true;
     }
 
     /**
@@ -118,9 +124,8 @@ final class MetricsService
     /**
      * Record upload-time metrics (XP + 1 upload) so the user appears
      * on time-filtered leaderboards immediately, before tagging.
-     * When MetricsService::processPhoto() runs later at tag time,
-     * it will upsert over these rows with the full XP (which already
-     * includes the upload base via XpCalculator).
+     * At tag time, processPhoto() adds the upload bonus to the photo's
+     * tag XP and applies only the difference from the recorded total.
      */
     public function recordUploadMetrics(Photo $photo, int $uploadXp): void
     {

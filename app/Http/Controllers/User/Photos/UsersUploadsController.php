@@ -58,6 +58,7 @@ class UsersUploadsController extends Controller
                 'team_id' => $photo->team_id,
                 'team' => $photo->team,
                 'is_public' => (bool) $photo->is_public,
+                'team_approved_at' => $photo->team_approved_at,
                 'school_team' => $photo->team && $photo->team->isSchool(),
                 'created_at' => $photo->created_at,
 
@@ -310,7 +311,7 @@ class UsersUploadsController extends Controller
 
         $newTags = [];
 
-        foreach ($photo->photoTags as $photoTag) {
+        foreach ($photo->photoTags->sortBy('id') as $photoTag) {
             $hasObject = $photoTag->category && $photoTag->object;
 
             $tag = [
@@ -318,7 +319,7 @@ class UsersUploadsController extends Controller
                 'category_litter_object_id' => $hasObject ? $photoTag->category_litter_object_id : null,
                 'litter_object_type_id' => $photoTag->litter_object_type_id,
                 'quantity' => $photoTag->quantity,
-                'picked_up' => (bool) ($photoTag->picked_up ?? $photo->picked_up),
+                'picked_up' => $photoTag->picked_up === null ? null : (bool) $photoTag->picked_up,
             ];
 
             // Add category + object only when both resolve (skip orphaned CLO references)
@@ -343,7 +344,7 @@ class UsersUploadsController extends Controller
 
             // Add extra tags
             $extraTags = [];
-            foreach ($photoTag->extraTags as $extra) {
+            foreach ($photoTag->extraTags->sortBy('id') as $extra) {
                 $extraTag = [
                     'type' => $extra->tag_type,
                     'quantity' => $extra->quantity,

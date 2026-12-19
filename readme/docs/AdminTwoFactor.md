@@ -119,8 +119,8 @@ Any new handler that returns admin data must sit behind `IsAdmin`.
 ## Frontend
 
 - `bootstrap.js` watches for `two_factor_required` and `two_factor_setup_required`, clears the admin store and opens the prompt (`Modal/Auth/TwoFactor.vue`).
-- After a correct code the page reloads. A write that was refused is repeated by the admin, not retried automatically.
-- The `/admin/*` route guard checks the role, so non-admins are redirected.
+- After a successful required challenge the review queue reloads the current page of photos and location options while retaining filters and drafts. Other admin pages reload in full. The reviewer must submit a refused action again.
+- Guests and non-admins opening `/admin` or an admin page go straight to `/` without a login prompt. Admins and superadmins can load the queue before completing the required challenge. The API checks their proof before returning protected data.
 
 ---
 

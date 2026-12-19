@@ -224,6 +224,10 @@ const routes = [
         redirect: '/profile?tab=settings',
     },
     {
+        path: '/admin',
+        redirect: { name: 'AdminQueue' },
+    },
+    {
         path: '/admin/redis/:userId?',
         name: 'AdminRedis',
         component: () => import('../views/Admin/Redis.vue'),

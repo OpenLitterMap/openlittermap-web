@@ -148,7 +148,7 @@
                     </div>
 
                     <!-- Untagged: show tag prompt -->
-                    <div v-else class="p-2 bg-yellow-50 rounded text-center">
+                    <div v-else-if="!photo.team_approved_at" class="p-2 bg-yellow-50 rounded text-center">
                         <router-link
                             :to="{ path: '/tag', query: { photo: photo.id } }"
                             class="text-sm text-yellow-700 hover:text-yellow-900 font-medium"
@@ -375,7 +375,10 @@ const getTagsList = (photo) => {
 };
 
 const openTags = (photo) => {
-    // Navigate to /tag?photo=<id> for editing
+    if (photo.team_approved_at) {
+        selectedPhoto.value = photo;
+        return;
+    }
     router.push({ path: '/tag', query: { photo: photo.id } });
 };
 

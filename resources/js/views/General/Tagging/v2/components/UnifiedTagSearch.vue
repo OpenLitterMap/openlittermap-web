@@ -126,6 +126,7 @@ import { CheckIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps({
     modelValue: String,
+    autofocus: { type: Boolean, default: true },
     tags: {
         type: Array,
         default: () => [],
@@ -169,6 +170,7 @@ const formatKey = (key) => {
 };
 
 onMounted(() => {
+    if (!props.autofocus) return;
     nextTick(() => {
         document.getElementById(instanceId)?.focus();
     });
@@ -239,7 +241,7 @@ const groupedTags = computed(() => {
         groups[type].tags.push(tag);
     }
 
-    const order = ['object', 'category', 'material', 'brand', 'customTag'];
+    const order = ['object', 'type', 'category', 'material', 'brand', 'customTag'];
     return order
         .map((t) => {
             if (!groups[t]) return null;

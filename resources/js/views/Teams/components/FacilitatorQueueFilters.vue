@@ -22,7 +22,7 @@
 
         <!-- Date range -->
         <div>
-            <label class="text-xs text-gray-300 block mb-1.5">Date From</label>
+            <label class="text-xs text-gray-300 block mb-1.5">Date From (UTC)</label>
             <input
                 type="date"
                 :value="dateFrom"
@@ -32,7 +32,7 @@
         </div>
 
         <div>
-            <label class="text-xs text-gray-300 block mb-1.5">Date To</label>
+            <label class="text-xs text-gray-300 block mb-1.5">Date To (UTC)</label>
             <input
                 type="date"
                 :value="dateTo"

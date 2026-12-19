@@ -46,19 +46,14 @@ School teams enforce a private-by-default pipeline. Photos are invisible to the 
 ## Authorization
 
 ### Facilitator Queue access control
-```php
-// TeamPhotosController authorization pattern:
-// Team leader OR user with 'manage school team' permission
-if (! $team->isLeader($user->id) && ! $user->can('manage school team')) {
-    return response()->json(['success' => false, 'message' => 'unauthorized'], 403);
-}
-```
+
+Use `$team->canManageSchool($user)` for photo review and participant management. It checks the school type and accepts the leader or a member of that school with `manage school team`.
 
 ### Roles involved
 | Role | How assigned | Facilitator access |
 |------|-------------|-------------------|
 | Team leader | `team.leader = user_id` | Yes — `$team->isLeader($userId)` |
-| `school_manager` | `php artisan school:assign-manager {email}` or admin toggle | Yes — has `manage school team` permission |
+| `school_manager` | `php artisan school:assign-manager {email}` or admin toggle | Only for schools they belong to |
 
 **Critical:** School managers are NOT admins. They cannot access `/api/admin/*` endpoints. The admin queue and facilitator queue are completely separate systems with no overlap.
 
@@ -66,7 +61,7 @@ if (! $team->isLeader($user->id) && ! $user->can('manage school team')) {
 
 1. **School photos start private.** `PhotoObserver::creating()` sets `is_public = false` when `team.isSchool()`. This is non-negotiable and cannot be overridden by the user. Community team photos respect the uploading user's `public_photos` default (`users.public_photos`, boolean, default `true`).
 2. **All public queries use `Photo::public()` or `where('is_public', true)`.** Missing this leaks school data to maps, clusters, exports, and points API.
-3. **School teams must NOT be `is_trusted`.** Trust bypasses the teacher approval step entirely. School teams default to `is_trusted = false`.
+3. **School review takes precedence over trust.** Pending school photos stay private regardless of the contributor’s trust setting.
 4. **Teacher approval is atomic and idempotent.** The `WHERE is_public = false` clause prevents double-processing of already-approved photos.
 5. **Safeguarding uses deterministic numbering.** Student names are masked based on `team_user.id` (creation order), not photo data or pagination.
 6. **SchoolDataApproved broadcasts on a private channel** (`team.{id}`). School team names (e.g., "St. X 1st Years 2026") must never appear on public channels.
@@ -99,34 +94,7 @@ public function creating(Photo $photo): void
 
 ### Teacher approval flow
 
-```php
-// TeamPhotosController::approve()
-DB::transaction(function () {
-    // Atomic update — WHERE is_public = false prevents double-processing
-    Photo::whereIn('id', $approvedIds)
-        ->where('is_public', false)
-        ->update([
-            'is_public' => true,
-            'verified' => VerificationStatus::ADMIN_APPROVED->value,
-            'team_approved_at' => now(),
-            'team_approved_by' => $user->id,
-        ]);
-
-    // Fire metrics for each newly-approved photo
-    foreach ($affectedPhotos as $photo) {
-        event(new TagsVerifiedByAdmin(
-            photo_id: $photo->id,
-            user_id: $photo->user_id,
-            country_id: $photo->country_id,
-            state_id: $photo->state_id,
-            city_id: $photo->city_id,
-            team_id: $photo->team_id
-        ));
-    }
-
-    event(new SchoolDataApproved($team, $teacher, $count));
-});
-```
+`TeamPhotosController::approve()` passes private photos with a saved summary to `ApprovePhotosAction`. It locks eligible rows and checks any supplied revision. Only newly published photos generate reward-eligible `TagsVerifiedByAdmin` events. `SchoolDataApproved` carries the number of new approvals. The metrics listener skips school photos revoked before processing.
 
 ### Photo scopes for team queries
 
@@ -179,29 +147,9 @@ INDEX photos_team_public_idx ON photos(team_id, is_public)
 INDEX photos_public_verified_idx ON photos(is_public, verified)
 ```
 
-### Teacher delete flow
+### Teacher delete and revoke
 
-```php
-// TeamPhotosController::destroy()
-// DELETE /api/teams/photos/{photo}?team_id=X
-// 1. Check authorization (leader or 'manage school team')
-// 2. If processed: MetricsService::deletePhoto() → reverse metrics
-// 3. DeletePhotoAction → S3 cleanup
-// 4. $photo->delete() → soft-delete
-// 5. Decrement photo owner's XP
-```
-
-### Teacher revoke flow
-
-```php
-// TeamPhotosController::revoke()
-// POST /api/teams/photos/revoke { team_id, photo_ids? | revoke_all? }
-// 1. Check authorization (leader or 'manage school team')
-// 2. Query: is_public = true AND team_approved_at IS NOT NULL
-// 3. For each processed photo: MetricsService::deletePhoto()
-// 4. Atomic update: is_public=false, verified=VERIFIED, clear approval timestamps
-// Idempotent: already-private photos filtered by WHERE clause
-```
+Check the supplied revision under a photo lock before reversing metrics or deleting a photo. Return HTTP 409 on a mismatch. Deletion permanently removes the row and then cleans up files. Revocation clears approval and returns the photo to private review. Repeated revocations leave it private.
 
 ### Safeguarding on global map (PointsController)
 
@@ -218,19 +166,7 @@ if ($photo->team_id && $photo->team && $photo->team->hasSafeguarding()) {
 
 ### Facilitator Queue — CLO-based tag editing
 
-```php
-// TeamPhotosController::updateTags()
-// PATCH /api/teams/photos/{photo}/tags
-// Accepts CLO payload: { tags: [{ category_litter_object_id, litter_object_type_id?, quantity, picked_up?, materials?, brands?, custom_tags? }] }
-DB::transaction(function () use ($request, $photo, $user) {
-    $photo->photoTags()->each(function ($tag) {
-        $tag->extraTags()->delete();
-        $tag->delete();
-    });
-    $photo->update(['summary' => null, 'xp' => 0, 'verified' => VerificationStatus::UNVERIFIED->value]);
-    app(AddTagsToPhotoAction::class)->run($user->id, $photo->id, $request->tags);
-});
-```
+Use `PATCH /api/teams/photos/{photo}/tags` for teacher corrections. Send the revision with the full set of observations. Check it before replacement and use the photo owner for credit. Owner requests to replace or clear approved tags return HTTP 403. Owners can edit again after revocation.
 
 ### Facilitator Queue — new_tags response format
 
@@ -247,7 +183,7 @@ DB::transaction(function () use ($request, $photo, $user) {
 // GET /api/teams/photos/member-stats?team_id=X
 // Returns per-student: total_photos, pending, approved, litter_count, last_active
 // Applies safeguarding pseudonyms via MasksStudentIdentity trait
-// Leader or 'manage school team' permission required
+// Team members can view stats. School teams use pseudonyms and participant slot numbers.
 ```
 
 ### Keyboard shortcuts (FacilitatorQueue.vue)
@@ -277,7 +213,7 @@ DB::transaction(function () use ($request, $photo, $user) {
 ## Common Mistakes
 
 - **Querying photos without `Photo::public()` scope on public-facing endpoints.** This leaks school team photos.
-- **Setting `is_trusted = true` on school teams.** Trusted teams bypass teacher approval. School teams must always be `is_trusted = false`.
+- **Using personal trust to approve school photos.** Require school review before publication.
 - **Broadcasting school data on public channels.** `SchoolDataApproved` must use private channel `team.{id}`.
 - **Using non-deterministic ordering for safeguarding masks.** Masks must be based on `team_user.id` (join order), not photo data.
 - **Forgetting `PhotoObserver` when creating photos in tests.** The observer auto-fires on `Photo::create()`. If testing non-school behavior, ensure `team_id` is null or team is community type.

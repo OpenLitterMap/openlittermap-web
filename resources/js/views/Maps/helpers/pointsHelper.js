@@ -1,3 +1,4 @@
+import { mapCoordinates } from './mapCoordinates.js';
 import { CLUSTER_ZOOM_THRESHOLD } from './constants.js';
 import { addGlifyPoints, removeGlifyPoints, clearGlifyReferences } from './glifyHelpers.js';
 import { popupHelper } from './popup.js';
@@ -411,11 +412,13 @@ export const pointsHelper = {
             if (!response.ok || signal?.aborted) return;
 
             const photo = await response.json();
-            if (!photo.lat || !photo.lon) return;
+            const coords = mapCoordinates(photo);
+            if (!coords || Number(photo.id) !== photoId || signal?.aborted) return;
+            const { lat, lon } = coords;
 
             const feature = {
                 type: 'Feature',
-                geometry: { type: 'Point', coordinates: [photo.lon, photo.lat] },
+                geometry: { type: 'Point', coordinates: [lon, lat] },
                 properties: photo,
             };
 
@@ -423,7 +426,7 @@ export const pointsHelper = {
                 if (!signal?.aborted) {
                     popupHelper.renderLeafletPopup(
                         feature,
-                        [photo.lat, photo.lon],
+                        [lat, lon],
                         t,
                         mapInstance
                     );
