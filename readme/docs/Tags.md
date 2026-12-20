@@ -437,7 +437,9 @@ The `/tag?photo=<id>` URL loads a specific photo for editing. If it already has 
 
 Both tag endpoints lock the photo and check school approval before writing. Owners can edit pending photos. Once approved, uploads open in a read-only view and owner tag writes return HTTP 403. School reviewers can correct tags through the team photo endpoint.
 
-`PhotoTagsController::update()` replaces the observations, summary and XP in one transaction. The tagging action checks the previous summary to distinguish a new submission from an edit. Only clearing all tags sets the summary to null. A failed replacement leaves the original tags intact.
+`PhotoTagsController::update()` replaces the observations, summary and XP in one transaction. The tagging action checks the previous summary to distinguish a new submission from an edit. A failed replacement leaves the original tags intact.
+
+Owner clears and admin resets share `Photo::resetTagSummary()`. It clears the summary, tag XP, tag and brand counts, result string and both verification fields (`verified` and `verification`). An owner clear preserves existing upload credit. An admin reset reverses all processed credit, including the upload.
 
 **Metrics delta handling:** when `TagsVerifiedByAdmin` fires, `ProcessPhotoMetrics → MetricsService::processLockedPhoto()` detects the photo was previously processed (has `processed_at`) and calls `doUpdate()`, which diffs old `processed_tags` against the new summary and applies positive/negative adjustments to all MySQL + Redis metrics.
 

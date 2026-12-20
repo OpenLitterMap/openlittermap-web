@@ -171,6 +171,19 @@ class Photo extends Model
         return $this;
     }
 
+    public function resetTagSummary(): void
+    {
+        $this->update([
+            'summary' => null,
+            'xp' => 0,
+            'total_tags' => 0,
+            'total_brands' => 0,
+            'result_string' => '',
+            'verified' => VerificationStatus::UNVERIFIED,
+            'verification' => 0,
+        ]);
+    }
+
     public function calculateTotalTags(): int
     {
         $baseTags = $this->photoTags()->sum('quantity');

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Map\Clusters;
 
+use App\Enums\VerificationStatus;
+use App\Models\Photo;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -238,6 +240,22 @@ class ClusteringTest extends TestCase
 
         $this->assertEquals($expectedCellX, $rawPhoto->cell_x);
         $this->assertEquals($expectedCellY, $rawPhoto->cell_y);
+    }
+
+    public function test_moving_an_approved_photo_marks_both_tiles_dirty(): void
+    {
+        $photo = Photo::factory()->create([
+            'verified' => VerificationStatus::ADMIN_APPROVED,
+            'lat' => 51.5, 'lon' => -0.1,
+        ]);
+        $oldTile = $photo->tile_key;
+        DB::table('dirty_tiles')->where('tile_key', $oldTile)->delete();
+
+        $photo->update(['lat' => 52.5]);
+
+        $this->assertNotEquals($oldTile, $photo->tile_key);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $oldTile]);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
     }
 
     /** @test */

@@ -12,6 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ReviewTagReplacement;
 use App\Models\Photo;
 use App\Models\Teams\Team;
+use App\Services\Clustering\ClusteringService;
 use App\Services\Metrics\MetricsService;
 use App\Services\Tags\ReviewTags;
 use Carbon\CarbonImmutable;
@@ -480,7 +481,7 @@ class TeamPhotosController extends Controller
      * IDEMPOTENT: WHERE clause filters out already-private photos.
      * Reverses metrics for any processed photos before un-publishing.
      */
-    public function revoke(Request $request, MetricsService $metrics): JsonResponse
+    public function revoke(Request $request, MetricsService $metrics, ClusteringService $clustering): JsonResponse
     {
         $request->validate([
             'photo_ids' => 'required_without:revoke_all|array',
@@ -501,7 +502,7 @@ class TeamPhotosController extends Controller
             $query->whereIn('id', $request->photo_ids);
         }
 
-        $revokedCount = DB::transaction(function () use ($query, $request, $metrics) {
+        $revokedCount = DB::transaction(function () use ($query, $request, $metrics, $clustering) {
             $photos = $query->orderBy('id')->lockForUpdate()->get();
             foreach ($photos as $photo) {
                 ReviewTags::checkRevision($request, $photo);
@@ -510,12 +511,17 @@ class TeamPhotosController extends Controller
                 }
             }
 
-            return Photo::whereKey($photos->modelKeys())->update([
+            $count = Photo::whereKey($photos->modelKeys())->update([
                 'is_public' => false,
                 'verified' => VerificationStatus::VERIFIED->value,
                 'team_approved_at' => null,
                 'team_approved_by' => null,
             ]);
+
+            // Bulk updates bypass PhotoObserver.
+            $clustering->markTilesDirty($photos->pluck('tile_key')->whereNotNull()->all());
+
+            return $count;
         });
 
         if ($revokedCount) {

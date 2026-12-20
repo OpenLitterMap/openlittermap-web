@@ -141,6 +141,7 @@ TeamPhotosController::revoke()
 │   ├── verified = VERIFIED (1)
 │   ├── team_approved_at = null
 │   └── team_approved_by = null
+├── Mark affected map tiles dirty for the next incremental refresh
 └── Return revoked_count
 ```
 

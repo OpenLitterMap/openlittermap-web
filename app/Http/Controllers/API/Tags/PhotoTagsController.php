@@ -68,14 +68,7 @@ class PhotoTagsController extends Controller
             });
 
             if (empty($validatedData['tags'])) {
-                $photo->update([
-                    'summary' => null,
-                    'xp' => 0,
-                    'total_tags' => 0,
-                    'total_brands' => 0,
-                    'result_string' => '',
-                    'verified' => 0,
-                ]);
+                $photo->resetTagSummary();
 
                 // Keep the upload credit without starting metrics for a pending school photo.
                 if ($photo->processed_at !== null) {

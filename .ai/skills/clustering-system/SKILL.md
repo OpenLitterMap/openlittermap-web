@@ -47,8 +47,8 @@ clustering:update --explain        # Show query execution plan (combine with --a
 clustering:update                  # Shows choice() menu: all, populate, both, team, all-teams, stats
 
 # Incremental (scheduled every 5 minutes)
-clustering:process-dirty           # Process dirty tiles + teams
-clustering:process-dirty --limit=100 --team-limit=20
+clustering:process-dirty           # Process dirty tiles
+clustering:process-dirty --limit=100
 
 # Diagnostic
 clustering:check-migration         # Verify columns, indexes, PK, data integrity
@@ -59,7 +59,7 @@ clustering:check-migration         # Verify columns, indexes, PK, data integrity
 ## Invariants
 
 1. **Global clustering uses `verified >= 2`.** ADMIN_APPROVED and above. Team clustering uses `verified >= 1` (tagged, so school students see their uploads on the team map before teacher approval).
-2. **PhotoObserver uses two thresholds.** Global tile dirty: `>= ADMIN_APPROVED`. Team dirty: `>= VERIFIED`.
+2. **Track approval before and after each change.** Mark the previous tile when an approved photo moves or loses approval. Mark the current tile when approved. Bulk approvals and school revocations call `markTilesDirty()` directly.
 3. **ClusteringService uses raw SQL, not Eloquent.** All clustering queries use `DB::statement()` with `INSERT...SELECT`. The Cluster model exists but is not used by the pipeline.
 4. **Team clusters are in the same table as global clusters.** `team_id = 0` for global, `team_id = N` for team-specific. All global queries MUST filter `WHERE team_id = 0`.
 5. **`tile_key` must be populated before per-tile clustering works.** Always run `--populate` before `--all`.
@@ -69,11 +69,9 @@ clustering:check-migration         # Verify columns, indexes, PK, data integrity
 
 ```
 Photo saved/deleted
-  → PhotoObserver marks tile dirty (if verified >= ADMIN_APPROVED)
-  → PhotoObserver marks team dirty (if verified >= VERIFIED and has team_id)
+  → PhotoObserver marks affected tiles dirty for photos approved before or after a change
     → clustering:process-dirty (scheduler, every 5 min)
       → ClusteringService::clusterTile()    — one tile across zooms 8-16
-      → ClusteringService::clusterTeam()    — one team across zooms 0-16
 
 Nightly full rebuild:
   → clustering:update --all --all-teams

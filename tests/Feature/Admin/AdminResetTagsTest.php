@@ -54,6 +54,7 @@ class AdminResetTagsTest extends TestCase
             'state_id' => $this->state->id,
             'is_public' => true,
             'verified' => VerificationStatus::VERIFIED->value,
+            'verification' => 0.1,
             'total_tags' => 3,
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 3]]),
             'xp' => 3,
@@ -85,10 +86,8 @@ class AdminResetTagsTest extends TestCase
         $photo->refresh();
 
         // Photo state reset
-        $verifiedValue = $photo->verified instanceof VerificationStatus
-            ? $photo->verified->value
-            : (int) $photo->verified;
-        $this->assertEquals(VerificationStatus::UNVERIFIED->value, $verifiedValue);
+        $this->assertSame(VerificationStatus::UNVERIFIED, $photo->verified);
+        $this->assertEquals(0, $photo->verification);
         $this->assertNull($photo->summary);
         $this->assertEquals(0, $photo->xp);
         $this->assertEquals(0, $photo->total_tags);
@@ -104,6 +103,7 @@ class AdminResetTagsTest extends TestCase
         $photo = $this->createTaggedPhoto();
 
         // Simulate that MetricsService has processed this photo
+        $this->regularUser->update(['xp' => 8]);
         $photo->update([
             'processed_at' => now(),
             'processed_fp' => 'abc123',
@@ -113,7 +113,7 @@ class AdminResetTagsTest extends TestCase
                 'brands' => [],
                 'custom_tags' => [],
             ]),
-            'processed_xp' => 3,
+            'processed_xp' => 8,
         ]);
 
         $response = $this->actingAsAdmin($this->admin)
@@ -128,6 +128,7 @@ class AdminResetTagsTest extends TestCase
         $this->assertNull($photo->processed_fp);
         $this->assertNull($photo->processed_tags);
         $this->assertNull($photo->processed_xp);
+        $this->assertEquals(0, $this->regularUser->fresh()->xp);
     }
 
     public function test_reset_skips_already_admin_approved_photo(): void

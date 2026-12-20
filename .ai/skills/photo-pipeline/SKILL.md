@@ -132,7 +132,7 @@ BagsLitter => 10 // Special objects: 'bags_litter'
 `PhotoTagsController::update()` handles `PUT /api/v3/tags` for replacing all tags on an already-tagged photo. The entire operation is wrapped in `DB::transaction()`:
 
 1. Lock the owned photo and reject approved school photos before deleting any tags or extras.
-2. Clear the summary, XP and verification only for an empty replacement. Otherwise keep the old summary until the action checks whether the photo was untagged.
+2. For an empty replacement, call `Photo::resetTagSummary()` to clear the summary, counts, result string, tag XP and both verification fields. Admin resets use the same method but reverse all processed credit. Otherwise keep the old summary until the action checks whether the photo was untagged.
 3. Rebuild tags, summary and XP for non-empty replacements. Pending school photos wait for approval.
 4. For community photos, `MetricsService::processLockedPhoto()` detects prior processing (has `processed_at`), calls `doUpdate()` which calculates deltas between old `processed_tags` and new summary, applies adjustments to all metrics
 5. Set `onboarding_completed_at` on the first non-empty submission. The mobile auto-upload flow tags via PUT. Both POST and PUT advance Littercoin progress when tagging an untagged community photo. Replacing existing tags leaves progress unchanged.

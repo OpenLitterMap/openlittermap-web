@@ -36,11 +36,7 @@ class AdminResetTagsController extends Controller
                 $this->metricsService->deletePhoto($photo);
             }
             PhotoTag::where('photo_id', $photo->id)->delete();
-            $photo->update([
-                'verified' => VerificationStatus::UNVERIFIED->value,
-                'summary' => null, 'xp' => 0, 'total_tags' => 0,
-                'total_brands' => 0, 'result_string' => '',
-            ]);
+            $photo->resetTagSummary();
             logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 
             return true;

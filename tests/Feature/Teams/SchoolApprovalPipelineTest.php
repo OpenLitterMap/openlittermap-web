@@ -18,6 +18,7 @@ use App\Models\Teams\TeamType;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -414,7 +415,10 @@ class SchoolApprovalPipelineTest extends TestCase
         $body = ['team_id' => $this->schoolTeam->id, 'photo_ids' => [$photo->id]];
         $this->actingAs($this->teacher)->postJson('/api/teams/photos/approve', $body)
             ->assertOk()->assertJsonPath('approved_count', 1);
+        $tile = $photo->refresh()->tile_key;
+        DB::table('dirty_tiles')->where('tile_key', $tile)->delete();
         $this->postJson('/api/teams/photos/revoke', $body)->assertOk()->assertJsonPath('revoked_count', 1);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tile]);
 
         $event = Event::dispatched(TagsVerifiedByAdmin::class)->sole()[0];
         app(ProcessPhotoMetrics::class)->handle($event);

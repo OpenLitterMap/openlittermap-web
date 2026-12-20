@@ -217,6 +217,11 @@ class EdgeCaseLifecycleTest extends TestCase
         $this->assertMetricsRow($user->id, 1, 8, 2, 3);
         $this->assertRedisLeaderboardXp($user->id, 8);
 
+        // Simulate the map worker having processed the approval already.
+        $tile = Photo::findOrFail($photoId)->tile_key;
+        $this->assertNotNull($tile);
+        DB::table('dirty_tiles')->where('tile_key', $tile)->delete();
+
         // Clear all tags
         $response = $this->actingAs($user)
             ->putJson('/api/v3/tags', [
@@ -228,6 +233,11 @@ class EdgeCaseLifecycleTest extends TestCase
 
         // Photo is now untagged
         $photo = Photo::find($photoId);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tile]);
+        $this->assertSame(VerificationStatus::UNVERIFIED, $photo->verified);
+        $this->assertEquals(0, $photo->verification);
+        $this->assertSame(0, $photo->total_brands);
+        $this->assertSame('', $photo->result_string);
         $this->assertNull($photo->summary, 'Summary cleared');
         $this->assertEquals(0, $photo->xp, 'XP reset to 0');
         $this->assertEquals(0, $photo->total_tags, 'Total tags reset to 0');
