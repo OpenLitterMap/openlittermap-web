@@ -24,12 +24,12 @@ class RewardLittercoin implements ShouldQueueAfterCommit
 
         $key = RedisKeys::stats(RedisKeys::user($event->user_id));
         $progress = Redis::hincrby($key, 'littercoin_progress', 1);
-        if ($progress % 100 !== 0) {
+        if ($progress < 100) {
             return;
         }
 
         try {
-            $coin = Littercoin::firstOrCreate([
+            Littercoin::create([
                 'user_id' => $event->user_id,
                 'photo_id' => $event->photo_id,
             ]);
@@ -41,8 +41,6 @@ class RewardLittercoin implements ShouldQueueAfterCommit
 
         // Subtract the completed hundred so concurrent contributions carry over.
         Redis::hincrby($key, 'littercoin_progress', -100);
-        if ($coin->wasRecentlyCreated) {
-            event(new LittercoinMined($event->user_id, '100-images-verified'));
-        }
+        event(new LittercoinMined($event->user_id, '100-images-verified'));
     }
 }

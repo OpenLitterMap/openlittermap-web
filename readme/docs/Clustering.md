@@ -213,7 +213,7 @@ Key differences from global clustering:
 
 | Event | Condition | Action |
 |-------|-----------|--------|
-| `saving` | Approved with changed coordinates, or newly approved without a tile key | Compute and set `tile_key` |
+| `saving` | Approved with changed coordinates, or newly approved | Compute and set `tile_key` |
 | `saved` | Coordinates, approval, tile or visibility changed | Mark the previous tile if previously approved and the current tile if still or newly approved |
 | `deleting` | `verified >= ADMIN_APPROVED` + has tile_key | Mark tile dirty |
 

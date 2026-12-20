@@ -38,7 +38,7 @@ class PhotoObserver
             return;
         }
 
-        if ($photo->isDirty(['lat', 'lon']) || ($photo->isDirty('verified') && $photo->tile_key === null)) {
+        if ($photo->isDirty(['lat', 'lon', 'verified'])) {
             $photo->tile_key = $this->clustering->computeTileKey($photo->lat, $photo->lon);
         }
     }

@@ -34,6 +34,11 @@ class ProcessPhotoMetrics implements ShouldQueue
                 return null;
             }
 
+            // An admin may have reset the tags and reversed all metrics while this event was queued.
+            if ($photo->summary === null && $photo->processed_at === null) {
+                return null;
+            }
+
             $this->metricsService->processLockedPhoto($photo);
 
             return $photo;

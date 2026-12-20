@@ -33,12 +33,13 @@ final class ApprovePhotosAction
             $tiles = [];
             $byTile = [];
             foreach ($photos as $photo) {
-                $tile = $photo->tile_key ?? $this->clustering->computeTileKey($photo->lat, $photo->lon);
+                // Recompute so a photo moved while unapproved does not keep its previous tile.
+                $tile = $this->clustering->computeTileKey($photo->lat, $photo->lon) ?? $photo->tile_key;
                 if ($tile !== null) {
                     $tiles[$tile] = true;
                 }
-                // All photos with an existing key can share an update, even across tiles.
-                $byTile[$photo->tile_key === null && $tile !== null ? $tile : 'unchanged'][] = $photo->id;
+                // All photos with a correct key can share an update, even across tiles.
+                $byTile[$tile != $photo->tile_key ? $tile : 'unchanged'][] = $photo->id;
             }
 
             foreach ($byTile as $tile => $ids) {

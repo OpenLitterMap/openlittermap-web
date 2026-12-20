@@ -3,6 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\VerificationStatus;
+use App\Events\TagsVerifiedByAdmin;
+use App\Jobs\EvaluateUserAchievements;
+use App\Listeners\Metrics\ProcessPhotoMetrics;
 use App\Models\Location\Country;
 use App\Models\Location\State;
 use App\Models\Litter\Tags\Category;
@@ -10,6 +13,9 @@ use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
 use App\Models\Users\User;
+use App\Services\Metrics\MetricsService;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Event;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -160,5 +166,27 @@ class AdminResetTagsTest extends TestCase
         $this->actingAs($this->regularUser)
             ->postJson('/api/admin/reset-tags', ['photoId' => $photo->id])
             ->assertForbidden();
+    }
+
+    public function test_tagging_metrics_delivered_after_a_reset_do_not_restore_xp(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+        Bus::fake([EvaluateUserAchievements::class]);
+        $owner = User::factory()->create(['xp' => 0, 'verification_required' => true]);
+        $photo = Photo::factory()->create(['user_id' => $owner->id, 'verified' => 0, 'summary' => null]);
+        app(MetricsService::class)->processPhoto($photo);
+        $this->actingAs($owner)->postJson('/api/v3/tags', [
+            'photo_id' => $photo->id,
+            'tags' => [['custom' => true, 'key' => 'example', 'quantity' => 3]],
+        ])->assertOk();
+        $queued = Event::dispatched(TagsVerifiedByAdmin::class)->sole()[0];
+        $this->actingAsAdmin($this->admin)->postJson('/api/admin/reset-tags', ['photoId' => $photo->id])->assertOk();
+        $this->assertSame(0, (int) $owner->fresh()->xp);
+
+        app(ProcessPhotoMetrics::class)->handle($queued);
+
+        $this->assertSame(0, (int) $owner->fresh()->xp);
+        $this->assertNull($photo->fresh()->processed_at);
+        Bus::assertNotDispatched(EvaluateUserAchievements::class);
     }
 }

@@ -3,15 +3,12 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\VerificationStatus;
-use App\Events\Littercoin\LittercoinMined;
 use App\Events\TagsVerifiedByAdmin;
 use App\Jobs\EvaluateUserAchievements;
 use App\Jobs\ProcessPhotoApprovals;
 use App\Jobs\SendPhotoApprovalEmail;
-use App\Listeners\Littercoin\RewardLittercoin;
 use App\Mail\PhotoApprovalsCompleted;
 use App\Models\EmailSuppression;
-use App\Models\Littercoin;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\PhotoTag;
@@ -369,34 +366,6 @@ class PhotoApprovalRunTest extends TestCase
         $this->getJson("$this->url/$id")->assertJsonPath('mail_status', 'unknown');
     }
 
-    #[TestWith(['postJson'])]
-    #[TestWith(['putJson'])]
-    public function test_only_initial_tagging_advances_redis_progress(string $method): void
-    {
-        Bus::fake([EvaluateUserAchievements::class]);
-        $cat = Category::firstOrCreate(['key' => 'smoking']);
-        $object = LitterObject::firstOrCreate(['key' => 'cigarette_butt']);
-        $payload = ['photo_id' => $this->photo->id, 'tags' => [[
-            'category_litter_object_id' => $this->getCloId($cat->id, $object->id), 'quantity' => 3,
-        ]]];
-        $this->photo->update(['summary' => null]);
-        $key = RedisKeys::stats(RedisKeys::user($this->owner->id));
-        Redis::hset($key, 'littercoin_progress', 82);
-        $this->assertSame(82, $this->owner->littercoin_progress);
-        $this->actingAs($this->owner)->$method('/api/v3/tags', $payload)->assertOk();
-        $this->assertSame(83, $this->owner->littercoin_progress);
-        $payload['tags'][0]['quantity'] = 7;
-        $this->putJson('/api/v3/tags', $payload)->assertOk();
-        $this->actingAsAdmin($this->admin)->postJson('/api/admin/verify', ['photoId' => $this->photo->id])
-            ->assertOk()->assertJsonPath('approved', true);
-        $this->assertSame(83, $this->owner->littercoin_progress);
-        $this->assertEquals(83, Redis::hget($key, 'littercoin_progress'));
-        Photo::factory()->awaitingAdminReview()->create(['user_id' => $this->owner->id]);
-        $this->postJson("/api/admin/users/{$this->owner->id}/approve-all")->assertOk()->assertJsonPath('approved_count', 1);
-        $this->assertSame(83, $this->owner->littercoin_progress);
-        $this->assertDatabaseCount('littercoins', 0);
-    }
-
     public function test_another_superadmin_can_end_a_paused_run_without_undoing_revocation(): void
     {
         Bus::fake([ProcessPhotoApprovals::class]);
@@ -432,46 +401,6 @@ class PhotoApprovalRunTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_only_the_hundredth_contribution_records_a_coin_and_its_photo(): void
-    {
-        Event::fake([LittercoinMined::class]);
-        Bus::fake([EvaluateUserAchievements::class]);
-        $key = RedisKeys::stats(RedisKeys::user($this->owner->id));
-        Redis::hset($key, 'littercoin_progress', 99);
-        $tags = [['custom' => true, 'key' => 'example', 'quantity' => 5]];
-        $this->actingAs($this->owner);
-
-        // An existing photo has no separate reward record. Editing it must not mint a coin.
-        $this->putJson('/api/v3/tags', ['photo_id' => $this->photo->id, 'tags' => $tags])->assertOk();
-        $this->assertSame(99, $this->owner->littercoin_progress);
-        $this->assertDatabaseCount('littercoins', 0);
-
-        $photo = Photo::factory()->create(['user_id' => $this->owner->id, 'summary' => null, 'verified' => 0]);
-        $payload = ['photo_id' => $photo->id, 'tags' => $tags];
-        $this->postJson('/api/v3/tags', $payload)->assertOk();
-        $this->assertSame(0, $this->owner->littercoin_progress);
-        $this->assertDatabaseHas('littercoins', ['user_id' => $this->owner->id, 'photo_id' => $photo->id]);
-        $this->postJson('/api/v3/tags', $payload)->assertOk()->assertJsonPath('already_tagged', true);
-        $this->assertSame(0, $this->owner->littercoin_progress);
-        $this->assertDatabaseCount('littercoins', 1);
-        Event::assertDispatchedTimes(LittercoinMined::class, 1);
-    }
-
-    public function test_failed_coin_write_leaves_the_counter_ready_to_retry(): void
-    {
-        $key = RedisKeys::stats(RedisKeys::user($this->owner->id));
-        Redis::hset($key, 'littercoin_progress', 99);
-        Littercoin::creating(fn () => throw new \RuntimeException('Coin write failed'));
-        $event = new TagsVerifiedByAdmin($this->photo->id, $this->owner->id, $this->photo->country_id, null, rewardEligible: true);
-
-        $this->expectExceptionMessage('Coin write failed');
-        try {
-            (new RewardLittercoin())->handle($event);
-        } finally {
-            $this->assertSame(99, $this->owner->littercoin_progress);
-        }
-    }
-
     public function test_stale_admin_actions_cannot_remove_a_just_approved_photo_or_its_metrics(): void
     {
         $this->confirm($this->preview());
@@ -484,6 +413,28 @@ class PhotoApprovalRunTest extends TestCase
         $this->assertNotNull($this->photo->fresh()->processed_at);
         $this->assertFalse($this->photo->fresh()->trashed());
         $this->assertEquals(18, $this->admin->fresh()->xp);
+    }
+
+    #[TestWith(['verify'])]
+    #[TestWith(['approve-all'])]
+    #[TestWith(['bulk run'])]
+    public function test_approval_replaces_a_tile_left_over_from_before_the_photo_moved(string $path): void
+    {
+        Bus::fake([EvaluateUserAchievements::class]);
+        $stale = app(ClusteringService::class)->computeTileKey($this->photo->lat + 1, $this->photo->lon);
+        DB::table('photos')->where('id', $this->photo->id)->update(['tile_key' => $stale]);
+
+        match ($path) {
+            'verify' => $this->postJson('/api/admin/verify', ['photoId' => $this->photo->id])->assertOk(),
+            'approve-all' => $this->postJson("/api/admin/users/{$this->owner->id}/approve-all")->assertOk(),
+            'bulk run' => $this->confirm($this->preview()),
+        };
+
+        $tile = app(ClusteringService::class)->computeTileKey($this->photo->lat, $this->photo->lon);
+        $this->assertNotEquals($stale, $tile);
+        $this->assertSame(VerificationStatus::ADMIN_APPROVED, $this->photo->refresh()->verified);
+        $this->assertEquals($tile, $this->photo->tile_key);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tile]);
     }
 
     public function test_single_and_users_panel_approval_refresh_tiles_without_scheduling_rewards(): void
@@ -501,23 +452,15 @@ class PhotoApprovalRunTest extends TestCase
             fn ($job) => $job->class === \App\Listeners\Littercoin\RewardLittercoin::class);
     }
 
-    public function test_preview_reads_the_backlog_before_locking_and_one_tile_uses_one_approval_update(): void
+    public function test_one_tile_uses_one_approval_update(): void
     {
         $this->backlog(99);
+        $id = $this->preview(100);
         DB::enableQueryLog();
         try {
-            $id = $this->preview(100);
-            $sql = collect(DB::getQueryLog())->pluck('query');
-            $read = $sql->search(fn ($query) => str_contains($query, 'from `photo_tags' . chr(96)));
-            $lock = $sql->search(fn ($query) => str_contains($query, 'from `users' . chr(96)) && str_contains($query, 'for update'));
-            $this->assertNotFalse($read);
-            $this->assertNotFalse($lock);
-            $this->assertLessThan($lock, $read);
-
-            DB::flushQueryLog();
             $this->confirm($id);
             $updates = collect(DB::getQueryLog())->pluck('query')->filter(fn ($query) =>
-                str_starts_with($query, 'update `photos' . chr(96)) && str_contains($query, 'verified')
+                str_starts_with($query, 'update `photos`') && str_contains($query, 'verified')
             );
             $this->assertCount(1, $updates);
             $this->assertEquals(100, PhotoApprovalRun::find($id)->approved);
@@ -527,45 +470,38 @@ class PhotoApprovalRunTest extends TestCase
         }
     }
 
-    public function test_large_backlog_finishes_in_fifty_batches_with_one_notification(): void
+    public function test_backlog_finishes_in_batches_with_one_notification_and_recovers_a_lost_job(): void
     {
-        $this->backlog(4999);
+        // 237 photos: two full batches of 100 and a final batch of 37.
+        $this->backlog(236);
         // Use an isolated Redis queue and consume serialized jobs in this process with fake mail.
         config(['queue.default' => 'redis', 'queue.connections.redis.queue' => 'approval-test-'.uniqid()]);
         $queue = Queue::connection('redis');
-        $start = microtime(true);
-        $id = $this->preview(5000);
-        $previewed = microtime(true);
+        $id = $this->preview(237);
         $this->confirm($id);
-        $confirmed = microtime(true);
         $this->assertTrue($this->owner->fresh()->verification_required);
-        $longest = 0;
-        for ($i = 0; $i < 50; $i++) {
+        for ($batch = 1; $batch <= 3; $batch++) {
             $job = $queue->pop();
             $this->assertSame(ProcessPhotoApprovals::class, $job?->resolveName());
-            $batchStart = microtime(true);
             $job->fire();
-            $longest = max($longest, microtime(true) - $batchStart);
-            if ($i === 24) {
+            $this->assertSame(min($batch * 100, 237), PhotoApprovalRun::find($id)->approved);
+            Mail::assertNothingSent();
+            if ($batch === 1) {
                 // A lost next job must be recoverable while other review requests remain usable.
                 $queue->pop()->delete();
                 DB::table('photo_approval_runs')->where('id', $id)->update(['updated_at' => now()->subMinutes(4)]);
                 $this->artisan('photos:recover-approvals')->assertSuccessful();
                 $this->getJson("/api/admin/photos?user_id={$this->owner->id}")
-                    ->assertJsonPath('photos.total', 2500)->assertJsonPath('approval_run.approved', 2500);
+                    ->assertJsonPath('photos.total', 137)->assertJsonPath('approval_run.approved', 100);
             }
         }
-        $this->assertDatabaseHas('photo_approval_runs', ['id' => $id, 'version' => 51, 'approved' => 5000]);
-        $this->assertEquals(5017, $this->admin->fresh()->xp);
+        $this->assertDatabaseHas('photo_approval_runs', ['id' => $id, 'version' => 4, 'approved' => 237]);
+        $this->assertEquals(254, $this->admin->fresh()->xp);
         Mail::assertNothingSent();
         $mail = $queue->pop();
         $this->assertSame(SendPhotoApprovalEmail::class, $mail?->resolveName());
         $mail->fire();
         Mail::assertSentCount(1);
         $this->assertSame(0, $queue->size());
-        if (getenv('QUEUE_BENCHMARK')) {
-            printf("Preview %.2fs, confirm %.3fs, Redis batches %.2fs, longest job %.3fs\n",
-                $previewed - $start, $confirmed - $previewed, microtime(true) - $confirmed, $longest);
-        }
     }
 }

@@ -258,6 +258,23 @@ class ClusteringTest extends TestCase
         $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
     }
 
+    public function test_photo_moved_while_unapproved_gets_its_new_tile_on_approval(): void
+    {
+        $photo = Photo::factory()->create([
+            'verified' => VerificationStatus::ADMIN_APPROVED,
+            'lat' => 51.5, 'lon' => -0.1,
+        ]);
+        $oldTile = $photo->tile_key;
+        $photo->update(['verified' => VerificationStatus::UNVERIFIED]);
+        $photo->update(['lat' => 52.5]);
+
+        $photo->update(['verified' => VerificationStatus::ADMIN_APPROVED]);
+
+        $this->assertEquals($this->service->computeTileKey(52.5, -0.1), $photo->tile_key);
+        $this->assertNotEquals($oldTile, $photo->tile_key);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
+    }
+
     /** @test */
     public function it_handles_dirty_tiles_with_backoff()
     {

@@ -42,7 +42,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 ### Tests and reference
 - `tests/Feature/Admin/` covers permissions, review, recovery, mail and user management.
 - `npm test` exercises queue actions, draft conflicts, tag selection, polling and map links.
-- After building, `node tests/browser/adminQueue.mjs` checks the desktop layout and approval flow with mocked data.
+- After building, `node tests/browser/adminQueue.mjs` checks the desktop layout, focus and magnifier with mocked data.
 - See `readme/docs/Admin.md` and the admin section of `readme/docs/API.md` for operations and request formats.
 
 ## Invariants

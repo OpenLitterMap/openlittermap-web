@@ -14,7 +14,7 @@ description: Writing and fixing tests, test factories, Event::fake patterns, aut
 - `tests/Feature/Admin/AdminQueueTest.php` — Queue filters, pagination, exclusions, permissions and revision conflicts
 - `tests/Feature/Admin/AdminReviewOverviewTest.php` — Compare dashboard totals with queue results, including UTC age boundaries, contributor rankings and unknown locations
 - `tests/js/reviewQueue.test.js` — Review shortcuts, drafts, filters, dashboard selections and bulk approval
-- `tests/browser/adminQueue.mjs` — Run against a Vite build with synthetic accounts to check redirects, focus, layout, magnifier alignment and queue navigation
+- `tests/browser/adminQueue.mjs` — Run against a Vite build with synthetic accounts to check only what needs a real browser: layout, focus, magnifier alignment, the map link, URL filters after a reload and redirects. Queue flows belong in `tests/js/reviewQueue.test.js`
 - `tests/Feature/UploadValidationTest.php` — 11 tests (EXIF datetime, GPS DMS conversion, zero denominator, 0,0 coords)
 - `tests/Feature/HasPhotoUploads.php` — Trait for old upload-based tests (deprecated)
 - `database/factories/PhotoFactory.php` — Photo with user, country, state, geom

@@ -39,7 +39,6 @@ tags[3].category_litter_object_id = 11;
 tags[3].category = { id: 5, key: 'smoking' };
 const requests = [];
 const photoQueries = [];
-let nextContributor = null;
 const ireland = { id: 1, country: 'Ireland' };
 const cork = { id: 7, state: 'Cork' };
 const countriesUrl = '/api/admin/get-countries-with-photos';
@@ -55,11 +54,8 @@ const preview = {
     approved: 0,
     skipped: 0,
 };
-const complete = { ...preview, state: 'completed', approved: 607, skipped: 5, mail_status: 'accepted' };
 const api = {
     [approvalUrl + '/preview']: preview,
-    [approvalUrl + '/21/confirm']: { ...preview, state: 'running', approved: 98, skipped: 2, mail_status: 'pending' },
-    [approvalUrl + '/21']: complete,
     [countriesUrl]: { 1: { ...ireland, total: 1 } },
     [statesUrl]: [{ ...cork, total: 1 }],
     get '/check-auth'() {
@@ -155,18 +151,6 @@ const server = createServer((req, res) => {
             user: query.user_id === '2' ? { id: 2, username: photo.user.username } : null,
         };
     }
-    if (path === '/api/admin/review-overview' && searchParams.get('country_id') === '1') {
-        res.setHeader('Content-Type', 'application/json');
-        return res.end(
-            JSON.stringify({
-                ...api[path],
-                locations: [
-                    { id: 7, name: 'Cork', total: 1, people: 1 },
-                    { id: null, name: null, total: 1, people: 1 },
-                ],
-            })
-        );
-    }
     if (path === statesUrl) assert.equal(searchParams.get('country_id'), '1');
     requests.push(path);
     if (path === '/admin' || path.startsWith('/admin/') || path === '/global' || path === '/') {
@@ -199,23 +183,22 @@ const server = createServer((req, res) => {
         );
     }
     res.setHeader('Content-Type', 'application/json');
-    if (path === '/api/admin/photos' && nextContributor && !searchParams.has('user_id')) {
-        return res.end(
-            JSON.stringify({
-                ...api[path],
-                approval_run: null,
-                photos: { ...api[path].photos, data: [nextContributor], total: 1, from: 1 },
-            })
-        );
-    }
     res.end(JSON.stringify(api[path] ?? {}));
 });
+
+let current = null;
+const pageErrors = [];
+const stage = (name) => {
+    assert.deepEqual(pageErrors, [], 'Unexpected page errors');
+    if (current) console.log('passed: ' + current);
+    current = name;
+};
 
 const browser = await puppeteer.launch({ headless: true });
 try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const page = await browser.newPage();
-    page.on('pageerror', (e) => console.error(e.message));
+    page.on('pageerror', (e) => pageErrors.push(e.message));
     page.setDefaultTimeout(5000);
     await page.goto(`http://127.0.0.1:${server.address().port}/admin/queue?user_id=2`);
     await page.waitForSelector('.compact-card');
@@ -236,6 +219,7 @@ try {
         });
         assert.ok(fits, 'Photo actions must share one row and toolbar buttons must fit without overlapping');
     };
+    stage('Queue layout at common laptop sizes');
     for (const [width, height] of [
         [1280, 720],
         [1366, 768],
@@ -259,7 +243,6 @@ try {
                     panesFit: box('aside').bottom <= innerHeight && box('main img').bottom <= innerHeight,
                 };
             });
-            console.log(width, height, scale, state);
             if (process.env.QUEUE_SCREENSHOT)
                 await page.screenshot({ path: `${process.env.QUEUE_SCREENSHOT}-${width}-${scale}.png` });
             await checkToolbar();
@@ -267,6 +250,7 @@ try {
             assert.ok(state.fourFit);
         }
     }
+    stage('Shortcut guide and dashboard hold focus and block review keys');
     const helpButton = '[aria-label="Keyboard shortcuts"]';
     await page.focus(helpButton);
     await page.keyboard.down('Shift');
@@ -311,6 +295,7 @@ try {
     await page.waitForFunction((selector) => document.activeElement === document.querySelector(selector), {}, trigger);
     assert.ok(!requests.includes('/api/admin/verify') && !requests.includes('/api/admin/destroy'));
     assert.equal(photoQueries.length, 1);
+    stage('Photo fits its pane at its original aspect ratio');
     const openingPhoto = api['/api/admin/photos'].photos.data[0];
     const originalUrl = page.url();
     const checkFit = async () => {
@@ -355,6 +340,7 @@ try {
         assert.ok(handle.asElement(), label);
         await handle.asElement().click();
     };
+    stage('Bulk approval dialog opens on Cancel and ignores the approve key');
     await page.click('.contributor');
     await clickButton('Trust & approve all');
     await page.waitForSelector('dialog[open]');
@@ -364,6 +350,7 @@ try {
     await page.waitForSelector('dialog', { hidden: true });
     assert.ok(!requests.includes(approvalUrl + '/21/confirm') && !requests.includes('/api/admin/verify'));
 
+    stage('Magnifier, zoom and pan stay aligned with the cursor');
     const imageBox = await (await page.$('main img')).boundingBox();
     const cx = imageBox.x + imageBox.width / 2;
     const cy = imageBox.y + imageBox.height / 2;
@@ -432,6 +419,7 @@ try {
     assert.ok(Math.abs((await imageShift()) - 20) <= 1, 'Dragging pans the zoomed image');
     await page.keyboard.press('Escape');
     assert.equal(await imageShift(), 0);
+    stage('Toolbar while editing, map link in a new tab and tag list scrolling');
     await page.click('[aria-label="Increase quantity"]');
     const editingViewport = page.viewport();
     for (const width of [1280, 1152, 1024, 768]) {
@@ -469,8 +457,7 @@ try {
             );
         })
     );
-    await page.click('.contributor');
-    await page.waitForFunction(() => document.body.innerText.includes('drafts first'));
+    stage('Bulk approval dialog fits a small screen');
     await page.reload();
     await page.setViewport({ width: 1024, height: 576, deviceScaleFactor: 1.25 });
     await page.waitForSelector('.contributor');
@@ -484,22 +471,10 @@ try {
         )
     );
     if (process.env.QUEUE_SCREENSHOT) await page.screenshot({ path: process.env.QUEUE_SCREENSHOT + '-approval.png' });
-    await clickButton('Trust & approve up to');
-    await page.waitForFunction(() => document.body.innerText.includes('100 of 612 checked'));
-    api['/api/admin/photos'].approval_run = complete;
-    Object.assign(api['/api/admin/photos'].photos, { data: [], total: 0, last_page: 1 });
-    await page.waitForFunction(
-        () => document.body.innerText.includes('No pending photos') && document.body.innerText.includes('607 approved'),
-        { timeout: 10000 }
-    );
-    assert.equal(requests.filter((path) => path === approvalUrl + '/21/confirm').length, 1);
-    await page.waitForFunction(() => !location.search);
-    assert.deepEqual(photoQueries.at(-1), { page: '1', per_page: '20' });
-    // The original contributor link still opens their completed review.
-    await page.goto(originalUrl);
-    await page.waitForFunction(() => document.body.innerText.includes('Email accepted'));
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog', { hidden: true });
+    stage('Location and user filters survive a reload');
     const queue = api['/api/admin/photos'];
-    queue.approval_run = null;
     Object.assign(queue.photos, { data: [{ ...openingPhoto, country_relation: ireland, user_pending: 1 }], total: 1 });
     await page.goto(originalUrl.split('?')[0]);
     await page.waitForSelector('.contributor');
@@ -525,71 +500,7 @@ try {
     await page.click('[aria-label="Remove user filter"]');
     await page.waitForSelector('.contributor');
     assert.deepEqual(photoQueries.at(-1), locationQuery);
-    await selectContributor();
-
-    api['/api/admin/verify'] = { success: true, approved: true };
-    api[countriesUrl] = {};
-    api[statesUrl] = [];
-    Object.assign(queue.photos, { data: [], total: 0 });
-    const emptyUserLink = new URL('/admin/queue?user_id=8691', page.url()).href;
-    nextContributor = {
-        ...openingPhoto,
-        id: 725,
-        user_id: 3,
-        user: { id: 3, name: 'Next Contributor' },
-        country_relation: ireland,
-    };
-    await clickButton('Approve photo');
-    await page.waitForFunction(
-        () => document.body.innerText.includes('Next Contributor') && !location.search.includes('user_id')
-    );
-    assert.deepEqual(photoQueries.at(-1), locationQuery);
-    assert.equal(await page.$('[aria-label="Remove user filter"]'), null);
-    const beforeEmptyLink = photoQueries.length;
-    await page.goto(emptyUserLink);
-    await page.waitForFunction(() => document.body.innerText.includes('Next Contributor') && !location.search);
-    assert.deepEqual(photoQueries.slice(beforeEmptyLink), [
-        { user_id: '8691', page: '1', per_page: '20' },
-        { page: '1', per_page: '20' },
-    ]);
-    assert.equal(await page.$('[aria-label="Remove user filter"]'), null);
-    nextContributor = null;
-    await page.goto(new URL('/admin/queue?country_id=1&state_id=7', page.url()).href);
-    await page.waitForFunction(() => document.body.innerText.includes('No pending photos'));
-    await clickButton('Filters');
-    await page.waitForFunction(() =>
-        ['Ireland (0)', 'Cork (0)'].every(
-            (name, i) => document.querySelectorAll('form select')[i]?.selectedOptions[0]?.textContent.trim() === name
-        )
-    );
-    // The URL can change before the server sees the new selection.
-    const selectFilters = (label) =>
-        Promise.all([
-            page.waitForResponse((response) => new URL(response.url()).pathname === '/api/admin/photos'),
-            clickButton(label),
-        ]);
-    await selectFilters('Clear all filters');
-    await page.waitForFunction(() => !location.search);
-    assert.deepEqual(photoQueries.at(-1), { page: '1', per_page: '20' });
-    await page.click(trigger);
-    await page.waitForSelector('dialog[open] table');
-    await clickButton('Ireland');
-    await page.waitForFunction(() => document.querySelector('dialog')?.textContent.includes('Cork'));
-    await selectFilters('Cork');
-    await page.waitForFunction(() => location.search.includes('state_id=7'));
-    assert.deepEqual(photoQueries.at(-1), locationQuery);
-    await page.waitForSelector(trigger + ':not(:disabled)');
-    await page.click(trigger);
-    await page.waitForSelector('dialog[open] table');
-    await clickButton('Ireland');
-    await page.waitForFunction(() => document.querySelector('dialog')?.textContent.includes('Unknown state'));
-    await selectFilters('Unknown state');
-    await page.waitForFunction(() => location.search.includes('missing_location=state'));
-    assert.deepEqual(photoQueries.at(-1), { country_id: '1', missing_location: 'state', page: '1', per_page: '20' });
-    await page.reload();
-    await page.waitForSelector(trigger + ':not(:disabled)');
-    await clickButton('Filters');
-    await page.waitForFunction(() => document.querySelector('#filter-state_id')?.value === 'unknown');
+    stage('Admin landing page and guest, member and helper redirects');
     const origin = new URL(page.url()).origin;
     visitor = { ...user, roles: [{ name: 'admin' }] };
     await page.goto(origin + '/admin');
@@ -611,12 +522,9 @@ try {
         assert.equal(await page.evaluate(() => sessionStorage.getItem('intended_route')), null);
         assert.ok(!requests.slice(before).some((url) => url.startsWith('/api/admin/')));
     }
-    console.log('Admin landing page and guest, member and helper redirects passed');
-    console.log('Verification shortcut guide, focus and magnifier alignment passed');
-    console.log('Dashboard focus, keyboard isolation, named and unknown state selection passed');
-    console.log('State and user filtering, reload, removal and empty locations passed');
-    console.log('Queue layout, map popup, drafts, scrolling, bulk confirmation, progress and reload passed');
+    stage(null);
 } catch (error) {
+    console.error('failed: ' + current);
     console.error(requests.filter((path) => !path.startsWith('/build/')).slice(-22));
     throw error;
 } finally {
