@@ -333,7 +333,7 @@ When a school team has `safeguarding = true`, the `PointsController::formatFeatu
 
 The team photos response includes `can_manage_school`. School leaders and members with `manage school team` can open **Approval Queue**, including through `/teams?tab=approval`. The server checks permission again when the reviewer writes. Safeguarding rules for names still apply.
 
-Live updates refresh the current page with its applied filters. Switching teams clears the list and invalidates outstanding requests. Leaving a queue with unsaved drafts asks for confirmation. On phones, expand **How to review school photos** for the keyboard guide.
+Live updates keep the selected photo and the applied filters. If the photo disappears and others remain on the page, choose **Continue review** before acting on a replacement. Switching teams clears the list and invalidates outstanding requests. Leaving a queue with unsaved drafts asks for confirmation. A draft jump keeps the current status and dates. Changing either removes the temporary photo ID. Saving or clearing that ID restores the previous page. If the first photos request fails, **Retry** checks access again and restores the requested school tab. On phones, expand **How to review school photos** for the keyboard guide.
 
 ### Frontend Components
 - `FacilitatorQueue.vue` — 3-panel layout (filters | photo viewer | tag editor)

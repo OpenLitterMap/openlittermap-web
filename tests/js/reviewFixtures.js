@@ -40,7 +40,10 @@ vi.mock('@stores/tags/index.js', () => ({
 }));
 vi.mock('@/views/General/Tagging/v2/components/PhotoViewer.vue', () => ({ default: { template: '<div />' } }));
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key) => key }) }));
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal()),
+    useI18n: () => ({ t: (key) => key }),
+}));
 
 const photo = (id, revision = 'original') => ({
     id,

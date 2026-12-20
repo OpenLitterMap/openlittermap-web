@@ -1,7 +1,7 @@
 <template>
     <section class="min-h-0 overflow-auto p-4 text-sm text-slate-100">
         <p role="alert" class="text-amber-300">
-            {{ $t('This photo changed while you were editing. Compare the tags before discarding your draft.') }}
+            {{ $t('This photo changed while you were editing. Compare your draft with the latest saved tags.') }}
         </p>
         <div v-for="group in groups" :key="group.label" class="mt-4">
             <h3 class="font-semibold">{{ $t(group.label) }}</h3>
@@ -15,6 +15,9 @@
                 </li>
             </ul>
         </div>
+        <button class="mt-4 rounded-lg bg-sky-700 px-3 py-2 font-semibold hover:bg-sky-600" @click="drafts.keepDraft">
+            {{ $t('Keep my draft') }}
+        </button>
     </section>
 </template>
 <script setup>

@@ -56,7 +56,7 @@
                     @keydown.enter="commitQuantity"
                     inputmode="numeric"
                     min="1"
-                    max="100"
+                    :max="quantityLimit(tag.quantity)"
                     aria-label="Quantity"
                     class="w-10 h-9 text-center bg-transparent text-white text-sm font-bold tabular-nums focus:outline-none"
                 />
@@ -316,6 +316,7 @@
 </template>
 
 <script setup>
+import { quantityLimit } from '@/composables/tagging/useTagEdits';
 import { formatKey } from '@/composables/tagging/useTagSearch';
 import { ref, computed, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -402,7 +403,7 @@ const commitQuantity = () => {
     if (val === null || val === '' || isNaN(val)) {
         val = 1;
     }
-    val = Math.max(1, Math.min(100, Math.floor(val)));
+    val = Math.max(1, Math.min(quantityLimit(props.tag.quantity), Math.floor(val)));
     localQuantity.value = val;
     emit('update-quantity', val);
 };

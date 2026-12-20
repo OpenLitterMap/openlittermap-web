@@ -1,3 +1,4 @@
+import i18n from '@/i18n.js';
 import { useAdminUsersStore } from './adminUsers';
 import { useAdminApprovalsStore } from './adminApprovals';
 import { emptyFilters } from './adminQueueFilters';
@@ -5,6 +6,7 @@ import { defineStore } from 'pinia';
 import { useToast } from 'vue-toastification';
 
 const toast = useToast();
+const t = i18n.global.t;
 
 // Bumped whenever admin access is lost: a response that started before then must not touch the store.
 let generation = 0;
@@ -25,15 +27,19 @@ async function submitPhoto(store, endpoint, payload, messages) {
         if (startedIn !== generation || !data.success) return false;
         if (messages.unchanged && !data.approved) toast.warning(messages.unchanged);
         else toast.success(messages.success);
-        await store.fetchPhotos(store.photos.current_page);
+        await store.refreshAfterWrite();
         return startedIn === generation && data;
     } catch (error) {
         if (startedIn !== generation) return false;
         if (error.response?.status === 409) {
-            await store.fetchPhotos(store.photos.current_page);
+            const leftQueue = error.response.data?.code === 'photo_left_queue';
+            if (leftQueue) await store.refreshAfterWrite();
+            else await store.fetchPhotos(store.photos.current_page, { preserveSelection: true });
             if (startedIn !== generation) return false;
-            if (error.response.data?.code === 'photo_left_queue') {
-                toast.warning(`Photo #${payload.photoId} left the queue. Any unsaved edits were discarded.`);
+            if (leftQueue) {
+                toast.warning(
+                    t('Photo #{id} left the queue. Any unsaved edits were discarded.', { id: payload.photoId })
+                );
                 // Review is finished locally even if another reviewer completed it.
                 return { leftQueue: true };
             }
@@ -48,6 +54,7 @@ async function submitPhoto(store, endpoint, payload, messages) {
 export const useAdminQueueStore = defineStore('adminQueue', {
     state: () => ({
         photos: emptyPage(),
+        draftFocus: null,
         reviewerId: null,
         queueLock: null,
         photosError: false,
@@ -89,7 +96,13 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             this.filterError = message;
         },
 
-        async fetchPhotos(page = 1) {
+        refreshAfterWrite() {
+            const page = this.draftFocus?.page ?? this.photos.current_page;
+            this.draftFocus = null;
+            return this.fetchPhotos(page);
+        },
+
+        async fetchPhotos(page = 1, { preserveSelection = false } = {}) {
             const request = ++photosRequest;
             this.photosError = false;
             this.filterError = '';
@@ -99,6 +112,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                 const { data } = await axios.get('/api/admin/photos', {
                     params: {
                         ...this.activeFilters,
+                        ...(this.draftFocus ? { photo_id: this.draftFocus.id } : {}),
                         page,
                         per_page: 20,
                     },
@@ -107,15 +121,16 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                 if (request !== photosRequest) return false;
                 if (!data.success || !data.reviewer_id) throw new Error('Invalid review queue response');
                 if (page > data.photos.last_page && data.photos.last_page > 0) {
-                    return this.fetchPhotos(data.photos.last_page);
+                    return this.fetchPhotos(data.photos.last_page, { preserveSelection });
                 }
                 this.filterContext = data.filter_context ?? {};
                 this.reviewerId = data.reviewer_id;
-                // Keep the completion banner while paging after automatic continuation.
-                if (this.filters.user_id || this.approvalRun?.state !== 'completed') {
+                // A draft lookup may discover a new run. Only keep the previous one if none was returned.
+                const keepRun = this.draftFocus || (!this.filters.user_id && this.approvalRun?.state === 'completed');
+                if (data.approval_run || !keepRun) {
                     useAdminApprovalsStore().run = data.approval_run ?? null;
                 }
-                this.photos = data.photos;
+                this.photos = { ...data.photos, preserveSelection };
                 this.queueLock = null;
                 Object.assign(this.stats, data.stats);
                 return true;
@@ -123,13 +138,13 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                 // Photos from the previous filters must not stay on screen, where they can be acted on.
                 if (request === photosRequest) {
                     if (e.response?.status === 422) {
-                        this.setFilterError(e.response.data?.message || 'Invalid queue filters.');
+                        this.setFilterError(e.response.data?.message || t('Invalid queue filters.'));
                         return false;
                     }
                     console.error('fetchPhotos', e);
                     this.photos = { ...emptyPage(), current_page: page };
                     this.photosError = true;
-                    toast.error('Failed to load photos');
+                    toast.error(t('Failed to load photos'));
                 }
             } finally {
                 if (request === photosRequest) {
@@ -186,9 +201,9 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                 'verify',
                 { photoId, revision },
                 {
-                    success: 'Photo approved',
-                    failure: 'Failed to approve photo',
-                    unchanged: 'Not approved: this photo is no longer in the queue',
+                    success: t('Photo approved'),
+                    failure: t('Failed to approve photo'),
+                    unchanged: t('Not approved: this photo is no longer in the queue'),
                 }
             );
         },
@@ -199,8 +214,8 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                 'destroy',
                 { photoId, revision },
                 {
-                    success: 'Photo deleted',
-                    failure: 'Failed to delete photo',
+                    success: t('Photo deleted'),
+                    failure: t('Failed to delete photo'),
                 }
             );
         },
@@ -211,9 +226,9 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                 'contentsupdatedelete',
                 { photoId, tags, revision },
                 {
-                    success: 'Tags updated and photo approved',
-                    failure: 'Failed to update tags',
-                    unchanged: 'Tags saved. No new approval was recorded.',
+                    success: t('Tags updated and photo approved'),
+                    failure: t('Failed to update tags'),
+                    unchanged: t('Tags saved. No new approval was recorded.'),
                 }
             );
         },
@@ -224,8 +239,8 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                 'reset-tags',
                 { photoId, revision },
                 {
-                    success: 'Tags reset — photo returned to untagged',
-                    failure: 'Failed to reset tags',
+                    success: t('Tags reset — photo returned to untagged'),
+                    failure: t('Failed to reset tags'),
                 }
             );
         },
@@ -235,7 +250,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
          */
         clear(reason) {
             const challenge = reason === 'two_factor_required';
-            const { filters, filterForm, photos, filterError } = this;
+            const { filters, filterForm, photos, filterError, draftFocus } = this;
             generation++;
             useAdminUsersStore().clear();
             useAdminApprovalsStore().$reset();
@@ -245,6 +260,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             this.$reset();
             this.queueLock = challenge ? 'required' : 'denied';
             if (challenge) {
+                this.draftFocus = draftFocus;
                 this.filters = filters;
                 this.filterForm = filterForm;
                 this.filterError = filterError;

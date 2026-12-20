@@ -4,7 +4,7 @@ import { byId } from './catalogue';
 
 export const formatKey = (key) => (key ?? '').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-export function useTagSearch(store) {
+export function useTagSearch(store, { upload = false } = {}) {
     const { t } = useI18n();
     const label = (key, prefix) => {
         if (!prefix) return formatKey(key);
@@ -22,8 +22,8 @@ export function useTagSearch(store) {
             const lowerKey = [
                 key,
                 name,
-                fields.categoryKey,
-                categoryLabel,
+                !upload && fields.categoryKey,
+                !upload && categoryLabel,
                 objectLabel,
                 fields.objectKey,
                 objectLabel && key + '_' + fields.objectKey,
@@ -48,6 +48,8 @@ export function useTagSearch(store) {
         const objects = store.objectsById ?? byId(store.objects);
         const categories = byId(store.categories);
         const links = byId(store.categoryObjects);
+        // Upload suggestions represent a single shortcut. Review must expose each distinct category.
+        const seen = new Set(upload ? store.objects.map((object) => object.key) : []);
         for (const row of store.categoryObjectTypes) {
             const type = types.get(row.litter_object_type_id);
             const clo = links.get(row.category_litter_object_id);
@@ -55,6 +57,11 @@ export function useTagSearch(store) {
             const object = objects.get(clo.litter_object_id);
             const category = categories.get(clo.category_id);
             if (!object || !category) continue;
+            if (upload) {
+                const compound = type.key + '_' + object.key;
+                if (type.key === 'unknown' || object.key.includes(type.key) || seen.has(compound)) continue;
+                seen.add(compound);
+            }
             add(`type-${clo.id}-${type.id}`, 'type', { type, object, category, clo }, null, {
                 cloId: clo.id,
                 typeId: type.id,

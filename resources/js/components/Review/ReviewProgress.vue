@@ -14,6 +14,14 @@
                 <option v-for="id in ids" :key="id" :value="id">#{{ id }}</option>
             </select>
         </label>
+        <button
+            v-if="draftPhotoId"
+            :disabled="busy"
+            class="text-sky-300 underline"
+            @click="$emit('clear-draft-filter')"
+        >
+            {{ $t('Clear photo filter') }} #{{ draftPhotoId }}
+        </button>
         <slot />
         <span class="ml-auto font-medium">{{ $t('This session') }}</span>
         <span v-for="(count, label) in counts" :key="label" class="tabular-nums">{{ $t(label) }} {{ count }}</span>
@@ -21,6 +29,6 @@
 </template>
 
 <script setup>
-defineProps({ ids: Array, currentId: Number, busy: Boolean, counts: Object });
-defineEmits(['jump']);
+defineProps({ ids: Array, draftPhotoId: Number, currentId: Number, busy: Boolean, counts: Object });
+defineEmits(['jump', 'clear-draft-filter']);
 </script>

@@ -278,12 +278,14 @@ it('calculates XP from the edited card quantity for a saved brand-only upload', 
     expect(list(view).text()).toContain('+15 XP');
 });
 
-it('resolves typed upload results in both categories and increments only the matching observation', async () => {
+it('offers one typed upload shortcut and only increments the matching category and type', async () => {
     const view = await uploadEditor({ ...photo(1), new_tags: [] });
     const search = view.getComponent({ name: 'UnifiedTagSearch' });
     const choices = search.props('tags').filter((option) => option.typeId === 4);
-    expect(choices.map((option) => option.cloId)).toEqual([5, 6]);
-    for (const item of [choices[0], choices[1], choices[1]]) search.vm.$emit('tag-selected', item);
+    expect(choices.map((option) => option.cloId)).toEqual([5]);
+    // A previous choice in another category can still be selected from Recent.
+    const recent = { ...choices[0], cloId: 6, categoryId: 3, categoryKey: 'drinks' };
+    for (const item of [choices[0], recent, recent]) search.vm.$emit('tag-selected', item);
     await nextTick();
     expect(
         list(view)

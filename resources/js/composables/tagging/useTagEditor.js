@@ -4,13 +4,13 @@ import { useTagSearch } from './useTagSearch';
 export function useTagEditor(
     activeTags,
     store,
-    { canEdit, incrementDuplicates = false, pickedUp = (kind) => (kind === 'object' ? true : null), onSelected }
+    { canEdit, upload = false, pickedUp = (kind) => (kind === 'object' ? true : null), onSelected }
 ) {
     let nextId = 0;
     function append(kind, fields, matches) {
         if (!canEdit()) return;
         const tags = activeTags.value;
-        const existing = incrementDuplicates && tags.find(matches);
+        const existing = upload && tags.find(matches);
         if (existing) {
             if (existing.quantity < 100) existing.quantity++;
             return;
@@ -63,7 +63,7 @@ export function useTagEditor(
     }
     return {
         activeTags,
-        searchableTags: useTagSearch(store),
+        searchableTags: useTagSearch(store, { upload }),
         handleTagSelection,
         handleCustomTag,
         removeTag,

@@ -40,3 +40,15 @@
 - Use the server’s school review permission in team navigation and photo actions. Preserve publication when editing approved photos (v5.17.1)
 - Share tag search, observation cards, serialization and XP previews with upload tagging. Keep separate observations in review and increment matching tags on uploads (v5.17.1)
 - Split admin stores and frontend tests by feature, load map, team and upload routes on demand, and extend browser checks to mobile review and team access (v5.17.1)
+
+## Session 7
+
+- Retry a missing route bundle once after deployment and recover school review and participant links after a failed permission check (v5.17.1)
+- Preserve filters and pagination on draft jumps, refresh failed image URLs and let reviewers keep editing a draft after comparing newer tags (v5.17.1)
+- Restore upload search filtering and deduplication, localize admin and school store messages and remove the unused team dashboard (v5.17.1)
+
+## Session 8
+
+- Keep the selected photo during live updates and revision conflicts. Pause review when a different photo would take its place (v5.17.1)
+- Require a loaded image for bulk approval and detect running approvals when opening drafts (v5.17.1)
+- Allow counts above 100 to decrease one at a time in the shared tag editor (v5.17.1)

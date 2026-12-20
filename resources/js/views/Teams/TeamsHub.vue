@@ -210,6 +210,18 @@
 
             <!-- Main content -->
             <main class="flex-1 min-w-0 overflow-y-auto md:pb-0 pb-16">
+                <div
+                    v-if="
+                        isSchoolTeam && photosStore.photosError &&
+                        !photosStore.canManageSchool && activeTab !== 'approval'
+                    "
+                    role="alert"
+                    class="m-4 rounded-lg bg-amber-900/40 p-3 text-sm text-amber-100"
+                >
+                    {{ $t('Could not check access to school review and participants.') }}
+                    <button class="ml-2 underline" @click="retrySchoolAccess">{{ $t('Retry') }}</button>
+                </div>
+
                 <!-- Join form banner -->
                 <div v-if="showJoinForm" class="bg-white/5 border-b border-white/10 px-6 py-3">
                     <div class="flex gap-2 max-w-md">
@@ -407,8 +419,23 @@ const showFacilitatorOnboarding = computed(() => {
 
 // ── Tab query param sync ──
 
+const schoolTab = (tab) => tab === 'approval' || tab === 'participants';
+const canOpenTab = (tab) => {
+    if (!Object.hasOwn(tabComponents, tab)) return false;
+    if (!schoolTab(tab)) return true;
+    return photosStore.canManageSchool && (tab !== 'participants' || team.value?.participant_sessions_enabled);
+};
+
+async function retrySchoolAccess() {
+    const id = selectedTeamId.value;
+    const loaded = await photosStore.refresh(id);
+    if (!loaded || id !== selectedTeamId.value) return;
+    const tab = route.query.tab;
+    if (schoolTab(tab) && canOpenTab(tab)) activeTab.value = tab;
+}
+
 const setTab = (tab) => {
-    if (tab === 'approval' && !photosStore.canManageSchool) return;
+    if (!canOpenTab(tab)) return;
     if (activeTab.value !== tab && reviewQueue.value?.confirmLeave() === false) return;
     activateTab(tab);
 };
@@ -619,12 +646,12 @@ onMounted(async () => {
         loadDashboard();
         const initialPhotos = photosStore.fetchPhotos(selectedTeamId.value);
         subscribeToTeamChannel(selectedTeamId.value);
-        if (route.query.tab === 'approval') await initialPhotos;
+        if (schoolTab(route.query.tab)) await initialPhotos;
     }
 
     // Restore tab from query param
     const queryTab = route.query.tab;
-    if (queryTab && tabComponents[queryTab] && (queryTab !== 'approval' || photosStore.canManageSchool)) {
+    if (queryTab && canOpenTab(queryTab)) {
         activeTab.value = queryTab;
     }
 

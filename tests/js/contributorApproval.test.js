@@ -12,6 +12,7 @@ import {
     key,
     queue,
     mockDialogs,
+    setPhotosLoad,
 } from './reviewFixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -60,6 +61,46 @@ describe('contributor approvals', () => {
         await view.get('.contributor').trigger('click');
         expect(button(view, 'Review this user')).toBeTruthy();
         expect(button(view, 'approve all')).toBeUndefined();
+    });
+
+    it('requires a loaded photo for both the bulk preview and confirmation', async () => {
+        setPhotosLoad(false);
+        const view = await queue();
+        const image = view.get('.photo-viewport img');
+        await view.get('.contributor').trigger('click');
+        const start = button(view, 'Trust & approve all');
+        expect(start.element.disabled).toBe(true);
+        await image.trigger('error');
+        expect(start.element.disabled).toBe(true);
+        await start.trigger('click');
+        // Also check the exposed preview action independently of the menu button.
+        await view.getComponent({ name: 'ContributorApproval' }).vm.open();
+        expect(axios.post).not.toHaveBeenCalled();
+
+        await image.trigger('load');
+        expect(start.element.disabled).toBe(false);
+        axios.post.mockResolvedValueOnce({ data: preview });
+        await start.trigger('click');
+        await flushPromises();
+        expect(axios.post).toHaveBeenCalledWith(url + '/preview', { photo_id: 1, revision: 'original' });
+        const confirm = button(view, 'Trust & approve up to');
+        expect(confirm.element.disabled).toBe(false);
+        await image.trigger('error');
+        expect(confirm.element.disabled).toBe(true);
+        await confirm.trigger('click');
+        expect(axios.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the contributor filter when retrying the last image finds an empty queue', async () => {
+        setPhotosLoad(false);
+        const view = await queue();
+        await view.get('.photo-viewport img').trigger('error');
+        axios.get.mockResolvedValueOnce(emptyQueue());
+        await button(view, 'Retry').trigger('click');
+        await flushPromises();
+        expect(useAdminQueueStore().filters.user_id).toBe(45);
+        expect(view.text()).toContain('No pending photos');
+        expect(replaceRoute).not.toHaveBeenCalled();
     });
 
     it('blocks unapplied filters and drafts on a different photo by the contributor', async () => {
@@ -115,6 +156,9 @@ describe('contributor approvals', () => {
         axios.post.mockRejectedValueOnce({ response: { status: 409 } });
         axios.get.mockResolvedValueOnce(response(1, 42, [photo(2)]));
         await key('e');
+        await key('a');
+        expect(axios.post).toHaveBeenCalledTimes(1);
+        await button(view, 'Continue review').trigger('click');
         await view.get('.contributor').trigger('click');
         expect(button(view, 'Trust & approve all').element.disabled).toBe(true);
         axios.get.mockResolvedValueOnce(response(2, 42, [photo(1)]));
@@ -244,6 +288,31 @@ describe('contributor approvals', () => {
         await open(view, { ...preview, was_trusted: true });
         expect(view.get('dialog').text()).not.toContain('Trust');
         expect(button(view, 'Approve up to 612')).toBeTruthy();
+    });
+
+    it('locks individual writes and starts polling when a draft lookup discovers a running review', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const view = await queue();
+        await edit(view, 8);
+        await jumpPage(view, 2);
+        await flushPromises();
+
+        const draft = response(1, 42, [photo(1)]);
+        draft.data.approval_run = running;
+        axios.get.mockResolvedValueOnce(draft);
+        await view.get('footer select').setValue('1');
+        await flushPromises();
+        expect(useAdminQueueStore().approvalRun).toEqual(running);
+        expect(view.text()).toContain('100 of 612 checked');
+        expect(quantity(view)).toBe(8);
+        expect(button(view, 'Save & approve').element.disabled).toBe(true);
+        await key('e');
+        expect(axios.post).not.toHaveBeenCalled();
+
+        axios.get.mockResolvedValueOnce({ data: { ...running, approved: 198 } });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(axios.get).toHaveBeenLastCalledWith(url + '/8');
+        expect(view.text()).toContain('200 of 612 checked');
     });
 
     it('recovers a paused run on reload, and resumes only when explicitly requested', async () => {

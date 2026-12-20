@@ -1,7 +1,9 @@
+import i18n from '@/i18n.js';
 import { defineStore } from 'pinia';
 import { useToast } from 'vue-toastification';
 
 const toast = useToast();
+const t = i18n.global.t;
 
 // Bumped whenever admin access is lost: a response that started before then must not touch the store.
 let generation = 0;
@@ -62,9 +64,9 @@ export const useAdminUsersStore = defineStore('adminUsers', {
         async markUsernameReviewed(userId) {
             try {
                 await axios.post(`/api/admin/users/${userId}/username-reviewed`);
-                toast.success('Username marked as reviewed');
+                toast.success(t('Username marked as reviewed'));
             } catch (e) {
-                toast.error(e.response?.data?.message || 'Failed to mark username as reviewed');
+                toast.error(e.response?.data?.message || t('Failed to mark username as reviewed'));
             }
         },
 
@@ -73,11 +75,11 @@ export const useAdminUsersStore = defineStore('adminUsers', {
                 const { data } = await axios.post(`/api/admin/users/${userId}/trust`, { trusted });
 
                 if (data.trusted === trusted) {
-                    toast.success(trusted ? 'User trusted' : 'User untrusted');
+                    toast.success(trusted ? t('User trusted') : t('User untrusted'));
                 }
             } catch (e) {
                 console.error('toggleTrust', e);
-                toast.error(e.response?.data?.message || 'Failed to update trust');
+                toast.error(e.response?.data?.message || t('Failed to update trust'));
             }
         },
 
@@ -85,13 +87,15 @@ export const useAdminUsersStore = defineStore('adminUsers', {
             try {
                 const { data } = await axios.post(`/api/admin/users/${userId}/approve-all`);
 
+                const counts = { count: data.approved_count, remaining: data.remaining };
                 toast.success(
-                    `${data.approved_count} photos approved` +
-                        (data.remaining > 0 ? `, ${data.remaining} still pending` : '')
+                    data.remaining > 0
+                        ? t('{count} photos approved, {remaining} still pending', counts)
+                        : t('{count} photos approved', counts)
                 );
             } catch (e) {
                 console.error('approveAllForUser', e);
-                toast.error(e.response?.data?.message || 'Failed to approve photos');
+                toast.error(e.response?.data?.message || t('Failed to approve photos'));
             }
         },
 
@@ -102,11 +106,11 @@ export const useAdminUsersStore = defineStore('adminUsers', {
                 });
 
                 if (data.school_manager === enabled) {
-                    toast.success(enabled ? 'School manager role granted' : 'School manager role removed');
+                    toast.success(enabled ? t('School manager role granted') : t('School manager role removed'));
                 }
             } catch (e) {
                 console.error('toggleSchoolManager', e);
-                toast.error(e.response?.data?.message || 'Failed to update school manager role');
+                toast.error(e.response?.data?.message || t('Failed to update school manager role'));
             }
         },
 
@@ -116,7 +120,7 @@ export const useAdminUsersStore = defineStore('adminUsers', {
                 window.location.href = '/';
             } catch (e) {
                 console.error('impersonateUser', e);
-                toast.error(e.response?.data?.message || 'Failed to impersonate user');
+                toast.error(e.response?.data?.message || t('Failed to impersonate user'));
             }
         },
 
@@ -126,12 +130,14 @@ export const useAdminUsersStore = defineStore('adminUsers', {
                     username,
                 });
 
-                toast.success(`Username updated to ${data.username}`);
+                toast.success(t('Username updated to {username}', { username: data.username }));
                 return true;
             } catch (e) {
                 console.error('updateUsername', e);
                 const msg =
-                    e.response?.data?.errors?.username?.[0] || e.response?.data?.message || 'Failed to update username';
+                    e.response?.data?.errors?.username?.[0] ||
+                    e.response?.data?.message ||
+                    t('Failed to update username');
                 toast.error(msg);
                 return false;
             }

@@ -50,3 +50,36 @@ it('ranks prefix and word matches before substrings and limits each group indepe
     expect(groupMatches(options, 'green pan')[0].tags[0].key).toBe('green_pan');
     expect(groupMatches(options, '  ')).toEqual([]);
 });
+
+it('filters unknown, redundant and duplicate type shortcuts and excludes category-only matches for uploads', () => {
+    setActivePinia(createPinia());
+    const store = useTagsStore();
+    const categories = [
+        { id: 1, key: 'alcohol' },
+        { id: 2, key: 'drinks' },
+    ];
+    const types = ['unknown', 'glass', 'green', 'paper'].map((key, id) => ({ key, id: id + 1 }));
+    store.initAllTags({
+        categories,
+        types,
+        brands: [],
+        materials: [],
+        objects: [
+            { id: 1, key: 'glass_bottle', categories },
+            { id: 2, key: 'green_glass_bottle' },
+        ],
+        category_objects: categories.map(({ id }) => ({ id, category_id: id, litter_object_id: 1 })),
+        category_object_types: categories.flatMap((category) =>
+            types.map((type) => ({
+                category_litter_object_id: category.id,
+                litter_object_type_id: type.id,
+            }))
+        ),
+    });
+    const suggestions = useTagSearch(store, { upload: true }).value;
+    expect(suggestions.filter((o) => o.type === 'type').map((o) => o.key)).toEqual(['paper']);
+    expect(groupMatches(suggestions, 'alcohol')).toEqual([]);
+    expect(groupMatches(suggestions, 'unknown')).toEqual([]);
+    expect(groupMatches(suggestions, 'paper glass bottle')[0].tags[0]).toMatchObject({ cloId: 1, typeId: 4 });
+    expect(groupMatches(useTagSearch(store).value, 'alcohol')).not.toEqual([]);
+});

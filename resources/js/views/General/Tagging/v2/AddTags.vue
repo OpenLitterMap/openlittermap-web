@@ -498,7 +498,7 @@ const hideTaggingHelp = () => {
 
 const editor = useTagEditor(activeTags, tagsStore, {
     canEdit: () => !isSubmitting.value && !!ensurePhotoTags(),
-    incrementDuplicates: true,
+    upload: true,
     pickedUp: () => defaultPickedUp.value,
     onSelected: (selected) => updateRecentTags(selected),
 });

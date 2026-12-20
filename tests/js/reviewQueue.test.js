@@ -107,6 +107,23 @@ describe.each([
         expect(request.mock.calls[0][1].tags[0].quantity).toBe(175);
     });
 
+    it('decreases a historical quantity one at a time without allowing increases above 100', async () => {
+        const row = photo(1);
+        row.new_tags[0].quantity = row.new_tags[0].extra_tags[0].quantity = 175;
+        axios.get.mockResolvedValueOnce(response(1, 42, [row]));
+        const view = await queue(component);
+        await view.get('[aria-label="Decrease quantity"]').trigger('click');
+        expect(quantity(view)).toBe(174);
+        expect(view.get('[aria-label="Increase quantity"]').element.disabled).toBe(true);
+        await edit(view, 176);
+        expect(quantity(view)).toBe(174);
+        await edit(view, 173);
+        expect(quantity(view)).toBe(173);
+        await key('e');
+        const request = name === 'admin' ? axios.post : axios.patch;
+        expect(request.mock.calls[0][1].tags[0].quantity).toBe(173);
+    });
+
     it('caps an explicitly edited quantity at 100', async () => {
         const view = await queue(component);
         await edit(view, 101);
@@ -138,6 +155,27 @@ describe.each([
         if (component === FacilitatorQueue) document.activeElement.blur();
         await key('a');
         expect(axios.post).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the selected draft when a refresh moves the photo to another row', async () => {
+        const view = await queue(component);
+        await key('k');
+        await edit(view, 8);
+        const admin = name === 'admin';
+        const moved = photo(2, admin ? 'updated' : 'original');
+        axios.get.mockResolvedValueOnce(response(1, 42, [moved, photo(3)]));
+        if (admin) {
+            axios.post.mockRejectedValueOnce({ response: { status: 409 } });
+            await key('e');
+            expect(view.get('.review-conflict').text()).toContain('Your draft');
+        } else {
+            await useTeamPhotosStore().refresh(7);
+            await flushPromises();
+            expect(quantity(view)).toBe(8);
+        }
+        expect(view.get('footer select').element.value).toBe('2');
+        await key('a');
+        expect(axios.post).toHaveBeenCalledTimes(admin ? 1 : 0);
     });
 
     it('retains per-photo edits across pages and saves a brand-only card with E', async () => {
@@ -307,7 +345,14 @@ describe('approval needs a visible photo', () => {
             expect(axios.post).not.toHaveBeenCalled();
             expect(axios.patch).not.toHaveBeenCalled();
             expect(button(view, 'Delete').element.disabled).toBe(false);
+            axios.get.mockResolvedValueOnce(response(1, 42, [photo(2), { ...photo(1), filename: '/fresh.jpg' }]));
             await button(view, 'Retry').trigger('click');
+            await flushPromises();
+            expect(view.get('.photo-viewport img').attributes('src')).toMatch(/fresh\.jpg$/);
+            expect(quantity(view)).toBe(5);
+            await key('e');
+            expect(axios.post).not.toHaveBeenCalled();
+            expect(axios.patch).not.toHaveBeenCalled();
             await view.get('.photo-viewport img').trigger('load');
             await key('e');
             expect(axios.post).toHaveBeenCalledTimes(1);

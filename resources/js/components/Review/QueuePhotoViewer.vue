@@ -105,14 +105,14 @@
             <p v-if="!ready" role="status" class="absolute inset-0 grid place-items-center text-slate-400">
                 <span v-if="error" class="flex flex-wrap gap-3 justify-center items-center">
                     {{ $t('Photo unavailable') }}
-                    <button v-if="photo.filename" class="underline" @click="retry">{{ $t('Retry') }}</button>
+                    <button class="underline" @click="$emit('retry')">{{ $t('Retry') }}</button>
                     <button v-if="canSkip" class="underline" @click="$emit('skip')">{{ $t('Skip') }}</button>
                 </span>
                 <span v-else>{{ $t('Loading photo…') }}</span>
             </p>
             <img
                 v-if="photo.filename"
-                :key="attempt"
+                :key="photo.filename"
                 ref="image"
                 :src="resolvePhotoUrl(photo.filename)"
                 :alt="`Photo #${photo.id}`"
@@ -155,12 +155,7 @@ const props = defineProps({
     showShortcuts: Boolean,
     canSkip: Boolean,
 });
-defineEmits(['shortcuts', 'skip']);
-const attempt = ref(0);
-function retry() {
-    error.value = false;
-    attempt.value++;
-}
+defineEmits(['shortcuts', 'skip', 'retry']);
 const magnifier = defineModel('magnifier', { type: Object, required: true });
 const url = computed(() => props.showMap && photoMapUrl(props.photo));
 const viewport = ref(null);
@@ -172,7 +167,6 @@ watch(
     (filename) => {
         ready.value = false;
         error.value = !filename;
-        attempt.value++;
         clearPointer();
         zoom.value = 1;
         x.value = y.value = 0;

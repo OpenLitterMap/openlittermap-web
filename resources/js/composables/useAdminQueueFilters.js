@@ -33,6 +33,7 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         )
     );
     function loadRoute(query) {
+        adminStore.draftFocus = null;
         dashboardSelection.value = false;
         const selection = parseFilterQuery(query);
         draftLabels.value = {};
@@ -87,7 +88,16 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
 
     function emptyUserSelection() {
         const { filters, photos, photosError, filterError, queueLock, loading } = adminStore;
-        if (disposed || !filters.user_id || photos.total !== 0 || photosError || filterError || queueLock || loading)
+        if (
+            disposed ||
+            adminStore.draftFocus ||
+            !filters.user_id ||
+            photos.total !== 0 ||
+            photosError ||
+            filterError ||
+            queueLock ||
+            loading
+        )
             return false;
         // Keep an active run accessible for progress and recovery, even with no photos.
         return !activeRun.value || activeRun.value.state === 'completed';
@@ -100,8 +110,10 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         return changeFilters(emptyFilters(), { keepRun: true });
     }
 
-    async function fetchSelection(page = 1) {
-        if (!(await adminStore.fetchPhotos(page))) return false;
+    async function fetchSelection(page = 1, options) {
+        if (!(await adminStore.fetchPhotos(page, options))) return false;
+        // Retrying an image must never switch to a different contributor.
+        if (options?.preserveSelection) return true;
         const fallback = recoverEmptyLookup();
         if (!fallback) return true;
         await fallback;
@@ -120,6 +132,7 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         // A background approval can advance the queue while the reviewer browses.
         if (!keepRun || !dialogOpen.value) panel.value = '';
         currentIndex.value = 0;
+        adminStore.draftFocus = null;
         dashboardSelection.value = fromDashboard;
         if (!keepRun) adminStore.dismissRun();
         if (!userOnly) {

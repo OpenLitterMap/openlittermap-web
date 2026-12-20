@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import puppeteer from 'puppeteer';
 
 const build = process.argv[2] || 'public/build';
-const entry = JSON.parse(readFileSync(join(build, 'manifest.json')))['resources/js/app.js'];
+const manifest = JSON.parse(readFileSync(join(build, 'manifest.json')));
+const entry = manifest['resources/js/app.js'];
+const teamsChunk = '/build/' + manifest['resources/js/views/Teams/TeamsHub.vue'].file;
+let failTeamsChunk = false;
 const assets = new Set(readdirSync(join(build, 'assets')));
 const user = { id: 1, name: 'Test Reviewer', roles: [{ name: 'superadmin' }], onboarding_completed_at: '2026-01-01' };
 let visitor = user;
@@ -38,6 +41,7 @@ tags[3].object = { id: 6, key: 'cigarette' };
 tags[3].category_litter_object_id = 11;
 tags[3].category = { id: 5, key: 'smoking' };
 const requests = [];
+let failTeamPhotos = false;
 const photoQueries = [];
 const ireland = { id: 1, country: 'Ireland' };
 const cork = { id: 7, state: 'Cork' };
@@ -134,7 +138,10 @@ const api = {
             from: 1,
         },
     },
-    '/api/teams/joined': [{ id: 7, name: 'Test school', type_name: 'school', leader: 90 }],
+    '/api/teams/joined': [
+        { id: 7, name: 'Test school', type_name: 'school', leader: 90, participant_sessions_enabled: true },
+    ],
+    '/api/teams/7/participants': { participants: [] },
     '/api/teams/types': [],
     '/api/teams/photos': {
         success: true,
@@ -155,6 +162,15 @@ const api = {
 
 const server = createServer((req, res) => {
     const { pathname: path, searchParams } = new URL(req.url, 'http://localhost');
+    if (path === teamsChunk && failTeamsChunk) {
+        failTeamsChunk = false;
+        res.writeHead(404);
+        return res.end();
+    }
+    if (path === '/api/teams/photos' && failTeamPhotos) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        return res.end('{}');
+    }
     if (path === '/api/admin/photos') {
         const query = Object.fromEntries(searchParams);
         photoQueries.push(query);
@@ -382,6 +398,7 @@ try {
         await handle.asElement().click();
     };
     stage('Bulk approval dialog opens on Cancel and ignores the approve key');
+    await page.waitForSelector('button.primary:not(:disabled)');
     await page.click('.contributor');
     await clickButton('Trust & approve all');
     await page.waitForSelector('dialog[open]');
@@ -509,7 +526,7 @@ try {
     assert.equal(await Promise.race([beforeUnload, Promise.resolve(null)]), 'beforeunload');
     stage('Bulk approval dialog fits a small screen');
     await page.setViewport({ width: 1024, height: 576, deviceScaleFactor: 1.25 });
-    await page.waitForSelector('.contributor');
+    await page.waitForSelector('button.primary:not(:disabled)');
     await page.click('.contributor');
     await clickButton('Trust & approve all');
     await page.waitForSelector('dialog[open]');
@@ -546,20 +563,40 @@ try {
     await page.waitForSelector('.contributor');
     const locationQuery = { country_id: '1', state_id: '7', page: '1', per_page: '20' };
     assert.deepEqual(photoQueries.slice(beforeReload), [{ ...locationQuery, user_id: '2' }]);
+    stage('Missing photo blocks contributor approval');
+    queue.photos.data[0].filename = '/missing.jpg';
+    await page.reload();
+    await page.waitForFunction(() => document.body.innerText.includes('Photo unavailable'));
+    await page.click('.contributor');
+    const previews = () => requests.filter((url) => url === approvalUrl + '/preview').length;
+    const beforePreview = previews();
+    await clickButton('Trust & approve all');
+    assert.ok(
+        await page.evaluate(() =>
+            [...document.querySelectorAll('button')].some(
+                (button) => button.textContent.includes('Trust & approve all') && button.disabled
+            )
+        )
+    );
+    assert.equal(previews(), beforePreview);
+    await page.keyboard.press('Escape');
     await page.click('[aria-label="Remove user filter"]');
     await page.waitForSelector('.contributor');
     assert.deepEqual(photoQueries.at(-1), locationQuery);
     stage('Unloaded photo cannot be approved by button or shortcut');
-    queue.photos.data[0].filename = '/missing.jpg';
-    await page.reload();
     await page.waitForFunction(() => document.body.innerText.includes('Photo unavailable'));
     assert.equal(await page.$eval('button.primary', (b) => b.disabled), true);
     const writes = requests.filter((url) => url === '/api/admin/verify').length;
     await page.keyboard.press('a');
     await page.click('button.primary');
-    await page.keyboard.press('k');
     assert.equal(requests.filter((url) => url === '/api/admin/verify').length, writes);
+    stage('Retry refreshes the photo URL with the current filters');
     queue.photos.data[0].filename = photo.filename;
+    const beforeRetry = photoQueries.length;
+    await clickButton('Retry');
+    await page.waitForSelector('button.primary:not(:disabled)');
+    assert.deepEqual(photoQueries.slice(beforeRetry), [locationQuery]);
+    assert.ok((await page.$eval('.photo-viewport img', (image) => image.src)).endsWith(photo.filename));
     stage('Admin landing page and guest, member and helper redirects');
     const origin = new URL(page.url()).origin;
     visitor = { ...user, roles: [{ name: 'admin' }] };
@@ -582,10 +619,23 @@ try {
         assert.equal(await page.evaluate(() => sessionStorage.getItem('intended_route')), null);
         assert.ok(!requests.slice(before).some((url) => url.startsWith('/api/admin/')));
     }
-    stage('School managers can open review directly on mobile');
+    stage('A missing lazy route chunk triggers one full navigation to the intended URL');
     visitor = { ...user, roles: [{ name: 'school_manager' }] };
+    const teamsBefore = requests.filter((url) => url === '/teams').length;
+    failTeamsChunk = true;
+    await page.goto(origin + '/teams?tab=approval#review');
+    await page.waitForSelector('.team-bar');
+    assert.equal(page.url(), origin + '/teams?tab=approval#review');
+    assert.equal(requests.filter((url) => url === '/teams').length, teamsBefore + 2);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('olm:chunk-retry')), null);
+    stage('School review links recover on mobile after an initial photo request fails');
     await page.setViewport({ width: 390, height: 844 });
+    failTeamPhotos = true;
     await page.goto(origin + '/teams?tab=approval');
+    await page.waitForFunction(() => document.body.innerText.includes('Could not check access to school review'));
+    assert.equal(await page.$('.team-bar'), null);
+    failTeamPhotos = false;
+    await clickButton('Retry');
     await page.waitForSelector('.team-bar button.bg-green-600:not(:disabled)');
     const teamSize = await page.$eval('.photo-viewport', (node) => [node.clientWidth, node.clientHeight]);
     assert.ok(teamSize[0] >= 300 && teamSize[1] >= 140, JSON.stringify(teamSize));
@@ -609,16 +659,30 @@ try {
     await openPhotos();
     await photoList;
     await page.waitForSelector('.team-bar', { hidden: true });
-    stage('Ordinary members cannot open school review directly');
+    stage('Participant links retry the permission check before loading the class');
+    failTeamPhotos = true;
+    const beforeParticipants = requests.length;
+    await page.goto(origin + '/teams?tab=participants');
+    await page.waitForFunction(() => document.body.innerText.includes('Could not check access to school review'));
+    assert.ok(!requests.slice(beforeParticipants).includes('/api/teams/7/participants'));
+    failTeamPhotos = false;
+    await clickButton('Retry');
+    await page.waitForFunction(() => document.body.innerText.includes('Create Slots'));
+    assert.ok(requests.slice(beforeParticipants).includes('/api/teams/7/participants'));
+    stage('Ordinary members cannot open school review or participants directly');
     visitor = { ...user, roles: [] };
     api['/api/teams/photos'].can_manage_school = false;
     await page.goto(origin + '/teams?tab=approval');
     await page.waitForFunction(() => document.body.innerText.includes('Test school'));
     assert.equal(await page.$('.team-bar'), null);
+    const beforeDenied = requests.length;
+    await page.goto(origin + '/teams?tab=participants');
+    await page.waitForFunction(() => document.body.innerText.includes('Test school'));
+    assert.ok(!requests.slice(beforeDenied).includes('/api/teams/7/participants'));
     stage(null);
 } catch (error) {
     console.error('failed: ' + current, pageErrors);
-    console.error(requests.filter((path) => !path.startsWith('/build/')).slice(-22));
+    console.error(requests.filter((path) => !path.startsWith('/build/') || path === teamsChunk).slice(-12));
     throw error;
 } finally {
     server.close();

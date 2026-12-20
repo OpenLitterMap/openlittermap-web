@@ -65,6 +65,7 @@
             :key="statusUser + '-' + adminStore.reviewerId"
             ref="approval"
             :user-id="statusUser"
+            :photo-ready="photoReady"
             :photo="currentPhoto"
             :busy="busy"
             :disabled="!!approvalBlock"
@@ -84,19 +85,27 @@
             <button class="underline ml-2" @click="goToPage(adminStore.photos.current_page)">{{ $t('Retry') }}</button>
             <button class="underline ml-3" :disabled="busy" @click="resetFilters">{{ $t('Clear all filters') }}</button>
         </div>
+        <div v-else-if="missingPhotoId" class="m-auto text-center" role="alert">
+            <p>{{ $t('Photo #{id} is no longer on this page.', { id: missingPhotoId }) }}</p>
+            <button class="underline text-sky-300" :disabled="busy" @click="missingPhotoId = null">
+                {{ $t('Continue review') }}
+            </button>
+        </div>
         <div v-else-if="!currentPhoto" class="m-auto text-center" role="status">
             <h2 class="text-xl font-semibold mb-2">
-                {{ dashboardSelection ? $t('No photos match this selection') : $t('No pending photos') }}
+                {{
+                    dashboardSelection || draftPhotoId ? $t('No photos match this selection') : $t('No pending photos')
+                }}
             </h2>
             <button
-                v-if="drafts.dirtyIds.value.includes(Number(adminStore.filters.photo_id))"
+                v-if="drafts.dirtyIds.value.includes(draftPhotoId ?? Number(adminStore.filters.photo_id))"
                 class="underline text-amber-200 mr-3"
-                @click="discardDraft(Number(adminStore.filters.photo_id))"
+                @click="discardDraft(draftPhotoId ?? Number(adminStore.filters.photo_id))"
             >
                 {{ $t('Discard unavailable draft') }}
             </button>
             <button
-                v-if="dashboardSelection"
+                v-if="dashboardSelection && !draftPhotoId"
                 class="mr-3 text-sky-300 underline"
                 :disabled="queueBusy"
                 @click="panel = 'dashboard'"
@@ -119,6 +128,7 @@
                 show-map
                 show-shortcuts
                 :can-skip="canGoNext"
+                @retry="retryPhoto"
                 @skip="navigate('next')"
                 v-model:magnifier="magnifier"
                 :photo="currentPhoto"
@@ -176,7 +186,7 @@
                         >
                             <button
                                 class="mt-3 block w-full rounded-md bg-emerald-700 px-3 py-2 font-semibold hover:bg-emerald-600 disabled:opacity-50"
-                                :disabled="busy || !!approvalBlock"
+                                :disabled="busy || !!approvalBlock || !photoReady"
                                 @click="openApproval"
                             >
                                 {{ currentPhoto.user?.is_trusted ? $t('Approve all') : $t('Trust & approve all') }}
@@ -188,7 +198,9 @@
                                     )
                                 }}
                             </p>
-                            <p v-if="approvalBlock" class="mt-2 text-xs text-amber-200">{{ approvalBlock }}</p>
+                            <p v-if="approvalBlock || !photoReady" class="mt-2 text-xs text-amber-200">
+                                {{ approvalBlock || $t('Load the photo before starting a bulk review.') }}
+                            </p>
                         </template>
                     </div>
                 </div>
@@ -209,6 +221,8 @@
             :counts="counts"
             :busy="busy"
             @jump="jumpDraft"
+            :draft-photo-id="draftPhotoId"
+            @clear-draft-filter="clearDraftFilter"
         >
             <button
                 v-for="chip in filterChips"
@@ -291,8 +305,21 @@ function closeOutside(event) {
 
 // ─── Computed ──────────────────────────────────────────
 
-const { currentIndex, photos, currentPhoto, position, canGoPrev, canGoNext, handleNavigation, goToPage } =
-    useQueueNavigation(adminStore, busy, (page) => fetchSelection(page), { stayAtEnd: true });
+const {
+    currentIndex,
+    photos,
+    currentPhoto,
+    missingPhotoId,
+    position,
+    canGoPrev,
+    canGoNext,
+    handleNavigation,
+    goToPage,
+    retryPhoto,
+    draftPhotoId,
+    jumpDraft,
+    clearDraftFilter,
+} = useQueueNavigation(adminStore, busy, (page, options) => fetchSelection(page, options), { stayAtEnd: true });
 const {
     dashboardSelection,
     filterForm,
@@ -326,6 +353,7 @@ const { counts, submitted, navigate } = useReviewProgress({
 const { hasEdits, conflict, hydrateCurrentPhoto, cleanupPhotoState, discardDraft } = drafts;
 
 const approvalBlock = computed(() => {
+    if (draftPhotoId.value) return t('Clear the photo filter before starting a bulk review.');
     if (adminStore.loading || adminStore.submitting) return t('Wait for the queue to finish updating.');
     if (hasFilterEdits.value) return t('Apply or reset your filter changes first.');
     if (drafts.hasContributorEdits(approvalUser.value)) return t('Save or discard this contributor’s drafts first.');
@@ -333,7 +361,8 @@ const approvalBlock = computed(() => {
 });
 
 function openApproval() {
-    if (busy.value || approvalBlock.value || approvalUser.value !== currentPhoto.value?.user_id) return;
+    if (busy.value || approvalBlock.value || !photoReady.value || approvalUser.value !== currentPhoto.value?.user_id)
+        return;
     panel.value = '';
     approval.value?.open();
 }
@@ -377,12 +406,6 @@ const submitReview = useReviewSubmission({
     approve: (photo) => adminStore.approvePhoto(photo.id, photo.revision),
     save: (photo, tags) => adminStore.updateTagsAndApprove(photo.id, tags, photo.revision),
 });
-
-function jumpDraft(id) {
-    const index = photos.value.findIndex((photo) => photo.id === id);
-    if (index >= 0) currentIndex.value = index;
-    else reviewSelection({ photo_id: id }, false);
-}
 
 async function confirmPhotoAction(message, action, counter) {
     const photo = currentPhoto.value;

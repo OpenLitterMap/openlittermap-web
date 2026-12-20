@@ -1,12 +1,25 @@
 // @vitest-environment jsdom
-import { emptyQueue, photo, response, button, quantity, jumpPage, edit, key, queue } from './reviewFixtures';
+import {
+    replaceRoute,
+    toast,
+    emptyQueue,
+    photo,
+    response,
+    button,
+    quantity,
+    jumpPage,
+    edit,
+    key,
+    queue,
+} from './reviewFixtures';
 import { describe, expect, it } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
-import { onBeforeRouteLeave } from 'vue-router';
+import { useRoute, onBeforeRouteLeave } from 'vue-router';
 import AdminQueue from '@/views/Admin/AdminQueue.vue';
 import FacilitatorQueue from '@/views/Teams/FacilitatorQueue.vue';
 import TwoFactor from '@/components/Modal/Auth/TwoFactor.vue';
+import i18n from '@/i18n.js';
 import { useAdminUsersStore } from '@stores/adminUsers.js';
 import { useAdminApprovalsStore } from '@stores/adminApprovals.js';
 import { useAdminQueueStore } from '@stores/adminQueue.js';
@@ -121,7 +134,7 @@ describe.each([AdminQueue, FacilitatorQueue])('review session in $name', (compon
         await flushPromises();
         expect(button(view, 'Back to dashboard')).toBeUndefined();
         expect(axios.get.mock.lastCall[1].params).toMatchObject(
-            component === AdminQueue ? { photo_id: 1 } : { id: 1, status: 'all' }
+            component === AdminQueue ? { photo_id: 1 } : { id: 1, status: 'pending' }
         );
         window.confirm.mockReturnValueOnce(false);
         await button(view, 'Discard unavailable draft').trigger('click');
@@ -142,6 +155,35 @@ describe.each([AdminQueue, FacilitatorQueue])('review session in $name', (compon
         expect(button(view, 'Save & approve').element.disabled).toBe(true);
         await button(view, 'Discard draft').trigger('click');
         expect(quantity(view)).toBe(9);
+    });
+
+    it('can keep a draft, check it again on a newer change and explicitly save against the reviewed revision', async () => {
+        const view = await queue(component);
+        await edit(view, 8);
+        const refresh = async (revision) => {
+            const row = photo(1, revision);
+            row.new_tags[0].quantity = 9;
+            axios.get.mockResolvedValueOnce(response(1, 42, [row]));
+            if (component === AdminQueue) await useAdminQueueStore().fetchPhotos();
+            else await useTeamPhotosStore().refresh(7);
+        };
+        await refresh('second');
+        window.confirm.mockReturnValueOnce(false);
+        await button(view, 'Keep my draft').trigger('click');
+        expect(button(view, 'Save & approve').element.disabled).toBe(true);
+        await button(view, 'Keep my draft').trigger('click');
+        expect(quantity(view)).toBe(8);
+        await edit(view, 2);
+        expect(button(view, 'Discard draft')).toBeTruthy();
+        await refresh('third');
+        await key('e');
+        expect(axios.post).not.toHaveBeenCalled();
+        expect(axios.patch).not.toHaveBeenCalled();
+        await button(view, 'Keep my draft').trigger('click');
+        const request = component === AdminQueue ? axios.post : axios.patch;
+        expect(request).not.toHaveBeenCalled();
+        await key('e');
+        expect(request.mock.calls[0][1]).toMatchObject({ revision: 'third', tags: [{ quantity: 2 }] });
     });
 
     it('counts completed individual actions and ignores rejected writes', async () => {
@@ -173,3 +215,64 @@ it('drops user and approval data on losing admin access, including late response
     expect(users.stats.total_users).toBe(0);
     expect(users.users.data).toEqual([]);
 });
+
+it('localizes admin, user and school toasts with the current locale and preserves server messages', async () => {
+    const queueStore = useAdminQueueStore();
+    const users = useAdminUsersStore();
+    const team = useTeamPhotosStore();
+    const { global } = i18n;
+    const previous = global.locale.value;
+    global.setLocaleMessage('fr', {
+        'Photo approved': 'Photo approuvée',
+        '{count} photos approved, {remaining} still pending': '{count} photos approuvées, {remaining} en attente',
+        'Failed to save edits': 'Échec de la sauvegarde',
+    });
+    try {
+        global.locale.value = 'fr';
+        await queueStore.approvePhoto(1, 'original');
+        expect(toast.success).toHaveBeenCalledWith('Photo approuvée');
+        axios.post.mockResolvedValueOnce({ data: { approved_count: 7, remaining: 2 } });
+        await users.approveAllForUser(3);
+        expect(toast.success).toHaveBeenCalledWith('7 photos approuvées, 2 en attente');
+        await team.fetchPhotos(7);
+        axios.patch.mockRejectedValueOnce(new Error());
+        await team.updateTagsAndApprove(7, 1, [], 'revision');
+        expect(toast.error).toHaveBeenCalledWith('Échec de la sauvegarde');
+        axios.patch.mockRejectedValueOnce({ response: { data: { message: 'Server error' } } });
+        await team.updateTagsAndApprove(7, 1, [], 'revision');
+        expect(toast.error).toHaveBeenLastCalledWith('Server error');
+    } finally {
+        global.locale.value = previous;
+        global.setLocaleMessage('fr', {});
+    }
+});
+
+it.each(['save', 'remove'])(
+    'returns to the filtered admin page after draft %s without losing the run',
+    async (action) => {
+        useRoute.mockReturnValue({ name: 'AdminQueue', query: { country_id: '1', user_id: '45' } });
+        const view = await queue();
+        const store = useAdminQueueStore();
+        await edit(view, 8);
+        await jumpPage(view, 2);
+        await flushPromises();
+        const run = { user_id: 45, state: 'paused' };
+        useAdminApprovalsStore().run = run;
+        store.filterForm.date_from = '2025-01-01';
+        const target = response(1, 42, [photo(1)]);
+        axios.get.mockResolvedValueOnce(target);
+        await view.get('footer select').setValue('1');
+        await flushPromises();
+        expect(store.approvalRun).toEqual(run);
+        expect(axios.get.mock.lastCall[1].params).toMatchObject({ photo_id: 1, country_id: 1, user_id: 45, page: 1 });
+        expect(quantity(view)).toBe(8);
+        if (action === 'save') await key('e');
+        else await button(view, 'Clear photo filter').trigger('click');
+        await flushPromises();
+        expect(axios.get.mock.lastCall[1].params).toEqual({ country_id: 1, user_id: 45, page: 2, per_page: 20 });
+        expect(store.filterForm.date_from).toBe('2025-01-01');
+        expect(store.photos.current_page).toBe(2);
+        expect(replaceRoute).not.toHaveBeenCalled();
+        expect(button(view, 'Clear photo filter')).toBeUndefined();
+    }
+);

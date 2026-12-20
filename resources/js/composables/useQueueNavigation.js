@@ -1,9 +1,10 @@
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 
 export function useQueueNavigation(store, busy, fetchPage, { stayAtEnd = false } = {}) {
     const currentIndex = ref(0);
     const photos = computed(() => store.photos.data);
-    const currentPhoto = computed(() => photos.value[currentIndex.value]);
+    const missingPhotoId = ref(null);
+    const currentPhoto = computed(() => (missingPhotoId.value ? null : photos.value[currentIndex.value]));
     const lastIndex = computed(() => Math.max(0, photos.value.length - 1));
     const canGoPrev = computed(() => currentIndex.value > 0 || store.photos.current_page > 1);
     const canGoNext = computed(
@@ -14,6 +15,31 @@ export function useQueueNavigation(store, busy, fetchPage, { stayAtEnd = false }
         return currentPhoto.value ? (page.from ?? (page.current_page - 1) * page.per_page + 1) + currentIndex.value : 0;
     });
 
+    // A draft lookup is temporary. Keep the queue URL, filters and original page intact.
+    const draftPhotoId = computed(() => store.draftFocus?.id);
+    function jumpDraft(id) {
+        if (busy.value) return;
+        const index = photos.value.findIndex((photo) => photo.id === id);
+        if (index >= 0) {
+            missingPhotoId.value = null;
+            currentIndex.value = index;
+            return;
+        }
+        store.draftFocus = { id, page: store.draftFocus?.page ?? store.photos.current_page };
+        currentIndex.value = 0;
+        return fetchPage(1);
+    }
+
+    function clearDraftFilter() {
+        if (busy.value || !store.draftFocus) return;
+        const { page } = store.draftFocus;
+        store.draftFocus = null;
+        return goToPage(page);
+    }
+    onUnmounted(() => {
+        store.draftFocus = null;
+    });
+
     function clampIndex() {
         currentIndex.value = Math.min(currentIndex.value, lastIndex.value);
     }
@@ -21,11 +47,27 @@ export function useQueueNavigation(store, busy, fetchPage, { stayAtEnd = false }
     watch(
         () => store.photos,
         (page, previous) => {
+            // Only refreshes follow a photo by ID. Filters, paging and completed reviews choose a new row.
+            const id = missingPhotoId.value ?? previous.data[currentIndex.value]?.id;
+            missingPhotoId.value = null;
+            if (page.preserveSelection && id && page.data.length) {
+                const index = page.data.findIndex((photo) => photo.id === id);
+                if (index >= 0) {
+                    currentIndex.value = index;
+                    return;
+                }
+                // An incoming update must never silently retarget a review shortcut.
+                missingPhotoId.value = id;
+            }
             if (stayAtEnd && store.submitting && page.current_page < previous.current_page)
                 currentIndex.value = lastIndex.value;
             else clampIndex();
         }
     );
+
+    function retryPhoto() {
+        if (currentPhoto.value && !busy.value) return fetchPage(store.photos.current_page, { preserveSelection: true });
+    }
 
     async function goToPage(page, last = false) {
         if (busy.value || !(await fetchPage(page))) return false;
@@ -40,6 +82,7 @@ export function useQueueNavigation(store, busy, fetchPage, { stayAtEnd = false }
         if (currentIndex.value === (next ? lastIndex.value : 0)) {
             return goToPage(store.photos.current_page + step, !next);
         }
+        missingPhotoId.value = null;
         currentIndex.value += step;
         return true;
     }
@@ -48,11 +91,16 @@ export function useQueueNavigation(store, busy, fetchPage, { stayAtEnd = false }
         currentIndex,
         photos,
         currentPhoto,
+        missingPhotoId,
         canGoPrev,
         canGoNext,
         position,
         clampIndex,
         handleNavigation,
         goToPage,
+        retryPhoto,
+        draftPhotoId,
+        jumpDraft,
+        clearDraftFilter,
     };
 }

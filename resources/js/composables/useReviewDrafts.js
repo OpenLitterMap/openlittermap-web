@@ -50,8 +50,12 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
     function hydrateCurrentPhoto() {
         const photo = currentPhoto.value;
         if (!photo || hasEdits.value) return;
-        const tags = ref(hydrateReviewTags(photo, tagsStore));
-        const original = snapshot(tags.value);
+        const saved = hydrateReviewTags(photo, tagsStore);
+        setDraft(photo, ref(saved), saved);
+    }
+
+    function setDraft(photo, tags, saved) {
+        const original = snapshot(saved);
         entries.set(photo.id, {
             id: photo.id,
             userId: photo.user_id,
@@ -59,6 +63,14 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
             tags,
             dirty: computed(() => original !== snapshot(tags.value)),
         });
+    }
+
+    function keepDraft() {
+        const photo = currentPhoto.value;
+        if (!conflict.value || !photo.revision) return;
+        // Only a later, explicit save can replace tags. A further change will conflict again.
+        if (!window.confirm(t('Keep editing your draft? Saving it will replace the latest saved tags.'))) return;
+        setDraft(photo, current.value.tags, savedTags.value);
     }
 
     function discardDraft(id = currentPhoto.value?.id) {
@@ -91,6 +103,7 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
         clearDrafts,
         hydrateCurrentPhoto,
         discardDraft,
+        keepDraft,
     };
 }
 

@@ -1,3 +1,4 @@
+import { installChunkRecovery } from './chunkRecovery';
 import { createRouter, createWebHistory } from 'vue-router';
 
 // Middleware
@@ -258,6 +259,8 @@ const router = createRouter({
     history: createWebHistory(),
     routes,
 });
+
+installChunkRecovery(router);
 
 router.beforeEach((to, from, next) => {
     if (!to.meta.middleware) return next();

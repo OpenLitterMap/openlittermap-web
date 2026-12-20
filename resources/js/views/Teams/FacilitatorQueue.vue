@@ -79,9 +79,15 @@
                     />
                 </div>
 
+                <div v-if="missingPhotoId" class="m-auto text-center" role="alert">
+                    <p>{{ $t('Photo #{id} is no longer on this page.', { id: missingPhotoId }) }}</p>
+                    <button class="underline text-sky-300" :disabled="busy" @click="missingPhotoId = null">
+                        {{ $t('Continue review') }}
+                    </button>
+                </div>
                 <!-- Empty state -->
                 <div
-                    v-if="photos.length === 0"
+                    v-else-if="photos.length === 0"
                     class="flex-1 flex flex-col items-center justify-center text-center px-4"
                 >
                     <svg class="w-20 h-20 text-green-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -112,6 +118,7 @@
                         v-model:magnifier="magnifier"
                         :photo="currentPhoto"
                         :can-skip="canGoNext"
+                        @retry="retryPhoto"
                         @skip="navigate('next')"
                         class="flex-1 text-white"
                     />
@@ -136,10 +143,9 @@
             :counts="counts"
             :busy="busy"
             @jump="jumpDraft"
+            :draft-photo-id="draftPhotoId"
+            @clear-draft-filter="clearDraftFilter"
         >
-            <button v-if="draftPhotoId" class="text-sky-300 underline" @click="resetFilters">
-                {{ $t('Clear photo filter') }} #{{ draftPhotoId }}
-            </button>
         </ReviewProgress>
 
         <!-- Pagination -->
@@ -221,22 +227,29 @@ const photoReady = computed(() => !!viewer.value?.ready && photosStore.canManage
 const magnifier = ref({ enabled: false, size: 180, zoom: 2 });
 
 // Filter state
-const draftPhotoId = ref(null);
-function jumpDraft(id) {
-    const index = photos.value.findIndex((photo) => photo.id === id);
-    if (index >= 0) currentIndex.value = index;
-    else resetFilters(id);
-}
 const filterStatus = ref('pending');
 const filterDateFrom = ref('');
 const filterDateTo = ref('');
 
 // ─── Computed ──────────────────────────────────────────
 
-const { currentIndex, photos, currentPhoto, canGoPrev, canGoNext, clampIndex, handleNavigation, goToPage } =
-    useQueueNavigation(photosStore, busy, (page) =>
-        photosStore.fetchPhotos(props.teamId, page, photosStore.appliedParams)
-    );
+const {
+    currentIndex,
+    photos,
+    currentPhoto,
+    missingPhotoId,
+    canGoPrev,
+    canGoNext,
+    clampIndex,
+    handleNavigation,
+    goToPage,
+    retryPhoto,
+    draftPhotoId,
+    jumpDraft,
+    clearDraftFilter,
+} = useQueueNavigation(photosStore, busy, (page, options) =>
+    photosStore.fetchPhotos(props.teamId, page, photosStore.appliedParams, options)
+);
 const drafts = useReviewDrafts(currentPhoto, tagsStore);
 const { counts, submitted, navigate, confirmLeave } = useReviewProgress({
     drafts,
@@ -272,9 +285,8 @@ const handleStatusFilter = (status) => {
     reloadPhotos();
 };
 
-const resetFilters = (id = null) => {
-    draftPhotoId.value = typeof id === 'number' ? id : null;
-    filterStatus.value = draftPhotoId.value ? 'all' : 'pending';
+const resetFilters = () => {
+    filterStatus.value = 'pending';
     filterDateFrom.value = '';
     filterDateTo.value = '';
     photosStore.setFilter(filterStatus.value);
@@ -282,9 +294,9 @@ const resetFilters = (id = null) => {
 };
 
 const reloadPhotos = async () => {
+    photosStore.draftFocus = null;
     currentIndex.value = 0;
     await photosStore.fetchPhotos(props.teamId, 1, {
-        id: draftPhotoId.value || undefined,
         date_from: filterDateFrom.value || undefined,
         date_to: filterDateTo.value || undefined,
     });

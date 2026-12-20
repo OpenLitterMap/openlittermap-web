@@ -216,6 +216,19 @@ describe('team photo refreshes', () => {
         expect(axios.get).toHaveBeenCalledTimes(2);
     });
 
+    it('requires a choice before reviewing a replacement when the selected photo disappears', async () => {
+        const view = await queue(FacilitatorQueue);
+        const store = useTeamPhotosStore();
+        axios.get.mockResolvedValueOnce(response(1, 42, [photo(2)]));
+        await store.refresh(7);
+        await key('a');
+        expect(axios.post).not.toHaveBeenCalled();
+        await button(view, 'Continue review').trigger('click');
+        await flushPromises();
+        await key('a');
+        expect(axios.post.mock.calls[0][1].photo_ids).toEqual([2]);
+    });
+
     it('keeps the applied filters and page when refreshing', async () => {
         const store = useTeamPhotosStore();
         await store.fetchPhotos(7, 2, { date_from: '2026-01-01', member_id: 3 });
@@ -279,3 +292,33 @@ it('prevents review by a school member without the server capability', async () 
     expect(axios.delete).not.toHaveBeenCalled();
     expect(axios.patch).not.toHaveBeenCalled();
 });
+
+it.each(['status', 'date from', 'date to', 'remove', 'save'])(
+    'preserves school filters on draft jump and releases the ID on %s',
+    async (action) => {
+        const view = await queue(FacilitatorQueue);
+        const dates = () => view.findAll('input[type=date]');
+        await dates()[1].setValue('2026-03-31');
+        await flushPromises();
+        await edit(view, 8);
+        await button(view, 'Next Page').trigger('click');
+        await flushPromises();
+        axios.get.mockResolvedValueOnce(response(1, 42, [photo(1)]));
+        await view.get('footer select').setValue('1');
+        await flushPromises();
+        expect(axios.get.mock.lastCall[1].params).toMatchObject({ id: 1, status: 'pending', date_to: '2026-03-31' });
+        expect(quantity(view)).toBe(8);
+        if (action === 'status') await button(view, 'All').trigger('click');
+        if (action === 'date from') await dates()[0].setValue('2026-01-01');
+        if (action === 'date to') await dates()[1].setValue('2026-05-01');
+        if (action === 'remove') await button(view, 'Clear photo filter').trigger('click');
+        if (action === 'save') await key('e');
+        await flushPromises();
+        const params = axios.get.mock.lastCall[1].params;
+        expect(params).not.toHaveProperty('id');
+        expect(params.status).toBe(action === 'status' ? 'all' : 'pending');
+        expect(params.date_to).toBe(action === 'date to' ? '2026-05-01' : '2026-03-31');
+        expect(params.page).toBe(['save', 'remove'].includes(action) ? 2 : 1);
+        expect(button(view, 'Clear photo filter')).toBeUndefined();
+    }
+);

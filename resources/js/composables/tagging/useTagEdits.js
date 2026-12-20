@@ -3,12 +3,15 @@ export function tagType(types, typeId = null) {
     return { typeId, typeKey: typeId ? (types.find((type) => type.id === typeId)?.key ?? null) : null };
 }
 
+// Older observations can exceed 100. Let the reviewer lower those counts without losing the excess in one step.
+export const quantityLimit = (current = 1) => Math.max(100, current);
+
 export function useTagEdits(activeTags, tagsStore) {
     const find = (id) => activeTags.value.find((tag) => tag.id === id);
 
     function updateTagQuantity(id, quantity) {
         const tag = find(id);
-        if (tag) tag.quantity = Math.max(1, Math.min(100, quantity));
+        if (tag) tag.quantity = Math.max(1, Math.min(quantityLimit(tag.quantity), quantity));
     }
 
     function setPickedUp(id, value) {

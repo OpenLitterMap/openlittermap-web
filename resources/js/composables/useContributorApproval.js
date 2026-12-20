@@ -33,7 +33,7 @@ export function useContributorApproval(props, emit) {
             (!store.filters.user_id && run.value?.state === 'completed'));
 
     async function refresh(completed = false) {
-        const loaded = store.fetchPhotos(store.photos.current_page);
+        const loaded = store.fetchPhotos(store.photos.current_page, { preserveSelection: !completed });
         store.refreshLocations();
         if ((await loaded) && completed && current()) emit('completed');
     }
@@ -54,6 +54,7 @@ export function useContributorApproval(props, emit) {
 
     async function submit(action) {
         if (working.value || !current() || (action !== 'retry-mail' && props.disabled)) return;
+        if ((action === 'preview' || action === 'confirm') && !props.photoReady) return;
         if (action !== 'retry-mail' && Number(store.filters.user_id) !== props.userId) return;
         const photo = props.photo;
         const id = action === 'confirm' ? preview.value?.id : run.value?.id;

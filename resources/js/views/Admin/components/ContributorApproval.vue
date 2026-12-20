@@ -109,7 +109,7 @@
             </button>
             <button
                 class="rounded-md bg-emerald-700 px-4 py-2 text-white disabled:opacity-50"
-                :disabled="working || disabled"
+                :disabled="working || disabled || !photoReady"
                 @click="submit('confirm')"
             >
                 {{ preview.was_trusted ? $t('Approve up to') : $t('Trust & approve up to') }}
@@ -126,6 +126,7 @@ const props = defineProps({
     busy: Boolean,
     userId: Number,
     photo: Object,
+    photoReady: Boolean,
     disabled: Boolean,
 });
 const emit = defineEmits(['busy', 'clear', 'completed', 'dismiss']);
