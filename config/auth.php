@@ -1,5 +1,7 @@
 <?php
 
+$environment = env('APP_ENV', 'production');
+
 return [
 
     /*
@@ -25,7 +27,8 @@ return [
     */
 
     'admin_two_factor' => [
-        'enforced' => env('ADMIN_2FA_ENFORCED', false),
+        'enforced' => $environment === 'production'
+            || env('ADMIN_2FA_ENFORCED', $environment !== 'local') !== false,
         'ttl_minutes' => 720,
     ],
 

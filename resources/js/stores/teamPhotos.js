@@ -42,6 +42,7 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
         memberStats: [],
         filter: 'all', // 'all' | 'pending' | 'approved'
         loading: false,
+        refreshing: false,
         photosRequest: 0,
         teamId: null,
         teamVersion: 0,
@@ -61,7 +62,8 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
         /**
          * Fetch paginated photos for a team.
          */
-        async fetchPhotos(teamId, page = 1, extraParams = {}, { preserveSelection = false } = {}) {
+        async fetchPhotos(teamId, page = 1, extraParams = {}, options = {}) {
+            const { preserveSelection = false, background = false } = options;
             if (teamId !== this.teamId) {
                 const version = this.teamVersion + 1;
                 const status = this.teamId === null ? this.filter : 'all';
@@ -75,6 +77,8 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
             this.requestedPage = page;
             this.appliedParams = extraParams;
             this.photosError = false;
+            // A live update can reuse the visible page, but must never expose an old page during navigation.
+            this.refreshing = background && (!this.loading || this.refreshing) && this.photos.data.length > 0;
             this.loading = true;
 
             try {
@@ -94,7 +98,7 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
                 if (version !== this.teamVersion || this.photosRequest !== request) return false;
                 if (!data.success) throw new Error('Invalid team photo response');
                 if (page > data.photos.last_page && data.photos.last_page > 0) {
-                    return this.fetchPhotos(teamId, data.photos.last_page, extraParams, { preserveSelection });
+                    return this.fetchPhotos(teamId, data.photos.last_page, extraParams, options);
                 }
                 this.canManageSchool = data.can_manage_school === true;
                 this.photos = { ...data.photos, preserveSelection };
@@ -102,13 +106,16 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
                 return true;
             } catch (e) {
                 if (version !== this.teamVersion || this.photosRequest !== request) return false;
-                this.photos = { data: [], current_page: page, last_page: 1, total: 0 };
+                this.photos = { data: [], current_page: page, last_page: 1, total: 0, preserveSelection };
                 if ([401, 403].includes(e.response?.status)) this.canManageSchool = false;
                 this.photosError = true;
                 console.error('fetchPhotos', e);
                 return false;
             } finally {
-                if (version === this.teamVersion && this.photosRequest === request) this.loading = false;
+                if (version === this.teamVersion && this.photosRequest === request) {
+                    this.loading = false;
+                    this.refreshing = false;
+                }
             }
         },
 
@@ -121,7 +128,10 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
                 this.requestedPage = this.draftFocus.page;
                 this.draftFocus = null;
             }
-            return this.fetchPhotos(teamId, this.requestedPage, this.appliedParams, { preserveSelection: !afterWrite });
+            return this.fetchPhotos(teamId, this.requestedPage, this.appliedParams, {
+                preserveSelection: !afterWrite,
+                background: !afterWrite && !this.submitting,
+            });
         },
 
         // Both editors save the exact revision they opened. Only the queue follows with approval.

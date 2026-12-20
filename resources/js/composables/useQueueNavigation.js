@@ -50,13 +50,13 @@ export function useQueueNavigation(store, busy, fetchPage, { stayAtEnd = false }
             // Only refreshes follow a photo by ID. Filters, paging and completed reviews choose a new row.
             const id = missingPhotoId.value ?? previous.data[currentIndex.value]?.id;
             missingPhotoId.value = null;
-            if (page.preserveSelection && id && page.data.length) {
+            if (page.preserveSelection && id) {
                 const index = page.data.findIndex((photo) => photo.id === id);
                 if (index >= 0) {
                     currentIndex.value = index;
                     return;
                 }
-                // An incoming update must never silently retarget a review shortcut.
+                // Keep the ID even while a failed refresh has cleared the rows. A retry may find it again.
                 missingPhotoId.value = id;
             }
             if (stayAtEnd && store.submitting && page.current_page < previous.current_page)
@@ -66,7 +66,10 @@ export function useQueueNavigation(store, busy, fetchPage, { stayAtEnd = false }
     );
 
     function retryPhoto() {
-        if (currentPhoto.value && !busy.value) return fetchPage(store.photos.current_page, { preserveSelection: true });
+        if (busy.value) return;
+        const page = store.photos;
+        if (store.photosError && !page.preserveSelection) return goToPage(page.current_page);
+        return fetchPage(page.current_page, { preserveSelection: true });
     }
 
     async function goToPage(page, last = false) {

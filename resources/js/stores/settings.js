@@ -78,9 +78,7 @@ export const useSettingsStore = defineStore('settings', {
                 const { data } = await axios.post('/api/settings/delete-account', { password });
 
                 if (data.success) {
-                    const userStore = useUserStore();
-                    userStore.$reset();
-                    window.location.href = '/';
+                    useUserStore().endSession();
                     return true;
                 }
 

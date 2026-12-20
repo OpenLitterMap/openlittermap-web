@@ -4,6 +4,11 @@ import { byId } from './catalogue';
 
 export const formatKey = (key) => (key ?? '').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
+export function typeLabel(tag, t) {
+    if (tag.typeId == null) return '';
+    return tag.typeKey ? formatKey(tag.typeKey) : t('Unknown type') + ' #' + tag.typeId;
+}
+
 export function useTagSearch(store, { upload = false } = {}) {
     const { t } = useI18n();
     const label = (key, prefix) => {

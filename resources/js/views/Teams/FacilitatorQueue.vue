@@ -3,7 +3,7 @@
         <!-- Header -->
         <FacilitatorQueueHeader
             v-if="photosStore.canManageSchool"
-            :photo="photosStore.loading ? null : currentPhoto"
+            :photo="showLoader ? null : currentPhoto"
             :pending-count="photosStore.pendingCount"
             :current-index="currentIndex"
             :total-on-page="photos.length"
@@ -18,6 +18,12 @@
             @discard="discardDraft()"
             @revoke="handleRevoke"
             @delete="handleDelete"
+        />
+
+        <ReviewCatalogueNotice
+            v-if="currentPhoto && photosStore.canManageSchool"
+            :status="catalogueStatus"
+            @retry="loadCatalogue"
         />
 
         <!-- First-time explainer banner -->
@@ -47,7 +53,7 @@
         </div>
 
         <!-- Loading -->
-        <div v-if="photosStore.loading" class="flex-1 flex items-center justify-center">
+        <div v-if="showLoader" class="flex-1 flex items-center justify-center">
             <div class="text-gray-300">{{ $t('Loading photos...') }}</div>
         </div>
 
@@ -58,7 +64,11 @@
         </div>
 
         <!-- Main content: 3-panel layout -->
-        <div v-else-if="photosStore.canManageSchool" :inert="busy" class="flex-1 min-h-0 overflow-hidden">
+        <div
+            v-else-if="photosStore.canManageSchool"
+            :inert="photosStore.submitting"
+            class="flex-1 min-h-0 overflow-hidden"
+        >
             <div class="team-panes flex h-full">
                 <!-- Left: Filters sidebar -->
                 <div class="team-filters w-56 flex-shrink-0 p-4 overflow-y-auto border-r border-gray-700">
@@ -79,7 +89,7 @@
                     />
                 </div>
 
-                <div v-if="missingPhotoId" class="m-auto text-center" role="alert">
+                <div v-if="missingPhotoId && photos.length" class="m-auto text-center" role="alert">
                     <p>{{ $t('Photo #{id} is no longer on this page.', { id: missingPhotoId }) }}</p>
                     <button class="underline text-sky-300" :disabled="busy" @click="missingPhotoId = null">
                         {{ $t('Continue review') }}
@@ -127,6 +137,7 @@
                     <TagEditor
                         v-else
                         :key="currentPhoto.id"
+                        :inert="catalogueStatus === 'loading' || catalogueStatus === 'error'"
                         :search-key="searchKey"
                         :editor="drafts"
                         class="w-[480px] min-w-0 shrink-0 p-4"
@@ -179,17 +190,18 @@ import { useI18n } from 'vue-i18n';
 import ReviewProgress from '@/components/Review/ReviewProgress.vue';
 import DraftConflict from '@/components/Review/DraftConflict.vue';
 import { useReviewProgress } from '@/composables/useReviewProgress';
-import { useReviewDrafts, useReviewSubmission } from '@/composables/useReviewDrafts.js';
+import { useReviewCatalogue, useReviewDrafts, useReviewSubmission } from '@/composables/useReviewDrafts.js';
 import { useQueueNavigation } from '@/composables/useQueueNavigation';
 import { useReviewShortcuts } from '@/composables/useReviewShortcuts';
 
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useTeamPhotosStore } from '@stores/teamPhotos.js';
 import { useTagsStore } from '@stores/tags/index.js';
 import { useToast } from 'vue-toastification';
 
 import FacilitatorQueueHeader from './components/FacilitatorQueueHeader.vue';
 import FacilitatorQueueFilters from './components/FacilitatorQueueFilters.vue';
+import ReviewCatalogueNotice from '@/components/Review/ReviewCatalogueNotice.vue';
 import QueuePhotoViewer from '@/components/Review/QueuePhotoViewer.vue';
 import TagEditor from '@/components/Tagging/TagEditor.vue';
 
@@ -213,6 +225,7 @@ const photosStore = useTeamPhotosStore();
 const tagsStore = useTagsStore();
 const toast = useToast();
 
+const showLoader = computed(() => photosStore.loading && !photosStore.refreshing);
 const busy = computed(() => photosStore.loading || photosStore.submitting || !photosStore.canManageSchool);
 const searchKey = ref(0);
 
@@ -223,7 +236,6 @@ const dismissGuide = () => {
     localStorage.setItem(`approval-guide-dismissed-${props.teamId}`, 'true');
 };
 const viewer = ref(null);
-const photoReady = computed(() => !!viewer.value?.ready && photosStore.canManageSchool);
 const magnifier = ref({ enabled: false, size: 180, zoom: 2 });
 
 // Filter state
@@ -251,6 +263,10 @@ const {
     photosStore.fetchPhotos(props.teamId, page, photosStore.appliedParams, options)
 );
 const drafts = useReviewDrafts(currentPhoto, tagsStore);
+const { catalogueStatus, loadCatalogue } = useReviewCatalogue(tagsStore, drafts);
+const photoReady = computed(
+    () => !!viewer.value?.ready && photosStore.canManageSchool && catalogueStatus.value === 'ready'
+);
 const { counts, submitted, navigate, confirmLeave } = useReviewProgress({
     drafts,
     photos,
@@ -261,21 +277,14 @@ const { counts, submitted, navigate, confirmLeave } = useReviewProgress({
 });
 defineExpose({ confirmLeave });
 
-const { hasEdits, conflict, hydrateCurrentPhoto, cleanupPhotoState, discardDraft } = drafts;
+const { hasEdits, conflict, cleanupPhotoState, discardDraft } = drafts;
 
 // ─── Init ──────────────────────────────────────────────
 
-onMounted(async () => {
+onMounted(() => {
     photosStore.setFilter(filterStatus.value);
-    await Promise.all([
-        photosStore.fetchPhotos(props.teamId),
-        tagsStore.objects.length ? undefined : tagsStore.GET_ALL_TAGS(),
-    ]);
-
-    hydrateCurrentPhoto();
+    photosStore.fetchPhotos(props.teamId);
 });
-
-watch(currentPhoto, () => searchKey.value++);
 
 // ─── Filters ──────────────────────────────────────────
 

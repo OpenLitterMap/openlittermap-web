@@ -40,6 +40,22 @@ it('indexes a typed object separately per category and invalidates search on cat
     expect(types()[0].label).toBe('Plastic');
 });
 
+it('rejects incomplete responses without caching a partial catalogue', async () => {
+    setActivePinia(createPinia());
+    const store = useTagsStore();
+    const get = vi.fn().mockResolvedValueOnce({ data: { objects: [{ id: 1, key: 'cup' }] } });
+    vi.stubGlobal('axios', { get });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        expect(await store.GET_ALL_TAGS()).toBe(false);
+        expect(store.objects).toEqual([]);
+        expect(store.categories).toEqual([]);
+    } finally {
+        error.mockRestore();
+        vi.unstubAllGlobals();
+    }
+});
+
 it('ranks prefix and word matches before substrings and limits each group independently', () => {
     const options = ['saucepancake', 'green_pan', 'pan', 'pancake'].map((key) => ({ key, type: 'object' }));
     options.push({ key: 'pan', type: 'brand' });

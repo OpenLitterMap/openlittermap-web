@@ -103,6 +103,17 @@ describe('contributor approvals', () => {
         expect(replaceRoute).not.toHaveBeenCalled();
     });
 
+    it('blocks contributor approval when an observation cannot be fully inspected', async () => {
+        const row = photo(1);
+        row.new_tags[0].extra_tags[0].tag = null;
+        axios.get.mockResolvedValueOnce(response(1, 42, [row]));
+        const view = await queue();
+        await view.get('.contributor').trigger('click');
+        expect(button(view, 'Trust & approve all').element.disabled).toBe(true);
+        await view.getComponent({ name: 'ContributorApproval' }).vm.open();
+        expect(axios.post).not.toHaveBeenCalled();
+    });
+
     it('blocks unapplied filters and drafts on a different photo by the contributor', async () => {
         const view = await queue();
         await button(view, 'Filters').trigger('click');

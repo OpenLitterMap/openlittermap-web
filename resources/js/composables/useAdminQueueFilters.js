@@ -112,7 +112,7 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
 
     async function fetchSelection(page = 1, options) {
         if (!(await adminStore.fetchPhotos(page, options))) return false;
-        // Retrying an image must never switch to a different contributor.
+        // Recovering a selection must never switch to a different contributor.
         if (options?.preserveSelection) return true;
         const fallback = recoverEmptyLookup();
         if (!fallback) return true;
@@ -195,7 +195,6 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         draftLabels,
         filterLabels,
         hasFilterEdits,
-        recoverEmptyLookup,
         fetchSelection,
         continueReview,
         setUser,

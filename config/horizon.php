@@ -70,7 +70,7 @@ return [
     |
     */
 
-    'middleware' => ['web'],
+    'middleware' => ['web', \App\Http\Middleware\DashboardSessionSync::class],
 
     /*
     |--------------------------------------------------------------------------

@@ -3,23 +3,16 @@ import router from '../../router/index.js';
 
 export const requests = {
     async CHECK_AUTH() {
-        await axios
-            .get('/check-auth')
-            .then((response) => {
-                console.log('check_auth', response);
-
-                if (response.data.success) {
-                    this.auth = true;
-                    // Sync user data (picked_up, xp, level, etc.) from server
-                    this.REFRESH_USER();
-                } else {
-                    this.$reset();
-                }
-            })
-            .catch((error) => {
-                console.log('error.check_auth', error);
-                this.$reset();
-            });
+        const version = this.sessionVersion;
+        try {
+            const { data } = await axios.get('/check-auth');
+            if (version !== this.sessionVersion) return;
+            if (!data.success) return this.$reset();
+            this.auth = true;
+            await this.REFRESH_USER();
+        } catch {
+            if (version === this.sessionVersion) this.$reset();
+        }
     },
 
     // /**
@@ -42,25 +35,27 @@ export const requests = {
      * Log in via email or username
      */
     async LOGIN(payload) {
+        const version = this.beginSession();
         try {
             const response = await axios.post('/api/auth/login', {
                 identifier: payload.identifier,
                 password: payload.password,
             });
 
+            if (version !== this.sessionVersion) return;
             // Login regenerates the session, invalidating the old CSRF token.
             // Refresh the XSRF-TOKEN cookie so subsequent requests use the new token.
             await axios.get('/sanctum/csrf-cookie');
+            if (version !== this.sessionVersion) return;
 
             const modalStore = useModalStore();
             modalStore.hideModal();
 
-            this.auth = true;
-            this.user = {
+            this.initUser({
                 ...response.data.user,
                 xp: response.data.stats?.xp,
                 next_level: response.data.level,
-            };
+            });
 
             // New users go to onboarding; returning users go to intended route
             if (!this.onboardingCompleted) {
@@ -71,6 +66,7 @@ export const requests = {
                 router.push(intended || '/upload');
             }
         } catch (error) {
+            if (version !== this.sessionVersion) return;
             if (error?.response?.status === 422) {
                 this.errorLogin =
                     error.response.data.errors?.identifier?.[0] || error.response.data.message || 'Invalid credentials';
@@ -89,19 +85,32 @@ export const requests = {
         try {
             await axios.post('/api/auth/logout');
         } catch (error) {
-            console.log('error.logout', error);
-        } finally {
-            this.$reset();
-            window.location.href = '/';
+            if (error.response?.status !== 401) throw error;
         }
+        this.endSession();
+    },
+
+    endSession() {
+        this.$reset();
+        window.dispatchEvent(new Event('olm:logout'));
+        window.location.replace('/');
+    },
+
+    changeIdentity(destination) {
+        this.$reset();
+        window.dispatchEvent(new Event('olm:identity-changed'));
+        window.location.replace(destination);
     },
 
     /**
      * Refresh user data (XP, level, position)
      */
     async REFRESH_USER() {
+        if (!this.auth) return;
+        const version = this.sessionVersion;
         try {
             const { data } = await axios.get('/api/user/profile/refresh');
+            if (version !== this.sessionVersion || !this.auth || data.user?.id !== this.user?.id) return;
             this.user = {
                 ...this.user,
                 ...data.user,
@@ -117,16 +126,18 @@ export const requests = {
      * Register a new account via the API
      */
     async REGISTER(payload) {
+        const version = this.beginSession();
         this.errors = {};
 
         try {
             const { data } = await axios.post('/api/auth/register', payload);
 
-            this.auth = true;
-            this.user = data.user ?? { id: data.user_id, email: data.email };
+            if (version !== this.sessionVersion) return false;
+            this.initUser(data.user ?? { id: data.user_id, email: data.email });
 
             return data;
         } catch (error) {
+            if (version !== this.sessionVersion) return false;
             this.errors = error?.response?.data?.errors ?? {
                 general: ['Something went wrong. Please try again.'],
             };

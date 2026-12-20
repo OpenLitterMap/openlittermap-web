@@ -2,7 +2,7 @@
     <div
         :class="[
             compact ? 'compact-card rounded-lg' : 'rounded-xl p-3 transition-all duration-200',
-            tag.unresolved || (tag.object && !tag.cloId)
+            isUnresolvedTag(tag)
                 ? 'bg-amber-500/10 border border-amber-500/30 border-l-4 border-l-amber-400'
                 : 'bg-gradient-to-r from-white/[0.08] to-white/[0.03] border border-white/15 hover:border-emerald-500/30',
         ]"
@@ -316,8 +316,9 @@
 </template>
 
 <script setup>
+import { isUnresolvedTag } from '@/composables/tagging/catalogue';
 import { quantityLimit } from '@/composables/tagging/useTagEdits';
-import { formatKey } from '@/composables/tagging/useTagSearch';
+import { formatKey, typeLabel } from '@/composables/tagging/useTagSearch';
 import { ref, computed, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import UnifiedTagSearch from './UnifiedTagSearch.vue';
@@ -477,11 +478,7 @@ const extrasLabel = computed(() =>
     ].join(' · ')
 );
 
-const selectedTypeName = computed(() => {
-    if (!props.tag.typeId) return null;
-    const t = props.availableTypes.find((t) => t.id === props.tag.typeId);
-    return t ? formatKey(t.key) : null;
-});
+const selectedTypeName = computed(() => typeLabel(props.tag, t));
 
 const tagXp = computed(() => calculateTagXp(props.tag));
 const tagBreakdown = computed(() => getTagBreakdownParts(props.tag).join(' \u00B7 '));

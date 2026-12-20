@@ -22,7 +22,9 @@
 </template>
 <script setup>
 import { computed } from 'vue';
-import { formatKey } from '@/composables/tagging/useTagSearch';
+import { useI18n } from 'vue-i18n';
+import { formatKey, typeLabel } from '@/composables/tagging/useTagSearch';
+const { t } = useI18n();
 const props = defineProps({ drafts: Object });
 const groups = computed(() => [
     { label: 'Your draft', tags: props.drafts.activeTags.value },
@@ -33,7 +35,7 @@ function describe(tag) {
     return [
         formatKey(tag.categoryKey),
         formatKey(tag.object?.key),
-        formatKey(tag.typeKey),
+        typeLabel(tag, t),
         tag.key,
         brand(tag.brand),
         formatKey(tag.material?.key),

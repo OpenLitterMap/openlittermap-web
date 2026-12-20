@@ -46,8 +46,9 @@ const impersonating = ref(window.initialProps?.impersonating ?? false);
 const stopImpersonating = async () => {
     try {
         await axios.post('/api/impersonate/stop');
-        window.location.href = '/admin/users';
+        userStore.changeIdentity('/admin/users');
     } catch (e) {
+        if (e.response?.data?.code === 'session_ended') return userStore.endSession();
         toast.error('Failed to stop impersonating');
     }
 };
@@ -65,11 +66,11 @@ const props = defineProps({
     },
 });
 
-onMounted(() => {
-    if (props.auth) {
-        userStore.initUser(props.user);
-    }
+// Establish the server-rendered identity before the first auth check or route guard.
+if (props.auth && props.user) userStore.initUser(props.user);
+else userStore.$reset();
 
+onMounted(() => {
     // Handle email confirmation and unsubscribe via query params (redirected from backend)
     const params = new URLSearchParams(window.location.search);
 

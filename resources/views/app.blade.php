@@ -7,6 +7,7 @@
         </div>
     </body>
 
+    <script src="/js/session-sync.js" @if (session('logged_out') && !$auth) data-logged-out @endif></script>
     <script>
         window.initialProps = {!! json_encode([
             'auth'           => $auth ?? false,

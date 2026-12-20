@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted } from 'vue';
+import { nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { useModalStore } from '@/stores/modal';
 
 export function useReviewShortcuts({
@@ -28,6 +28,21 @@ export function useReviewShortcuts({
     actions.arrowleft = actions.j;
     actions.s = actions.arrowright = actions.k;
 
+    const isEditing = (field) => field?.matches('input, textarea, select') || field?.isContentEditable;
+    let interrupted = false;
+    function resumeShortcuts() {
+        interrupted = false;
+    }
+
+    // A refresh can remove a field (e.g. on conflict). Remaining letters are still text,
+    // even though the browser now sends them to the document body.
+    watch([currentPhoto, busy], async () => {
+        const field = document.activeElement;
+        if (!isEditing(field) || !field.closest('[data-tag-editor]')) return;
+        await nextTick();
+        if (!field.isConnected && document.activeElement === document.body) interrupted = true;
+    });
+
     function keydown(event) {
         if (
             event.repeat ||
@@ -47,6 +62,10 @@ export function useReviewShortcuts({
             return;
         }
         if (modal.show || busy.value) return;
+        if (interrupted) {
+            if (key !== 'escape' && key !== '/') return;
+            resumeShortcuts();
+        }
         if (key === 'escape') {
             if (panel?.value) {
                 const trigger = document.querySelector('.review-queue [data-queue-popover] > [aria-expanded=true]');
@@ -58,8 +77,7 @@ export function useReviewShortcuts({
             event.preventDefault();
             return;
         }
-        const target = document.activeElement;
-        if (panel?.value || target?.matches('input, textarea, select') || target?.isContentEditable) return;
+        if (panel?.value || isEditing(document.activeElement)) return;
         if (key === '?' && panel) {
             event.preventDefault();
             panel.value = 'shortcuts';
@@ -69,6 +87,14 @@ export function useReviewShortcuts({
         event.preventDefault();
         actions[key]();
     }
-    onMounted(() => window.addEventListener('keydown', keydown));
-    onUnmounted(() => window.removeEventListener('keydown', keydown));
+    onMounted(() => {
+        window.addEventListener('keydown', keydown);
+        window.addEventListener('pointerdown', resumeShortcuts, true);
+        window.addEventListener('focusin', resumeShortcuts);
+    });
+    onUnmounted(() => {
+        window.removeEventListener('keydown', keydown);
+        window.removeEventListener('pointerdown', resumeShortcuts, true);
+        window.removeEventListener('focusin', resumeShortcuts);
+    });
 }

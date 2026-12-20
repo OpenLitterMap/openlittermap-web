@@ -142,7 +142,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                         return false;
                     }
                     console.error('fetchPhotos', e);
-                    this.photos = { ...emptyPage(), current_page: page };
+                    this.photos = { ...emptyPage(), current_page: page, preserveSelection };
                     this.photosError = true;
                     toast.error(t('Failed to load photos'));
                 }
@@ -264,7 +264,8 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                 this.filters = filters;
                 this.filterForm = filterForm;
                 this.filterError = filterError;
-                this.photos.current_page = photos.current_page;
+                // Keep the selection in the mounted queue while removing all protected rows.
+                this.photos = { ...emptyPage(), current_page: photos.current_page, preserveSelection: true };
             }
         },
 
@@ -272,7 +273,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             if (this.queueLock !== 'required') return;
             this.queueLock = null;
             const [loaded] = await Promise.all([
-                this.filterError ? undefined : this.fetchPhotos(this.photos.current_page),
+                this.filterError ? undefined : this.fetchPhotos(this.photos.current_page, { preserveSelection: true }),
                 this.refreshLocations(),
             ]);
             return loaded;

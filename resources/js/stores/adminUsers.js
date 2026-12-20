@@ -1,6 +1,7 @@
 import i18n from '@/i18n.js';
 import { defineStore } from 'pinia';
 import { useToast } from 'vue-toastification';
+import { useUserStore } from './user';
 
 const toast = useToast();
 const t = i18n.global.t;
@@ -117,7 +118,7 @@ export const useAdminUsersStore = defineStore('adminUsers', {
         async impersonateUser(userId) {
             try {
                 await axios.post(`/api/admin/users/${userId}/impersonate`);
-                window.location.href = '/';
+                useUserStore().changeIdentity('/');
             } catch (e) {
                 console.error('impersonateUser', e);
                 toast.error(e.response?.data?.message || t('Failed to impersonate user'));

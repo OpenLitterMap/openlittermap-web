@@ -13,6 +13,7 @@ let failTeamsChunk = false;
 const assets = new Set(readdirSync(join(build, 'assets')));
 const user = { id: 1, name: 'Test Reviewer', roles: [{ name: 'superadmin' }], onboarding_completed_at: '2026-01-01' };
 let visitor = user;
+let impersonating = true; // Exercise the banner in the layout checks.
 const photo = {
     id: 123,
     user_id: 2,
@@ -40,14 +41,18 @@ tags[1].extra_tags.push({ type: 'material', tag: { id: 5, key: 'plastic' } });
 tags[3].object = { id: 6, key: 'cigarette' };
 tags[3].category_litter_object_id = 11;
 tags[3].category = { id: 5, key: 'smoking' };
+tags[3].litter_object_type_id = 4;
 const requests = [];
+const failNext = new Map();
 let failTeamPhotos = false;
+let holdTeamPhotos;
 const photoQueries = [];
 const ireland = { id: 1, country: 'Ireland' };
 const cork = { id: 7, state: 'Cork' };
 const countriesUrl = '/api/admin/get-countries-with-photos';
 const statesUrl = '/api/admin/get-states-with-photos';
 const approvalUrl = '/api/admin/users/2/photo-approvals';
+const member = { ...photo.user, email: 'member@example.test', roles: [], created_at: '2026-01-01' };
 const preview = {
     id: 21,
     user_id: 2,
@@ -59,6 +64,7 @@ const preview = {
     skipped: 0,
 };
 const api = {
+    '/api/admin/users': { success: true, users: { data: [member], current_page: 1, last_page: 1, total: 1 } },
     [approvalUrl + '/preview']: preview,
     [countriesUrl]: { 1: { ...ireland, total: 1 } },
     [statesUrl]: [{ ...cork, total: 1 }],
@@ -143,6 +149,7 @@ const api = {
     ],
     '/api/teams/7/participants': { participants: [] },
     '/api/teams/types': [],
+    '/api/teams/photos/123/tags': { success: true, photo: { ...photo, revision: 'saved' } },
     '/api/teams/photos': {
         success: true,
         can_manage_school: true,
@@ -154,19 +161,28 @@ const api = {
             total: 1,
         },
     },
-    '/api/tags/all': { categories: [], objects: [], brands: [], materials: [] },
+    '/api/tags/all': {
+        categories: [tags[3].category],
+        objects: [{ ...tags[3].object, categories: [tags[3].category] }],
+        brands: [],
+        materials: [],
+        types: [{ id: 4, key: 'filtered' }],
+        category_objects: [{ id: 11, category_id: 5, litter_object_id: 6 }],
+        category_object_types: [{ category_litter_object_id: 11, litter_object_type_id: 4 }],
+    },
     '/api/points': { type: 'FeatureCollection', features: [], meta: { page: 1, last_page: 2 } },
     '/api/clusters': { type: 'FeatureCollection', features: [] },
     '/api/points/123': { id: 123, lat: 0, lon: -8.47, name: 'Selected test point', verified: 0 },
 };
 
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
     const { pathname: path, searchParams } = new URL(req.url, 'http://localhost');
     if (path === teamsChunk && failTeamsChunk) {
         failTeamsChunk = false;
         res.writeHead(404);
         return res.end();
     }
+    if (path === '/api/teams/photos' && holdTeamPhotos) await holdTeamPhotos.promise;
     if (path === '/api/teams/photos' && failTeamPhotos) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
         return res.end('{}');
@@ -182,6 +198,25 @@ const server = createServer((req, res) => {
     }
     if (path === statesUrl) assert.equal(searchParams.get('country_id'), '1');
     requests.push(path);
+    if (failNext.has(path)) {
+        const { status, code } = failNext.get(path);
+        failNext.delete(path);
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ code }));
+    }
+    if (path === '/js/session-sync.js') {
+        res.setHeader('Content-Type', 'text/javascript');
+        return res.end(readFileSync('public/js/session-sync.js'));
+    }
+    if (path === '/api/auth/logout') visitor = null;
+    if (path === '/api/admin/users/2/impersonate') {
+        visitor = member;
+        impersonating = true;
+    }
+    if (path === '/api/impersonate/stop') {
+        visitor = user;
+        impersonating = false;
+    }
     if (path === '/teams' || path === '/admin' || path.startsWith('/admin/') || path === '/global' || path === '/') {
         res.setHeader('Content-Type', 'text/html');
         res.setHeader(
@@ -189,8 +224,8 @@ const server = createServer((req, res) => {
             "connect-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'"
         );
         return res.end(`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/build/${entry.css[0]}">
-            <div id="app"></div><script>window.initialProps=${JSON.stringify({ auth: !!visitor, user: visitor, impersonating: visitor === user && !req.url.includes('no_banner') })};
-            localStorage.setItem('user',JSON.stringify({auth:window.initialProps.auth,user:window.initialProps.user}))</script>
+            <div id="app"></div><script src="/js/session-sync.js"></script>
+            <script>window.initialProps=${JSON.stringify({ auth: !!visitor, user: visitor, impersonating: impersonating && !req.url.includes('no_banner') })}</script>
             <script type="module" src="/build/${entry.file}"></script>`);
     }
     const asset = path.split('/').pop();
@@ -539,8 +574,52 @@ try {
     if (process.env.QUEUE_SCREENSHOT) await page.screenshot({ path: process.env.QUEUE_SCREENSHOT + '-approval.png' });
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog', { hidden: true });
-    stage('Location and user filters survive a reload');
+    stage('Catalogue failure blocks review until retry restores the saved type');
+    failNext.set('/api/tags/all', { status: 503 });
+    await page.reload();
+    await page.waitForFunction(() => document.body.innerText.includes('Could not load the tag catalogue'));
+    assert.ok(await page.evaluate(() => document.body.innerText.includes('Unknown type #4')));
+    assert.equal(await page.$eval('button.primary', (button) => button.disabled), true);
+    await page.keyboard.press('a');
+    await clickButton('Retry');
+    await page.waitForSelector('button.primary:not(:disabled)');
+    assert.ok(await page.evaluate(() => document.body.innerText.includes('Filtered')));
+    assert.ok(!requests.includes('/api/admin/verify'));
+
+    stage('Retry after a failed conflict refresh keeps the edited photo');
+    await page.keyboard.press('k');
+    await page.waitForSelector('.photo-viewport img[alt="Photo #124"]');
+    await page.click('[aria-label="Increase quantity"]');
+    await page.waitForSelector('button.primary.edited:not(:disabled)');
+    failNext.set('/api/admin/contentsupdatedelete', { status: 409 });
+    failNext.set('/api/admin/photos', { status: 503 });
+    await page.keyboard.press('e');
+    await page.waitForFunction(() => document.body.innerText.includes('Could not load the review queue'));
+    await clickButton('Retry');
+    await page.waitForSelector('button.primary.edited:not(:disabled)');
+    assert.equal(await page.$eval('.photo-viewport img', (img) => img.alt), 'Photo #124');
+    assert.equal(await page.$eval('[aria-label="Quantity"]', (input) => input.value), '2');
+    page.once('dialog', (dialog) => dialog.accept());
+    await clickButton('Discard draft');
+    await page.waitForSelector('footer select', { hidden: true });
+
+    stage('Two-factor recovery pauses when the selected photo is gone');
     const queue = api['/api/admin/photos'];
+    failNext.set('/api/admin/verify', { status: 403, code: 'two_factor_required' });
+    await page.keyboard.press('a');
+    const code = 'input[autocomplete=one-time-code]';
+    await page.waitForSelector(code);
+    queue.photos.data.pop();
+    await page.type(code, '123456');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.body.innerText.includes('Photo #124 is no longer on this page.'));
+    await page.keyboard.press('a');
+    assert.equal(await page.$('.photo-viewport'), null);
+    await clickButton('Continue review');
+    await page.waitForSelector('button.primary:not(:disabled)');
+    assert.equal(await page.$eval('.photo-viewport img', (img) => img.alt), 'Photo #123');
+    assert.equal(requests.filter((path) => path === '/api/admin/verify').length, 1);
+    stage('Location and user filters survive a reload');
     Object.assign(queue.photos, { data: [{ ...openingPhoto, country_relation: ireland, user_pending: 1 }], total: 1 });
     await page.goto(originalUrl.split('?')[0]);
     await page.waitForSelector('.contributor');
@@ -598,6 +677,7 @@ try {
     assert.deepEqual(photoQueries.slice(beforeRetry), [locationQuery]);
     assert.ok((await page.$eval('.photo-viewport img', (image) => image.src)).endsWith(photo.filename));
     stage('Admin landing page and guest, member and helper redirects');
+    impersonating = false;
     const origin = new URL(page.url()).origin;
     visitor = { ...user, roles: [{ name: 'admin' }] };
     await page.goto(origin + '/admin');
@@ -639,9 +719,47 @@ try {
     await page.waitForSelector('.team-bar button.bg-green-600:not(:disabled)');
     const teamSize = await page.$eval('.photo-viewport', (node) => [node.clientWidth, node.clientHeight]);
     assert.ok(teamSize[0] >= 300 && teamSize[1] >= 140, JSON.stringify(teamSize));
-    stage('Cancelling a team tab change preserves the draft and leaving resets the Photos filter');
+    const typeAcrossLiveUpdate = async (prefix, suffix) => {
+        const input = await page.waitForSelector('#queue-search');
+        await input.focus();
+        await input.evaluate((field) => field.select());
+        await page.keyboard.type(prefix);
+        const before = requests.length;
+        // Keep the response pending long enough to check focus and the approval lock independently.
+        const action = '.team-bar button[title*="approve" i]';
+        holdTeamPhotos = Promise.withResolvers();
+        try {
+            await page.evaluate(() =>
+                window.Echo.private('team.7').subscription.emit('school.data.approved', { photo_count: 1 })
+            );
+            await page.waitForSelector(action + ':disabled');
+            assert.ok(await input.evaluate((field) => field === document.activeElement && !field.closest('[inert]')));
+        } finally {
+            holdTeamPhotos.resolve();
+            holdTeamPhotos = undefined;
+        }
+        await page.waitForSelector(action + ':not(:disabled)');
+        await page.keyboard.type(suffix, { delay: 35 });
+        assert.deepEqual(
+            requests.slice(before).filter((path) => path.startsWith('/api/teams/photos/')),
+            []
+        );
+        assert.equal(await input.evaluate((field) => field === document.activeElement), true);
+        assert.equal(await input.evaluate((field) => field.value), prefix + suffix);
+        await page.keyboard.press('Escape');
+    };
+
+    stage('Typing plastic through a live update keeps focus and never approves');
+    await typeAcrossLiveUpdate('pl', 'astic');
+
+    stage('Typing beer through a live update keeps the draft and never saves or approves');
     await page.click('[aria-label="Increase quantity"]');
     await page.waitForSelector('footer select');
+    await typeAcrossLiveUpdate('b', 'eer');
+    assert.equal(await page.$eval('[aria-label="Quantity"]', (input) => input.value), '2');
+    assert.equal(await page.$eval('footer select', (select) => select.value), '123');
+
+    stage('Cancelling a team tab change preserves the draft and leaving resets the Photos filter');
     const openPhotos = () =>
         page.evaluate(() =>
             [...document.querySelectorAll('button')]
@@ -679,6 +797,95 @@ try {
     await page.goto(origin + '/teams?tab=participants');
     await page.waitForFunction(() => document.body.innerText.includes('Test school'));
     assert.ok(!requests.slice(beforeDenied).includes('/api/teams/7/participants'));
+
+    stage('Logout clears another admin tab with an unsaved draft and sends only one logout request');
+    visitor = user;
+    await page.setViewport({ width: 1280, height: 720 });
+    await page.goto(origin + '/admin/queue?no_banner');
+    await page.waitForSelector('.compact-card');
+    await page.click('[aria-label="Increase quantity"]');
+    await page.waitForSelector('footer select');
+    const other = await browser.newPage();
+    other.setDefaultTimeout(5000);
+    other.on('pageerror', (e) => pageErrors.push(e.message));
+    await other.goto(origin + '/admin/queue?no_banner');
+    await other.waitForSelector('.compact-card');
+    const clickLogout = async () => {
+        await other.mouse.move(0, 0);
+        await other.hover('.nav-item.relative');
+        await other.waitForSelector('.nav-item.relative button', { visible: true });
+        await other.click('.nav-item.relative button');
+    };
+    failNext.set('/api/auth/logout', { status: 503, code: 'unavailable' });
+    await clickLogout();
+    await other.waitForFunction(() => document.body.innerText.includes('Could not confirm logout'));
+    assert.ok(await page.$('.compact-card'));
+    assert.equal(await page.evaluate(() => localStorage.getItem('olm:logout')), null);
+    const beforeLogout = requests.length;
+    // Read storage before any landing-page code can repair a missed reset.
+    for (const tab of [page, other]) {
+        assert.equal(await tab.evaluate(() => JSON.parse(localStorage.getItem('user')).user.id), user.id);
+        await tab.evaluateOnNewDocument(() => {
+            window.userBeforeBoot = JSON.parse(localStorage.getItem('user'));
+        });
+    }
+    await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 5000 }),
+        other.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 5000 }),
+        clickLogout(),
+    ]);
+    for (const tab of [page, other]) {
+        assert.equal(tab.url(), origin + '/');
+        assert.equal(await tab.$('.compact-card'), null);
+        const beforeBoot = await tab.evaluate(() => window.userBeforeBoot);
+        assert.equal(beforeBoot.auth, false);
+        assert.deepEqual(beforeBoot.user, {});
+        assert.deepEqual(await tab.evaluate(() => JSON.parse(localStorage.getItem('user')).user), {});
+    }
+    assert.equal(requests.slice(beforeLogout).filter((path) => path === '/api/auth/logout').length, 1);
+
+    stage('Starting and stopping impersonation clears other tabs and loads the correct identity');
+    visitor = user;
+    await page.goto(origin + '/admin/queue');
+    await page.waitForSelector('.compact-card');
+    await other.goto(origin + '/admin/users');
+    const loginAs = '[title="Login as this user"]';
+    await other.waitForSelector(loginAs);
+    const changeSession = async (click) => {
+        await Promise.all([
+            page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 5000 }),
+            other.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 5000 }),
+            click(),
+        ]);
+    };
+    const beforeSwitch = requests.length;
+    await other.click(loginAs);
+    await other.waitForSelector('dialog[open]');
+    await changeSession(() => other.click('dialog button[value="confirm"]'));
+    for (const tab of [page, other]) {
+        await tab.waitForFunction(() => document.body.innerText.includes('Viewing as test-contributor'));
+        assert.equal(tab.url(), origin + '/');
+        assert.equal(await tab.$('.compact-card'), null);
+        assert.equal(await tab.evaluate(() => window.initialProps.user.id), member.id);
+        assert.deepEqual(await tab.evaluate(() => JSON.parse(localStorage.getItem('user')).user.roles), []);
+    }
+    const returnToAdmin = () =>
+        other.evaluate(() =>
+            [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Return to Admin').click()
+        );
+    await changeSession(returnToAdmin);
+    await other.waitForSelector(loginAs);
+    assert.equal(new URL(other.url()).pathname, '/admin/users');
+    assert.equal(page.url(), origin + '/');
+    for (const tab of [page, other]) {
+        assert.equal(await tab.evaluate(() => window.initialProps.user.id), user.id);
+        assert.equal(await tab.evaluate(() => document.body.innerText.includes('Viewing as')), false);
+    }
+    assert.deepEqual(
+        requests.slice(beforeSwitch).filter((path) => path.includes('impersonate') || path === '/api/auth/logout'),
+        ['/api/admin/users/2/impersonate', '/api/impersonate/stop']
+    );
+    await other.close();
     stage(null);
 } catch (error) {
     console.error('failed: ' + current, pageErrors);

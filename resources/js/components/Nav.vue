@@ -192,7 +192,9 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useModalStore } from '../stores/modal/index.js';
 import { useUserStore } from '../stores/user/index.js';
 import { useI18n } from 'vue-i18n';
+import { useToast } from 'vue-toastification';
 const { t } = useI18n();
+const toast = useToast();
 
 const modalStore = useModalStore();
 const userStore = useUserStore();
@@ -225,7 +227,11 @@ const login = () => {
 };
 
 const logout = async () => {
-    await userStore.LOGOUT_REQUEST();
+    try {
+        await userStore.LOGOUT_REQUEST();
+    } catch {
+        toast.error(t('Could not confirm logout. Please try again.'));
+    }
 };
 
 // Close dropdown when clicking outside

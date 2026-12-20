@@ -12,7 +12,7 @@ import {
     key,
     queue,
 } from './reviewFixtures';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { useRoute, onBeforeRouteLeave } from 'vue-router';
@@ -52,6 +52,63 @@ it('resumes the challenged photo in place without replaying the interrupted save
     expect(view.text()).toContain('#4');
     expect(quantity(view)).toBe(5);
     expect(button(view, 'Save & approve')).toBeTruthy();
+});
+
+it('pauses review when the selected photo disappears during two-factor verification', async () => {
+    const view = await queue();
+    const store = useAdminQueueStore();
+    await key('k');
+    store.clear('two_factor_required');
+    await nextTick();
+    store.clear('two_factor_required');
+    await nextTick();
+    axios.get.mockResolvedValueOnce(response(1, 42, [photo(3)]));
+    await store.resumeQueue();
+    await flushPromises();
+    await key('a');
+    expect(axios.post).not.toHaveBeenCalled();
+    expect(view.find('.photo-viewport').exists()).toBe(false);
+    await button(view, 'Continue review').trigger('click');
+    await flushPromises();
+    await key('a');
+    expect(axios.post).toHaveBeenCalledWith('/api/admin/verify', { photoId: 3, revision: 'original' });
+});
+
+it('restores the challenged draft by ID after a failed resume and a page reorder', async () => {
+    const view = await queue();
+    const store = useAdminQueueStore();
+    await key('k');
+    await edit(view, 8);
+    store.clear('two_factor_required');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    axios.get.mockRejectedValueOnce(new Error('offline'));
+    await store.resumeQueue();
+    expect(view.text()).toContain('Could not load the review queue');
+    axios.get.mockResolvedValueOnce(response(1, 42, [photo(3), photo(4), photo(2)]));
+    await button(view, 'Retry').trigger('click');
+    await flushPromises();
+    expect(view.get('footer select').element.value).toBe('2');
+    expect(quantity(view)).toBe(8);
+    await key('a');
+    expect(axios.post).not.toHaveBeenCalled();
+});
+
+it('keeps the filtered queue and draft if verification resumes with no matches', async () => {
+    useRoute.mockReturnValue({ name: 'AdminQueue', query: { user_id: '45', country_id: '1' } });
+    const view = await queue();
+    const store = useAdminQueueStore();
+    await edit(view, 8);
+    store.clear('two_factor_required');
+    await nextTick();
+    axios.get.mockResolvedValueOnce(emptyQueue());
+    await store.resumeQueue();
+    await flushPromises();
+    expect(store.activeFilters).toEqual({ user_id: 45, country_id: 1 });
+    expect(replaceRoute).not.toHaveBeenCalled();
+    expect(view.text()).toContain('No pending photos');
+    expect(view.get('footer').text()).toContain('Unsaved drafts (1)');
+    await key('a');
+    expect(axios.post).not.toHaveBeenCalled();
 });
 
 it('requires a decision if the server revision changed during verification', async () => {

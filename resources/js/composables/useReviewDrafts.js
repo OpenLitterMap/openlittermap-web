@@ -1,5 +1,6 @@
 import { useI18n } from 'vue-i18n';
-import { computed, ref, shallowReactive, watch } from 'vue';
+import { computed, onMounted, ref, shallowReactive, watch } from 'vue';
+import { isUnresolvedTag } from './tagging/catalogue';
 import { useTagEditor } from './tagging/useTagEditor';
 import { hydrateReviewTags, buildReviewPayload } from './tagging/tagSerializer';
 
@@ -105,6 +106,30 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
         discardDraft,
         keepDraft,
     };
+}
+
+// Load independently of the photo request, so retrying the catalogue never changes the selection.
+export function useReviewCatalogue(tagsStore, drafts) {
+    const loading = ref(false);
+    const catalogueStatus = computed(() => {
+        if (loading.value) return 'loading';
+        if (!tagsStore.objects.length) return 'error';
+        return drafts.activeTags.value.some(isUnresolvedTag) ? 'unresolved' : 'ready';
+    });
+
+    async function loadCatalogue() {
+        if (loading.value || tagsStore.objects.length) return;
+        loading.value = true;
+        try {
+            await tagsStore.GET_ALL_TAGS();
+            drafts.hydrateCurrentPhoto();
+        } finally {
+            loading.value = false;
+        }
+    }
+
+    onMounted(loadCatalogue);
+    return { catalogueStatus, loadCatalogue };
 }
 
 // A and E must obey the same rules as their corresponding buttons.

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { photo, response, button, quantity, edit, key, queue, mockDialogs } from './reviewFixtures';
 import { describe, expect, it } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import FacilitatorQueue from '@/views/Teams/FacilitatorQueue.vue';
 import { useModalStore } from '@/stores/modal';
@@ -15,6 +16,19 @@ it('gives search focus on slash and suppresses review shortcuts while typing', a
     expect(axios.post).not.toHaveBeenCalled();
     await key('Escape');
     expect(view.get('#queue-search').element.value).toBe('');
+});
+
+it('keeps review shortcuts enabled after submitting the page jump form', async () => {
+    const view = await queue();
+    await view.get('[title="Jump to page"]').trigger('click');
+    const page = view.get('#queue-page');
+    page.element.focus();
+    await page.setValue(2);
+    await view.get('form').trigger('submit');
+    await flushPromises();
+    expect(view.text()).toContain('Photo #3');
+    await key('k');
+    expect(view.text()).toContain('Photo #4');
 });
 
 it('shows one compact editor at a time and retains edits when switching rows', async () => {

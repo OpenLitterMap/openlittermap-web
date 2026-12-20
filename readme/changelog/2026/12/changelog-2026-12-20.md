@@ -52,3 +52,9 @@
 - Keep the selected photo during live updates and revision conflicts. Pause review when a different photo would take its place (v5.17.1)
 - Require a loaded image for bulk approval and detect running approvals when opening drafts (v5.17.1)
 - Allow counts above 100 to decrease one at a time in the shared tag editor (v5.17.1)
+
+## Session 9
+
+- Keep the selected photo and filters through failed refreshes and two-factor verification. Pause when another photo would take its place (v5.17.1)
+- Show unknown type IDs, retry the tag catalogue independently and block approval until the reviewer can inspect the tags (v5.17.1)
+- Keep tag search focused during live school updates and pause review shortcuts if a refresh interrupts typing (v5.17.1)

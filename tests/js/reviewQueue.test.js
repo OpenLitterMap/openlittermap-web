@@ -14,7 +14,7 @@ import {
 } from './reviewFixtures';
 import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { nextTick, reactive } from 'vue';
 import { calculateTotalXp } from '@/composables/tagging/xpCalculator';
 import AdminQueue from '@/views/Admin/AdminQueue.vue';
 import FacilitatorQueue from '@/views/Teams/FacilitatorQueue.vue';
@@ -27,6 +27,70 @@ describe.each([
     ['admin', AdminQueue],
     ['facilitator', FacilitatorQueue],
 ])('%s queue', (name, component) => {
+    function typedPhoto(typeId) {
+        const row = photo(1);
+        row.new_tags = [
+            {
+                id: 1,
+                quantity: 1,
+                object: { id: 1, key: 'cup' },
+                category: { id: 2, key: 'food' },
+                category_litter_object_id: 5,
+                litter_object_type_id: typeId,
+            },
+        ];
+        return row;
+    }
+
+    it('blocks approval while the catalogue loads or fails and restores the type on retry', async () => {
+        const pending = Promise.withResolvers();
+        const catalogue = reactive({ ...useTagsStore(), objects: [], types: [], GET_ALL_TAGS: vi.fn() });
+        catalogue.GET_ALL_TAGS.mockReturnValueOnce(pending.promise).mockImplementationOnce(async () => {
+            catalogue.objects = [{ id: 1, key: 'cup' }];
+            catalogue.types = [{ id: 4, key: 'disposable' }];
+        });
+        useTagsStore.mockReturnValueOnce(catalogue);
+        axios.get.mockResolvedValueOnce(response(1, 42, [typedPhoto(4)]));
+        const view = await queue(component);
+        expect(button(view, 'Approve photo').element.disabled).toBe(true);
+        await key('a');
+        pending.resolve(false);
+        await flushPromises();
+        expect(view.get('[role="alert"]').text()).toContain('Could not load the tag catalogue');
+        expect(view.get('.tag-name').element.parentElement.textContent).toContain('Unknown type #4');
+        await key('a');
+        expect(axios.post).not.toHaveBeenCalled();
+        const requests = axios.get.mock.calls.length;
+        await button(view, 'Retry').trigger('click');
+        await flushPromises();
+        expect(catalogue.GET_ALL_TAGS).toHaveBeenCalledTimes(2);
+        expect(axios.get).toHaveBeenCalledTimes(requests);
+        expect(view.text()).toContain('Disposable');
+        expect(view.find('[role="alert"]').exists()).toBe(false);
+        expect(button(view, 'Approve photo').element.disabled).toBe(false);
+        await key('a');
+        expect(axios.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows an unknown saved type and blocks approval until it is corrected', async () => {
+        axios.get.mockResolvedValueOnce(response(1, 42, [typedPhoto(999)]));
+        const view = await queue(component);
+        expect(view.text()).toContain('Unknown type #999');
+        expect(button(view, 'Approve photo').element.disabled).toBe(true);
+        await key('a');
+        await edit(view, 8);
+        expect(button(view, 'Save & approve').element.disabled).toBe(true);
+        await key('e');
+        expect(axios.post).not.toHaveBeenCalled();
+        expect(axios.patch).not.toHaveBeenCalled();
+        list(view).vm.$emit('set-type', 'existing-1', 4);
+        await nextTick();
+        expect(button(view, 'Save & approve').element.disabled).toBe(false);
+        await key('e');
+        const request = name === 'admin' ? axios.post : axios.patch;
+        expect(request.mock.calls[0][1].tags[0]).toMatchObject({ quantity: 8, litter_object_type_id: 4 });
+    });
+
     it('scores dumping sizes on load, selection, type changes and removal', async () => {
         const catalogue = useTagsStore();
         catalogue.objects[0].key = 'dumping';
@@ -176,6 +240,36 @@ describe.each([
         expect(view.get('footer select').element.value).toBe('2');
         await key('a');
         expect(axios.post).toHaveBeenCalledTimes(admin ? 1 : 0);
+    });
+
+    it.each(['returned', 'missing'])('keeps the review target through failed refreshes (%s)', async (result) => {
+        const view = await queue(component);
+        await key('k');
+        await edit(view, 8);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        axios.get.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('still offline'));
+        if (name === 'admin') {
+            axios.post.mockRejectedValueOnce({ response: { status: 409 } });
+            await key('e');
+        } else {
+            await useTeamPhotosStore().refresh(7);
+        }
+        await button(view, 'Retry').trigger('click');
+        await flushPromises();
+        expect(view.text()).toContain('Could not load the review queue');
+        const rows = result === 'returned' ? [photo(3), photo(2)] : [photo(3)];
+        axios.get.mockResolvedValueOnce(response(1, 42, rows));
+        await button(view, 'Retry').trigger('click');
+        await flushPromises();
+        await key('a');
+        expect(axios.post).toHaveBeenCalledTimes(name === 'admin' ? 1 : 0);
+        if (result === 'returned') {
+            expect(view.get('footer select').element.value).toBe('2');
+            expect(quantity(view)).toBe(8);
+        } else {
+            expect(button(view, 'Continue review')).toBeTruthy();
+            expect(view.find('.photo-viewport').exists()).toBe(false);
+        }
     });
 
     it('retains per-photo edits across pages and saves a brand-only card with E', async () => {

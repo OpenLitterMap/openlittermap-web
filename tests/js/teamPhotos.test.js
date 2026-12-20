@@ -12,7 +12,7 @@ import {
     queue,
     mockDialogs,
 } from './reviewFixtures';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import TeamPhotoEdit from '@/views/Teams/TeamPhotoEdit.vue';
@@ -214,6 +214,46 @@ describe('team photo refreshes', () => {
         await approval;
         expect(store.photos.data.map(({ id }) => id)).toEqual([99]);
         expect(axios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the active editor while a refresh is pending, but locks review actions', async () => {
+        const view = await queue(FacilitatorQueue);
+        const input = view.get('#queue-search');
+        input.element.focus();
+        const pending = Promise.withResolvers();
+        axios.get.mockReturnValueOnce(pending.promise);
+        const refresh = useTeamPhotosStore().refresh(7);
+        await nextTick();
+        expect(view.get('#queue-search').element).toBe(input.element);
+        expect(document.activeElement).toBe(input.element);
+        expect(view.get('.team-bar button.bg-green-600').element.disabled).toBe(true);
+        await input.setValue('pl');
+        pending.resolve(response(1, 42, [photo(3), photo(1)]));
+        await refresh;
+        await flushPromises();
+        expect(document.activeElement).toBe(input.element);
+        expect(input.element.value).toBe('pl');
+        expect(view.get('.team-bar button.bg-green-600').element.disabled).toBe(false);
+    });
+
+    it('suppresses shortcuts after a failed live refresh interrupts typing until the reviewer resumes', async () => {
+        const view = await queue(FacilitatorQueue);
+        const store = useTeamPhotosStore();
+        view.get('#queue-search').element.focus();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        axios.get.mockRejectedValueOnce(new Error('offline'));
+        await store.refresh(7);
+        await flushPromises();
+        expect(view.find('#queue-search').exists()).toBe(false);
+        await store.refresh(7);
+        await flushPromises();
+        expect(view.get('.team-bar button.bg-green-600').element.disabled).toBe(false);
+        await key('a');
+        await key('s');
+        expect(axios.post).not.toHaveBeenCalled();
+        await key('Escape');
+        await key('a');
+        expect(axios.post.mock.calls[0][1].photo_ids).toEqual([1]);
     });
 
     it('requires a choice before reviewing a replacement when the selected photo disappears', async () => {

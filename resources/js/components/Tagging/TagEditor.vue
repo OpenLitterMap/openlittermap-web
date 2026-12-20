@@ -1,5 +1,5 @@
 <template>
-    <div class="flex flex-col min-h-0" :class="{ 'gap-3': !compact, facilitator: !compact && !upload }">
+    <div data-tag-editor class="flex flex-col min-h-0" :class="{ 'gap-3': !compact, facilitator: !compact && !upload }">
         <UnifiedTagSearch
             :key="searchKey"
             :class="compact ? 'queue-search mx-3 shrink-0' : 'shrink-0'"

@@ -24,7 +24,8 @@ class AdminTwoFactor
 
     public function enforced(): bool
     {
-        return (bool) config('auth.admin_two_factor.enforced');
+        // Production must also reject a disabled value left in cached configuration.
+        return app()->isProduction() || config('auth.admin_two_factor.enforced', ! app()->isLocal()) !== false;
     }
 
     public function isAdmin(?User $user): bool

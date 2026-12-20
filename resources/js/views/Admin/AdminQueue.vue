@@ -48,6 +48,7 @@
             />
         </AdminQueueHeader>
 
+        <ReviewCatalogueNotice v-if="currentPhoto" :status="catalogueStatus" @retry="loadCatalogue" />
         <ReviewShortcuts v-if="panel === 'shortcuts'" @close="panel = ''" />
 
         <ReviewOverview
@@ -82,10 +83,10 @@
         </div>
         <div v-else-if="adminStore.photosError" class="m-auto" role="alert">
             {{ $t('Could not load the review queue.') }}
-            <button class="underline ml-2" @click="goToPage(adminStore.photos.current_page)">{{ $t('Retry') }}</button>
+            <button class="underline ml-2" @click="retryPhoto">{{ $t('Retry') }}</button>
             <button class="underline ml-3" :disabled="busy" @click="resetFilters">{{ $t('Clear all filters') }}</button>
         </div>
-        <div v-else-if="missingPhotoId" class="m-auto text-center" role="alert">
+        <div v-else-if="missingPhotoId && photos.length" class="m-auto text-center" role="alert">
             <p>{{ $t('Photo #{id} is no longer on this page.', { id: missingPhotoId }) }}</p>
             <button class="underline text-sky-300" :disabled="busy" @click="missingPhotoId = null">
                 {{ $t('Continue review') }}
@@ -199,7 +200,7 @@
                                 }}
                             </p>
                             <p v-if="approvalBlock || !photoReady" class="mt-2 text-xs text-amber-200">
-                                {{ approvalBlock || $t('Load the photo before starting a bulk review.') }}
+                                {{ approvalBlock || $t('Check the photo and its tags before starting a bulk review.') }}
                             </p>
                         </template>
                     </div>
@@ -210,6 +211,7 @@
                     compact
                     class="flex-1"
                     :key="currentPhoto.id"
+                    :inert="catalogueStatus === 'loading' || catalogueStatus === 'error'"
                     :search-key="searchKey"
                     :editor="drafts"
                 />
@@ -242,7 +244,7 @@ import { useI18n } from 'vue-i18n';
 import ReviewProgress from '@/components/Review/ReviewProgress.vue';
 import DraftConflict from '@/components/Review/DraftConflict.vue';
 import { useReviewProgress } from '@/composables/useReviewProgress';
-import { useReviewDrafts, useReviewSubmission } from '@/composables/useReviewDrafts.js';
+import { useReviewCatalogue, useReviewDrafts, useReviewSubmission } from '@/composables/useReviewDrafts.js';
 import { useQueueNavigation } from '@/composables/useQueueNavigation';
 import { useReviewShortcuts } from '@/composables/useReviewShortcuts';
 import { useAdminQueueFilters } from '@/composables/useAdminQueueFilters';
@@ -258,6 +260,7 @@ import ReviewOverview from './components/ReviewOverview.vue';
 import ContributorApproval from './components/ContributorApproval.vue';
 import AdminQueueHeader from './components/AdminQueueHeader.vue';
 import AdminQueueFilters from './components/AdminQueueFilters.vue';
+import ReviewCatalogueNotice from '@/components/Review/ReviewCatalogueNotice.vue';
 import QueuePhotoViewer from '@/components/Review/QueuePhotoViewer.vue';
 import { ChevronDownIcon, UserCircleIcon } from '@heroicons/vue/24/outline';
 import TagEditor from '@/components/Tagging/TagEditor.vue';
@@ -292,8 +295,6 @@ const busy = computed(() => queueBusy.value || activeRun.value?.state === 'runni
 const searchKey = ref(0);
 const viewer = ref(null);
 const editorCollapsed = ref(false);
-// A reviewer must see the photo before approving it.
-const photoReady = computed(() => !!viewer.value?.ready);
 const magnifier = ref({ enabled: false, size: 180, zoom: 2 });
 const panel = ref('');
 const dialogOpen = computed(() => panel.value === 'dashboard' || panel.value === 'shortcuts');
@@ -328,7 +329,6 @@ const {
     draftLabels,
     filterLabels,
     hasFilterEdits,
-    recoverEmptyLookup,
     fetchSelection,
     continueReview,
     setUser,
@@ -341,6 +341,8 @@ const {
 } = useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, activeRun });
 
 const drafts = useReviewDrafts(currentPhoto, tagsStore);
+const { catalogueStatus, loadCatalogue } = useReviewCatalogue(tagsStore, drafts);
+const photoReady = computed(() => !!viewer.value?.ready && catalogueStatus.value === 'ready');
 const { counts, submitted, navigate } = useReviewProgress({
     drafts,
     photos,
@@ -350,7 +352,7 @@ const { counts, submitted, navigate } = useReviewProgress({
     counters: { Reset: 0 },
 });
 
-const { hasEdits, conflict, hydrateCurrentPhoto, cleanupPhotoState, discardDraft } = drafts;
+const { hasEdits, conflict, cleanupPhotoState, discardDraft } = drafts;
 
 const approvalBlock = computed(() => {
     if (draftPhotoId.value) return t('Clear the photo filter before starting a bulk review.');
@@ -371,18 +373,12 @@ function openApproval() {
 
 const { reopenChallenge } = useQueueSession({
     currentIndex,
-    currentPhoto,
+    missingPhotoId,
     drafts,
     draftLabels,
     approvalBusy,
     panel,
     searchKey,
-    recoverEmptyLookup,
-});
-
-onMounted(async () => {
-    if (!tagsStore.objects.length) await tagsStore.GET_ALL_TAGS();
-    hydrateCurrentPhoto();
 });
 
 // Close transient controls on navigation, keeping each photo’s draft.

@@ -73,9 +73,10 @@ class AdminImpersonateController extends Controller
             session()->invalidate();
             session()->regenerateToken();
 
-            return $admin
-                ? response()->json(['message' => 'Original account is no longer a superadmin.'], 403)
-                : response()->json(['message' => 'Original admin account not found.'], 404);
+            return response()->json([
+                'code' => 'session_ended',
+                'message' => $admin ? 'Original account is no longer a superadmin.' : 'Original admin account not found.',
+            ], $admin ? 403 : 404);
         }
 
         // The marker goes last: if anything before it fails, the session stays view only.

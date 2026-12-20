@@ -16,15 +16,25 @@ export const requests = {
     },
 
     async GET_ALL_TAGS() {
-        await axios
-            .get('/api/tags/all')
-            .then((response) => {
-                console.log('GET_ALL_TAGS', response);
-
-                this.initAllTags(response.data);
-            })
-            .catch((error) => {
-                console.error('GET_ALL_TAGS', error);
-            });
+        try {
+            const { data } = await axios.get('/api/tags/all');
+            const fields = [
+                'categories',
+                'objects',
+                'materials',
+                'brands',
+                'types',
+                'category_objects',
+                'category_object_types',
+            ];
+            if (!fields.every((field) => Array.isArray(data?.[field])) || !data.objects.length) {
+                throw new Error('Invalid tag catalogue');
+            }
+            this.initAllTags(data);
+            return true;
+        } catch (error) {
+            console.error('GET_ALL_TAGS', error);
+            return false;
+        }
     },
 };
