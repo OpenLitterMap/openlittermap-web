@@ -134,6 +134,19 @@ const api = {
             from: 1,
         },
     },
+    '/api/teams/joined': [{ id: 7, name: 'Test school', type_name: 'school', leader: 90 }],
+    '/api/teams/types': [],
+    '/api/teams/photos': {
+        success: true,
+        can_manage_school: true,
+        stats: { total: 1, pending: 1, approved: 0 },
+        photos: {
+            data: [{ ...photo, new_tags: tags.slice(0, 4), is_public: false }],
+            current_page: 1,
+            last_page: 1,
+            total: 1,
+        },
+    },
     '/api/tags/all': { categories: [], objects: [], brands: [], materials: [] },
     '/api/points': { type: 'FeatureCollection', features: [], meta: { page: 1, last_page: 2 } },
     '/api/clusters': { type: 'FeatureCollection', features: [] },
@@ -153,7 +166,7 @@ const server = createServer((req, res) => {
     }
     if (path === statesUrl) assert.equal(searchParams.get('country_id'), '1');
     requests.push(path);
-    if (path === '/admin' || path.startsWith('/admin/') || path === '/global' || path === '/') {
+    if (path === '/teams' || path === '/admin' || path.startsWith('/admin/') || path === '/global' || path === '/') {
         res.setHeader('Content-Type', 'text/html');
         res.setHeader(
             'Content-Security-Policy',
@@ -238,6 +251,8 @@ try {
                     pageFits:
                         document.documentElement.scrollHeight <= innerHeight &&
                         document.documentElement.scrollWidth <= innerWidth,
+                    listHeight: list.clientHeight,
+                    needed: list.scrollHeight,
                     fourFit: list.scrollHeight <= list.clientHeight,
                     viewerHeight: box('main img').height,
                     panesFit: box('aside').bottom <= innerHeight && box('main img').bottom <= innerHeight,
@@ -247,9 +262,35 @@ try {
                 await page.screenshot({ path: `${process.env.QUEUE_SCREENSHOT}-${width}-${scale}.png` });
             await checkToolbar();
             assert.ok(state.pageFits && state.panesFit && state.viewerHeight > 250);
-            assert.ok(state.fourFit);
+            assert.ok(state.fourFit, JSON.stringify({ width, height, scale, ...state }));
         }
     }
+    stage('Phone photo and editor fit and collapse independently');
+    for (const width of [320, 375, 390, 430]) {
+        await page.setViewport({ width, height: 844 });
+        const measure = () =>
+            page.evaluate(() => {
+                const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+                return {
+                    width: box('.photo-viewport').width,
+                    height: box('main img').height,
+                    editor: box('.review-list').height,
+                    overlap: box('main img').bottom > box('aside').top,
+                    fits: [...document.querySelectorAll('.review-bar button')].every(
+                        (b) => b.getBoundingClientRect().right <= innerWidth
+                    ),
+                };
+            });
+        const before = await measure();
+        assert.ok(
+            before.width >= width - 48 && before.height > 100 && before.editor > 40 && !before.overlap && before.fits,
+            JSON.stringify(before)
+        );
+        await page.click('.editor-toggle');
+        assert.ok((await measure()).height > before.height);
+        await page.click('.editor-toggle');
+    }
+    await page.setViewport({ width: 1280, height: 720 });
     stage('Shortcut guide and dashboard hold focus and block review keys');
     const helpButton = '[aria-label="Keyboard shortcuts"]';
     await page.focus(helpButton);
@@ -457,8 +498,16 @@ try {
             );
         })
     );
-    stage('Bulk approval dialog fits a small screen');
+    stage('Unsaved edits warn before reload');
+    const beforeUnload = new Promise((resolve) =>
+        page.once('dialog', async (dialog) => {
+            await dialog.accept();
+            resolve(dialog.type());
+        })
+    );
     await page.reload();
+    assert.equal(await Promise.race([beforeUnload, Promise.resolve(null)]), 'beforeunload');
+    stage('Bulk approval dialog fits a small screen');
     await page.setViewport({ width: 1024, height: 576, deviceScaleFactor: 1.25 });
     await page.waitForSelector('.contributor');
     await page.click('.contributor');
@@ -500,6 +549,17 @@ try {
     await page.click('[aria-label="Remove user filter"]');
     await page.waitForSelector('.contributor');
     assert.deepEqual(photoQueries.at(-1), locationQuery);
+    stage('Unloaded photo cannot be approved by button or shortcut');
+    queue.photos.data[0].filename = '/missing.jpg';
+    await page.reload();
+    await page.waitForFunction(() => document.body.innerText.includes('Photo unavailable'));
+    assert.equal(await page.$eval('button.primary', (b) => b.disabled), true);
+    const writes = requests.filter((url) => url === '/api/admin/verify').length;
+    await page.keyboard.press('a');
+    await page.click('button.primary');
+    await page.keyboard.press('k');
+    assert.equal(requests.filter((url) => url === '/api/admin/verify').length, writes);
+    queue.photos.data[0].filename = photo.filename;
     stage('Admin landing page and guest, member and helper redirects');
     const origin = new URL(page.url()).origin;
     visitor = { ...user, roles: [{ name: 'admin' }] };
@@ -522,9 +582,42 @@ try {
         assert.equal(await page.evaluate(() => sessionStorage.getItem('intended_route')), null);
         assert.ok(!requests.slice(before).some((url) => url.startsWith('/api/admin/')));
     }
+    stage('School managers can open review directly on mobile');
+    visitor = { ...user, roles: [{ name: 'school_manager' }] };
+    await page.setViewport({ width: 390, height: 844 });
+    await page.goto(origin + '/teams?tab=approval');
+    await page.waitForSelector('.team-bar button.bg-green-600:not(:disabled)');
+    const teamSize = await page.$eval('.photo-viewport', (node) => [node.clientWidth, node.clientHeight]);
+    assert.ok(teamSize[0] >= 300 && teamSize[1] >= 140, JSON.stringify(teamSize));
+    stage('Cancelling a team tab change preserves the draft and leaving resets the Photos filter');
+    await page.click('[aria-label="Increase quantity"]');
+    await page.waitForSelector('footer select');
+    const openPhotos = () =>
+        page.evaluate(() =>
+            [...document.querySelectorAll('button')]
+                .find((b) => b.offsetWidth && b.innerText.trim() === 'Photos')
+                .click()
+        );
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await openPhotos();
+    assert.ok(await page.$('footer select'));
+    const photoList = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/teams/photos' && url.searchParams.get('status') === 'all';
+    });
+    page.once('dialog', (dialog) => dialog.accept());
+    await openPhotos();
+    await photoList;
+    await page.waitForSelector('.team-bar', { hidden: true });
+    stage('Ordinary members cannot open school review directly');
+    visitor = { ...user, roles: [] };
+    api['/api/teams/photos'].can_manage_school = false;
+    await page.goto(origin + '/teams?tab=approval');
+    await page.waitForFunction(() => document.body.innerText.includes('Test school'));
+    assert.equal(await page.$('.team-bar'), null);
     stage(null);
 } catch (error) {
-    console.error('failed: ' + current);
+    console.error('failed: ' + current, pageErrors);
     console.error(requests.filter((path) => !path.startsWith('/build/')).slice(-22));
     throw error;
 } finally {

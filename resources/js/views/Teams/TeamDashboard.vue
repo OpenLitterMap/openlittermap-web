@@ -12,7 +12,7 @@
 
             <div class="flex gap-2 mt-4 sm:mt-0">
                 <select
-                    v-model="selectedTeamId"
+                    :value="selectedTeamId"
                     class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
                     @change="switchTeam"
                 >
@@ -77,7 +77,7 @@
                 :class="activeTab === tab.id
                     ? 'border-blue-500 text-blue-600'
                     : 'border-transparent text-slate-500 hover:text-slate-700'"
-                @click="activeTab = tab.id"
+                @click="selectTab(tab.id)"
             >
                 {{ tab.label }}
                 <span
@@ -98,6 +98,8 @@
     <!-- Full-width approval queue (needs viewport height, not constrained by max-w-7xl) -->
     <component
         v-if="activeTab === 'approval'"
+        ref="reviewQueue"
+        :key="selectedTeamId"
         :is="currentTabComponent"
         v-bind="tabProps"
     />
@@ -142,7 +144,7 @@ export default {
                 { id: 'map', label: 'Map', badge: null },
             ];
 
-            if (isSchoolTeam.value && isLeader.value) {
+            if (photosStore.canManageSchool) {
                 list.splice(1, 0, {
                     id: 'approval',
                     label: 'Approval Queue',
@@ -192,7 +194,17 @@ export default {
             }
         };
 
-        const switchTeam = () => {
+        const reviewQueue = ref(null);
+        const selectTab = (tab) => {
+            if (activeTab.value !== tab && reviewQueue.value?.confirmLeave() !== false) activeTab.value = tab;
+        };
+        const switchTeam = (event) => {
+            if (reviewQueue.value?.confirmLeave() === false) {
+                event.target.value = selectedTeamId.value;
+                return;
+            }
+            selectedTeamId.value = Number(event.target.value);
+            activeTab.value = 'photos';
             loadDashboard();
             photosStore.fetchPhotos(selectedTeamId.value);
             subscribeToTeamChannel(selectedTeamId.value);
@@ -228,12 +240,13 @@ export default {
             echoChannel = teamId;
 
             window.Echo.private(`team.${teamId}`).listen('.school.data.approved', (event) => {
+                if (teamId !== selectedTeamId.value) return;
                 const count = event.photo_count || 0;
                 approvalNotice.value = `${count} photo${count !== 1 ? 's' : ''} approved and published to the global map.`;
 
                 // Refresh dashboard + photo list
                 loadDashboard();
-                photosStore.fetchPhotos(teamId, photosStore.photos.current_page);
+                photosStore.refresh(teamId);
 
                 // Auto-dismiss after 8 seconds
                 setTimeout(() => {
@@ -255,7 +268,7 @@ export default {
             teams, team, dashboard, photoStats, isSchoolTeam, isLeader,
             selectedTeamId, period, activeTab, tabs, approvalNotice,
             currentTabComponent, tabProps,
-            loadDashboard, switchTeam,
+            loadDashboard, switchTeam, selectTab, reviewQueue,
         };
     },
 };

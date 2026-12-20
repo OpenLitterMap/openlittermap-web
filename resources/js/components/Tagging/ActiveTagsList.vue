@@ -1,6 +1,18 @@
 <template>
-    <div :class="compact ? 'review-tags flex flex-col min-h-0 flex-1 px-3' : 'bg-white/5 border border-white/10 rounded-xl p-4 h-full overflow-y-auto'">
-        <h3 :class="compact ? 'flex items-center justify-between text-sm font-semibold py-2.5' : 'text-white font-semibold mb-4 flex items-center justify-between'">
+    <div
+        :class="
+            compact
+                ? 'review-tags flex flex-col min-h-0 flex-1 px-3'
+                : 'bg-white/5 border border-white/10 rounded-xl p-4 h-full overflow-y-auto'
+        "
+    >
+        <h3
+            :class="
+                compact
+                    ? 'flex items-center justify-between text-sm font-semibold py-2.5'
+                    : 'text-white font-semibold mb-4 flex items-center justify-between'
+            "
+        >
             <span>Tags</span>
             <span v-if="tags.length > 0" class="text-sm font-normal text-white/40">
                 {{ tags.length }} {{ tags.length === 1 ? 'tag' : 'tags' }}
@@ -23,11 +35,17 @@
                 />
             </svg>
             <p class="text-white/40 mb-2">No tags added yet</p>
-            <p class="text-white/30 text-sm">Use the search bar above or press <kbd class="px-1.5 py-0.5 bg-white/5 rounded text-white/40 font-mono text-xs">/</kbd> to search</p>
+            <p class="text-white/30 text-sm">
+                Use the search bar above or press
+                <kbd class="px-1.5 py-0.5 bg-white/5 rounded text-white/40 font-mono text-xs">/</kbd> to search
+            </p>
         </div>
 
         <!-- Tags list -->
-        <div v-else :class="compact ? 'review-list min-h-0 overflow-y-auto overscroll-contain space-y-2 pb-3' : 'space-y-3'">
+        <div
+            v-else
+            :class="compact ? 'review-list min-h-0 overflow-y-auto overscroll-contain space-y-2 pb-3' : 'space-y-3'"
+        >
             <TagCard
                 v-for="tag in tags"
                 :key="tag.id"
@@ -51,13 +69,11 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import TagCard from './TagCard.vue';
 import { useTagsStore } from '@stores/tags/index.js';
 
 const tagsStore = useTagsStore();
-
-const materialsByKey = computed(() => new Map(tagsStore.materials.map((m) => [m.key, m])));
 
 const expandedId = ref(null);
 
@@ -90,8 +106,6 @@ const getTypesForTag = (tag) => {
 
 const getSuggestedMaterials = (tag) => {
     if (!tag.object?.suggested_materials?.length) return [];
-    return tag.object.suggested_materials
-        .map((key) => materialsByKey.value.get(key))
-        .filter(Boolean);
+    return tag.object.suggested_materials.map((key) => tagsStore.materialsByKey.get(key)).filter(Boolean);
 };
 </script>

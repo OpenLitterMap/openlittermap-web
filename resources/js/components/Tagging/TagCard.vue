@@ -18,8 +18,13 @@
             </span>
 
             <!-- Tag name -->
-            <span class="tag-name text-white font-semibold min-w-0" :class="{ truncate: !compact || !showDetails }" :title="tagDisplay">
-                {{ tagDisplay }}<span v-if="compact && selectedTypeName" class="text-emerald-300"> · {{ selectedTypeName }}</span>
+            <span
+                class="tag-name text-white font-semibold min-w-0"
+                :class="{ truncate: !compact || !showDetails }"
+                :title="tagDisplay"
+            >
+                {{ tagDisplay
+                }}<span v-if="compact && selectedTypeName" class="text-emerald-300"> · {{ selectedTypeName }}</span>
             </span>
 
             <!-- Type badge (when type is selected) -->
@@ -111,11 +116,21 @@
         </div>
 
         <!-- XP + Type pills (single row) -->
-        <div v-if="!compact || showDetails" class="flex items-center gap-2 mt-2 pt-2 border-t border-white/5 text-xs min-w-0" :class="{ 'flex-wrap': compact }">
-            <span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded flex-shrink-0">+{{ tagXp }} XP</span>
+        <div
+            v-if="!compact || showDetails"
+            class="flex items-center gap-2 mt-2 pt-2 border-t border-white/5 text-xs min-w-0"
+            :class="{ 'flex-wrap': compact }"
+        >
+            <span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded flex-shrink-0"
+                >+{{ tagXp }} XP</span
+            >
             <span v-if="!props.availableTypes.length" class="text-white/30 truncate">{{ tagBreakdown }}</span>
             <div class="flex-1 min-w-0"></div>
-            <div v-if="props.availableTypes.length > 0" :class="{ 'flex-wrap': compact }" class="flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-hide">
+            <div
+                v-if="props.availableTypes.length > 0"
+                :class="{ 'flex-wrap': compact }"
+                class="flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-hide"
+            >
                 <button
                     v-for="t in props.availableTypes"
                     :key="t.id"
@@ -135,7 +150,9 @@
         <!-- Suggested materials (quick-add chips) -->
         <div v-if="showDetails && unusedSuggestedMaterials.length > 0" class="flex items-center gap-1 mt-3">
             <div class="flex-1 min-w-0"></div>
-            <span class="text-[10px] text-white/30 mr-1 flex-shrink-0">{{ unusedSuggestedMaterials.length > 1 ? 'Materials:' : 'Material:' }}</span>
+            <span class="text-[10px] text-white/30 mr-1 flex-shrink-0">{{
+                unusedSuggestedMaterials.length > 1 ? 'Materials:' : 'Material:'
+            }}</span>
             <button
                 v-for="m in unusedSuggestedMaterials"
                 :key="'sm-' + m.id"
@@ -159,7 +176,13 @@
                     class="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-500/20 text-purple-300 rounded text-xs border border-purple-500/20"
                 >
                     {{ translateTag(brand.key, 'brands') }}
-                    <button @click="removeBrand(brand)" aria-label="Remove brand" class="hover:text-red-300 transition-colors">×</button>
+                    <button
+                        @click="removeBrand(brand)"
+                        aria-label="Remove brand"
+                        class="hover:text-red-300 transition-colors"
+                    >
+                        ×
+                    </button>
                 </span>
             </div>
             <div v-if="tag.materials?.length" class="flex items-center gap-1">
@@ -170,7 +193,13 @@
                     class="inline-flex items-center gap-1 px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded text-xs border border-cyan-500/20"
                 >
                     {{ translateTag(material.key, 'material') }}
-                    <button @click="removeMaterial(material)" aria-label="Remove material" class="hover:text-red-300 transition-colors">×</button>
+                    <button
+                        @click="removeMaterial(material)"
+                        aria-label="Remove material"
+                        class="hover:text-red-300 transition-colors"
+                    >
+                        ×
+                    </button>
                 </span>
             </div>
             <div v-if="tag.customTags?.length" class="flex items-center gap-1">
@@ -181,7 +210,13 @@
                     class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded text-xs border border-amber-500/20"
                 >
                     {{ custom }}
-                    <button @click="removeCustom(custom)" aria-label="Remove custom tag" class="hover:text-red-300 transition-colors">×</button>
+                    <button
+                        @click="removeCustom(custom)"
+                        aria-label="Remove custom tag"
+                        class="hover:text-red-300 transition-colors"
+                    >
+                        ×
+                    </button>
                 </span>
             </div>
         </div>
@@ -201,7 +236,13 @@
                     class="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-500/20 text-purple-300 rounded text-xs border border-purple-500/20"
                 >
                     {{ translateTag(brand.key, 'brands') }}
-                    <button @click="removeBrand(brand)" aria-label="Remove brand" class="hover:text-red-300 transition-colors">×</button>
+                    <button
+                        @click="removeBrand(brand)"
+                        aria-label="Remove brand"
+                        class="hover:text-red-300 transition-colors"
+                    >
+                        ×
+                    </button>
                 </span>
                 <span
                     v-for="material in tag.materials"
@@ -209,7 +250,13 @@
                     class="inline-flex items-center gap-1 px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded text-xs border border-cyan-500/20"
                 >
                     {{ translateTag(material.key, 'material') }}
-                    <button @click="removeMaterial(material)" aria-label="Remove material" class="hover:text-red-300 transition-colors">×</button>
+                    <button
+                        @click="removeMaterial(material)"
+                        aria-label="Remove material"
+                        class="hover:text-red-300 transition-colors"
+                    >
+                        ×
+                    </button>
                 </span>
                 <span
                     v-for="custom in tag.customTags"
@@ -217,7 +264,13 @@
                     class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded text-xs border border-amber-500/20"
                 >
                     {{ custom }}
-                    <button @click="removeCustom(custom)" aria-label="Remove custom tag" class="hover:text-red-300 transition-colors">×</button>
+                    <button
+                        @click="removeCustom(custom)"
+                        aria-label="Remove custom tag"
+                        class="hover:text-red-300 transition-colors"
+                    >
+                        ×
+                    </button>
                 </span>
             </div>
 
@@ -258,16 +311,16 @@
                 placeholder="Custom tag (press Enter)"
                 class="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-emerald-500/50"
             />
-
         </div>
     </div>
 </template>
 
 <script setup>
+import { formatKey } from '@/composables/tagging/useTagSearch';
 import { ref, computed, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import UnifiedTagSearch from './UnifiedTagSearch.vue';
-import { calculateTagXp, getTagBreakdownParts } from '../useXpCalculator.js';
+import { calculateTagXp, getTagBreakdownParts } from '@/composables/tagging/xpCalculator';
 
 const { t } = useI18n();
 
@@ -296,11 +349,19 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['expand', 'update-quantity', 'set-picked-up', 'set-type', 'add-detail', 'remove-detail', 'remove']);
+const emit = defineEmits([
+    'expand',
+    'update-quantity',
+    'set-picked-up',
+    'set-type',
+    'add-detail',
+    'remove-detail',
+    'remove',
+]);
 
 const localDetails = ref(false);
 const showDetails = computed({
-    get: () => props.compact ? props.expanded : localDetails.value,
+    get: () => (props.compact ? props.expanded : localDetails.value),
     set: (value) => {
         if (props.compact) emit('expand', value);
         else localDetails.value = value;
@@ -318,9 +379,11 @@ const openDetails = () => {
     showDetails.value = true;
     if (props.compact) return;
     // Double nextTick ensures Headless UI Combobox is fully mounted
-    nextTick(() => nextTick(() => {
-        brandSearchRef.value?.$el?.querySelector('input')?.focus();
-    }));
+    nextTick(() =>
+        nextTick(() => {
+            brandSearchRef.value?.$el?.querySelector('input')?.focus();
+        })
+    );
 };
 
 // Local quantity with sync to prop
@@ -382,11 +445,6 @@ const materialsForSelect = computed(() =>
     }))
 );
 
-const formatKey = (key) => {
-    if (!key) return '';
-    return key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-};
-
 const translateTag = (key, i18nPrefix) => {
     const path = `litter.${i18nPrefix}.${key}`;
     const translated = t(path);
@@ -408,11 +466,15 @@ const tagDisplay = computed(() => {
     return 'Unknown tag';
 });
 
-const extrasLabel = computed(() => [
-    ...(props.tag.brands ?? []).map((b) => translateTag(b.key, 'brands') + (b.quantity > 1 ? ' ×' + b.quantity : '')),
-    ...(props.tag.materials ?? []).map((m) => translateTag(m.key, 'material')),
-    ...(props.tag.customTags ?? []),
-].join(' · '));
+const extrasLabel = computed(() =>
+    [
+        ...(props.tag.brands ?? []).map(
+            (b) => translateTag(b.key, 'brands') + (b.quantity > 1 ? ' ×' + b.quantity : '')
+        ),
+        ...(props.tag.materials ?? []).map((m) => translateTag(m.key, 'material')),
+        ...(props.tag.customTags ?? []),
+    ].join(' · ')
+);
 
 const selectedTypeName = computed(() => {
     if (!props.tag.typeId) return null;
@@ -523,30 +585,73 @@ const removeCustom = (custom) => {
 </script>
 
 <style scoped>
-.compact-card { padding: 8px 10px; overflow-wrap: anywhere; }
+.compact-card {
+    padding: 8px 10px;
+    overflow-wrap: anywhere;
+}
 .compact-controls {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 5px 8px;
 }
-.compact-controls .tag-name { grid-column: 1 / 3; font-size: 14px; }
-.compact-controls .quantity-controls { grid-column: 3 / -1; justify-self: end; }
-.compact-controls .quantity-controls button { width: 26px; height: 26px; }
-.compact-controls .quantity-controls input { height: 26px; width: 36px; appearance: textfield; }
-.compact-controls input::-webkit-inner-spin-button { appearance: none; }
-.compact-controls > button { padding: 4px 8px; height: 26px; }
-.compact-controls > button:last-child { padding: 0; width: 26px; color: #94a3b8; }
-.compact-controls > button:last-child:hover { color: #fca5a5; }
-.compact-controls > button[aria-expanded] { color: #6ee7b7; }
-.compact-controls > button[aria-label="Picked up status"]:not(.text-emerald-300):not(.text-orange-300) { color: #cbd5e1; }
-@media (max-height: 660px) {
-    .compact-card { padding: 4px 8px; }
-    .compact-controls { row-gap: 2px; }
-    .compact-controls .quantity-controls button, .compact-controls .quantity-controls input { height: 22px; }
-    .compact-controls > button { height: 24px; }
+.compact-controls .tag-name {
+    grid-column: 1 / 3;
+    font-size: 14px;
 }
-.compact-card :deep([role='listbox']) { position: relative; max-height: 12rem; }
+.compact-controls .quantity-controls {
+    grid-column: 3 / -1;
+    justify-self: end;
+}
+.compact-controls .quantity-controls button {
+    width: 26px;
+    height: 26px;
+}
+.compact-controls .quantity-controls input {
+    height: 26px;
+    width: 36px;
+    appearance: textfield;
+}
+.compact-controls input::-webkit-inner-spin-button {
+    appearance: none;
+}
+.compact-controls > button {
+    padding: 4px 8px;
+    height: 26px;
+}
+.compact-controls > button:last-child {
+    padding: 0;
+    width: 26px;
+    color: #94a3b8;
+}
+.compact-controls > button:last-child:hover {
+    color: #fca5a5;
+}
+.compact-controls > button[aria-expanded] {
+    color: #6ee7b7;
+}
+.compact-controls > button[aria-label='Picked up status']:not(.text-emerald-300):not(.text-orange-300) {
+    color: #cbd5e1;
+}
+@media (max-height: 660px) {
+    .compact-card {
+        padding: 4px 8px;
+    }
+    .compact-controls {
+        row-gap: 2px;
+    }
+    .compact-controls .quantity-controls button,
+    .compact-controls .quantity-controls input {
+        height: 22px;
+    }
+    .compact-controls > button {
+        height: 24px;
+    }
+}
+.compact-card :deep([role='listbox']) {
+    position: relative;
+    max-height: 12rem;
+}
 
 :deep(.detail-select input) {
     padding: 0.5rem 0.75rem;

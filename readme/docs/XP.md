@@ -165,10 +165,10 @@ Test assertions may use literal integers (they verify the enum works), but all p
 | `app/Enums/XpScore.php` | XP multiplier values (single source of truth) |
 | `app/Services/Tags/GeneratePhotoSummaryService.php` | Builds summary + calculates XP + applies per-tag picked-up bonus |
 | `app/Listeners/Metrics/ProcessPhotoMetrics.php` | Listener that triggers MetricsService from TagsVerifiedByAdmin |
-| `resources/js/views/General/Tagging/v2/useXpCalculator.js` | Frontend XP preview (mirrors backend logic with literal integers) |
+| `resources/js/composables/tagging/xpCalculator.js` | Frontend XP preview (mirrors backend logic with literal integers) |
 | `config/levels.php` | Level thresholds |
 | `app/Services/LevelService.php` | Maps XP to level info |
 | `app/Helpers/helpers.php` | `rewardXpToAdmin()` |
 | `tests/Feature/Tags/v2/CalculatePhotoXpTest.php` | XP calculation tests |
 
-Keep `scoreTag()` in `useXpCalculator.js` aligned with `XpScore`. `ReviewTagRoundTripTest` compares the JavaScript total and header breakdown with the XP saved by PHP for upload, admin and school edits.
+Keep `scoreTag()` in `xpCalculator.js` aligned with `XpScore`. `ReviewTagRoundTripTest` compares the JavaScript total and header breakdown with the XP saved by PHP for upload, admin and school edits.

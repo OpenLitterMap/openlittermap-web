@@ -61,7 +61,10 @@
                                     <span
                                         v-if="tag.categoryKey"
                                         :class="['text-xs shrink-0', active ? 'text-emerald-200' : 'text-white/30']"
-                                        v-html="'&middot; ' + highlightMatch(tag.categoryLabel || formatKey(tag.categoryKey))"
+                                        v-html="
+                                            '&middot; ' +
+                                            highlightMatch(tag.categoryLabel || formatKey(tag.categoryKey))
+                                        "
                                     />
 
                                     <!-- Type badge -->
@@ -105,7 +108,9 @@
                                 <span
                                     :class="[
                                         'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium not-italic ml-auto',
-                                        active ? 'bg-emerald-500/30 text-emerald-100' : 'bg-purple-500/20 text-purple-300',
+                                        active
+                                            ? 'bg-emerald-500/30 text-emerald-100'
+                                            : 'bg-purple-500/20 text-purple-300',
                                     ]"
                                 >
                                     customTag
@@ -120,12 +125,12 @@
 </template>
 
 <script setup>
+import { formatKey, groupMatches } from '@/composables/tagging/useTagSearch';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { Combobox, ComboboxButton, ComboboxInput, ComboboxOption, ComboboxOptions } from '@headlessui/vue';
 import { CheckIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps({
-    modelValue: String,
     autofocus: { type: Boolean, default: true },
     tags: {
         type: Array,
@@ -145,7 +150,7 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['update:modelValue', 'tag-selected', 'custom-tag']);
+const emit = defineEmits(['tag-selected', 'custom-tag']);
 
 const instanceId = props.inputId || `tag-search-${Math.random().toString(36).slice(2, 9)}`;
 const query = ref('');
@@ -164,11 +169,6 @@ watch(query, (val) => {
     }, 100);
 });
 
-const formatKey = (key) => {
-    if (!key) return '';
-    return key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-};
-
 onMounted(() => {
     if (!props.autofocus) return;
     nextTick(() => {
@@ -180,75 +180,7 @@ onUnmounted(() => {
     clearTimeout(debounceTimer);
 });
 
-/**
- * Score a match: lower = better.
- *  0 — key starts with query (e.g. "bot" → "bottle")
- *  1 — a word boundary starts with query (e.g. "bot" → "wine_bottle")
- *  2 — substring match anywhere
- */
-const scoreMatch = (lowerKey, term, normalizedTerm) => {
-    if (lowerKey.startsWith(term) || lowerKey.startsWith(normalizedTerm)) return 0;
-    // Check word boundaries (after _ or space)
-    const words = lowerKey.split(/[_ ]/);
-    if (words.some((w) => w.startsWith(term) || w.startsWith(normalizedTerm))) return 1;
-    return 2;
-};
-
-const filteredTags = computed(() => {
-    if (debouncedQuery.value === '') return [];
-
-    const searchTerm = debouncedQuery.value.toLowerCase();
-    // Normalize spaces to underscores so "wine bottle" matches "wine_bottle"
-    const normalizedTerm = searchTerm.replace(/\s+/g, '_');
-    const scored = [];
-
-    for (const tag of props.tags) {
-        // Use precomputed lowerKey when available
-        const lowerKey = tag.lowerKey || tag.key.toLowerCase();
-        const lowerCat = tag.categoryKey?.toLowerCase();
-
-        let matched = false;
-        let score = 3;
-
-        if (lowerKey.includes(searchTerm) || lowerKey.includes(normalizedTerm)) {
-            matched = true;
-            score = scoreMatch(lowerKey, searchTerm, normalizedTerm);
-        } else if (lowerCat?.includes(searchTerm) || lowerCat?.includes(normalizedTerm)) {
-            matched = true;
-            score = 2;
-        } else if (tag.type === 'type') {
-            const lowerObj = tag.objectKey?.toLowerCase();
-            if (lowerObj?.includes(searchTerm) || lowerObj?.includes(normalizedTerm)) {
-                matched = true;
-                score = 2;
-            }
-        }
-
-        if (matched) {
-            scored.push({ tag, score });
-        }
-    }
-
-    scored.sort((a, b) => a.score - b.score);
-    return scored.map((s) => s.tag);
-});
-
-const groupedTags = computed(() => {
-    const groups = {};
-    for (const tag of filteredTags.value) {
-        const type = tag.type || 'other';
-        if (!groups[type]) groups[type] = { type, tags: [] };
-        groups[type].tags.push(tag);
-    }
-
-    const order = ['object', 'type', 'category', 'material', 'brand', 'customTag'];
-    return order
-        .map((t) => {
-            if (!groups[t]) return null;
-            return { type: groups[t].type, tags: groups[t].tags.slice(0, 15) };
-        })
-        .filter(Boolean);
-});
+const groupedTags = computed(() => groupMatches(props.tags, debouncedQuery.value));
 
 const exactMatch = computed(() => {
     const searchTerm = debouncedQuery.value.toLowerCase();

@@ -27,3 +27,16 @@
 - Ignore tagging metrics that arrive after an admin reset so reversed XP is not restored (v5.17.1)
 - Award the coin once progress reaches 100 or more, so a retry after a failed coin write still awards it when another contribution arrived in between (v5.17.1)
 - Test all three cases and check the approved count after every batch of the 237-photo run (v5.17.1)
+
+## Session 5
+
+- Admin queue: Approve and Save & approve (buttons and the A/E shortcuts) stay off until the photo has loaded, so a photo that is still loading or unavailable cannot be approved unseen; delete, reset and skip still work (v5.17.1)
+- Team photos: a single `refresh()` store action reloads the current page with its filters and ignores a response for a team the reviewer has left, so a slow approve, revoke, delete or save no longer replaces the newly selected team's photos (v5.17.1)
+- Team photos: the live "approved" update now keeps the applied date and member filters and the current page (v5.17.1)
+
+## Session 6
+
+- Share photo viewing, keyboard controls, navigation, draft comparison and session counts between admin and school review. Add phone layouts, image retry, draft navigation and leave warnings (v5.17.1)
+- Use the server’s school review permission in team navigation and photo actions. Preserve publication when editing approved photos (v5.17.1)
+- Share tag search, observation cards, serialization and XP previews with upload tagging. Keep separate observations in review and increment matching tags on uploads (v5.17.1)
+- Split admin stores and frontend tests by feature, load map, team and upload routes on demand, and extend browser checks to mobile review and team access (v5.17.1)

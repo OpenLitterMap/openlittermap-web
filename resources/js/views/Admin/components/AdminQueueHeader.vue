@@ -8,7 +8,7 @@
                     @click="toggle('filters')"
                     :disabled="busy"
                 >
-                    <AdjustmentsHorizontalIcon class="size-5" /> Filters
+                    <AdjustmentsHorizontalIcon class="size-5" /> {{ $t('Filters') }}
                     <span v-if="filterCount" class="rounded bg-sky-400/20 px-1.5 text-sky-200">{{ filterCount }}</span>
                 </button>
                 <div v-if="panel === 'filters'" class="popover left-0 w-80">
@@ -19,18 +19,19 @@
                 class="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-1 py-2 text-slate-300 hover:bg-slate-700 disabled:opacity-50"
                 :disabled="overviewDisabled"
                 aria-haspopup="dialog"
-                title="Open pending review dashboard"
+                :title="$t('Open pending review dashboard')"
                 @click="toggle('dashboard')"
             >
                 <ChartBarIcon class="size-4 text-amber-300" />
-                <strong class="text-amber-300 tabular-nums">{{ pendingCount.toLocaleString() }}</strong> pending
+                <strong class="text-amber-300 tabular-nums">{{ pendingCount.toLocaleString() }}</strong>
+                {{ $t('pending') }}
             </button>
             <button
                 v-if="userId"
                 class="flex min-w-0 items-center gap-1 rounded-full bg-sky-900 px-2 py-1 text-xs text-sky-100 hover:bg-sky-800 disabled:opacity-60"
                 :disabled="busy"
                 :title="userLabel"
-                aria-label="Remove user filter"
+                :aria-label="$t('Remove user filter')"
                 @click="$emit('remove-user')"
             >
                 <span v-if="username" class="truncate">User · @{{ username }}</span>
@@ -44,15 +45,15 @@
                 class="control"
                 @click="$emit('navigate', 'prev')"
                 :disabled="busy || !canGoPrev"
-                title="Previous (J or left arrow)"
+                :title="$t('Previous (J or left arrow)')"
             >
-                <ChevronLeftIcon class="size-4" /> Prev <kbd>J</kbd>
+                <ChevronLeftIcon class="size-4" /> {{ $t('Prev') }} <kbd>J</kbd>
             </button>
             <div class="relative" data-queue-popover>
                 <button
                     class="control position"
                     :aria-expanded="panel === 'jump'"
-                    title="Jump to page"
+                    :title="$t('Jump to page')"
                     @click="toggle('jump')"
                     :disabled="busy || lastPage <= 1"
                 >
@@ -74,7 +75,7 @@
                             required
                             class="w-full min-w-0 rounded bg-slate-700 px-3"
                         />
-                        <button class="control">Go</button>
+                        <button class="control">{{ $t('Go') }}</button>
                     </div>
                 </form>
             </div>
@@ -82,28 +83,30 @@
                 class="control"
                 @click="$emit('navigate', 'next')"
                 :disabled="busy || !canGoNext"
-                title="Next (K or right arrow)"
+                :title="$t('Next (K or right arrow)')"
             >
-                Next <kbd>K</kbd> <ChevronRightIcon class="size-4" />
+                {{ $t('Next') }} <kbd>K</kbd> <ChevronRightIcon class="size-4" />
             </button>
         </div>
 
-        <div class="photo-actions" role="group" aria-label="Photo actions">
-            <button v-if="hasEdits" class="control" :disabled="busy" @click="$emit('discard')">Discard draft</button>
+        <div class="photo-actions" role="group" :aria-label="$t('Photo actions')">
+            <button v-if="hasEdits" class="control" :disabled="busy" @click="$emit('discard')">
+                {{ $t('Discard draft') }}
+            </button>
             <button
                 class="control primary"
                 :class="{ edited: hasEdits }"
-                :disabled="actionsDisabled"
+                :disabled="actionsDisabled || !photoReady"
                 @click="$emit('submit', hasEdits)"
             >
-                <CheckIcon class="size-5" /> {{ hasEdits ? 'Save & approve' : 'Approve photo' }}
+                <CheckIcon class="size-5" /> {{ hasEdits ? $t('Save & approve') : $t('Approve photo') }}
                 <kbd>{{ hasEdits ? 'E' : 'A' }}</kbd>
             </button>
             <button class="control delete" :disabled="actionsDisabled" @click="$emit('delete')">
-                <TrashIcon class="size-4" /> Delete photo <kbd>D</kbd>
+                <TrashIcon class="size-4" /> {{ $t('Delete photo') }} <kbd>D</kbd>
             </button>
             <button class="control" aria-keyshortcuts="R" :disabled="actionsDisabled" @click="$emit('reset-tags')">
-                <ArrowPathIcon class="size-4" /> Reset tags <kbd>R</kbd>
+                <ArrowPathIcon class="size-4" /> {{ $t('Reset tags') }} <kbd>R</kbd>
             </button>
         </div>
     </header>
@@ -138,6 +141,7 @@ const props = defineProps({
     overviewDisabled: Boolean,
     hasEdits: Boolean,
     conflict: Boolean,
+    photoReady: Boolean,
 });
 const actionsDisabled = computed(() => !props.photo || props.busy || props.conflict);
 const userLabel = computed(() =>
@@ -231,6 +235,31 @@ kbd {
     }
     .control {
         padding-inline: 6px;
+    }
+}
+@media (max-width: 600px) {
+    .review-bar {
+        padding: 5px 6px;
+        gap: 4px;
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .review-bar > div {
+        max-width: 100%;
+    }
+    .photo-actions {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+    .control {
+        height: 32px;
+    }
+    .popover {
+        position: fixed;
+        top: 26dvh;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(94vw, 22rem);
+        max-height: 70dvh;
     }
 }
 </style>

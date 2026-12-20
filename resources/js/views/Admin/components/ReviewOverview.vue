@@ -10,19 +10,23 @@
                 class="sticky top-0 z-10 bg-gray-900 flex flex-wrap items-center gap-3 border-b border-slate-700 py-5"
             >
                 <ChartBarIcon class="size-6 text-amber-300" />
-                <h1 id="overview-title" class="mr-auto text-xl font-semibold">Pending review</h1>
+                <h1 id="overview-title" class="mr-auto text-xl font-semibold">{{ $t('Pending review') }}</h1>
                 <span v-if="data" class="text-xs text-slate-400">Updated {{ data.as_of.slice(11, 16) }} UTC</span>
                 <button class="control" :disabled="loading" @click="load">
-                    <ArrowPathIcon class="size-4" /> Refresh
+                    <ArrowPathIcon class="size-4" /> {{ $t('Refresh') }}
                 </button>
-                <button class="control" autofocus @click="emit('close')"><XMarkIcon class="size-4" /> Close</button>
+                <button class="control" autofocus @click="emit('close')">
+                    <XMarkIcon class="size-4" /> {{ $t('Close') }}
+                </button>
             </header>
 
             <div class="flex flex-wrap items-center gap-3 py-5">
                 <div class="flex gap-1 rounded-lg bg-slate-950 p-1">
-                    <button class="scope" :aria-pressed="!current" @click="selectScope(false)">All pending</button>
+                    <button class="scope" :aria-pressed="!current" @click="selectScope(false)">
+                        {{ $t('All pending') }}
+                    </button>
                     <button class="scope" :aria-pressed="current" :disabled="!hasFilters" @click="selectScope(true)">
-                        Current queue
+                        {{ $t('Current queue') }}
                     </button>
                 </div>
                 <button v-if="country" class="control" @click="country = null">
@@ -34,26 +38,28 @@
                     :disabled="loading || readOnly"
                     @click="review()"
                 >
-                    Review {{ count(data.total) }} {{ data.total === 1 ? 'photo' : 'photos' }}
+                    Review {{ count(data.total) }} {{ data.total === 1 ? $t('photo') : $t('photos') }}
                     <ArrowRightIcon class="size-4" />
                 </button>
             </div>
             <p v-if="current" class="mb-4 text-sm text-slate-300">{{ selectionLabel }}</p>
             <p v-else-if="hasFilters" class="mb-4 text-sm text-slate-400">
-                Opening a review from All pending replaces your queue filters.
+                {{ $t('Opening a review from All pending replaces your queue filters.') }}
             </p>
 
             <p v-if="readOnly" class="mb-4 text-sm text-amber-200" role="status">
-                You can browse while the queue updates. Review actions will be available when it finishes.
+                {{ $t('You can browse while the queue updates. Review actions will be available when it finishes.') }}
             </p>
-            <p v-if="loading && data" role="status" class="mb-3 text-sm text-amber-200">Updating overview…</p>
-            <p v-if="loading && !data" role="status" class="p-12 text-center">Loading pending photos…</p>
+            <p v-if="loading && data" role="status" class="mb-3 text-sm text-amber-200">
+                {{ $t('Updating overview…') }}
+            </p>
+            <p v-if="loading && !data" role="status" class="p-12 text-center">{{ $t('Loading pending photos…') }}</p>
             <div v-else-if="!data" class="p-12 text-center" role="alert">
-                Couldn’t load the overview.
-                <button class="ml-2 underline" @click="load">Retry</button>
+                {{ $t('Couldn’t load the overview.') }}
+                <button class="ml-2 underline" @click="load">{{ $t('Retry') }}</button>
             </div>
             <p v-else-if="!data.total" class="p-12 text-center" role="status">
-                {{ current || country ? 'No photos match this selection.' : 'No pending photos.' }}
+                {{ current || country ? $t('No photos match this selection.') : $t('No pending photos.') }}
             </p>
             <div v-else :aria-busy="loading" :inert="loading" :class="{ 'opacity-50': loading }">
                 <dl class="grid grid-cols-2 gap-y-4 rounded-xl border border-slate-700 bg-gray-800 py-5 sm:grid-cols-4">
@@ -68,7 +74,7 @@
                 </dl>
                 <div class="mt-5 grid gap-5 md:grid-cols-2">
                     <section>
-                        <h2>Upload age <span>UTC</span></h2>
+                        <h2>{{ $t('Upload age') }} <span>UTC</span></h2>
                         <button
                             v-for="age in data.ages"
                             :key="age.label"
@@ -91,13 +97,13 @@
                         <p v-if="data.future" class="note">{{ count(data.future) }} with a future upload date</p>
                     </section>
                     <section>
-                        <h2>Pending per contributor</h2>
+                        <h2>{{ $t('Pending per contributor') }}</h2>
                         <table class="w-full text-right text-sm">
                             <thead class="text-slate-400">
                                 <tr>
-                                    <th>Full backlog</th>
-                                    <th>People</th>
-                                    <th>Matching photos</th>
+                                    <th>{{ $t('Full backlog') }}</th>
+                                    <th>{{ $t('People') }}</th>
+                                    <th>{{ $t('Matching photos') }}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -109,17 +115,20 @@
                             </tbody>
                         </table>
                         <p v-if="current || country" class="note">
-                            Groups use each person’s pending photos across all locations and dates.
+                            {{ $t('Groups use each person’s pending photos across all locations and dates.') }}
                         </p>
                         <p v-else class="note">
                             {{ count(data.bands[0].people) }}
-                            {{ data.bands[0].people === 1 ? 'contributor has' : 'contributors have' }} one photo left.
+                            {{ data.bands[0].people === 1 ? $t('contributor has') : $t('contributors have') }} one photo
+                            left.
                         </p>
                     </section>
                     <section>
-                        <h2>Largest contributor queues <span v-if="data.people > 10">Top 10</span></h2>
+                        <h2>{{ $t('Largest contributor queues') }} <span v-if="data.people > 10">Top 10</span></h2>
                         <div class="labels grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]">
-                            <span>Contributor</span><span>Oldest upload</span><span class="text-right">Photos</span>
+                            <span>{{ $t('Contributor') }}</span
+                            ><span>{{ $t('Oldest upload') }}</span
+                            ><span class="text-right">{{ $t('Photos') }}</span>
                         </div>
                         <button
                             v-for="user in data.contributors"
@@ -138,10 +147,11 @@
                         </button>
                     </section>
                     <section>
-                        <h2>{{ byState ? 'States and regions' : 'Countries' }}</h2>
+                        <h2>{{ byState ? $t('States and regions') : $t('Countries') }}</h2>
                         <div class="labels grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]">
-                            <span>{{ byState ? 'Select to review' : 'Select to see states' }}</span>
-                            <span class="text-right">People</span><span class="text-right">Photos</span>
+                            <span>{{ byState ? $t('Select to review') : $t('Select to see states') }}</span>
+                            <span class="text-right">{{ $t('People') }}</span
+                            ><span class="text-right">{{ $t('Photos') }}</span>
                         </div>
                         <div class="max-h-96 overflow-auto">
                             <button
@@ -168,6 +178,8 @@
 </template>
 
 <script setup>
+import { useI18n } from 'vue-i18n';
+import { describeFilters } from '@stores/adminQueueFilters';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ArrowPathIcon, ArrowRightIcon, ChartBarIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/vue/24/outline';
 
@@ -192,28 +204,20 @@ const selection = computed(() => ({
     ...(current.value ? props.filters : {}),
     ...(country.value ? { country_id: country.value.id } : {}),
 }));
-const selectionLabel = computed(() => {
-    const f = props.filters;
-    return [
-        f.country_id && (props.context.country?.country || 'Country #' + f.country_id),
-        f.state_id && (props.context.state?.state || 'State #' + f.state_id),
-        f.missing_location && 'Unknown ' + f.missing_location,
-        f.user_id && 'User #' + f.user_id,
-        f.photo_id && 'Photo #' + f.photo_id,
-        f.date_from && 'From ' + f.date_from,
-        f.date_to && 'To ' + f.date_to,
-    ]
-        .filter(Boolean)
-        .join(' · ');
-});
+const { t } = useI18n();
+const selectionLabel = computed(() =>
+    describeFilters(props.filters, props.context, t)
+        .map((chip) => chip.label)
+        .join(' · ')
+);
 const metrics = computed(() => {
     const { total, people, ages, oldest } = data.value;
     const oldestRange = ages.find((age) => age.date_from === null);
     return [
-        { label: 'Pending photos', value: count(total) },
-        { label: 'Contributors', value: count(people) },
+        { label: t('Pending photos'), value: count(total) },
+        { label: t('Contributors'), value: count(people) },
         { label: `Uploaded ${oldestRange.label} ago`, value: count(oldestRange.total) },
-        { label: 'Oldest upload', value: shortDate(oldest) },
+        { label: t('Oldest upload'), value: shortDate(oldest) },
     ];
 });
 

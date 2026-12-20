@@ -1,47 +1,70 @@
-import { computed, ref, watch } from 'vue';
-import { tagType, useTagEdits } from './useTagEdits.js';
-import { hydrateReviewTags, buildReviewPayload, reviewSearchOptions } from './reviewTags.js';
+import { useI18n } from 'vue-i18n';
+import { computed, ref, shallowReactive, watch } from 'vue';
+import { useTagEditor } from './tagging/useTagEditor';
+import { hydrateReviewTags, buildReviewPayload } from './tagging/tagSerializer';
+
+// Compare only persisted fields. A translated label or catalogue refresh is not an edit.
+function snapshot(tags) {
+    return JSON.stringify(
+        tags.map((tag) => [
+            tag.cloId,
+            tag.typeId,
+            tag.quantity,
+            tag.pickedUp,
+            tag.custom && tag.key,
+            tag.brand?.id,
+            tag.brand?.quantity,
+            tag.material?.id,
+            tag.brands.map((item) => [item.id, item.quantity ?? 1]),
+            tag.materials.map((item) => item.id),
+            tag.customTags,
+        ])
+    );
+}
 
 // Scoped to the mounted queue. Never persist drafts in Pinia or browser storage.
 export function useReviewDrafts(currentPhoto, tagsStore) {
-    const searchableTags = computed(() => reviewSearchOptions(tagsStore));
-    const tagsByPhoto = ref({});
-    const originals = ref({});
-    const activeTags = computed(() => tagsByPhoto.value[currentPhoto.value?.id] ?? []);
-    const original = computed(() => originals.value[currentPhoto.value?.id]);
-    const hasEdits = computed(() =>
-        Boolean(original.value && original.value.json !== JSON.stringify(activeTags.value))
+    const { t } = useI18n();
+    const entries = shallowReactive(new Map());
+    const current = computed(() => entries.get(currentPhoto.value?.id));
+    const activeTags = computed(() => current.value?.tags.value ?? []);
+    const hasEdits = computed(() => current.value?.dirty.value ?? false);
+    const conflict = computed(() => hasEdits.value && current.value.revision !== currentPhoto.value.revision);
+    const dirtyIds = computed(() =>
+        [...entries.values()].filter((entry) => entry.dirty.value).map((entry) => entry.id)
     );
-    const conflict = computed(() => hasEdits.value && original.value.revision !== currentPhoto.value.revision);
+    const savedTags = computed(() => (conflict.value ? hydrateReviewTags(currentPhoto.value, tagsStore) : []));
 
     function hasContributorEdits(userId) {
-        return Object.entries(originals.value).some(
-            ([id, original]) => original.userId === userId && original.json !== JSON.stringify(tagsByPhoto.value[id])
-        );
+        return dirtyIds.value.some((id) => entries.get(id).userId === userId);
     }
 
     function cleanupPhotoState(id) {
-        delete tagsByPhoto.value[id];
-        delete originals.value[id];
+        entries.delete(id);
     }
 
     function clearDrafts() {
-        tagsByPhoto.value = {};
-        originals.value = {};
+        entries.clear();
     }
 
     function hydrateCurrentPhoto() {
         const photo = currentPhoto.value;
         if (!photo || hasEdits.value) return;
-        const tags = hydrateReviewTags(photo, tagsStore);
-        tagsByPhoto.value[photo.id] = tags;
-        originals.value[photo.id] = { json: JSON.stringify(tags), revision: photo.revision, userId: photo.user_id };
+        const tags = ref(hydrateReviewTags(photo, tagsStore));
+        const original = snapshot(tags.value);
+        entries.set(photo.id, {
+            id: photo.id,
+            userId: photo.user_id,
+            revision: photo.revision,
+            tags,
+            dirty: computed(() => original !== snapshot(tags.value)),
+        });
     }
 
-    function discardDraft() {
-        if (!currentPhoto.value || !window.confirm('Discard your unsaved edits and use the latest saved tags?')) return;
-        cleanupPhotoState(currentPhoto.value.id);
-        hydrateCurrentPhoto();
+    function discardDraft(id = currentPhoto.value?.id) {
+        if (!entries.has(id) || !window.confirm(t('Discard your unsaved edits and use the latest saved tags?'))) return;
+        cleanupPhotoState(id);
+        if (id === currentPhoto.value?.id) hydrateCurrentPhoto();
     }
 
     watch(
@@ -50,61 +73,17 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
             // Keep only dirty drafts when moving through a large backlog or locking the queue.
             if (previous && previous.id !== photo?.id) {
                 const id = previous.id;
-                if (originals.value[id]?.json === JSON.stringify(tagsByPhoto.value[id])) cleanupPhotoState(id);
+                if (!entries.get(id)?.dirty.value) cleanupPhotoState(id);
             }
             hydrateCurrentPhoto();
         },
         { immediate: true }
     );
 
-    let nextTagId = 0;
-    function appendTag(fields) {
-        if (!currentPhoto.value || !original.value) return;
-        activeTags.value.push({
-            id: `new-${++nextTagId}`,
-            quantity: 1,
-            pickedUp: null,
-            brands: [],
-            materials: [],
-            customTags: [],
-            ...fields,
-        });
-    }
-
-    function handleTagSelection(selected) {
-        if (!selected?.raw) return;
-        const { type, raw } = selected;
-        if (type === 'object' || type === 'type') {
-            appendTag({
-                object: type === 'type' ? raw.object : raw,
-                cloId: selected.cloId ?? null,
-                categoryId: selected.categoryId ?? raw.category?.id ?? null,
-                categoryKey: selected.categoryKey ?? raw.category?.key ?? null,
-                ...tagType(tagsStore.types, selected.typeId),
-                pickedUp: true,
-            });
-        } else if (type === 'brand' || type === 'material') {
-            appendTag({ [type]: raw, type: `${type}-only` });
-        }
-    }
-
-    function handleCustomTag(customTag) {
-        appendTag({ custom: true, key: customTag.key });
-    }
-
-    function removeTag(tagId) {
-        const index = activeTags.value.findIndex((tag) => tag.id === tagId);
-        if (index >= 0) activeTags.value.splice(index, 1);
-    }
-
     return {
-        searchableTags,
-        handleTagSelection,
-        handleCustomTag,
-        ...useTagEdits(activeTags, tagsStore),
-        removeTag,
-        tagsByPhoto,
-        activeTags,
+        ...useTagEditor(activeTags, tagsStore, { canEdit: () => !!current.value }),
+        dirtyIds,
+        savedTags,
         hasEdits,
         hasContributorEdits,
         conflict,
@@ -116,10 +95,11 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
 }
 
 // A and E must obey the same rules as their corresponding buttons.
-export function useReviewSubmission({ currentPhoto, busy, drafts, save, approve, onSuccess, toast }) {
+export function useReviewSubmission({ currentPhoto, photoReady, busy, drafts, save, approve, onSuccess, toast }) {
     return async function submitReview(editing) {
         const photo = currentPhoto.value;
-        if (!photo || busy.value || drafts.conflict.value || editing !== drafts.hasEdits.value) return;
+        if (!photo || !photoReady.value || busy.value || drafts.conflict.value || editing !== drafts.hasEdits.value)
+            return;
         let tags;
         if (editing) {
             try {
@@ -132,7 +112,7 @@ export function useReviewSubmission({ currentPhoto, busy, drafts, save, approve,
         const success = editing ? await save(photo, tags) : await approve(photo);
         if (success) {
             drafts.cleanupPhotoState(photo.id);
-            onSuccess();
+            onSuccess(success, editing);
             drafts.hydrateCurrentPhoto();
         }
     };

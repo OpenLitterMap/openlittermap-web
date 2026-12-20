@@ -223,6 +223,17 @@ class TeamPhotosTest extends TestCase
         }
     }
 
+    public function test_photo_list_includes_review_permission_for_this_team(): void
+    {
+        $manager = User::factory()->create();
+        $manager->givePermissionTo('manage school team');
+        $this->schoolTeam->users()->attach($manager->id);
+        $url = '/api/teams/photos?team_id='.$this->schoolTeam->id;
+        $this->actingAs($manager)->getJson($url)->assertOk()->assertJsonPath('can_manage_school', true);
+        $this->actingAs($this->teacher)->getJson($url)->assertOk()->assertJsonPath('can_manage_school', true);
+        $this->actingAs($this->student)->getJson($url)->assertOk()->assertJsonPath('can_manage_school', false);
+    }
+
     public function test_member_manager_can_review_without_seeing_student_names(): void
     {
         $manager = User::factory()->create();

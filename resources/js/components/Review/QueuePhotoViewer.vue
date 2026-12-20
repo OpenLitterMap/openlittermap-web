@@ -1,5 +1,5 @@
 <template>
-    <section class="min-w-0 min-h-0 flex flex-col bg-[#0b111c]" aria-label="Review photo">
+    <section class="min-w-0 min-h-0 flex flex-col bg-[#0b111c]" :aria-label="$t('Review photo')">
         <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-slate-400">
             <div class="flex items-center min-w-0 flex-1 basis-36 gap-3">
                 <a
@@ -10,11 +10,12 @@
                     :aria-label="`Open photo #${photo.id} on the map in a new tab`"
                     class="inline-flex items-center gap-1.5 font-semibold text-sky-300 hover:underline whitespace-nowrap"
                 >
-                    <MapPinIcon class="size-4" />Photo #{{ photo.id }}<ArrowTopRightOnSquareIcon class="size-4" />
+                    <MapPinIcon class="size-4" />{{ $t('Photo') }} #{{ photo.id
+                    }}<ArrowTopRightOnSquareIcon class="size-4" />
                 </a>
                 <template v-else>
-                    <span class="text-white whitespace-nowrap">Photo #{{ photo.id }}</span>
-                    <span class="truncate">Location unavailable</span>
+                    <span class="text-white whitespace-nowrap">{{ $t('Photo') }} #{{ photo.id }}</span>
+                    <span v-if="showMap" class="truncate">{{ $t('Location unavailable') }}</span>
                 </template>
                 <span v-if="photo.country_relation" class="truncate border-l border-slate-700 pl-3">
                     {{ photo.country_relation.country }}
@@ -49,26 +50,26 @@
                     </div>
                 </template>
                 <div class="controls">
-                    <button aria-label="Zoom out" :disabled="zoom === 1" @click="zoomAt(zoom / 1.5)">
+                    <button :aria-label="$t('Zoom out')" :disabled="zoom === 1" @click="zoomAt(zoom / 1.5)">
                         <MinusIcon />
                     </button>
                     <button
                         class="w-14 text-xs tabular-nums"
-                        aria-label="Fit photo"
-                        title="Fit photo (Escape)"
+                        :aria-label="$t('Fit photo')"
+                        :title="$t('Fit photo (Escape)')"
                         :disabled="zoom === 1"
                         @click="resetZoom"
                     >
-                        {{ zoom === 1 ? 'Fit' : Math.round(zoom * 100) + '%' }}
+                        {{ zoom === 1 ? $t('Fit') : Math.round(zoom * 100) + '%' }}
                     </button>
-                    <button aria-label="Zoom in" :disabled="!ready || zoom >= 6" @click="zoomAt(zoom * 1.5)">
+                    <button :aria-label="$t('Zoom in')" :disabled="!ready || zoom >= 6" @click="zoomAt(zoom * 1.5)">
                         <PlusIcon />
                     </button>
                 </div>
                 <button
                     class="size-7 bg-white/5 leading-none aria-pressed:bg-sky-800 aria-pressed:ring-1 aria-pressed:ring-sky-300"
-                    title="Toggle magnifier (M)"
-                    aria-label="Magnifier"
+                    :title="$t('Toggle magnifier (M)')"
+                    :aria-label="$t('Magnifier')"
                     aria-keyshortcuts="M"
                     :aria-pressed="magnifier.enabled"
                     :disabled="error"
@@ -77,10 +78,11 @@
                     🧭
                 </button>
                 <button
-                    aria-label="Keyboard shortcuts"
+                    v-if="showShortcuts"
+                    :aria-label="$t('Keyboard shortcuts')"
                     aria-haspopup="dialog"
                     aria-keyshortcuts="?"
-                    title="Keyboard shortcuts (?)"
+                    :title="$t('Keyboard shortcuts (?)')"
                     class="size-7 bg-white/5 font-semibold leading-none"
                     @click="$emit('shortcuts')"
                 >
@@ -101,10 +103,16 @@
             @pointercancel="clearPointer"
         >
             <p v-if="!ready" role="status" class="absolute inset-0 grid place-items-center text-slate-400">
-                {{ error ? 'Photo unavailable' : 'Loading photo…' }}
+                <span v-if="error" class="flex flex-wrap gap-3 justify-center items-center">
+                    {{ $t('Photo unavailable') }}
+                    <button v-if="photo.filename" class="underline" @click="retry">{{ $t('Retry') }}</button>
+                    <button v-if="canSkip" class="underline" @click="$emit('skip')">{{ $t('Skip') }}</button>
+                </span>
+                <span v-else>{{ $t('Loading photo…') }}</span>
             </p>
             <img
                 v-if="photo.filename"
+                :key="attempt"
                 ref="image"
                 :src="resolvePhotoUrl(photo.filename)"
                 :alt="`Photo #${photo.id}`"
@@ -114,8 +122,14 @@
                     transform: `translate(${x}px, ${y}px) scale(${zoom})`,
                     visibility: ready ? 'visible' : 'hidden',
                 }"
-                @load="ready = true"
-                @error="error = true"
+                @load="
+                    error = false;
+                    ready = true;
+                "
+                @error="
+                    ready = false;
+                    error = true;
+                "
             />
             <canvas
                 v-if="magnifier.enabled && ready"
@@ -135,14 +149,35 @@ import { ArrowTopRightOnSquareIcon, MapPinIcon, MinusIcon, PlusIcon } from '@her
 import { resolvePhotoUrl } from '@/composables/usePhotoUrl';
 import { photoMapUrl } from '@/views/Maps/helpers/mapCoordinates';
 
-const props = defineProps({ photo: { type: Object, required: true } });
-defineEmits(['shortcuts']);
+const props = defineProps({
+    photo: { type: Object, required: true },
+    showMap: Boolean,
+    showShortcuts: Boolean,
+    canSkip: Boolean,
+});
+defineEmits(['shortcuts', 'skip']);
+const attempt = ref(0);
+function retry() {
+    error.value = false;
+    attempt.value++;
+}
 const magnifier = defineModel('magnifier', { type: Object, required: true });
-const url = computed(() => photoMapUrl(props.photo));
+const url = computed(() => props.showMap && photoMapUrl(props.photo));
 const viewport = ref(null);
 const image = ref(null);
 const ready = ref(false);
 const error = ref(!props.photo.filename);
+watch(
+    () => props.photo.filename,
+    (filename) => {
+        ready.value = false;
+        error.value = !filename;
+        attempt.value++;
+        clearPointer();
+        zoom.value = 1;
+        x.value = y.value = 0;
+    }
+);
 const zoom = ref(1);
 const x = ref(0);
 const y = ref(0);
@@ -296,7 +331,7 @@ function resetZoom() {
     zoomAt(1);
     return true;
 }
-defineExpose({ resetZoom, toggleMagnifier });
+defineExpose({ ready, resetZoom, toggleMagnifier });
 </script>
 
 <style scoped>

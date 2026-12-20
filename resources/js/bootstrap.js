@@ -1,7 +1,7 @@
 import _ from 'lodash';
 import axios from 'axios';
 import { useToast } from 'vue-toastification';
-import { useAdminStore } from '@/stores/admin';
+import { useAdminQueueStore } from '@/stores/adminQueue';
 import { useModalStore } from '@/stores/modal';
 
 window._ = _;
@@ -26,7 +26,7 @@ axios.interceptors.response.use(
             error.response?.status === 401 ||
             ['unauthenticated', 'forbidden', 'two_factor_required', 'two_factor_setup_required'].includes(code)
         ) {
-            useAdminStore().clear(code);
+            useAdminQueueStore().clear(code);
         }
 
         if (code === 'impersonating') {

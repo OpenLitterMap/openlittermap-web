@@ -137,7 +137,7 @@
 <script setup>
 import { ref, computed, inject, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
-import { useAdminStore } from '@stores/admin.js';
+import { useAdminUsersStore } from '@stores/adminUsers.js';
 import { useUserStore } from '@stores/user/index.js';
 
 // Mirrors AdminUsersController::APPROVE_ALL_LIMIT
@@ -152,7 +152,7 @@ const props = defineProps({
 
 const emit = defineEmits(['refresh']);
 
-const adminStore = useAdminStore();
+const adminStore = useAdminUsersStore();
 const userStore = useUserStore();
 const router = useRouter();
 const confirm = inject('confirm');

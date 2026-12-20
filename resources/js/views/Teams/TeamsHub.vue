@@ -95,9 +95,9 @@
                 <!-- Team switcher -->
                 <select
                     v-if="teams.length > 1"
-                    v-model="selectedTeamId"
+                    :value="selectedTeamId"
                     class="w-full mb-4 bg-white/5 border border-white/20 rounded-lg px-2 py-1.5 text-sm text-white focus:border-emerald-500/50 focus:outline-none"
-                    @change="switchTeam"
+                    @change="selectTeam"
                 >
                     <option v-for="t in sortedSidebarTeams" :key="t.id" :value="t.id" class="bg-slate-800">{{ t.name }}</option>
                 </select>
@@ -209,7 +209,7 @@
             </div>
 
             <!-- Main content -->
-            <main class="flex-1 overflow-y-auto md:pb-0 pb-16">
+            <main class="flex-1 min-w-0 overflow-y-auto md:pb-0 pb-16">
                 <!-- Join form banner -->
                 <div v-if="showJoinForm" class="bg-white/5 border-b border-white/10 px-6 py-3">
                     <div class="flex gap-2 max-w-md">
@@ -253,7 +253,7 @@
                 </div>
 
                 <!-- Header -->
-                <div class="px-6 pt-6 pb-4">
+                <div :class="activeTab === 'approval' ? 'px-4 py-2' : 'px-6 pt-6 pb-4'">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div class="min-w-0">
                             <div class="flex items-center gap-3">
@@ -274,7 +274,7 @@
                             </p>
                         </div>
 
-                        <div class="flex items-center gap-2">
+                        <div v-if="activeTab !== 'approval'" class="flex items-center gap-2">
                             <select
                                 v-model="period"
                                 class="bg-white/5 border border-white/20 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500/50 focus:outline-none w-auto"
@@ -291,7 +291,7 @@
                     </div>
 
                     <!-- Stats row -->
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+                    <div v-if="activeTab !== 'approval'" class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
                         <div class="bg-white/5 border border-white/10 rounded-xl px-5 py-4">
                             <div class="text-white/60 text-[11px] font-semibold uppercase tracking-widest mb-1">{{ $t('Photos') }}</div>
                             <div class="text-white text-2xl font-bold tabular-nums tracking-tight">{{ dashboard.photos_count }}</div>
@@ -306,17 +306,17 @@
                         </div>
                         <div
                             class="bg-white/5 border rounded-xl px-5 py-4"
-                            :class="isSchoolTeam && photoStats.pending > 0
+                            :class="photosStore.canManageSchool && photoStats.pending > 0
                                 ? 'border-amber-500/30 cursor-pointer hover:bg-amber-500/5 transition-colors'
                                 : 'border-white/10'"
-                            @click="isSchoolTeam && photoStats.pending > 0 && setTab('approval')"
+                            @click="photosStore.canManageSchool && photoStats.pending > 0 && setTab('approval')"
                         >
                             <div class="text-white/60 text-[11px] font-semibold uppercase tracking-widest mb-1">
                                 {{ isSchoolTeam ? $t('Pending') : $t('Approved') }}
                             </div>
                             <div
                                 class="text-2xl font-bold tabular-nums tracking-tight"
-                                :class="isSchoolTeam && photoStats.pending > 0 ? 'text-amber-400' : 'text-emerald-400'"
+                                :class="photosStore.canManageSchool && photoStats.pending > 0 ? 'text-amber-400' : 'text-emerald-400'"
                             >
                                 {{ isSchoolTeam ? photoStats.pending : photoStats.approved }}
                             </div>
@@ -332,6 +332,8 @@
                 <!-- Approval queue renders full-width -->
                 <component
                     v-if="activeTab === 'approval'"
+                    ref="reviewQueue"
+                    :key="selectedTeamId"
                     :is="currentTabComponent"
                     v-bind="tabProps"
                 />
@@ -367,6 +369,7 @@ const loading = ref(true);
 const selectedTeamId = ref(null);
 const period = ref('all');
 const activeTab = ref('overview');
+const reviewQueue = ref(null);
 const approvalNotice = ref('');
 const showJoinForm = ref(false);
 const joinIdentifier = ref('');
@@ -405,9 +408,15 @@ const showFacilitatorOnboarding = computed(() => {
 // ── Tab query param sync ──
 
 const setTab = (tab) => {
+    if (tab === 'approval' && !photosStore.canManageSchool) return;
+    if (activeTab.value !== tab && reviewQueue.value?.confirmLeave() === false) return;
+    activateTab(tab);
+};
+
+function activateTab(tab) {
     activeTab.value = tab;
     router.replace({ query: { ...route.query, tab } });
-};
+}
 
 // ── Navigation structure ──
 
@@ -429,7 +438,7 @@ const navGroups = computed(() => {
         children: teamChildren,
     });
 
-    if (isSchoolTeam.value && isLeader.value) {
+    if (photosStore.canManageSchool) {
         const schoolChildren = [
             {
                 id: 'approval',
@@ -528,12 +537,20 @@ const loadDashboard = () => {
     }
 };
 
+function selectTeam(event) {
+    if (reviewQueue.value?.confirmLeave() === false) {
+        event.target.value = selectedTeamId.value;
+        return;
+    }
+    selectedTeamId.value = Number(event.target.value);
+    switchTeam();
+}
 const switchTeam = () => {
+    activateTab('overview');
     teamsStore.setActiveTeam(selectedTeamId.value);
     loadDashboard();
     photosStore.fetchPhotos(selectedTeamId.value);
     subscribeToTeamChannel(selectedTeamId.value);
-    setTab('overview');
 };
 
 const handleSwitchTeam = (teamId) => {
@@ -542,7 +559,7 @@ const handleSwitchTeam = (teamId) => {
 };
 
 const submitJoin = async () => {
-    if (!joinIdentifier.value) return;
+    if (!joinIdentifier.value || reviewQueue.value?.confirmLeave() === false) return;
 
     joinProcessing.value = true;
     const joined = await teamsStore.joinTeam(joinIdentifier.value);
@@ -552,6 +569,7 @@ const submitJoin = async () => {
         toast.success(`Joined "${joined.name}" successfully!`);
         joinIdentifier.value = '';
         showJoinForm.value = false;
+        activateTab('overview');
         selectedTeamId.value = joined.id;
         loadDashboard();
         photosStore.fetchPhotos(joined.id);
@@ -569,10 +587,11 @@ const subscribeToTeamChannel = (teamId) => {
     echoChannel = teamId;
 
     window.Echo.private(`team.${teamId}`).listen('.school.data.approved', (event) => {
+        if (teamId !== selectedTeamId.value) return;
         const count = event.photo_count || 0;
         approvalNotice.value = `${count} photo${count !== 1 ? 's' : ''} approved and published to the global map.`;
         loadDashboard();
-        photosStore.fetchPhotos(teamId, photosStore.photos.current_page);
+        photosStore.refresh(teamId);
         setTimeout(() => { approvalNotice.value = ''; }, 8000);
     });
 };
@@ -598,13 +617,14 @@ onMounted(async () => {
 
     if (selectedTeamId.value) {
         loadDashboard();
-        photosStore.fetchPhotos(selectedTeamId.value);
+        const initialPhotos = photosStore.fetchPhotos(selectedTeamId.value);
         subscribeToTeamChannel(selectedTeamId.value);
+        if (route.query.tab === 'approval') await initialPhotos;
     }
 
     // Restore tab from query param
     const queryTab = route.query.tab;
-    if (queryTab && tabComponents[queryTab]) {
+    if (queryTab && tabComponents[queryTab] && (queryTab !== 'approval' || photosStore.canManageSchool)) {
         activeTab.value = queryTab;
     }
 

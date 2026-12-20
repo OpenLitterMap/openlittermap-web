@@ -171,8 +171,8 @@ class ReviewTagRoundTripTest extends TestCase
     {
         $process = new Process(['node', '--input-type=module', '-e', <<<'JS'
             import { readFileSync } from 'node:fs';
-            import { hydrateReviewTags, buildReviewPayload } from './resources/js/composables/reviewTags.js';
-            import { calculateTotalXp, getHeaderBreakdown } from './resources/js/views/General/Tagging/v2/useXpCalculator.js';
+            import { hydrateReviewTags, buildReviewPayload } from './resources/js/composables/tagging/tagSerializer.js';
+            import { calculateTotalXp, getHeaderBreakdown } from './resources/js/composables/tagging/xpCalculator.js';
             const { photo, types } = JSON.parse(readFileSync(0, 'utf8'));
             const tags = hydrateReviewTags(photo, { types });
             const headerXp = getHeaderBreakdown(tags).reduce((sum, line) => sum + line.xp, 0);

@@ -12,27 +12,28 @@ import About from '../views/General/About.vue';
 import CreateAccount from '../views/Account/CreateAccount.vue';
 import ForgotPassword from '../views/Auth/ForgotPassword.vue';
 import ResetPassword from '../views/Auth/ResetPassword.vue';
-import GlobalMap from '../views/Maps/GlobalMap.vue';
 
 import Leaderboard from '../views/General/Leaderboards/Leaderboard.vue';
 import References from '../views/Academic/References.vue';
-import Upload from '../views/Upload/Upload.vue';
 import Welcome from '../views/Welcome/Welcome.vue';
 import Terms from '../views/General/Terms.vue';
 import Privacy from '../views/General/Privacy.vue';
-import Uploads from '../views/User/Uploads/Uploads.vue';
 import Changelog from '../views/General/Changelog.vue';
 import Timeline from '../views/General/Timeline.vue';
-import AddTags from '../views/General/Tagging/v2/AddTags.vue';
 import Locations from '../views/Locations/Locations.vue';
-import TeamsHub from '../views/Teams/TeamsHub.vue';
-import CreateTeam from '../views/Teams/CreateTeam.vue';
 import Profile from '../views/Profile/Profile.vue';
 import PublicProfile from '../views/Profile/PublicProfile.vue';
-import ParticipantEntry from '../views/Teams/ParticipantEntry.vue';
-import ParticipantWorkspace from '../views/Teams/ParticipantWorkspace.vue';
 import OnboardingWelcome from '../views/Onboarding/OnboardingWelcome.vue';
 import Celebration from '../views/Onboarding/Celebration.vue';
+
+const GlobalMap = () => import('../views/Maps/GlobalMap.vue');
+const Upload = () => import('../views/Upload/Upload.vue');
+const Uploads = () => import('../views/User/Uploads/Uploads.vue');
+const AddTags = () => import('../views/General/Tagging/v2/AddTags.vue');
+const TeamsHub = () => import('../views/Teams/TeamsHub.vue');
+const CreateTeam = () => import('../views/Teams/CreateTeam.vue');
+const ParticipantEntry = () => import('../views/Teams/ParticipantEntry.vue');
+const ParticipantWorkspace = () => import('../views/Teams/ParticipantWorkspace.vue');
 
 const routes = [
     // Public routes

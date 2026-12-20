@@ -1,0 +1,194 @@
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useToast } from 'vue-toastification';
+import { storeToRefs } from 'pinia';
+import { useI18n } from 'vue-i18n';
+import { describeFilters, emptyFilters, filterQuery, parseFilterQuery } from '@stores/adminQueueFilters';
+import { useAdminQueueStore } from '@stores/adminQueue.js';
+
+export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, activeRun }) {
+    const { t } = useI18n();
+    const adminStore = useAdminQueueStore();
+    const route = useRoute();
+    const router = useRouter();
+    const toast = useToast();
+    let disposed = false;
+    onUnmounted(() => {
+        disposed = true;
+    });
+    onMounted(() => loadRoute(route.query));
+    const dashboardSelection = ref(false);
+
+    const { filterForm } = storeToRefs(adminStore);
+    const appliedUsername = computed(() => {
+        const user = adminStore.filterContext.user;
+        return user?.id === Number(adminStore.filters.user_id) ? user.username : null;
+    });
+    const hasOtherFilters = computed(() => Object.keys(adminStore.activeFilters).some((key) => key !== 'user_id'));
+    const draftLabels = ref({});
+    const filterLabels = computed(() => ({ ...adminStore.filterContext, ...draftLabels.value }));
+    const hasFilterEdits = computed(() =>
+        Object.keys(adminStore.filters).some(
+            (key) => String(filterForm.value[key] ?? '') !== String(adminStore.filters[key] ?? '')
+        )
+    );
+    function loadRoute(query) {
+        dashboardSelection.value = false;
+        const selection = parseFilterQuery(query);
+        draftLabels.value = {};
+        currentIndex.value = 0;
+        adminStore.filters = selection ?? emptyFilters();
+        filterForm.value = { ...adminStore.filters };
+        adminStore.dismissRun();
+        adminStore.filterContext = {};
+        if (!selection) {
+            adminStore.fetchStates(true);
+            adminStore.setFilterError(t('Invalid queue link. Correct the filters or clear them to continue.'));
+            return;
+        }
+        return Promise.all([fetchSelection(), adminStore.refreshLocations(true)]);
+    }
+
+    watch(
+        () => route.query,
+        (query) => {
+            if (route.name !== 'AdminQueue' || adminStore.queueLock) return;
+            const selection = parseFilterQuery(query);
+            // Our own router.replace already started the fetch. Keep any unrelated form edits.
+            if (
+                selection &&
+                !adminStore.filterError &&
+                Object.keys(selection).every((key) => String(selection[key]) === String(adminStore.filters[key]))
+            )
+                return;
+            loadRoute(query);
+        }
+    );
+
+    watch(panel, (open) => {
+        if (open === 'filters') adminStore.refreshLocations();
+    });
+
+    const handleFilterUpdate = (key, value) => {
+        if (busy.value) return;
+        if (key === 'country_id' || key === 'state_id') {
+            filterForm.value.missing_location = value === 'unknown' ? key.replace('_id', '') : null;
+            if (value === 'unknown') value = null;
+        }
+        filterForm.value[key] = value || null;
+        if (key === 'country_id') {
+            filterForm.value.state_id = null;
+            draftLabels.value = { country: adminStore.countries[value] };
+            adminStore.fetchStates(true);
+        } else if (key === 'state_id') {
+            draftLabels.value.state = adminStore.states.find((state) => state.id === Number(value));
+        }
+    };
+
+    function emptyUserSelection() {
+        const { filters, photos, photosError, filterError, queueLock, loading } = adminStore;
+        if (disposed || !filters.user_id || photos.total !== 0 || photosError || filterError || queueLock || loading)
+            return false;
+        // Keep an active run accessible for progress and recovery, even with no photos.
+        return !activeRun.value || activeRun.value.state === 'completed';
+    }
+
+    // A new lookup with no matches should take the reviewer back to the full queue.
+    function recoverEmptyLookup() {
+        if (dashboardSelection.value || !emptyUserSelection()) return;
+        toast.info(`No matching photos for user #${adminStore.filters.user_id}. Filters cleared.`);
+        return changeFilters(emptyFilters(), { keepRun: true });
+    }
+
+    async function fetchSelection(page = 1) {
+        if (!(await adminStore.fetchPhotos(page))) return false;
+        const fallback = recoverEmptyLookup();
+        if (!fallback) return true;
+        await fallback;
+        return false; // The requested page was replaced by page one of the full queue.
+    }
+
+    // Finishing an existing review keeps the other filters in place.
+    function continueReview() {
+        if (!emptyUserSelection()) return;
+        const { filters } = adminStore;
+        if (Number(filterForm.value.user_id) === Number(filters.user_id)) filterForm.value.user_id = null;
+        return changeFilters({ ...filters, user_id: null }, { userOnly: true, keepRun: true });
+    }
+
+    function changeFilters(filters, { userOnly = false, keepRun = false, fromDashboard = false } = {}) {
+        // A background approval can advance the queue while the reviewer browses.
+        if (!keepRun || !dialogOpen.value) panel.value = '';
+        currentIndex.value = 0;
+        dashboardSelection.value = fromDashboard;
+        if (!keepRun) adminStore.dismissRun();
+        if (!userOnly) {
+            filterForm.value = { ...filters };
+            draftLabels.value = {};
+            if (fromDashboard || !filters.country_id) adminStore.resetStates();
+        }
+        adminStore.filters = filters;
+        router.replace({ query: filterQuery(filters) });
+        return filters.user_id ? fetchSelection() : adminStore.fetchPhotos(1);
+    }
+
+    function setUser(id) {
+        if (busy.value || Number(adminStore.filters.user_id) === Number(id)) return;
+        filterForm.value.user_id = id;
+        return changeFilters({ ...adminStore.filters, user_id: id }, { userOnly: true });
+    }
+
+    function reviewSelection(selection, fromDashboard = true) {
+        if (busy.value) return;
+        if (hasFilterEdits.value && !window.confirm(t('Replace your unapplied filter edits with this selection?')))
+            return;
+        return changeFilters({ ...emptyFilters(), ...selection }, { fromDashboard });
+    }
+
+    function applyFilters() {
+        if (busy.value) return;
+        const filters = parseFilterQuery(filterQuery(filterForm.value));
+        if (!filters) {
+            toast.error(t('Check the filter IDs and date range.'));
+            return;
+        }
+        return changeFilters(filters);
+    }
+
+    function resetFilters() {
+        if (busy.value) return;
+        return changeFilters(emptyFilters());
+    }
+
+    const filterChips = computed(() =>
+        describeFilters(adminStore.activeFilters, adminStore.filterContext, t).filter((chip) => chip.key !== 'user_id')
+    );
+    function removeFilter(key) {
+        const next = { ...adminStore.filters, [key]: null };
+        if (key === 'country_id') {
+            next.state_id = null;
+            next.missing_location = null;
+        }
+        reviewSelection(next, false);
+    }
+
+    return {
+        filterChips,
+        removeFilter,
+        dashboardSelection,
+        filterForm,
+        appliedUsername,
+        hasOtherFilters,
+        draftLabels,
+        filterLabels,
+        hasFilterEdits,
+        recoverEmptyLookup,
+        fetchSelection,
+        continueReview,
+        setUser,
+        reviewSelection,
+        applyFilters,
+        resetFilters,
+        handleFilterUpdate,
+    };
+}

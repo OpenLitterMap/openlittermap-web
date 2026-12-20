@@ -8,7 +8,7 @@
 |-------|------|
 | Page | `resources/js/views/Admin/AdminUsers.vue` |
 | Row | `resources/js/views/Admin/components/UserRow.vue` |
-| Store | `resources/js/stores/admin.js` |
+| Store | `resources/js/stores/adminUsers.js` |
 | List and actions | `app/Http/Controllers/Admin/AdminUsersController.php` |
 | List validation | `app/Http/Requests/Admin/ListUsersRequest.php` |
 | Stat cards | `app/Http/Controllers/Admin/AdminStatsController.php` |

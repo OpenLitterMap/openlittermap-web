@@ -79,6 +79,7 @@ class TeamPhotosController extends Controller
         return response()->json([
             'success' => true,
             'photos' => $photos,
+            'can_manage_school' => $team->canManageSchool($user),
             'stats' => $this->teamPhotoStats($team->id),
         ]);
     }

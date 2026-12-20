@@ -46,3 +46,19 @@ export function parseFilterQuery(query) {
     if (filters.date_from && filters.date_to && filters.date_from > filters.date_to) return null;
     return filters;
 }
+
+export function describeFilters(f, { country, state }, t) {
+    const chips = [];
+    if (f.country_id) chips.push({ key: 'country_id', label: country?.country || t('Country') + ' #' + f.country_id });
+    if (f.state_id) chips.push({ key: 'state_id', label: state?.state || t('State') + ' #' + f.state_id });
+    if (f.missing_location)
+        chips.push({
+            key: 'missing_location',
+            label: f.missing_location === 'country' ? t('Unknown country') : t('Unknown state'),
+        });
+    if (f.user_id) chips.push({ key: 'user_id', label: t('User') + ' #' + f.user_id });
+    if (f.photo_id) chips.push({ key: 'photo_id', label: t('Photo') + ' #' + f.photo_id });
+    if (f.date_from) chips.push({ key: 'date_from', label: t('From') + ' ' + f.date_from });
+    if (f.date_to) chips.push({ key: 'date_to', label: t('To') + ' ' + f.date_to });
+    return chips;
+}

@@ -39,7 +39,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useToast } from 'vue-toastification';
 import { useModalStore } from '@/stores/modal';
-import { useAdminStore } from '@/stores/admin';
+import { useAdminQueueStore } from '@/stores/adminQueue';
 import { useRoute } from 'vue-router';
 
 const route = useRoute();
@@ -67,7 +67,7 @@ const submit = async () => {
 
         if (submittedMode === 'required') {
             if (route.name === 'AdminQueue') {
-                await useAdminStore().resumeQueue();
+                await useAdminQueueStore().resumeQueue();
             } else {
                 window.location.reload();
             }

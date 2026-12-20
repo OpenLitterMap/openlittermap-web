@@ -214,7 +214,7 @@
 import { ref, computed } from 'vue';
 import { useUserStore } from '@stores/user/index.js';
 import { usePhotosStore } from '@stores/photos/index.js';
-import { getHeaderBreakdown } from '../useXpCalculator.js';
+import { getHeaderBreakdown } from '@/composables/tagging/xpCalculator';
 import moment from 'moment';
 
 const userStore = useUserStore();

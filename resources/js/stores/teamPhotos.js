@@ -3,6 +3,26 @@ import { useToast } from 'vue-toastification';
 
 const toast = useToast();
 
+async function mutatePhotos(store, teamId, send, failure) {
+    if (teamId !== store.teamId || store.submitting) return null;
+    const version = store.teamVersion;
+    store.submitting = true;
+    try {
+        const { data } = await send();
+        if (version !== store.teamVersion || !data.success) return null;
+        store.memberStats = [];
+        await store.refresh(teamId);
+        return version === store.teamVersion ? data : null;
+    } catch (error) {
+        if (version !== store.teamVersion) return null;
+        if (error.response?.status === 409) await store.refresh(teamId);
+        if (version === store.teamVersion) toast.error(error.response?.data?.message || failure);
+        return null;
+    } finally {
+        if (version === store.teamVersion) store.submitting = false;
+    }
+}
+
 export const useTeamPhotosStore = defineStore('teamPhotos', {
     state: () => ({
         photos: {
@@ -21,6 +41,10 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
         filter: 'all', // 'all' | 'pending' | 'approved'
         loading: false,
         photosRequest: 0,
+        teamId: null,
+        teamVersion: 0,
+        canManageSchool: false,
+        requestedPage: 1,
         appliedParams: {},
         photosError: false,
         submitting: false,
@@ -35,7 +59,17 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
          * Fetch paginated photos for a team.
          */
         async fetchPhotos(teamId, page = 1, extraParams = {}) {
+            if (teamId !== this.teamId) {
+                const version = this.teamVersion + 1;
+                const status = this.teamId === null ? this.filter : 'all';
+                this.$reset();
+                this.teamVersion = version;
+                this.teamId = teamId;
+                this.filter = status;
+            }
             const request = ++this.photosRequest;
+            const version = this.teamVersion;
+            this.requestedPage = page;
             this.appliedParams = extraParams;
             this.photosError = false;
             this.loading = true;
@@ -53,102 +87,114 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
                     },
                 });
 
-                if (this.photosRequest !== request) return false;
+                if (version !== this.teamVersion || this.photosRequest !== request) return false;
                 if (!data.success) throw new Error('Invalid team photo response');
                 if (page > data.photos.last_page && data.photos.last_page > 0) {
                     return this.fetchPhotos(teamId, data.photos.last_page, extraParams);
                 }
+                this.canManageSchool = data.can_manage_school === true;
                 this.photos = data.photos;
                 this.stats = data.stats;
                 return true;
             } catch (e) {
-                if (this.photosRequest !== request) return false;
-                this.photos = { data: [], current_page: 1, last_page: 1, total: 0 };
+                if (version !== this.teamVersion || this.photosRequest !== request) return false;
+                this.photos = { data: [], current_page: page, last_page: 1, total: 0 };
+                if ([401, 403].includes(e.response?.status)) this.canManageSchool = false;
                 this.photosError = true;
                 console.error('fetchPhotos', e);
                 return false;
             } finally {
-                if (this.photosRequest === request) this.loading = false;
+                if (version === this.teamVersion && this.photosRequest === request) this.loading = false;
             }
+        },
+
+        /**
+         * Reload the current page with its filters. A response for a team the reviewer has left is ignored.
+         */
+        async refresh(teamId) {
+            if (teamId !== this.teamId) return false;
+            return this.fetchPhotos(teamId, this.requestedPage, this.appliedParams);
         },
 
         // Both editors save the exact revision they opened. Only the queue follows with approval.
         async updateTags(photoId, tags, revision) {
+            const version = this.teamVersion;
             if (!revision) throw new Error('Refresh the photo before saving.');
             const { data } = await axios.patch(`/api/teams/photos/${photoId}/tags`, { tags, revision });
             if (!data.success) throw new Error('Failed to save edits');
-            this.memberStats = [];
+            if (version === this.teamVersion) this.memberStats = [];
             return data.photo;
         },
 
         /**
          * Update tags then approve in sequence (save edits flow).
          */
-        async updateTagsAndApprove(teamId, photoId, tags, revision) {
+        async updateTagsAndApprove(teamId, photoId, tags, revision, published = false) {
+            if (teamId !== this.teamId || this.submitting) return false;
+            const version = this.teamVersion;
             this.submitting = true;
             let saved = false;
+            let approved = false;
             try {
                 const photo = await this.updateTags(photoId, tags, revision);
+                if (version !== this.teamVersion) return false;
                 saved = true;
 
+                if (published) {
+                    toast.success('Tags updated');
+                    await this.refresh(teamId);
+                    return version === this.teamVersion && { approved: false };
+                }
                 const { data: approval } = await axios.post('/api/teams/photos/approve', {
                     team_id: teamId,
                     photo_ids: [photoId],
                     revision: photo.revision,
                 });
-                if (approval.approved_count === 1) {
+                if (version !== this.teamVersion) return false;
+                approved = approval.approved_count === 1;
+                if (approved) {
                     toast.success('Tags updated and photo approved');
                 } else {
                     toast.warning('Tags saved. No new approval was recorded.');
                 }
             } catch (e) {
+                if (version !== this.teamVersion) return false;
                 if (saved) toast.warning('Tags saved. Approval could not be confirmed.');
                 else toast.error(e.response?.data?.message || 'Failed to save edits');
                 if (!saved && e.response?.status !== 409) return false;
             } finally {
-                this.submitting = false;
+                if (version === this.teamVersion) this.submitting = false;
             }
-            await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
-            return saved;
+            await this.refresh(teamId);
+            return version === this.teamVersion && saved && { approved };
         },
 
         async approvePhotos(teamId, photoIds, revision) {
-            this.submitting = true;
-
-            try {
-                const { data } = await axios.post('/api/teams/photos/approve', {
-                    team_id: teamId,
-                    photo_ids: photoIds,
-                    revision,
-                });
-
-                if (data.success) {
-                    this.memberStats = [];
-                    await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
-                    return data.approved_count;
-                }
-
-                return 0;
-            } catch (e) {
-                console.error('approvePhotos', e);
-                if (e.response?.status === 409)
-                    await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
-                toast.error(e.response?.data?.message || 'Failed to approve photos');
-                return 0;
-            } finally {
-                this.submitting = false;
-            }
+            const data = await mutatePhotos(
+                this,
+                teamId,
+                () =>
+                    axios.post('/api/teams/photos/approve', {
+                        team_id: teamId,
+                        photo_ids: photoIds,
+                        revision,
+                    }),
+                'Failed to approve photos'
+            );
+            return data?.approved_count ?? 0;
         },
 
         /**
          * Fetch map points for team.
          */
         async fetchMapPoints(teamId) {
+            const version = this.teamVersion;
             try {
                 const { data } = await axios.get('/api/teams/photos/map', {
                     params: { team_id: teamId },
                 });
 
+                if (version !== this.teamVersion || teamId !== this.teamId) return false;
                 if (data.success) {
                     this.mapPoints = data.points;
                 }
@@ -161,67 +207,44 @@ export const useTeamPhotosStore = defineStore('teamPhotos', {
          * Delete a team photo (teacher only).
          */
         async deletePhoto(teamId, photoId, revision) {
-            this.submitting = true;
-
-            try {
-                const { data } = await axios.delete(`/api/teams/photos/${photoId}`, {
-                    params: { team_id: teamId, revision },
-                });
-
-                if (data.success) {
-                    this.stats = data.stats;
-                    this.memberStats = [];
-                    await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
-                    return true;
-                }
-
-                return false;
-            } catch (e) {
-                if (e.response?.status === 409)
-                    await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
-                toast.error(e.response?.data?.message || 'Failed to delete photo');
-                return false;
-            } finally {
-                this.submitting = false;
-            }
+            const data = await mutatePhotos(
+                this,
+                teamId,
+                () =>
+                    axios.delete(`/api/teams/photos/${photoId}`, {
+                        params: { team_id: teamId, revision },
+                    }),
+                'Failed to delete photo'
+            );
+            return !!data;
         },
 
         async revokePhotos(teamId, photoIds, revision) {
-            this.submitting = true;
-
-            try {
-                const { data } = await axios.post('/api/teams/photos/revoke', {
-                    team_id: teamId,
-                    photo_ids: photoIds,
-                    revision,
-                });
-
-                if (data.success) {
-                    this.memberStats = [];
-                    await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
-                    return data.revoked_count;
-                }
-
-                return 0;
-            } catch (e) {
-                if (e.response?.status === 409)
-                    await this.fetchPhotos(teamId, this.photos.current_page, this.appliedParams);
-                toast.error(e.response?.data?.message || 'Failed to revoke photos');
-                return 0;
-            } finally {
-                this.submitting = false;
-            }
+            const data = await mutatePhotos(
+                this,
+                teamId,
+                () =>
+                    axios.post('/api/teams/photos/revoke', {
+                        team_id: teamId,
+                        photo_ids: photoIds,
+                        revision,
+                    }),
+                'Failed to revoke photos'
+            );
+            return data?.revoked_count ?? 0;
         },
 
         /**
          * Fetch per-member stats for the team.
          */
         async fetchMemberStats(teamId) {
+            const version = this.teamVersion;
             try {
                 const { data } = await axios.get('/api/teams/photos/member-stats', {
                     params: { team_id: teamId },
                 });
 
+                if (version !== this.teamVersion || teamId !== this.teamId) return false;
                 if (data.success) {
                     this.memberStats = data.members;
                 }

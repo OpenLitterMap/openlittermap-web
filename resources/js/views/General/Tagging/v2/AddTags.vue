@@ -109,20 +109,14 @@
                         <p v-if="onboarding && activeTags.length > 0" class="mb-2 text-xs text-emerald-400/70">
                             One tag is enough to get started. You can always edit later.
                         </p>
-
-                        <!-- Main Search Bar -->
-                        <UnifiedTagSearch
-                            ref="searchRef"
-                            v-model="searchQuery"
-                            :tags="searchableTags"
-                            :brands="brandsList"
-                            :materials="materialsList"
-                            input-id="unified-tag-search-input"
-                            @tag-selected="handleTagSelection"
-                            @custom-tag="handleCustomTag"
-                            placeholder="Search All Tags or Create Your Own!"
-                        />
-
+                    </div>
+                    <TagEditor
+                        ref="searchRef"
+                        upload
+                        :editor="editor"
+                        :has-photos="hasPhotos"
+                        class="flex-1"
+                    >
                         <!-- Quick suggestions -->
                         <div v-if="recentTags.length > 0 && hasPhotos">
                             <span class="text-xs text-white/40 mr-2">{{ $t('Recent:') }}</span>
@@ -130,30 +124,15 @@
                                 <button
                                     v-for="tag in recentTags"
                                     :key="tag.id"
-                                    @click="quickAddTag(tag)"
+                                    @click="handleTagSelection(tag)"
                                     class="text-xs px-2 py-1 bg-white/5 text-white/60 border border-white/10 rounded hover:bg-white/10 transition-colors"
                                 >
-                                    {{ tag.label || formatKey(tag.key) }}
+                                    {{ tag.type === 'type' ? tag.label + ' ' + tag.objectLabel : (tag.label || formatKey(tag.key)) }}
                                     <span v-if="tag.categoryKey" class="text-white/30">· {{ tag.categoryLabel || formatKey(tag.categoryKey) }}</span>
                                 </button>
                             </div>
                         </div>
-                    </div>
-
-                    <div class="flex-1 min-h-0">
-                        <ActiveTagsList
-                            :has-photos="hasPhotos"
-                            :tags="activeTags"
-                            :brands="brandsList"
-                            :materials="materialsList"
-                            @update-quantity="updateTagQuantity"
-                            @set-picked-up="setPickedUp"
-                            @set-type="setTagType"
-                            @add-detail="addTagDetail"
-                            @remove-tag="removeTag"
-                            @remove-detail="removeTagDetail"
-                        />
-                    </div>
+                    </TagEditor>
 
                     <!-- Confirm button (sticky bottom of tag panel) -->
                     <div class="flex-shrink-0 pt-3 mt-auto">
@@ -210,19 +189,20 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
-import { hydrateReviewTags, buildReviewPayload } from '@/composables/reviewTags.js';
-import { tagType, useTagEdits } from '@/composables/useTagEdits.js';
+import { hydrateReviewTags, buildReviewPayload } from '@/composables/tagging/tagSerializer';
+import { useTagEditor } from '@/composables/tagging/useTagEditor';
+import { formatKey } from '@/composables/tagging/useTagSearch';
 import { usePhotosStore } from '@stores/photos/index.js';
 import { useTagsStore } from '@stores/tags/index.js';
 import { useUserStore } from '@stores/user/index.js';
 
 import TaggingHeader from './components/TaggingHeader.vue';
-import UnifiedTagSearch from './components/UnifiedTagSearch.vue';
+import TagEditor from '@/components/Tagging/TagEditor.vue';
 import PhotoViewer from './components/PhotoViewer.vue';
-import ActiveTagsList from './components/ActiveTagsList.vue';
+
 import StepIndicator from '@/components/onboarding/StepIndicator.vue';
 import OnboardingChips from '@/components/onboarding/OnboardingChips.vue';
-import { calculateTotalXp, getToastSummary } from './useXpCalculator.js';
+import { calculateTotalXp, getToastSummary } from '@/composables/tagging/xpCalculator';
 
 const props = defineProps({
     onboarding: {
@@ -249,15 +229,9 @@ const defaultPickedUp = computed(() => {
     return null;
 });
 
-// Helpers
-const formatKey = (key) => {
-    if (!key) return '';
-    return key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-};
-
 // State
 const currentPhotoIndex = ref(0);
-const searchQuery = ref('');
+
 const tagsByPhoto = ref({}); // { [photoId]: Tag[] }
 const recentTags = ref([]);
 const imageLoading = ref(true);
@@ -283,128 +257,6 @@ const activeTags = computed(() => {
     return tagsByPhoto.value[photoId] || [];
 });
 
-/**
- * Translate a tag key using i18n. Returns the translated label if different from the key path,
- * otherwise falls back to formatKey (title-casing the raw key).
- */
-const translateTag = (key, i18nPrefix) => {
-    const path = `litter.${i18nPrefix}.${key}`;
-    const translated = t(path);
-    // vue-i18n returns the key path if no translation exists
-    return translated !== path ? translated : formatKey(key);
-};
-
-// Create searchable tags index combining all tag types
-// One entry per (object, category) pair to disambiguate objects that appear in multiple categories
-const searchableTags = computed(() => {
-    const tags = [];
-    const seenCompound = new Set();
-
-    // Build set of all base object keys so compound entries don't duplicate them
-    const baseObjectKeys = new Set(tagsStore.objects.map((o) => o.key));
-
-    // Objects: one entry per (object, category) pair + compound entries for types
-    tagsStore.objects.forEach((obj) => {
-        if (obj.categories?.length) {
-            obj.categories.forEach((cat) => {
-                const cloId = tagsStore.getCloId(cat.id, obj.id);
-                const label = translateTag(obj.key, cat.key);
-                const catLabel = translateTag(cat.key, 'categories');
-
-                // Base object entry (always present)
-                tags.push({
-                    id: `obj-${obj.id}-cat-${cat.id}`,
-                    key: obj.key,
-                    label,
-                    categoryLabel: catLabel,
-                    lowerKey: `${obj.key} ${label}`.toLowerCase(),
-                    text: obj.key,
-                    type: 'object',
-                    categoryId: cat.id,
-                    categoryKey: cat.key,
-                    cloId: cloId,
-                    raw: obj,
-                });
-
-                // Compound entries: one per type valid for this CLO (skip 'unknown')
-                if (cloId) {
-                    const cloTypes = tagsStore.getTypesForClo(cloId);
-                    cloTypes.forEach((typeObj) => {
-                        if (typeObj.key === 'unknown') return;
-                        if (obj.key.includes(typeObj.key)) return;
-                        const compoundKey = `${typeObj.key}_${obj.key}`;
-                        if (seenCompound.has(compoundKey)) return;
-                        if (baseObjectKeys.has(compoundKey)) return; // skip if old object with same key exists
-                        seenCompound.add(compoundKey);
-                        const compoundLabel = `${formatKey(typeObj.key)} ${label}`;
-                        tags.push({
-                            id: `obj-${obj.id}-cat-${cat.id}-type-${typeObj.key}`,
-                            key: `${typeObj.key}_${obj.key}`,
-                            label: compoundLabel,
-                            categoryLabel: catLabel,
-                            lowerKey: `${typeObj.key} ${obj.key} ${typeObj.key}_${obj.key} ${cat.key} ${compoundLabel} ${label}`.toLowerCase(),
-                            text: `${typeObj.key}_${obj.key}`,
-                            type: 'object',
-                            objectId: obj.id,
-                            objectKey: obj.key,
-                            preselectedType: typeObj.key,
-                            categoryId: cat.id,
-                            categoryKey: cat.key,
-                            cloId: cloId,
-                            raw: obj,
-                        });
-                    });
-                }
-            });
-        } else {
-            const label = formatKey(obj.key);
-            tags.push({
-                id: `obj-${obj.id}`,
-                key: obj.key,
-                label,
-                lowerKey: `${obj.key} ${label}`.toLowerCase(),
-                text: obj.key,
-                type: 'object',
-                categoryId: null,
-                categoryKey: null,
-                cloId: null,
-                raw: obj,
-            });
-        }
-    });
-
-    tagsStore.brands.forEach((brand) => {
-        const label = translateTag(brand.key, 'brands');
-        tags.push({
-            id: `brand-${brand.id}`,
-            key: brand.key,
-            label,
-            lowerKey: `${brand.key} ${label} ${formatKey(brand.key)}`.toLowerCase(),
-            text: brand.key,
-            type: 'brand',
-            raw: brand,
-        });
-    });
-
-    tagsStore.materials.forEach((material) => {
-        const label = translateTag(material.key, 'material');
-        tags.push({
-            id: `mat-${material.id}`,
-            key: material.key,
-            label,
-            lowerKey: `${material.key} ${label}`.toLowerCase(),
-            text: material.key,
-            type: 'material',
-            raw: material,
-        });
-    });
-
-    return tags;
-});
-
-const brandsList = computed(() => tagsStore.brands || []);
-const materialsList = computed(() => tagsStore.materials || []);
-
 // Progress tracking
 const untaggedTotal = computed(() => photosStore.untaggedStats.leftToTag ?? paginatedPhotos.value?.total ?? 0);
 const taggedCount = computed(() => {
@@ -417,7 +269,7 @@ const progressPercent = computed(() => {
     return Math.min(100, (taggedCount.value / total) * 100);
 });
 
-// XP Calculation — delegates to shared composable (useXpCalculator.js)
+// XP preview excludes upload credit.
 const calculateXP = computed(() => {
     if (!hasPhotos.value) return 0;
     return calculateTotalXp(activeTags.value);
@@ -429,7 +281,7 @@ const hasUnresolvedTags = computed(() => {
 });
 
 const canSubmit = computed(() => {
-    if (isSubmitting.value || hasUnresolvedTags.value) return false;
+    if (!currentPhoto.value || isSubmitting.value || hasUnresolvedTags.value) return false;
     if (activeTags.value.length === 0 && !isEditMode.value) return false;
     return true;
 });
@@ -644,118 +496,18 @@ const hideTaggingHelp = () => {
     localStorage.setItem('hideTaggingHelp', 'true');
 };
 
-// Tag handling — increments quantity if an identical tag already exists
-const handleTagSelection = (selected) => {
-    if (!selected || !selected.raw) return;
-    const photoId = ensurePhotoTags();
-    if (!photoId) return;
-
-    const tags = tagsByPhoto.value[photoId];
-
-    // Resolve preselectedType name to a type ID
-    let resolvedTypeId = null;
-    if (selected.preselectedType && selected.cloId) {
-        const availableTypes = tagsStore.getTypesForClo(selected.cloId);
-        const matched = availableTypes.find((t) => t.key === selected.preselectedType);
-        resolvedTypeId = matched?.id || null;
-    }
-
-    // Check for existing duplicate and increment quantity instead of adding a new entry
-    let existing = null;
-    if (selected.type === 'object') {
-        if (resolvedTypeId) {
-            existing = tags.find((t) => t.cloId === selected.cloId && t.typeId === resolvedTypeId);
-        } else {
-            existing = tags.find((t) => t.cloId && t.cloId === selected.cloId && !t.typeId);
-        }
-    } else if (selected.type === 'brand') {
-        existing = tags.find((t) => t.type === 'brand-only' && t.brand?.id === selected.raw.id);
-    } else if (selected.type === 'material') {
-        existing = tags.find((t) => t.type === 'material-only' && t.material?.id === selected.raw.id);
-    }
-
-    if (existing) {
-        if (existing.quantity < 100) existing.quantity++;
-        updateRecentTags(selected);
-        return;
-    }
-
-    const tagId = Math.random().toString(16).slice(2);
-
-    if (selected.type === 'object') {
-        // Use pre-resolved cloId and categoryKey from the search index entry
-        tags.push({
-            id: tagId,
-            object: selected.raw,
-            cloId: selected.cloId || null,
-            categoryId: selected.categoryId || null,
-            categoryKey: selected.categoryKey || null,
-            ...tagType(tagsStore.types, resolvedTypeId),
-            quantity: 1,
-            pickedUp: defaultPickedUp.value,
-            brands: [],
-            materials: [],
-            customTags: [],
-        });
-    } else if (selected.type === 'brand') {
-        tags.push({
-            id: tagId,
-            brand: selected.raw,
-            quantity: 1,
-            pickedUp: defaultPickedUp.value,
-            type: 'brand-only',
-        });
-    } else if (selected.type === 'material') {
-        tags.push({
-            id: tagId,
-            material: selected.raw,
-            quantity: 1,
-            pickedUp: defaultPickedUp.value,
-            type: 'material-only',
-        });
-    }
-
-    updateRecentTags(selected);
-};
-
-const handleCustomTag = (customTag) => {
-    const photoId = ensurePhotoTags();
-    if (!photoId) return;
-
-    const tags = tagsByPhoto.value[photoId];
-    const existing = tags.find((t) => t.custom && t.key === customTag.key);
-    if (existing) {
-        if (existing.quantity < 100) existing.quantity++;
-        return;
-    }
-
-    const tagId = Math.random().toString(16).slice(2);
-    tags.push({
-        id: tagId,
-        custom: true,
-        key: customTag.key,
-        quantity: 1,
-        pickedUp: defaultPickedUp.value,
-    });
-};
-
-const quickAddTag = (tag) => {
-    handleTagSelection(tag);
-};
+const editor = useTagEditor(activeTags, tagsStore, {
+    canEdit: () => !isSubmitting.value && !!ensurePhotoTags(),
+    incrementDuplicates: true,
+    pickedUp: () => defaultPickedUp.value,
+    onSelected: (selected) => updateRecentTags(selected),
+});
+const { handleTagSelection } = editor;
 
 const updateRecentTags = (tag) => {
     const filtered = recentTags.value.filter((t) => t.id !== tag.id);
     recentTags.value = [tag, ...filtered].slice(0, 5);
     localStorage.setItem('recentTags', JSON.stringify(recentTags.value));
-};
-
-// Tag modifications
-const { updateTagQuantity, setPickedUp, setTagType, addTagDetail, removeTagDetail } = useTagEdits(activeTags, tagsStore);
-
-const removeTag = (tagId) => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId || !tagsByPhoto.value[photoId]) return;
-    tagsByPhoto.value[photoId] = tagsByPhoto.value[photoId].filter((t) => t.id !== tagId);
 };
 
 const clearAllTags = () => {

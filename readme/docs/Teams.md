@@ -331,17 +331,19 @@ When a school team has `safeguarding = true`, the `PointsController::formatFeatu
 
 ## Facilitator Queue (3-Panel Verification UI)
 
-School team leaders have access to a full verification queue similar to the admin queue, scoped to their team.
+The team photos response includes `can_manage_school`. School leaders and members with `manage school team` can open **Approval Queue**, including through `/teams?tab=approval`. The server checks permission again when the reviewer writes. Safeguarding rules for names still apply.
+
+Live updates refresh the current page with its applied filters. Switching teams clears the list and invalidates outstanding requests. Leaving a queue with unsaved drafts asks for confirmation. On phones, expand **How to review school photos** for the keyboard guide.
 
 ### Frontend Components
 - `FacilitatorQueue.vue` — 3-panel layout (filters | photo viewer | tag editor)
 - `FacilitatorQueueHeader.vue` — Navigation, action buttons (Approve, Save & approve, Revoke, Delete)
-- `TeamTagEditor.vue` — Shared tag search and observation cards in the queue and Photos tab
+- `components/Tagging/TagEditor.vue` — Shared tag search and observation cards in the queue and Photos tab
 - `FacilitatorQueueFilters.vue` — Status toggle (pending/approved/all), date range
 - `TeamMembersList.vue` — Per-student stats table
 
-### Reused Components (from Tagging v2)
-- `PhotoViewer.vue` — Photo display with zoom/pan
+### Shared review and tagging components
+- `QueuePhotoViewer.vue` — Photo display with zoom/pan
 - `UnifiedTagSearch.vue` — Fuzzy tag search (objects, types, brands, materials, custom)
 - `ActiveTagsList.vue` — Active tags with quantity, picked_up, brands, materials, custom tags
 - `TagCard.vue` — Individual tag display
@@ -372,7 +374,7 @@ Both index and show endpoints return `new_tags` — the CLO-based format that `h
 
 Owners can edit or clear tags until the teacher approves the photo. Approved uploads open in a read-only detail view. Revoking approval restores owner editing.
 
-In **Photos**, select a photo and choose **Edit tags** as the school leader. **Save changes** preserves the current approval and visibility. The **Approval Queue** also offers **Save & approve** so a reviewer can add the first tag before publication. Its Pending, Approved and All filters stay available on empty results.
+In **Photos**, select a photo and choose **Edit tags** as a school reviewer. **Save changes** preserves the current approval and visibility. The **Approval Queue** also offers **Save & approve** so a reviewer can add the first tag before publication. Its Pending, Approved and All filters stay available on empty results.
 
 Both editors send the complete list of observations and the photo’s `revision` to `PATCH /api/teams/photos/{photo}/tags`. The server checks the revision while holding the photo lock and rejects stale edits with HTTP 409. An example request follows.
 
@@ -392,7 +394,7 @@ Both editors send the complete list of observations and the photo’s `revision`
 }
 ```
 
-The queue uses the revision returned by the save for the subsequent approval request. A failed approval leaves the saved tags in place.
+For a pending photo the queue uses the revision returned by the save for the subsequent approval request. Editing a published photo leaves it published without another approval. A failed approval leaves the saved tags in place.
 
 ### Keyboard Shortcuts
 | Key | Action |
@@ -514,7 +516,7 @@ The teams frontend uses a single-page hub pattern. `TeamsHub.vue` replaces the o
 2. **Has team(s)** → Active team dashboard with header (team name, type badge, team switcher), stats row, and tab navigation
 3. **No active team but has teams** → Prompts to pick an active team
 
-**Tabs:** Overview | Photos | Map | Members | Settings | Leaderboard | Approval Queue (school+leader) | Participants (school+sessions+leader)
+**Tabs:** Overview | Photos | Map | Members | Settings | Leaderboard | Approval Queue (school reviewer) | Participants (school reviewer with sessions enabled)
 
 **Key files:**
 - `resources/js/views/Teams/TeamsHub.vue` — Main hub component

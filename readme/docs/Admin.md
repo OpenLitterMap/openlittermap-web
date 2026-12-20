@@ -110,7 +110,11 @@ Press **M** or click **🧭** beside Fit to magnify the area under the pointer. 
 
 The toolbar shows **Approve photo** (A), **Delete photo** (D) and **Reset tags** (R) side by side. Delete and reset ask for confirmation. Editing changes **Approve photo** to **Save & approve** (E) and adds **Discard draft**. Use **J** or **←** for the previous photo, **K**, **S** or **→** for the next, and **/** to focus tag search.
 
-The toolbar opens filters on demand. The photo fits the remaining height alongside a separately scrolling tag list. The queue loads the tag catalogue, country counts and first page together. Tag search preserves the category and object type for matches with the same name. The editor limits new quantities to 100. Focusing an older, larger quantity and leaving it unchanged preserves the original value.
+Approval and saving edits require a loaded photo. Use **Retry** or **Skip** if the image fails. On phones, **Hide tags** gives the photo more space.
+
+The footer lists unsaved drafts by photo ID. Selecting one outside the current page opens a photo filter. If the photo has left the queue, you can discard its draft. Drafts live only in memory. Leaving or reloading prompts while edits remain. The session counts individual actions, so saving and approving a photo counts as both an edit and an approval. Skipped counts successful moves forward. Bulk runs report their own totals.
+
+Remove a filter from the footer to keep the other applied filters. Removing a country also removes the associated state. The toolbar opens filters on demand. The photo fits the remaining height alongside a separately scrolling tag list. The queue loads the tag catalogue, country counts and first page together. Tag search preserves the category and object type for matches with the same name. The editor limits new quantities to 100. Focusing an older, larger quantity and leaving it unchanged preserves the original value.
 
 Approve, save, delete and reset include the selected photo’s `revision`. A changed revision keeps the draft for comparison and blocks submission. When the server returns 409 with `code: "photo_left_queue"`, the queue warns the reviewer and discards only that photo’s draft. A page change alone preserves drafts. Save or discard any remaining drafts for the contributor before bulk approval.
 
