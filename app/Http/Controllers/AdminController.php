@@ -180,7 +180,7 @@ class AdminController extends Controller
 
         $photo->refresh();
 
-        // First-time approval fires the event for metrics + Littercoin.
+        // Admin approval triggers metrics without contribution credit.
         if ($approved) {
             $this->announceApproval($photo);
         }
@@ -188,8 +188,7 @@ class AdminController extends Controller
         logAdminAction($photo, Route::getCurrentRoute()->getActionMethod());
 
         if (! $approved && $photo->is_public && $photo->processed_at !== null) {
-            // Re-tag of already-approved photo — update metrics directly
-            // (no Littercoin reward on re-tag, only on first approval)
+            // Update metrics directly for an already-approved photo.
             $this->metricsService->processPhoto($photo);
         }
 

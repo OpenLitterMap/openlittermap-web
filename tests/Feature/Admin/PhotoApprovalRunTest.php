@@ -3,12 +3,15 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\VerificationStatus;
+use App\Events\Littercoin\LittercoinMined;
 use App\Events\TagsVerifiedByAdmin;
 use App\Jobs\EvaluateUserAchievements;
 use App\Jobs\ProcessPhotoApprovals;
 use App\Jobs\SendPhotoApprovalEmail;
+use App\Listeners\Littercoin\RewardLittercoin;
 use App\Mail\PhotoApprovalsCompleted;
 use App\Models\EmailSuppression;
+use App\Models\Littercoin;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\PhotoTag;
@@ -25,6 +28,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Tests\TestCase;
@@ -365,7 +369,9 @@ class PhotoApprovalRunTest extends TestCase
         $this->getJson("$this->url/$id")->assertJsonPath('mail_status', 'unknown');
     }
 
-    public function test_community_contribution_reward_survives_replacement_and_admin_approval_exactly_once(): void
+    #[TestWith(['postJson'])]
+    #[TestWith(['putJson'])]
+    public function test_only_initial_tagging_advances_redis_progress(string $method): void
     {
         Bus::fake([EvaluateUserAchievements::class]);
         $cat = Category::firstOrCreate(['key' => 'smoking']);
@@ -377,20 +383,18 @@ class PhotoApprovalRunTest extends TestCase
         $key = RedisKeys::stats(RedisKeys::user($this->owner->id));
         Redis::hset($key, 'littercoin_progress', 82);
         $this->assertSame(82, $this->owner->littercoin_progress);
-        $this->actingAs($this->owner)->postJson('/api/v3/tags', $payload)->assertOk();
+        $this->actingAs($this->owner)->$method('/api/v3/tags', $payload)->assertOk();
+        $this->assertSame(83, $this->owner->littercoin_progress);
         $payload['tags'][0]['quantity'] = 7;
         $this->putJson('/api/v3/tags', $payload)->assertOk();
         $this->actingAsAdmin($this->admin)->postJson('/api/admin/verify', ['photoId' => $this->photo->id])
             ->assertOk()->assertJsonPath('approved', true);
         $this->assertSame(83, $this->owner->littercoin_progress);
-        $this->assertEquals(82, Redis::hget($key, 'littercoin_progress'));
-        Redis::hdel($key, 'littercoin_progress');
-        $this->assertDatabaseCount('photo_reward_claims', 1);
-        $this->assertDatabaseHas('littercoin_progress', ['user_id' => $this->owner->id, 'progress' => 83]);
-        $legacy = Photo::factory()->awaitingAdminReview()->create(['user_id' => $this->owner->id]);
+        $this->assertEquals(83, Redis::hget($key, 'littercoin_progress'));
+        Photo::factory()->awaitingAdminReview()->create(['user_id' => $this->owner->id]);
         $this->postJson("/api/admin/users/{$this->owner->id}/approve-all")->assertOk()->assertJsonPath('approved_count', 1);
         $this->assertSame(83, $this->owner->littercoin_progress);
-        $this->assertDatabaseMissing('photo_reward_claims', ['photo_id' => $legacy->id]);
+        $this->assertDatabaseCount('littercoins', 0);
     }
 
     public function test_another_superadmin_can_end_a_paused_run_without_undoing_revocation(): void
@@ -428,16 +432,44 @@ class PhotoApprovalRunTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_backfill_counts_tagged_photos_once_while_writes_are_paused(): void
+    public function test_only_the_hundredth_contribution_records_a_coin_and_its_photo(): void
     {
-        $tagged = Photo::factory()->awaitingAdminReview()->create();
-        $untagged = Photo::factory()->create(['summary' => null]);
-        $this->artisan('littercoin:backfill-reward-claims')->expectsOutput('Recorded 2 new claims.')->assertSuccessful();
-        $this->artisan('littercoin:backfill-reward-claims')->expectsOutput('Recorded 0 new claims.')->assertSuccessful();
-        $this->assertDatabaseHas('photo_reward_claims', ['photo_id' => $this->photo->id]);
-        $this->assertDatabaseHas('photo_reward_claims', ['photo_id' => $tagged->id]);
-        $this->assertDatabaseMissing('photo_reward_claims', ['photo_id' => $untagged->id]);
-        $this->assertDatabaseCount('littercoin_progress', 0);
+        Event::fake([LittercoinMined::class]);
+        Bus::fake([EvaluateUserAchievements::class]);
+        $key = RedisKeys::stats(RedisKeys::user($this->owner->id));
+        Redis::hset($key, 'littercoin_progress', 99);
+        $tags = [['custom' => true, 'key' => 'example', 'quantity' => 5]];
+        $this->actingAs($this->owner);
+
+        // An existing photo has no separate reward record. Editing it must not mint a coin.
+        $this->putJson('/api/v3/tags', ['photo_id' => $this->photo->id, 'tags' => $tags])->assertOk();
+        $this->assertSame(99, $this->owner->littercoin_progress);
+        $this->assertDatabaseCount('littercoins', 0);
+
+        $photo = Photo::factory()->create(['user_id' => $this->owner->id, 'summary' => null, 'verified' => 0]);
+        $payload = ['photo_id' => $photo->id, 'tags' => $tags];
+        $this->postJson('/api/v3/tags', $payload)->assertOk();
+        $this->assertSame(0, $this->owner->littercoin_progress);
+        $this->assertDatabaseHas('littercoins', ['user_id' => $this->owner->id, 'photo_id' => $photo->id]);
+        $this->postJson('/api/v3/tags', $payload)->assertOk()->assertJsonPath('already_tagged', true);
+        $this->assertSame(0, $this->owner->littercoin_progress);
+        $this->assertDatabaseCount('littercoins', 1);
+        Event::assertDispatchedTimes(LittercoinMined::class, 1);
+    }
+
+    public function test_failed_coin_write_leaves_the_counter_ready_to_retry(): void
+    {
+        $key = RedisKeys::stats(RedisKeys::user($this->owner->id));
+        Redis::hset($key, 'littercoin_progress', 99);
+        Littercoin::creating(fn () => throw new \RuntimeException('Coin write failed'));
+        $event = new TagsVerifiedByAdmin($this->photo->id, $this->owner->id, $this->photo->country_id, null, rewardEligible: true);
+
+        $this->expectExceptionMessage('Coin write failed');
+        try {
+            (new RewardLittercoin())->handle($event);
+        } finally {
+            $this->assertSame(99, $this->owner->littercoin_progress);
+        }
     }
 
     public function test_stale_admin_actions_cannot_remove_a_just_approved_photo_or_its_metrics(): void

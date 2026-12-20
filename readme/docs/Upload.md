@@ -206,7 +206,7 @@ TagsVerifiedByAdmin
 | Listener | Status |
 |---|---|
 | `ProcessPhotoMetrics` | **Active** — calls `MetricsService::processLockedPhoto()` |
-| `RewardLittercoin` | **Active** — separate domain concern |
+| `RewardLittercoin` | **Active** after commit for newly tagged community photos and school photos published by a teacher. [Redis progress and coin awards](Leaderboards.md#rewardlittercoin) |
 | `CompileResultsString` | **Removed** |
 | `IncrementLocation` | **Removed** — replaced by MetricsService |
 | `IncreaseTeamTotalLitter` | **Removed** — team metrics dropped |

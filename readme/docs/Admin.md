@@ -148,18 +148,9 @@ Each transaction rechecks up to 100 photos under lock. Changed tags, ineligible 
 
 ### Operations and recovery
 
-For the initial Littercoin migration, keep Redis intact. The first eligible contribution imports the user’s existing balance.
-
-1. Pause incoming writes and scheduled producers. Drain existing tagging and reward jobs on the old release, then stop the workers.
-2. Run the migrations with the new release. Keep writes and workers paused.
-3. Run `php artisan littercoin:backfill-reward-claims`. It marks every currently tagged photo as already counted. If interrupted, retry within this same maintenance window.
-4. After the command succeeds, start the new release and its workers, then resume scheduled jobs and traffic.
-
-Once writes resume, a rerun could take the first credit from a newly tagged photo whose reward is queued or whose teacher approval is pending.
-
 - Run an asynchronous default queue worker and the Laravel scheduler. Jobs have a 45-second timeout with three attempts. `photos:recover-approvals` runs every minute to expire previews and redispatch work stalled for over three minutes. Each recovery claims a fresh three-minute window before dispatch, so a backlog cannot trigger duplicate jobs every minute.
 - The mail worker checks the current address and suppression list. **Accepted** means the mail transport accepted the message. **Unknown** blocks automatic and manual retries. Check provider logs using the `approval_run` metadata before reconciling an uncertain outcome. Never rerun approvals to retry an email.
-- Community tagging and school teacher approval can earn one Littercoin progress credit per photo. Review, edits and retries cannot add a second credit. Bulk processing does not broadcast per-photo verification events.
+- Tagging an untagged community photo or publishing a school photo at teacher approval advances [Littercoin progress](Leaderboards.md#rewardlittercoin). Replacing existing tags and approving photos as an admin leave progress unchanged. Bulk processing does not broadcast per-photo verification events.
 
 ### 2. Approve
 
@@ -192,7 +183,7 @@ POST /api/admin/destroy
 
 **Flow:**
 1. If `processed_at` is not null: `MetricsService::deletePhoto($photo)` — reverses all metrics
-2. Detach Littercoin if linked (`littercoin.photo_id = null`)
+2. Detach Littercoin if linked (`littercoins.photo_id = null`)
 3. `$photo->delete()` — soft delete (SoftDeletes trait, row persists with `deleted_at`)
 4. `rewardXpToAdmin()`
 5. `logAdminAction()`

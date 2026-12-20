@@ -28,7 +28,7 @@ Rankings by XP across time and location scopes. Two backends: Redis ZSETs for al
 8. **Route uses `auth:sanctum`** — not `auth:api`. Use `actingAs($user)` in tests (no guard argument).
 9. **`rewardXpToAdmin()` must update both** MySQL (`users.xp`) and Redis (`{g}:lb:xp` ZSET + `{u:ID}:stats` hash).
 10. **Rank is 1-indexed in API response.** `ZREVRANK` returns 0-indexed; `getCurrentUserRank()` adds 1.
-11. **`RewardLittercoin` uses cluster-compatible Redis keys.** All Littercoin Redis operations use `RedisKeys` pattern with hash tags for cluster compatibility. The job wraps Redis commands in a try-catch to prevent failures from blocking the queue.
+11. **Keep Littercoin progress in Redis.** `RewardLittercoin` increments `littercoin_progress` in `RedisKeys::stats(RedisKeys::user($id))` after commit for eligible submissions. Every hundredth contribution records the owner and triggering photo in `littercoins`. Subtract 100 to preserve concurrent increments.
 12. **Superadmin `account` object.** `formatUserData()` adds `account` (`name`, `username`, `email`, `joined`, `verified`) to each entry only when `viewerMaySeeAccounts()` passes (web-session superadmin). The public fields in the entry never change with the viewer. Do not add account fields to the public shape. The user query drops the `photosCount` global scope.
 
 ## Patterns

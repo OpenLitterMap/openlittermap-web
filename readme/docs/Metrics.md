@@ -229,7 +229,7 @@ The `$operation` parameter (`create`, `update`, `delete`) tells `RedisMetricsCol
 - **update** — apply deltas (can be positive or negative)
 - **delete** — decrement stats, decrement tag hashes and rankings
 
-Redis is a derived cache — rebuildable from the `metrics` table at any time via the `metrics:rebuild-redis` ops command (not required for go-live).
+Redis metrics can be rebuilt from processed photos. Preserve the `littercoin_progress` field in each user’s stats hash before any Redis flush. Replaying metrics cannot restore [progress toward the next coin](Leaderboards.md#rewardlittercoin).
 
 ### Redis keys written per scope
 

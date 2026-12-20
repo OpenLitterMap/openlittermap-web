@@ -540,9 +540,7 @@ For **active** object-only submissions, prefer an existing `other` CLO; otherwis
 
 Same request format as POST. Key differences:
 - Owners can replace or clear tags while a school photo is pending. Once a teacher approves it, both operations return HTTP 403. School reviewers can still edit through the team photo endpoint.
-- Deletes all existing tags + extras first
-- Resets summary, XP, and verified status to 0
-- Re-runs full tag pipeline (summary + XP + metrics delta)
+- Replaces tags and extras, rebuilds the summary and XP, and updates verification and metrics in one transaction. Tagging an untagged community photo advances Littercoin progress via either POST or PUT. Replacing existing tags leaves progress unchanged.
 - **Accepts empty `tags: []`** to clear all tags from a photo. Validation uses `present|array` (not `required|array|min:1`). The photo returns to an untagged state (null summary, 0 tag XP, verified=0). For previously processed photos the same transaction removes tag credit and preserves the upload bonus. Pending school photos receive no XP.
 - **Marks `onboarding_completed_at`** on first tag submission (parity with POST) when `tags` is non-empty — so clients can tag exclusively via PUT (idempotent). On a first-time, never-tagged photo, PUT produces the same `verified`/XP/metrics outcome as POST for trusted, school, and ordinary users.
 

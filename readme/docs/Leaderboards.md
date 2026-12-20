@@ -206,7 +206,9 @@ The `rewardXpToAdmin()` helper (in `app/Helpers/helpers.php`) gives XP to admin 
 
 ## RewardLittercoin
 
-The `RewardLittercoin` listener fires on `TagsVerifiedByAdmin`. It uses cluster-compatible Redis keys via `RedisKeys::user($id)` and `RedisKeys::stats()` (not bare `"user:$id"` strings), wrapped in a try-catch so a Redis failure doesn't break the metrics pipeline.
+After the transaction commits, `RewardLittercoin` handles eligible `TagsVerifiedByAdmin` events. Tagging an untagged community photo or publishing a school photo at teacher approval adds one to `littercoin_progress` in `RedisKeys::stats(RedisKeys::user($id))`. Preserve this Redis field during maintenance. It holds all progress toward the next coin.
+
+Every hundredth contribution records the owner and triggering photo in `littercoins`. The listener subtracts 100 from the counter so concurrent contributions carry over, and emits `LittercoinMined` for a new coin. Only the triggering photo is recorded. Replacing tags leaves progress unchanged. Clearing all tags and tagging again counts as another submission.
 
 ---
 

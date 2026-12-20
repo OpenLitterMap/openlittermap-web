@@ -5,7 +5,6 @@ namespace App\Models\Users;
 use App\Models\Achievements\Achievement;
 use App\Services\LevelService;
 use App\Services\Redis\RedisKeys;
-use Illuminate\Support\Facades\DB;
 use App\Models\Badges\Badge;
 use App\Payment;
 use App\Models\Photo;
@@ -334,9 +333,7 @@ class User extends Authenticatable
      */
     public function getLittercoinProgressAttribute(): int
     {
-        // Until the first new contribution, read the balance from the former reward writer's key.
-        return DB::table('littercoin_progress')->where('user_id', $this->id)->value('progress')
-            ?? (int) Redis::hget(RedisKeys::stats(RedisKeys::user($this->id)), 'littercoin_progress');
+        return (int) Redis::hget(RedisKeys::stats(RedisKeys::user($this->id)), 'littercoin_progress');
     }
 
     /**

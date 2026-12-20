@@ -124,7 +124,7 @@ With `is_public = true` and `verified >= ADMIN_APPROVED`, the photo passes the `
 
 ## Idempotency
 
-Only newly published photos generate events. A second approval for the same photos returns `approved_count: 0`. Littercoin credit is claimed once per photo, including across revocation and reapproval.
+Only newly published photos generate events. A second approval for the same photos returns `approved_count: 0`. Teacher edits leave Littercoin progress unchanged. Revoking approval and approving again publishes the photo again and advances progress.
 
 ### Step 8: Teacher Revokes Approval (Optional)
 

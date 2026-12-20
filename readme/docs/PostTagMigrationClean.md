@@ -113,6 +113,8 @@ php artisan olm:redis:rebuild
 
 It confirms before flushing the configured Redis database, then replays **all processed non-deleted photos**, using `processed_tags` and `processed_xp`. SQL metrics totals alone cannot reconstruct per-object hashes. Check the target Redis database and all of its contents first, and measure this full rebuild on the rehearsal copy. Keep writes paused through recovery and verification. Do not use `--no-flush` against populated counters: replay adds counts again. A shared Redis database needs a separate reviewed recovery procedure.
 
+Before flushing Redis, back up each user’s `littercoin_progress` field. Restore those fields after the rebuild and verify them before resuming writes. Photo replay cannot reconstruct [partial progress](Leaderboards.md#rewardlittercoin).
+
 ## Follow-up PRs
 
 Use `bugs/2026/08/plastic-bag-count` as a source of reviewed implementations and regression tests. The comparison below was made against its tip `8f4e4087`. Port each useful change onto the merged command branch and test it there; the old branch's CLO redirects and historical catalogue are different from this release's object replacements.

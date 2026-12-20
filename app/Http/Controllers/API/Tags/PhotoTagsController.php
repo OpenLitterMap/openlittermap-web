@@ -67,17 +67,16 @@ class PhotoTagsController extends Controller
                 $tag->delete();
             });
 
-            // Reset summary and XP
-            $photo->update([
-                'summary' => null,
-                'xp' => 0,
-                'total_tags' => 0,
-                'total_brands' => 0,
-                'result_string' => '',
-                'verified' => 0,
-            ]);
-
             if (empty($validatedData['tags'])) {
+                $photo->update([
+                    'summary' => null,
+                    'xp' => 0,
+                    'total_tags' => 0,
+                    'total_brands' => 0,
+                    'result_string' => '',
+                    'verified' => 0,
+                ]);
+
                 // Keep the upload credit without starting metrics for a pending school photo.
                 if ($photo->processed_at !== null) {
                     $metrics->processLockedPhoto($photo);
@@ -86,7 +85,7 @@ class PhotoTagsController extends Controller
                 return [];
             }
 
-            // Add new tags (generates summary, XP, fires TagsVerifiedByAdmin → MetricsService)
+            // Keep the previous summary until the action distinguishes a first submission from an edit.
             return $this->addTagsToPhotoActionNew->run(
                 Auth::id(),
                 $photo->id,

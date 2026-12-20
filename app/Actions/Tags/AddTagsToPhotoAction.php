@@ -29,7 +29,7 @@ class AddTagsToPhotoAction
      * - photo_tags + extra_tags rows exist
      * - photo.summary JSON is populated
      * - photo.xp is set
-     * - If trusted user → TagsVerifiedByAdmin fires → MetricsService processes everything
+     * - Community tags trigger metrics. School submissions wait for teacher approval.
      *
      * @throws \Exception
      */
@@ -40,14 +40,13 @@ class AddTagsToPhotoAction
 
             // Generate summary JSON + XP — MetricsService reads from these
             $photo = Photo::find($photoId);
+            $wasUntagged = $photo->summary === null;
             $photo->generateSummary();
             $photo->refresh();
 
-            // Handle verification + dispatch TagsVerifiedByAdmin if trusted.
-            // Admin controllers pass skipVerification=true because they handle
-            // verification and metrics themselves (atomic approve + event/processPhoto).
+            // Admin controllers handle verification and metrics themselves.
             if (! $skipVerification) {
-                $this->updateVerification($userId, $photo);
+                $this->updateVerification($userId, $photo, $wasUntagged);
             }
 
             return $photoTags;
@@ -407,7 +406,7 @@ class AddTagsToPhotoAction
         ];
     }
 
-    protected function updateVerification(int $userId, Photo $photo): void
+    protected function updateVerification(int $userId, Photo $photo, bool $wasUntagged): void
     {
         // School review belongs to the photo's team, regardless of who tagged it.
         if ($photo->team_id && $photo->team?->isSchool()) {
@@ -430,6 +429,7 @@ class AddTagsToPhotoAction
 
         if (User::findOrFail($userId)->verification_required) {
             $photo->verification = 0.1;
+            $photo->verified = VerificationStatus::UNVERIFIED;
         } else {
             $photo->verification = 1;
             $photo->verified = VerificationStatus::ADMIN_APPROVED;
@@ -444,7 +444,7 @@ class AddTagsToPhotoAction
             $photo->state_id,
             $photo->city_id,
             $photo->team_id,
-            rewardEligible: true,
+            rewardEligible: $wasUntagged,
         ));
     }
 }
