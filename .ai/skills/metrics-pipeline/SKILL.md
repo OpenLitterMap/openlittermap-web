@@ -100,7 +100,7 @@ $photo->update([
 ]);
 ```
 
-For single owner deletion, `PhotosController::deleteImage` locks the photo, checks its revision and reverses processed credit before `forceDelete()`. Redis and image cleanup run after commit. A storage retry must only remove files.
+For single and bulk owner, teacher and participant deletions, lock and authorize the photo before calling `DeletePhotoAction::deleteLocked()`. It reverses processed credit before `forceDelete()` within the caller’s transaction. Redis and image cleanup run after commit. A storage retry must only remove files.
 
 In Redis, the delete operation also prunes zero-XP members from leaderboard ZSETs:
 ```php

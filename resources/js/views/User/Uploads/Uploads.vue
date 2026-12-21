@@ -339,18 +339,29 @@ async function apply(filters, page = 1) {
     const sameView = query.view === readSelection(route.query).filters.view;
     await router.push({ path: '/uploads', query, replace: sameView });
 }
+let anchoredPath = null;
 async function loadGrid() {
     const { page, filters } = readSelection(route.query);
     const back = store.gridReturn ?? history.state?.uploadReturn;
     const restore = back && back.user === user.user.id && back.path === route.fullPath;
     if (!(await store.load({ filters, page, grid: true, anchor: restore ? back.id : null }))) return;
-    if (store.currentPage !== page || page > store.lastPage) {
-        if (restore)
-            back.path = router.resolve({
-                path: '/uploads',
-                query: selectionQuery(filters, Math.min(store.currentPage, store.lastPage)),
-            }).fullPath;
-        return apply(filters, Math.min(store.currentPage, store.lastPage));
+    if (store.currentPage > store.lastPage) {
+        // The last page disappeared and the server couldn't find the original photo.
+        if (restore) {
+            const query = selectionQuery(filters, store.lastPage);
+            back.path = router.resolve({ path: '/uploads', query }).fullPath;
+        }
+        return apply(filters, store.lastPage);
+    }
+    if (store.currentPage !== page) {
+        // The anchor moved onto a different page. Its contents are already loaded.
+        const target = { path: '/uploads', query: selectionQuery(filters, store.currentPage) };
+        anchoredPath = router.resolve(target).fullPath;
+        try {
+            if (await router.replace(target)) return;
+        } finally {
+            anchoredPath = null;
+        }
     }
     store.gridReturn = null;
     if (history.state?.uploadReturn) history.replaceState({ ...history.state, uploadReturn: null }, '');
@@ -366,8 +377,8 @@ async function loadGrid() {
 }
 watch(
     () => route.fullPath,
-    () => {
-        if (route.name === 'Uploads') loadGrid();
+    (path) => {
+        if (route.name === 'Uploads' && path !== anchoredPath) loadGrid();
     },
     { immediate: true }
 );

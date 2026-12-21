@@ -3,15 +3,12 @@
 namespace App\Http\Controllers\User;
 
 use App\Actions\Photos\DeletePhotoAction;
+use App\Http\Controllers\Controller;
 use App\Models\Photo;
-use App\Services\Metrics\MetricsService;
 use App\Traits\Photos\FilterPhotos;
-
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 class UserPhotoController extends Controller
 {
@@ -27,50 +24,20 @@ class UserPhotoController extends Controller
         return response()->json(['message' => 'Use POST /api/v3/tags for tagging'], 410);
     }
 
-    /**
-     * Bulk delete user's own photos.
-     *
-     * Reverses metrics, removes S3 files, hard-deletes each photo.
-     * Cascading FKs on photo_tags (→ photo_tag_extras) handle relationship cleanup.
-     */
-    public function destroy(Request $request): array
+    public function destroy(Request $request, DeletePhotoAction $delete): array
     {
-        $user = Auth::user();
-        $metricsService = app(MetricsService::class);
-        $deletePhotoAction = app(DeletePhotoAction::class);
+        $ids = $request->selectAll ? $request->exclIds : $request->inclIds;
+        $selection = $this->filterPhotos(json_encode($request->filters), $request->selectAll, $ids);
 
-        $ids = ($request->selectAll) ? $request->exclIds : $request->inclIds;
-
-        $photos = $this->filterPhotos(json_encode($request->filters), $request->selectAll, $ids)->get();
-
-        $deleted = 0;
-
-        foreach ($photos as $photo) {
-            try {
-                if ($user->id !== $photo->user_id) {
-                    continue;
+        // Recheck ownership and eligibility under lock, one transaction per photo.
+        foreach ($selection->pluck('id') as $id) {
+            DB::transaction(function () use ($selection, $id, $delete) {
+                $photo = (clone $selection)->lockForUpdate()->find($id);
+                if ($photo) {
+                    $delete->deleteLocked($photo);
                 }
-
-                // Reverse metrics before delete (if photo was processed)
-                // MetricsService::deletePhoto() reverses both upload XP and tag XP
-                // from MySQL metrics, Redis, and users.xp
-                if ($photo->processed_at !== null) {
-                    $metricsService->deletePhoto($photo);
-                }
-
-                // Delete S3 files
-                $deletePhotoAction->run($photo);
-
-                // Hard delete — cascading FKs clean up photo_tags and extras
-                $photo->forceDelete();
-
-                $deleted++;
-            } catch (\Exception $e) {
-                Log::info(["Photo could not be deleted", $e->getMessage()]);
-            }
+            });
         }
-
-        // Note: total_images is deprecated — profile reads Photo::count() as fallback
 
         return ['success' => true];
     }

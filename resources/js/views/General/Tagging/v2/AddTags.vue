@@ -451,7 +451,7 @@ const shortcuts = [
     ['← / J', 'Previous photo'],
     ['→ / K', 'Next photo'],
     ['/', 'Focus search'],
-    ['M', 'Magnifier'],
+    ['M / Z', 'Magnifier'],
     ['1–9', 'Set quantity'],
     ['Enter', 'Save tags'],
     ['Esc', 'Close or reset zoom'],
@@ -493,7 +493,7 @@ function keydown(event) {
         return;
     }
     if (typing) return;
-    if (key === 'm') return viewer.value?.toggleMagnifier();
+    if (key === 'm' || key === 'z') return viewer.value?.toggleMagnifier();
     if (key === '?') return help.value.showModal();
     if (viewer.value?.zoom > 1) return;
     if (key === 'arrowleft' || key === 'j') return navigate(-1);

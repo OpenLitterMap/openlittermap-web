@@ -106,7 +106,7 @@ After approval, saving and approving, resetting tags, deleting a photo or finish
 
 Press **?** or click **?** next to the zoom controls for the keyboard guide. Close it with **?**, **Esc** or **Close**. Review shortcuts pause inside the guide and while typing.
 
-Press **M** or click **🧭** beside Fit to magnify the area under the pointer. The lens starts at 180 px and 2×. Scroll over the photo to change lens magnification (1.5–6×). Hold **Shift** while scrolling to change the lens size (100–320 px). Scroll up to increase or down to decrease. With the magnifier off, scrolling zooms the photo. The queue keeps these settings as you move between photos. Press **M** again to return to regular viewing.
+Press **M** or **Z**, or click the magnifying glass beside Fit to magnify the area under the pointer. The lens starts at 180 px and 2×. Scroll over the photo to change lens magnification (1.5–6×). Hold **Shift** while scrolling to change the lens size (100–320 px). Scroll up to increase or down to decrease. With the magnifier off, scrolling zooms the photo. The queue keeps these settings as you move between photos. Press either key again to return to regular viewing.
 
 The toolbar shows **Approve photo** (A), **Delete photo** (D) and **Reset tags** (R) side by side. Delete and reset ask for confirmation. Editing changes **Approve photo** to **Save & approve** (E) and adds **Discard draft**. Use **J** or **←** for the previous photo, **K**, **S** or **→** for the next, and **/** to focus tag search.
 

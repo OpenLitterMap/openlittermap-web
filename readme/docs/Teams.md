@@ -310,7 +310,7 @@ Numbering is deterministic — "Student 3" is always the same person regardless 
 
 Only the school leader or a member with `manage school team` can review photos and manage participant sessions for that school. Community teams cannot use these actions.
 
-The web client sends the photo revision with single-photo actions. Under a row lock, the server checks the revision before reversing processed metrics and permanently deleting the photo. It removes the files after the transaction completes and returns updated team stats.
+The web client sends the photo revision with single-photo actions. Under a row lock, the server checks the revision before reversing processed metrics and permanently deleting the photo. It removes the files after commit and returns updated team stats. Teacher and participant deletions queue a file-only retry on storage failure.
 
 ### Revoke Approval
 
@@ -343,7 +343,7 @@ Live updates and retries keep the selected photo and the applied filters. When t
 - `TeamMembersList.vue` — Per-student stats table
 
 ### Shared review and tagging components
-- `QueuePhotoViewer.vue` — Photo display with zoom/pan
+- `QueuePhotoViewer.vue` — Zoom, pan and magnifier. Click the magnifying glass or press **M** or **Z** to toggle the lens.
 - `UnifiedTagSearch.vue` — Fuzzy tag search (objects, types, brands, materials, custom)
 - `ActiveTagsList.vue` — Active tags with quantity, picked_up, brands, materials, custom tags
 - `TagCard.vue` — Individual tag display

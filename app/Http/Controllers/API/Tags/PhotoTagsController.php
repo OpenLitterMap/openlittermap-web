@@ -68,7 +68,9 @@ class PhotoTagsController extends Controller
             $photo = $this->lockForTagging($validatedData['photo_id']);
             UploadRevision::check($photo, $request->input('revision'));
 
-            $previous = $photo->photoTags()->get();
+            // Revision checks already loaded these observations for versioned clients.
+            $previous = $photo->photoTags;
+            $photo->unsetRelation('photoTags');
             foreach ($previous as $tag) {
                 $tag->extraTags()->delete();
                 $tag->delete();

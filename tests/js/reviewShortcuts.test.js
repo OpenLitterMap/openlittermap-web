@@ -100,7 +100,7 @@ it('confirms Reset tags on R and leaves browser reload shortcuts alone', async (
 
 describe('verification shortcuts', () => {
     mockDialogs();
-    const compass = '[aria-label="Magnifier"]';
+    const magnifier = '[aria-label="Magnifier"]';
 
     it('shows the complete shortcut guide and keeps photo actions and navigation paused', async () => {
         const view = await queue();
@@ -118,6 +118,7 @@ describe('verification shortcuts', () => {
                 'E',
                 'R',
                 'M',
+                'Z',
                 'Scroll',
                 'Shift + Scroll',
                 '/',
@@ -135,7 +136,7 @@ describe('verification shortcuts', () => {
         for (const action of ['a', 'd', 'e', 'r', 'm', 's', 'k', 'ArrowRight', '/']) await key(action);
         await key('?', { repeat: true });
         expect(view.get('dialog').element.open).toBe(true);
-        expect(view.get(compass).attributes('aria-pressed')).toBe('false');
+        expect(view.get(magnifier).attributes('aria-pressed')).toBe('false');
         expect(window.confirm).not.toHaveBeenCalled();
         expect(axios.post).not.toHaveBeenCalled();
         await key('Escape');
@@ -153,7 +154,7 @@ describe('verification shortcuts', () => {
         await key('?');
         await key('m');
         expect(view.find('dialog').exists()).toBe(false);
-        expect(view.get(compass).attributes('aria-pressed')).toBe('false');
+        expect(view.get(magnifier).attributes('aria-pressed')).toBe('false');
         await key('Escape');
         await button(view, 'Filters').trigger('click');
         await key('?');
@@ -163,7 +164,7 @@ describe('verification shortcuts', () => {
         await key('?');
         await key('m');
         expect(view.find('dialog').exists()).toBe(false);
-        expect(view.get(compass).attributes('aria-pressed')).toBe('false');
+        expect(view.get(magnifier).attributes('aria-pressed')).toBe('false');
     });
 
     it('routes wheel input to the active lens and leaves browser zoom and the underlying photo alone', async () => {
@@ -206,12 +207,13 @@ describe('verification shortcuts', () => {
         expect(fit.text()).toBe('Fit');
     });
 
-    it('shares the compass toggle with M and keeps independent lens settings across photos', async () => {
+    it('shares the magnifier toggle with M and Z and keeps independent lens settings across photos', async () => {
         const view = await queue();
         await key('m', { metaKey: true });
-        expect(view.get(compass).attributes('aria-pressed')).toBe('false');
+        await key('z', { ctrlKey: true });
+        expect(view.get(magnifier).attributes('aria-pressed')).toBe('false');
         await key('m');
-        expect(view.get(compass).attributes('aria-pressed')).toBe('true');
+        expect(view.get(magnifier).attributes('aria-pressed')).toBe('true');
         await view.get('[aria-label="Increase lens size"]').trigger('click');
         await view.get('[aria-label="Increase lens zoom"]').trigger('click');
         await key('k');
@@ -219,9 +221,9 @@ describe('verification shortcuts', () => {
         expect(view.get('[aria-label="lens size"]').text()).toContain('200px');
         expect(view.get('[aria-label="lens zoom"]').text()).toContain('2.5×');
         expect(view.get('[aria-label="Fit photo"]').text()).toBe('Fit');
-        await view.get(compass).trigger('click');
+        await view.get(magnifier).trigger('click');
         expect(view.find('[aria-label="lens size"]').exists()).toBe(false);
-        await key('M');
+        await key('z');
         for (let i = 0; i < 10; i++) {
             await view.get('[aria-label="Decrease lens size"]').trigger('click');
             await view.get('[aria-label="Decrease lens zoom"]').trigger('click');

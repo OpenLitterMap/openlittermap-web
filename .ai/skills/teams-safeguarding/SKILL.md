@@ -27,7 +27,7 @@ School teams enforce a private-by-default pipeline. Photos are invisible to the 
 - `app/Listeners/NotifyTeamOfApproval.php` — Notifies team members after approval
 
 ### Frontend (Facilitator Queue)
-- `resources/js/views/Teams/FacilitatorQueue.vue` — 3-panel layout (filters | PhotoViewer | tag editor)
+- `resources/js/views/Teams/FacilitatorQueue.vue` — 3-panel layout (filters | QueuePhotoViewer | tag editor)
 - `resources/js/views/Teams/components/FacilitatorQueueHeader.vue` — Navigation, action buttons (Approve/Save Edits/Revoke/Delete)
 - `resources/js/views/Teams/components/FacilitatorQueueFilters.vue` — Status toggle (pending/approved/all), date range
 - `resources/js/views/Teams/components/TeamMembersList.vue` — Per-student stats table
@@ -149,7 +149,7 @@ INDEX photos_public_verified_idx ON photos(is_public, verified)
 
 ### Teacher delete and revoke
 
-Check the supplied revision under a photo lock before reversing metrics or deleting a photo. Return HTTP 409 on a mismatch. Deletion permanently removes the row and then cleans up files. Revocation clears approval and returns the photo to private review. Repeated revocations leave it private.
+Check the supplied revision under a photo lock before reversing metrics or deleting a photo. Return HTTP 409 on a mismatch. Teacher and participant deletion use `DeletePhotoAction::deleteLocked` to permanently remove the row, clean up files after commit and retry failed storage cleanup. Revocation clears approval and returns the photo to private review. Repeated revocations leave it private.
 
 ### Safeguarding on global map (PointsController)
 

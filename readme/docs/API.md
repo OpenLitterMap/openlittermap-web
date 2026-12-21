@@ -948,11 +948,11 @@ Returns the authenticated user's most-tagged items grouped by CLO + type, ordere
   "selectAll": false,
   "inclIds": [123, 124, 125],
   "exclIds": [],
-  "filters": "{}"
+  "filters": { "id": "", "dateRange": { "start": null, "end": null } }
 }
 ```
 
-Reverses metrics, removes S3 files, soft-deletes. Only deletes user's own photos.
+Each selected photo is checked again under lock against the owner and filters. Each deletion permanently removes the row and reverses processed credit in its own transaction. A database failure rolls back that photo and stops the request. Earlier commits stand. File removal runs after each commit and failed cleanup is queued for retry.
 
 ---
 
@@ -2035,7 +2035,7 @@ Requires the school team leader or a member of that school with `manage school t
 }
 ```
 
-Include `revision` in the query string. A stale revision returns HTTP 409. The server reverses processed metrics and permanently deletes the photo in one transaction, then removes its files.
+Include `revision` in the query string. A stale revision returns HTTP 409. The server reverses processed metrics and permanently deletes the photo in one transaction, then removes its files. Failed file cleanup is queued for retry.
 
 ---
 
@@ -2218,7 +2218,7 @@ Hard deletes the participant. Photos get `participant_id = NULL` (FK SET NULL).
 
 **Auth:** `X-Participant-Token` header
 
-Only allowed before teacher approval (`team_approved_at IS NULL`).
+Only allowed before teacher approval (`team_approved_at IS NULL`). File cleanup runs after commit and retries independently.
 
 **Response (200):** `{ "success": true, "message": "Photo deleted." }`
 **Error (403):** Not your photo

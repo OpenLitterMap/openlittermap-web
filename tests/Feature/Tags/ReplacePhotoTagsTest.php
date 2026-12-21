@@ -111,6 +111,23 @@ class ReplacePhotoTagsTest extends TestCase
         $this->getJson('/api/v3/user/photos')->assertJsonPath('photos.0.approved_at', null);
     }
 
+    public function test_versioned_replacement_loads_each_previous_observation_once(): void
+    {
+        [, $photo, $payload] = $this->firstSubmission();
+        $payload['revision'] = $this->getJson('/api/v3/user/photos')->json('photos.0.revision');
+        $payload['tags'][0]['quantity'] = 3;
+        $previousId = $photo->photoTags()->sole()->id;
+        $reads = 0;
+        PhotoTag::retrieved(function (PhotoTag $tag) use ($previousId, &$reads) {
+            if ($tag->id === $previousId) {
+                $reads++;
+            }
+        });
+
+        $this->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->assertSame(1, $reads);
+    }
+
     public function test_second_edit_with_a_stale_tag_revision_is_rejected(): void
     {
         [, , $payload] = $this->firstSubmission();

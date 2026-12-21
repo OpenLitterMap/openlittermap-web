@@ -125,6 +125,22 @@ const query = () => router.currentRoute.value.query;
 const plus = '[aria-label="Increase quantity"]';
 const quantity = 'input[aria-label="Quantity"]';
 
+it('toggles the same magnifier with Z, M and click while leaving typing and undo alone', async () => {
+    const view = await open();
+    const lens = view.get('[aria-label="Magnifier"]');
+    expect(lens.attributes('aria-keyshortcuts')).toBe('M Z');
+    await key(view, 'z');
+    expect(lens.attributes('aria-pressed')).toBe('true');
+    await key(view, 'M');
+    expect(lens.attributes('aria-pressed')).toBe('false');
+    await lens.trigger('click');
+    expect(lens.attributes('aria-pressed')).toBe('true');
+    await lens.trigger('keydown', { key: 'z', metaKey: true });
+    expect(lens.attributes('aria-pressed')).toBe('true');
+    await view.get('#unified-tag-search-input').trigger('keydown', { key: 'z' });
+    expect(lens.attributes('aria-pressed')).toBe('true');
+});
+
 it('does not leak a tag search or page size from uploads into a bare /tag', async () => {
     const view = await open('/uploads?tag=cup&per_page=50');
     expect(view.findAll('[data-upload]')).toHaveLength(2);
@@ -286,6 +302,21 @@ it('restores grid page and focus after returning from the editor without invalid
     expect(view.get('[data-upload="27"]').element).toBe(document.activeElement);
     expect(query().page).toBe('2');
     expect(usePhotosStore().loading).toBe(false);
+});
+
+it('uses the anchored response once when the original card moves to another page', async () => {
+    rows = Array.from({ length: 28 }, (_, n) => photo(n + 1));
+    const view = await open('/uploads?view=verified&page=2');
+    await view.get('[data-upload="26"]').trigger('click');
+    await ready(view);
+    rows.shift();
+    queries.length = 0;
+    router.back();
+    await ready(view);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatchObject({ anchor: 26, view: 'verified', page: 2 });
+    expect(query()).toEqual({ view: 'verified' });
+    expect(document.activeElement).toBe(view.get('[data-upload="26"]').element);
 });
 
 it('advances to the former successor after tagging the last item on a page and wraps after the final page disappears', async () => {

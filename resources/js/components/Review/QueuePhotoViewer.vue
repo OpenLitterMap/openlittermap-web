@@ -68,14 +68,14 @@
                 </div>
                 <button
                     class="size-7 bg-white/5 leading-none aria-pressed:bg-sky-800 aria-pressed:ring-1 aria-pressed:ring-sky-300"
-                    :title="$t('Toggle magnifier (M)')"
+                    :title="$t('Toggle magnifier (M or Z)')"
                     :aria-label="$t('Magnifier')"
-                    aria-keyshortcuts="M"
+                    aria-keyshortcuts="M Z"
                     :aria-pressed="magnifier.enabled"
                     :disabled="error"
                     @click="toggleMagnifier"
                 >
-                    🧭
+                    <MagnifyingGlassIcon aria-hidden="true" />
                 </button>
                 <button
                     v-if="showShortcuts"
@@ -145,7 +145,13 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { ArrowTopRightOnSquareIcon, MapPinIcon, MinusIcon, PlusIcon } from '@heroicons/vue/24/outline';
+import {
+    ArrowTopRightOnSquareIcon,
+    MagnifyingGlassIcon,
+    MapPinIcon,
+    MinusIcon,
+    PlusIcon,
+} from '@heroicons/vue/24/outline';
 import { resolvePhotoUrl } from '@/composables/usePhotoUrl';
 import { photoMapUrl } from '@/views/Maps/helpers/mapCoordinates';
 

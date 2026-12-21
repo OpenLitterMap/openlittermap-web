@@ -5,6 +5,8 @@ namespace Tests\Feature\Teams;
 use App\Enums\VerificationStatus;
 use App\Events\SchoolDataApproved;
 use App\Events\TagsVerifiedByAdmin;
+use App\Actions\Photos\DeletePhotoAction;
+use App\Jobs\DeletePhotoFiles;
 use App\Models\Photo;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\CategoryObject;
@@ -15,6 +17,7 @@ use App\Models\Users\User;
 use App\Services\Metrics\MetricsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -884,6 +887,21 @@ class TeamPhotosTest extends TestCase
     }
 
     // ─── Delete ──────────────────────────────────────
+
+    public function test_failed_storage_cleanup_queues_a_retry_without_failing_deletion(): void
+    {
+        Queue::fake([DeletePhotoFiles::class]);
+        $this->partialMock(DeletePhotoAction::class)->shouldReceive('deleteFiles')->once()
+            ->andThrow(new \RuntimeException('Storage offline'));
+        $photo = Photo::factory()->for($this->student)->create(['team_id' => $this->schoolTeam->id]);
+
+        $this->actingAs($this->teacher)->deleteJson("/api/teams/photos/{$photo->id}", [
+            'team_id' => $this->schoolTeam->id,
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $this->assertDatabaseMissing('photos', ['id' => $photo->id]);
+        Queue::assertPushed(DeletePhotoFiles::class, fn ($job) => $job->filename === $photo->filename);
+    }
 
     public function test_teacher_can_delete_team_photo()
     {

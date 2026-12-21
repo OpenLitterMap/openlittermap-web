@@ -5,6 +5,8 @@ namespace Tests\Feature\Teams;
 use App\Enums\VerificationStatus;
 use App\Events\SchoolDataApproved;
 use App\Events\TagsVerifiedByAdmin;
+use App\Actions\Photos\DeletePhotoAction;
+use App\Jobs\DeletePhotoFiles;
 use App\Models\Photo;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\LitterObject;
@@ -14,6 +16,7 @@ use App\Models\Teams\TeamType;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -339,6 +342,25 @@ class ParticipantSessionTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(1, $response->json('photos.data'));
+    }
+
+    public function test_failed_storage_cleanup_queues_a_retry_without_failing_deletion(): void
+    {
+        Queue::fake([DeletePhotoFiles::class]);
+        $this->partialMock(DeletePhotoAction::class)->shouldReceive('deleteFiles')->once()
+            ->andThrow(new \RuntimeException('Storage offline'));
+        $slot = $this->createSlots(1)[0];
+        $photo = Photo::factory()->create([
+            'user_id' => $this->facilitator->id, 'team_id' => $this->schoolTeam->id,
+            'participant_id' => $slot->id, 'is_public' => false,
+        ]);
+
+        $this->deleteJson("/api/participant/photos/{$photo->id}", [], [
+            'X-Participant-Token' => $slot->session_token,
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $this->assertDatabaseMissing('photos', ['id' => $photo->id]);
+        Queue::assertPushed(DeletePhotoFiles::class, fn ($job) => $job->filename === $photo->filename);
     }
 
     public function test_participant_can_delete_unapproved_photo(): void

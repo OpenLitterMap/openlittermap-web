@@ -119,41 +119,6 @@ class UsersUploadsController extends Controller
         ]);
     }
 
-    /**
-     * Get single photo details
-     */
-    public function show($photoId): JsonResponse
-    {
-        $user = Auth::user();
-
-        $photo = Photo::where('user_id', $user->id)
-            ->where('id', $photoId)
-            ->with([
-                'team',
-                ...ReviewTags::UPLOAD_RELATIONS,
-            ])
-            ->firstOrFail();
-
-        return response()->json([
-            'photo' => [
-                'id' => $photo->id,
-                'filename' => $photo->filename,
-                'datetime' => $photo->datetime,
-                'lat' => $photo->lat,
-                'lon' => $photo->lon,
-                'model' => $photo->model,
-                'picked_up' => $photo->picked_up,
-                'display_name' => $photo->display_name,
-                'team_id' => $photo->team_id,
-                'team' => $photo->team,
-                'new_tags' => ReviewTags::forPhoto($photo, upload: true),
-                'summary' => $photo->summary,
-                'xp' => $photo->xp,
-                'total_tags' => $photo->total_tags,
-            ],
-        ]);
-    }
-
     public function stats(ListUploadsRequest $request): JsonResponse
     {
         $query = UploadView::owned($request->user()->id);

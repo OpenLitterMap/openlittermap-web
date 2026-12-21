@@ -47,7 +47,7 @@ deletePhoto($photo)
 └── Decrement Redis counters after commit
 ```
 
-Admin deletion uses `SoftDeletes`. Single owner deletion checks the revision, reverses processed credit and calls `forceDelete()` within the same transaction. File cleanup runs after commit. A failed cleanup queues `DeletePhotoFiles` without repeating the reversal.
+Admin deletion uses `SoftDeletes`. Owner, teacher and participant deletions use `DeletePhotoAction::deleteLocked()` to reverse processed credit and call `forceDelete()` in the same transaction. File cleanup runs after commit. A failed cleanup queues `DeletePhotoFiles` without repeating the reversal.
 
 ---
 

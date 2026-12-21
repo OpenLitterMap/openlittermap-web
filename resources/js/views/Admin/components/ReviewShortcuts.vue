@@ -65,7 +65,7 @@ const groups = [
             ['Previous photo', 'J', '←'],
             ['Next photo', 'K', 'S', '→'],
             ['Fit zoomed photo', 'Esc'],
-            ['Toggle magnifier', 'M'],
+            ['Toggle magnifier', 'M', 'Z'],
             ['Adjust lens zoom', 'Scroll'],
             ['Resize lens', 'Shift + Scroll'],
         ],

@@ -239,7 +239,7 @@ PhotoTagsController::update()
 
 `update()` also stamps `onboarding_completed_at` on the first non-empty tag submission (parity with `store()`), so the mobile auto-upload flow can tag exclusively via PUT. On a never-tagged photo, PUT's reset is a no-op and it runs the same `AddTagsToPhotoAction::run(..., skipVerification=false)` as POST — identical `verified`/XP/metrics for trusted, school, and ordinary users.
 
-Opening a thumbnail loads `/tag?photo=<id>` with the grid’s view, filters and page size. The editor requests the containing page with `anchor` and keeps approved school photos navigable in read-only mode. A photo with neither a summary nor observations uses POST. All replacements and repairs use PUT. Both writes accept the optional owner revision returned by the [v3 list](API.md#user-photos). See [browsing and editing uploads](Tags.md#browsing-and-editing-uploads).
+Opening a thumbnail loads `/tag?photo=<id>` with the grid’s view, filters and page size. The list uses the `photos_user_created_idx` index for per-user ordering by creation time and photo ID. When the original photo moves to a different page, the grid uses the returned page and updates its URL in place. The editor requests the containing page with `anchor` and keeps approved school photos navigable in read-only mode. A photo with neither a summary nor observations uses POST. All replacements and repairs use PUT. Both writes accept the optional owner revision returned by the [v3 list](API.md#user-photos). See [browsing and editing uploads](Tags.md#browsing-and-editing-uploads).
 
 `PhotoObserver` records when a photo crosses the community approval threshold. `ApprovePhotosAction` records the same timestamp for bulk updates that bypass model events. Losing approval clears it. Teacher approvals use `team_approved_at` for display. Earlier community approvals without a recorded date show the status alone.
 
@@ -247,7 +247,9 @@ Opening a thumbnail loads `/tag?photo=<id>` with the grid’s view, filters and 
 
 ## Phase 3: Delete (active)
 
-The single-photo owner endpoint locks the photo, checks ownership and compares the optional revision. `MetricsService::deletePhoto()` reverses processed MySQL metrics and XP in the same transaction as the permanent row deletion. The service defers Redis updates until commit. A failed row deletion rolls back the database changes and leaves the images in place.
+Owner, teacher and participant deletions share `DeletePhotoAction::deleteLocked()`. Each endpoint locks the photo and checks access before calling the action. Single owner deletion also checks the optional revision. Bulk deletion rechecks the owner and filters inside a separate transaction for each photo.
+
+`MetricsService::deletePhoto()` reverses processed MySQL metrics and XP in the same transaction as the permanent row deletion. The service defers Redis updates until commit. A failed row deletion rolls back the database changes and leaves the images in place.
 
 After commit, `DeletePhotoAction` removes the original and preview. If storage fails, `DeletePhotoFiles` retries using only the two paths. Missing files are harmless on retry. The job never changes XP or metrics.
 

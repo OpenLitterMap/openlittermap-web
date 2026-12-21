@@ -471,7 +471,11 @@ try {
         assert.ok(Math.abs(sample.targetX - (cx - (power - 1) * offset)) < 3, JSON.stringify(sample));
     };
     await page.mouse.move(cx, cy);
+    await page.keyboard.press('z');
+    assert.equal(await page.$eval('[aria-label="Magnifier"]', (el) => el.ariaPressed), 'true');
     await page.keyboard.press('m');
+    assert.equal(await page.$eval('[aria-label="Magnifier"]', (el) => el.ariaPressed), 'false');
+    await page.keyboard.press('z');
     await checkLens(180, 2);
     const scrollLens = async (deltaY, size, power) => {
         await page.mouse.wheel({ deltaY });

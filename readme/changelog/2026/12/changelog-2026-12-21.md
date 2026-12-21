@@ -2,7 +2,7 @@
 
 ## Public
 
-In My uploads, see which photos are verified and how many still need tags. Use the arrows to browse photos and your browser’s Back button to return to the previous view. Click a tag to edit its details. Your unsaved edits stay with each photo as you browse.
+In My uploads, see which photos are verified and how many still need tags. Use the arrows to browse, press M or Z to magnify details, and use your browser’s Back button to return to the previous view. Click a tag to edit it. Unsaved edits stay with each photo as you browse.
 
 ## Web tagging
 
@@ -21,3 +21,11 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 - Let browser Back and Forward revisit upload views while arrows browse photos within the current view (v5.18.0)
 - Remove the unavailable FAQ links from the welcome footer and tagging editor (v5.18.0)
 - Update the tagging, upload and mobile API guides and project skills for the new editor (v5.18.0)
+
+## Photo viewer and upload maintenance
+
+- Replace the compass with a magnifying glass and support M and Z across tagging and review (v5.18.1)
+- Retry file cleanup after committed owner, bulk, teacher and participant deletions and test storage and database failures (v5.18.1)
+- Index uploads by owner and creation time, reuse loaded observations and avoid fetching a moved photo’s grid page twice (v5.18.1)
+- Remove the unused single-photo handler and retired tagging controls (v5.18.1)
+- Cover both magnifier shortcuts, grid focus, tag loading and file cleanup retries in regression tests (v5.18.1)

@@ -258,6 +258,7 @@ All tagging components use a dark glass UI with emerald accent:
 - Start `/tag` with a fresh untagged selection. A photo link defaults to all uploads. Carry view, filters, page size and photo ID in the URL. Push history when switching views and replace it when stepping between photos. Wrap both ways across pages.
 - **Not tagged yet** opens the whole backlog. Clear filters keeps the current view and page size. Preserve drafts across view changes and warn before leaving.
 - Show a single save action. Advance in the backlog or with **Next after save**. Keep the submitted cards visible through refresh. Retry a failed refresh without repeating the write.
+- M and Z toggle the shared magnifier. Keep text entry and Ctrl/Cmd + Z available for editing.
 - Enter or Space on the card heading toggles details. Keep type, pickup, quantity and remove controls independent. Reserve bare Enter for saving outside interactive controls. See [editor shortcuts](../../../readme/docs/Tags.md#keyboard-shortcuts).
 
 ## Common Mistakes

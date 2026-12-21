@@ -45,16 +45,13 @@ class ParticipantPhotoController extends Controller
     {
         $participant = $request->attributes->get('participant');
 
-        $deleted = DB::transaction(function () use ($photo, $participant) {
+        DB::transaction(function () use ($photo, $participant, $deletePhotoAction) {
             $locked = Photo::lockForUpdate()->findOrFail($photo->id);
             abort_unless((int) $locked->participant_id === (int) $participant->id, 403, 'Not your photo.');
             abort_if($locked->team_approved_at !== null, 422, 'Cannot delete approved photos.');
 
-            $locked->forceDelete();
-
-            return $locked;
+            $deletePhotoAction->deleteLocked($locked);
         });
-        $deletePhotoAction->run($deleted);
 
         return response()->json([
             'success' => true,

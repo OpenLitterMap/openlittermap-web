@@ -544,7 +544,7 @@ Click a tag name, summary or blank card area to toggle its details. Type, quanti
 | Enter or Space on a card heading | Toggle details |
 | Enter outside controls, Ctrl/Cmd + Enter from a text field | Save when enabled |
 | 1–9 | Adjust the last tag quantity outside controls |
-| M | Toggle magnifier |
+| M or Z | Toggle magnifier |
 | Escape | Close details or reset zoom |
 | ? | Show shortcuts |
 

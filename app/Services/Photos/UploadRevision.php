@@ -26,7 +26,6 @@ final class UploadRevision
 
         $photo->load(ReviewTags::UPLOAD_RELATIONS);
         $current = self::forPhoto($photo, ReviewTags::forPhoto($photo, upload: true));
-        $photo->unsetRelation('photoTags');
         abort_if($revision !== $current, 409, 'This photo has changed. Review the latest tags before continuing.');
     }
 }

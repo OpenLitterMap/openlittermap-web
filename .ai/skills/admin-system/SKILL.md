@@ -33,7 +33,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 - `resources/js/views/Admin/AdminUsers.vue` — User management page (stats cards, search, filters, table)
 - `resources/js/views/Admin/components/AdminQueueHeader.vue` — Header bar with pending count, navigation and inline Approve photo, Delete photo and Reset tags actions
 - `resources/js/views/Admin/components/ReviewShortcuts.vue` — Keyboard guide opened with ? in verification. Keep it in sync with AdminQueue key handlers.
-- `resources/js/views/Admin/components/QueuePhotoViewer.vue` — Fit, zoom, pan and adjustable magnifier (M). Keep lens settings local to the mounted queue. While the lens is active, wheel input changes magnification and Shift + wheel changes size. Both use the same bounds as the buttons.
+- `resources/js/components/Review/QueuePhotoViewer.vue` — Fit, zoom, pan and adjustable magnifier (M or Z). Keep lens settings local to the mounted queue. While the lens is active, wheel input changes magnification and Shift + wheel changes size. Both use the same bounds as the buttons.
 - `resources/js/views/Admin/components/AdminQueueFilters.vue` — Filter popover for country, dependent state, photo ID, user ID and inclusive UTC dates
 - `resources/js/views/Admin/components/ContributorApproval.vue` — Superadmin preview, confirmation, progress and email status
 - `resources/js/composables/useReviewDrafts.js` — Per-photo drafts, revision conflicts and submission guards
@@ -233,5 +233,5 @@ All under `/api/admin/` prefix with `admin` middleware:
 - **Phase 2:** COMPLETE — Queue endpoint (`AdminQueueController`) + Queue UI (`AdminQueue.vue` with filters, tag editing, approve/edit/delete). Reuses existing tagging components.
 - **Phase 3:** COMPLETE — User management (`AdminUsersController`: list/search/filter, trust toggle, approve-all, username moderation, school manager toggle + invite email), dashboard stats (`AdminStatsController`), username flagging system.
 - **Bbox pipeline:** RETIRED — `BoundingBoxController` returns 410 Gone on all 5 endpoints (`/api/bbox/*`). Was entirely v4 with broken `TagsVerifiedByAdmin` signature. Routes left wired for clean 410 responses.
-- **Facilitator Queue:** COMPLETE — Parallel system for school team teachers. Team-scoped three-panel layout. Reuses tagging v2 components (PhotoViewer, UnifiedTagSearch, ActiveTagsList). See `readme/docs/Teams.md` and `teams-safeguarding` skill. Key differences from admin queue: status filter (pending/approved/all) instead of country filter, Revoke replaces Reset, member stats tab, safeguarding pseudonyms.
+- **Facilitator Queue:** COMPLETE — Parallel system for school team teachers. Team-scoped three-panel layout. Shares QueuePhotoViewer, UnifiedTagSearch and ActiveTagsList. See `readme/docs/Teams.md` and `teams-safeguarding` skill. Key differences from admin queue: status filter (pending/approved/all) instead of country filter, Revoke replaces Reset, member stats tab, safeguarding pseudonyms.
 - **Phase 4:** Future — AI pre-tagging, multi-admin claim queue, confidence scoring, batch approve endpoint, permission-granular access

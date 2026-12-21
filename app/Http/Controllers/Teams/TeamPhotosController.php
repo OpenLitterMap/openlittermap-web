@@ -436,7 +436,7 @@ class TeamPhotosController extends Controller
      *
      * Reverse metrics and delete the photo before removing its files.
      */
-    public function destroy(Request $request, Photo $photo): JsonResponse
+    public function destroy(Request $request, Photo $photo, DeletePhotoAction $delete): JsonResponse
     {
         $request->validate([
             'team_id' => 'required|exists:teams,id',
@@ -450,20 +450,13 @@ class TeamPhotosController extends Controller
 
         abort_unless($team->canManageSchool($request->user()), 403, 'unauthorized');
 
-        $deleted = DB::transaction(function () use ($request, $photo, $team) {
+        DB::transaction(function () use ($request, $photo, $team, $delete) {
             $locked = $team->photos()->lockForUpdate()->findOrFail($photo->id);
             ReviewTags::checkRevision($request, $locked);
-
-            if ($locked->processed_at !== null) {
-                app(MetricsService::class)->deletePhoto($locked);
-            }
-            $locked->forceDelete();
-
-            return $locked;
+            $delete->deleteLocked($locked);
         });
 
         Cache::forget("team:{$team->id}:photo_stats");
-        app(DeletePhotoAction::class)->run($deleted);
 
         return response()->json([
             'success' => true,

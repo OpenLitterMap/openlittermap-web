@@ -25,6 +25,7 @@ export function useReviewShortcuts({
         j: () => handleNavigation('prev'),
         k: () => handleNavigation('next'),
     };
+    actions.z = actions.m;
     actions.arrowleft = actions.j;
     actions.s = actions.arrowright = actions.k;
 

@@ -312,7 +312,7 @@ Key methods: `$team->isSchool()`, `$team->isLeader($userId)`, `$team->hasSafegua
 
 School team leaders have a 3-panel verification queue (same layout as admin queue):
 - Left: `FacilitatorQueueFilters` (status toggle, date range)
-- Center: `PhotoViewer` (reused from tagging v2)
+- Center: `QueuePhotoViewer` (M or Z toggles the magnifier)
 - Right: `UnifiedTagSearch` + `ActiveTagsList` (reused from tagging v2)
 - Keyboard: A=approve, D=delete, E=save edits, R=revoke, S/K/→=next, J/←=prev
 

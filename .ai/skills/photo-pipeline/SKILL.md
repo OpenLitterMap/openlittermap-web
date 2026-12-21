@@ -143,7 +143,7 @@ BagsLitter => 10 // Special objects: 'bags_litter'
 
 **Owner revisions.** `UploadRevision` hashes the serialized upload observations, summary, ownership, file and approval/visibility fields. Keep XP and `updated_at` out of the hash so queued processing leaves edits valid. Check a supplied revision under lock before replacing tags or deleting the photo. A mismatch returns HTTP 409.
 
-**Single photo deletion.** `PhotosController::deleteImage` reverses processed metrics and permanently deletes the row inside a transaction. Redis updates and file removal run after commit. `DeletePhotoFiles` retries failed storage cleanup using only file paths.
+**Photo deletion.** Single, bulk, teacher and participant handlers lock and authorize the photo before calling `DeletePhotoAction::deleteLocked`. It reverses processed credit and permanently deletes the row inside the caller’s transaction. Redis updates and file removal run after commit. `DeletePhotoFiles` retries failed storage cleanup using only file paths.
 
 ### result_string and total_litter (v4 compatibility — write-only)
 
