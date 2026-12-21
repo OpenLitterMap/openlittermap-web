@@ -7,7 +7,6 @@ use App\Http\Requests\Points\PointsStatsRequest;
 use App\Services\Points\PointsStatsService;
 use App\Services\Points\PublicMapCache;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Cache;
 
 class PointsStatsController extends Controller
 {
@@ -28,7 +27,7 @@ class PointsStatsController extends Controller
         $validated = $request->validated();
 
         $stats = empty($validated['username'])
-            ? Cache::remember($this->buildCacheKey($validated), 120, fn () => $this->statsService->getStats($validated))
+            ? PublicMapCache::remember($request, $this->buildCacheKey($validated), fn () => $this->statsService->getStats($validated))
             : $this->statsService->getStats($validated);
 
         return [

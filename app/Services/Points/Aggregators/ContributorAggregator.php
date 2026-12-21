@@ -21,6 +21,7 @@ class ContributorAggregator
             ->leftJoin('teams', 'photos.team_id', '=', 'teams.id')
             ->whereIn('photos.id', $photoIds)
             ->where('users.show_username_maps', true)
+            ->where('photos.map_identity_hidden', false)
             ->where(function ($q) {
                 $q->whereNull('teams.id')->orWhere('teams.safeguarding', false);
             })

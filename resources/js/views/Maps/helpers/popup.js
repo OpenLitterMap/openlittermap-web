@@ -1,5 +1,6 @@
 import moment from 'moment';
 import L from 'leaflet';
+import { urlHelper } from './urlHelper.js';
 
 /**
  * HTML Sanitization utility to prevent XSS attacks
@@ -13,7 +14,7 @@ const htmlSanitizer = {
 
         const div = document.createElement('div');
         div.textContent = String(str);
-        return div.innerHTML;
+        return div.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     },
 
     /**
@@ -28,22 +29,10 @@ const htmlSanitizer = {
             if (!['http:', 'https:'].includes(parsed.protocol)) {
                 return '';
             }
-            return url;
+            return htmlSanitizer.escapeHtml(parsed.href);
         } catch {
-            // If URL parsing fails, check for relative URLs
-            if (url.startsWith('/')) {
-                return url;
-            }
             return '';
         }
-    },
-
-    /**
-     * Escape a string for safe embedding inside a JS single-quoted string literal.
-     */
-    escapeJsString(str) {
-        if (str === null || str === undefined) return '';
-        return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n');
     },
 };
 
@@ -97,7 +86,7 @@ export const popupHelper = {
     /**
      * Returns the HTML that displays the Photo popups with XSS protection
      */
-    getContent: (properties, url = null, t) => {
+    getContent: (properties, url = null, t, { teamReview = false } = {}) => {
         // Provide fallback for translation function
         const translate = t || ((key) => key);
 
@@ -105,7 +94,6 @@ export const popupHelper = {
         const safeProps = {
             id: properties.id,
             verified: properties.verified,
-            filename: htmlSanitizer.sanitizeUrl(properties.filename) || '/assets/images/waiting.png',
             name: htmlSanitizer.escapeHtml(properties.name),
             username: htmlSanitizer.escapeHtml(properties.username),
             team: htmlSanitizer.escapeHtml(properties.team),
@@ -131,14 +119,13 @@ export const popupHelper = {
                 : null,
         };
 
-        // The signed URL is fetched async, so trust is derived from the verification status
-        const isTrustedUser = popupHelper.isVerified(safeProps);
-
-        if (!isTrustedUser) {
+        // The member-only team endpoint also returns reviewable private photos.
+        const canShowDetails = teamReview || popupHelper.isVerified(safeProps);
+        if (!canShowDetails) {
             return popupHelper.getPendingContent(safeProps, url, translate);
         }
 
-        const tagsHtml = popupHelper.parseSummaryTags(safeProps.summary, isTrustedUser, translate);
+        const tagsHtml = popupHelper.parseSummaryTags(safeProps.summary, canShowDetails, translate);
         const dateFormatted = popupHelper.formatPhotoTakenTime(safeProps.datetime);
         const userHtml = popupHelper.formatUser(safeProps.name, safeProps.username, safeProps.team, safeProps.flag, translate);
         const isLitterArt = popupHelper.checkIfLitterArt(safeProps.summary);
@@ -152,14 +139,11 @@ export const popupHelper = {
             : '';
 
         // Build share URL from photo ID
-        const shareUrl = url || popupHelper.buildShareUrl(safeProps.id);
+        const shareUrl = teamReview ? null : url || popupHelper.buildShareUrl(safeProps.id);
 
         const hasMetaContent = pickedUpHtml || dateFormatted;
         const hasFooterContent = hasSocialLinks || shareUrl;
         const isEmptyState = tagsHtml && tagsHtml.includes('popup-empty-state');
-
-        // Image click handler is set by fetchAndSetSignedUrl after the signed URL loads
-        const imageClickAttr = '';
 
         // When there are no tags, combine the empty-state message and date into a single meta line
         const metaHtml = isEmptyState
@@ -174,7 +158,6 @@ export const popupHelper = {
                 <img
                     src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
                     class="leaflet-litter-img leaflet-litter-img--hidden"
-                    ${imageClickAttr}
                     alt="${translate('Photo')}"
                     onerror="if(!this.dataset.errored){this.dataset.errored='1';this.classList.remove('leaflet-litter-img--hidden');this.closest('.popup-image-wrap').classList.remove('popup-image-wrap--loading');}"
                 />
@@ -193,9 +176,9 @@ export const popupHelper = {
      */
     isVerified: (properties) => {
         const verified = properties?.verified;
-        const level = verified !== null && typeof verified === 'object' ? parseInt(verified.value) : parseInt(verified);
-
-        return level >= 2;
+        const value = verified?.value ?? verified;
+        const level = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+        return Number.isInteger(level) && level >= 2;
     },
 
     /**
@@ -251,51 +234,44 @@ export const popupHelper = {
         });
 
         const copyButton = shareUrl
-            ? `<button class="popup-copy-btn" onclick="
-                    navigator.clipboard.writeText(decodeURIComponent('${encodeURIComponent(shareUrl)}')).then(function() {
-                        var btn = event.currentTarget;
-                        btn.classList.add('popup-copy-btn--copied');
-                        btn.querySelector('.popup-copy-label').textContent = '${htmlSanitizer.escapeJsString(translate('Copied!'))}';
-                        setTimeout(function() {
-                            btn.classList.remove('popup-copy-btn--copied');
-                            btn.querySelector('.popup-copy-label').textContent = '${htmlSanitizer.escapeJsString(translate('Copy link'))}';
-                        }, 2000);
-                    });
-                " title="${translate('Copy link')}">
+            ? `<button type="button" class="popup-copy-btn">
                     <i class="fa fa-link" aria-hidden="true"></i>
-                    <span class="popup-copy-label">${translate('Copy link')}</span>
+                    <span class="popup-copy-label" aria-live="polite">${htmlSanitizer.escapeHtml(translate('Copy link'))}</span>
                 </button>`
             : '';
 
         return `<div class="popup-footer">${links.length > 0 ? `<div class="popup-social">${links.join('')}</div>` : '<div></div>'}${copyButton}</div>`;
     },
 
-    /**
-     * Build social links HTML with proper sanitization (kept for backward compat)
-     */
-    buildSocialLinks(social) {
-        const links = [];
-        const iconMap = {
-            personal: 'fa-link',
-            twitter: 'fa-twitter',
-            facebook: 'fa-facebook',
-            instagram: 'fa-instagram',
-            linkedin: 'fa-linkedin',
-            reddit: 'fa-reddit',
-        };
+    bindCopyButton(popupElement, shareUrl, translate) {
+        const button = popupElement?.querySelector('.popup-copy-btn');
+        if (!button || !shareUrl) return;
 
-        Object.entries(social).forEach(([platform, url]) => {
-            if (url) {
-                const ariaLabel = `Visit ${platform} profile`;
-                links.push(
-                    `<a target="_blank" rel="noopener" href="${url}" aria-label="${ariaLabel}">` +
-                        `<i class="fa ${iconMap[platform]}" aria-hidden="true"></i>` +
-                        `</a>`
-                );
+        const label = button.querySelector('.popup-copy-label');
+        let reset;
+        button.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(shareUrl);
+            } catch {
+                // Insecure origins and denied clipboard permission still allow manual copying.
+                const input = document.createElement('input');
+                input.readOnly = true;
+                input.value = shareUrl;
+                input.setAttribute('aria-label', translate('Copy link'));
+                input.style.minWidth = '0';
+                button.replaceWith(input);
+                input.select();
+                return;
             }
-        });
 
-        return links.length > 0 ? `<div class="popup-social">\n${links.join('\n')}\n</div>` : '';
+            button.classList.add('popup-copy-btn--copied');
+            label.textContent = translate('Copied!');
+            clearTimeout(reset);
+            reset = setTimeout(() => {
+                button.classList.remove('popup-copy-btn--copied');
+                label.textContent = translate('Copy link');
+            }, 2000);
+        });
     },
 
     /**
@@ -315,7 +291,9 @@ export const popupHelper = {
 
         if (Array.isArray(summary.tags)) {
             summary.tags.forEach((tag) => {
-                const categoryName = popupHelper.formatKey(keys.categories?.[tag.category_id] || 'other');
+                const categoryName = htmlSanitizer.escapeHtml(
+                    popupHelper.formatKey(keys.categories?.[tag.category_id] || 'other')
+                );
                 const objectName = popupHelper.formatKey(keys.objects?.[tag.object_id] || 'item');
                 const quantity = parseInt(tag.quantity) || 0;
                 totalItems += quantity;
@@ -677,122 +655,41 @@ export const popupHelper = {
         // Provide translation fallback
         const translate = t || ((key) => key);
 
-        const content = popupHelper.getContent(feature.properties, null, translate);
+        const photoId = feature.properties.id;
+        const shareUrl = popupHelper.buildShareUrl(photoId);
+        const content = popupHelper.getContent(feature.properties, shareUrl, translate);
 
-        const popup = L.popup(popupHelper.popupOptions).setLatLng(latlng).setContent(content).openOn(mapInstance);
+        const container = mapInstance.getContainer()?.parentElement;
+        const drawer = container?.querySelector('.map-drawer.open:not(.mobile) .drawer-content');
+        const options = { ...popupHelper.popupOptions };
+        if (container?.querySelector('.map-drawer.mobile')) {
+            const controls = container.querySelector('.map-controls')?.offsetHeight ?? 0;
+            options.autoPanPaddingTopLeft = [8, controls + 18];
+            options.autoPanPaddingBottomRight = [8, 68];
+            options.maxHeight = Math.max(130, mapInstance.getSize().y - controls - 130);
+        } else if (drawer?.offsetWidth) {
+            options.autoPanPaddingTopLeft = [drawer.offsetWidth + 12, 12];
+            options.maxWidth = Math.min(options.maxWidth, Math.max(220, mapInstance.getSize().x - drawer.offsetWidth - 60));
+            options.minWidth = Math.min(options.minWidth, options.maxWidth);
+        }
+        const popup = L.popup(options).setLatLng(latlng).setContent(content).openOn(mapInstance);
+
+        // Opening a replacement closes the old popup and clears its photo parameter first.
+        if (photoId && urlHelper.getPhotoIdFromURL() !== Number(photoId)) {
+            urlHelper.stateManager.updatePhotoId(photoId, false);
+        }
 
         // Scroll popup to bottom after opening (for tall images)
         popup.on('popupopen', popupHelper.scrollPopupToBottom);
 
         // Fetch signed URL and update the image
         const popupElement = popup.getElement();
+        popupHelper.bindCopyButton(popupElement, shareUrl, translate);
         if (popupHelper.isVerified(feature.properties)) {
             popupHelper.fetchAndSetSignedUrl(feature.properties.id, popupElement);
         }
 
         return popup;
-    },
-
-    /**
-     * Get cleanup popup content with XSS protection
-     */
-    getCleanupContent: (properties, userId = null, translate = (key) => key) => {
-        const safeName = htmlSanitizer.escapeHtml(properties.name);
-        const safeDescription = htmlSanitizer.escapeHtml(properties.description);
-        const safeStartsAt = htmlSanitizer.escapeHtml(properties.startsAt);
-        const safeTimeDiff = htmlSanitizer.escapeHtml(properties.timeDiff);
-        const userCount = parseInt(properties.users?.length) || 0;
-        const inviteLink = htmlSanitizer.escapeHtml(properties.invite_link);
-
-        let userCleanupInfo = '';
-
-        if (userId === null) {
-            userCleanupInfo = translate('Log in to join the cleanup');
-        } else {
-            const userInCleanup = properties.users?.some((user) => user.user_id === userId);
-
-            if (userInCleanup) {
-                userCleanupInfo = `<p>${translate('You have joined the cleanup')}</p>`;
-
-                if (userId === properties.user_id) {
-                    userCleanupInfo += `<p>${translate('You cannot leave the cleanup you created')}</p>`;
-                } else {
-                    userCleanupInfo += `<a
-                        onclick="window.olm_map.$store.dispatch('LEAVE_CLEANUP', {
-                            link: '${inviteLink}'
-                        })"
-                        class="cleanup-action-link"
-                    >${translate('Click here to leave')}</a>`;
-                }
-            } else {
-                userCleanupInfo = `<a
-                    onclick="window.olm_map.$store.dispatch('JOIN_CLEANUP', {
-                        link: '${inviteLink}'
-                    })"
-                    class="cleanup-action-link"
-                >${translate('Click here to join')}</a>`;
-            }
-        }
-
-        const personText = userCount === 1 ? translate('person') : translate('people');
-
-        return `
-            <div class="leaflet-cleanup-container">
-                <p class="cleanup-name">${safeName}</p>
-                <p class="cleanup-attendance">${translate('Attending')}: ${userCount} ${personText}</p>
-                <p class="cleanup-description">${safeDescription}</p>
-                <p class="cleanup-time">${translate('When')}: ${safeStartsAt}</p>
-                <p class="cleanup-time-diff">${safeTimeDiff}</p>
-                ${userCleanupInfo}
-            </div>
-        `;
-    },
-
-    /**
-     * Get merchant popup content with XSS protection
-     */
-    getMerchantContent: (properties, translate = (key) => key) => {
-        const safeName = htmlSanitizer.escapeHtml(properties.name);
-        const safeAbout = htmlSanitizer.escapeHtml(properties.about);
-        const safeWebsite = htmlSanitizer.sanitizeUrl(properties.website);
-
-        let photos = '';
-        if (Array.isArray(properties.photos)) {
-            photos = properties.photos
-                .map((photo) => {
-                    const safePath = htmlSanitizer.sanitizeUrl(photo.filepath);
-                    if (safePath) {
-                        return `<div class="swiper-slide">
-                        <img style="height: 404px;" src="${safePath}" alt="${translate('Merchant photo')}" loading="lazy">
-                    </div>`;
-                    }
-                    return '';
-                })
-                .join('');
-        }
-
-        const websiteLink = safeWebsite
-            ? `<a href="${safeWebsite}" target="_blank" rel="noopener">${safeWebsite}</a>`
-            : '';
-
-        return `
-            <div class="leaflet-cleanup-container">
-                ${
-                    photos
-                        ? `
-                    <div class="swiper-container">
-                        <div class="swiper-wrapper">${photos}</div>
-                        <div class="swiper-button-prev" id="prevButton"></div>
-                        <div class="swiper-button-next" id="nextButton"></div>
-                    </div>
-                `
-                        : ''
-                }
-                <p>${translate('Name')}: ${safeName}</p>
-                ${safeAbout ? `<p>${translate('About this merchant')}: ${safeAbout}</p>` : ''}
-                ${websiteLink ? `<p>${translate('Website')}: ${websiteLink}</p>` : ''}
-            </div>
-        `;
     },
 };
 

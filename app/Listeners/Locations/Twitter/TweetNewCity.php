@@ -10,8 +10,6 @@ class TweetNewCity
     /**
      * Handle the event.
      *
-     * Note: Photo is not created yet
-     *
      * @param  NewCityAdded  $event
      * @return void
      */
@@ -19,11 +17,11 @@ class TweetNewCity
     {
         $link = $this->link($event);
 
-        if (app()->environment() === 'production')
+        if ($link !== null && app()->environment() === 'production')
         {
             Social::text(
                 "A new city has been added. Say hello to $event->city, $event->state, $event->country! "
-                . $link ?: ''
+                . $link
             );
         }
     }

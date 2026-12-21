@@ -35,6 +35,7 @@
 
 <script>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useTeamPhotosStore } from '@/stores/teamPhotos';
 import { popupHelper } from '@/views/Maps/helpers/popup.js';
 import { resolvePhotoUrl } from '@/composables/usePhotoUrl';
@@ -45,6 +46,7 @@ export default {
         teamId: { type: Number, required: true },
     },
     setup(props) {
+        const { t } = useI18n();
         const store = useTeamPhotosStore();
         const mapContainer = ref(null);
         const showPrivate = ref(true);
@@ -118,7 +120,7 @@ export default {
                 });
 
                 marker.on('click', () => {
-                    const content = popupHelper.getContent(point);
+                    const content = popupHelper.getContent(point, null, t, { teamReview: true });
 
                     const popup = window.L.popup(popupHelper.popupOptions)
                         .setLatLng([point.lat, point.lng])

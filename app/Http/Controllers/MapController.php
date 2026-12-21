@@ -20,7 +20,7 @@ class MapController extends Controller
             ->where('city_id', $cityModel->id)
             ->public()
             ->publicReady()
-            ->with(['user:id,name,username,show_name_maps,show_username_maps,settings'])
+            ->with(['team:id,safeguarding', 'user:id,name,username,show_name_maps,show_username_maps,settings'])
             ->orderBy('datetime', 'asc');
 
         // Optional date range filter
@@ -63,11 +63,11 @@ class MapController extends Controller
                 'lon' => $photo->lon,
                 'verified' => $photo->verified,
                 'picked_up' => $photo->picked_up,
-                'display_name' => $photo->display_name,
+                'display_name' => $photo->hidesMapIdentity() ? null : $photo->display_name,
                 'summary' => $photo->summary,
             ];
 
-            if ($photo->user) {
+            if ($photo->user && ! $photo->hidesMapIdentity()) {
                 if ($photo->user->show_name_maps) {
                     $properties['name'] = $photo->user->name;
                 }

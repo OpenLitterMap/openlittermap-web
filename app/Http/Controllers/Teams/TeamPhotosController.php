@@ -517,11 +517,15 @@ class TeamPhotosController extends Controller
             // Bulk updates bypass PhotoObserver.
             $clustering->markTilesDirty($photos->pluck('tile_key')->whereNotNull()->all());
 
+            if ($count) {
+                $clustering->refreshWithdrawnLocations($photos);
+                DB::afterCommit(fn () => PublicMapCache::invalidate());
+            }
+
             return $count;
-        });
+        }, 3);
 
         if ($revokedCount) {
-            PublicMapCache::invalidate();
             Cache::forget("team:{$team->id}:photo_stats");
         }
 

@@ -186,34 +186,34 @@ class UploadPhotoController extends Controller
             }
 
             // 8. Notify on new locations
-            if ($location->country->wasRecentlyCreated) {
+            if ($photo->is_public && $location->country->wasRecentlyCreated) {
                 event(new NewCountryAdded(
                     $location->country->country,
                     $location->country->shortcode,
                     now(),
-                    $user->id
+                    $photo->hidesMapIdentity() ? null : $user->id
                 ));
             }
 
-            if ($location->state?->wasRecentlyCreated) {
+            if ($photo->is_public && $location->state?->wasRecentlyCreated) {
                 event(new NewStateAdded(
                     $location->state->state,
                     $location->country->country,
                     now(),
-                    $user->id
+                    $photo->hidesMapIdentity() ? null : $user->id
                 ));
             }
 
-            if ($location->city?->wasRecentlyCreated) {
+            if ($photo->is_public && $location->city?->wasRecentlyCreated) {
                 event(new NewCityAdded(
                     $location->city->city,
                     $location->state->state,
                     $location->country->country,
                     now(),
                     $location->city->id,
-                    $photo->is_public ? $lat : null,
-                    $photo->is_public ? $lon : null,
-                    $photo->is_public ? $photo->id : null
+                    $lat,
+                    $lon,
+                    $photo->id
                 ));
             }
 

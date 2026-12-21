@@ -80,6 +80,11 @@ jobs:
           npm ci
           npm test
 
+      - name: Global map browser regressions
+        run: |
+          npm run build
+          PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:map-browser
+
       - name: Copy test fixture image
         run: |
           mkdir -p storage/framework/testing

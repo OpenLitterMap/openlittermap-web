@@ -52,9 +52,9 @@ const canLoadNext = computed(() => props.currentPage < props.totalPages);
 
 <style scoped>
 .pagination-controls {
-    position: absolute;
-    bottom: 20px;
-    right: 20px;
+    pointer-events: auto;
+    margin-left: auto;
+    max-width: 100%;
     display: flex;
     align-items: center;
     gap: 15px;
@@ -101,10 +101,10 @@ const canLoadNext = computed(() => props.currentPage < props.totalPages);
 }
 
 /* Mobile responsiveness */
-@media (max-width: 640px) {
+@media (max-width: 768px) {
     .pagination-controls {
-        bottom: 10px;
-        right: 10px;
+        margin: 0;
+
         padding: 8px 12px;
         gap: 10px;
     }

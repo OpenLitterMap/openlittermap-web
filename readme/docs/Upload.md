@@ -25,7 +25,7 @@ UploadPhotoController::__invoke()
 │   ├── user.increment('xp', 5)             → MySQL users.xp += 5
 │   └── recordUploadMetrics($photo, 5)      → metrics table, Redis, processed_at
 ├── IF is_public: event(ImageUploaded)       → broadcast to real-time map
-└── event(NewCountry/State/CityAdded)        → Slack + Twitter notifications (city link and coordinates only for public photos)
+└── IF is_public: event(NewCountry/State/CityAdded) → announce newly created locations
 ```
 
 **Upload creates an observation.** For non-school photos, 5 XP is awarded immediately — the user appears on leaderboards after upload. `recordUploadMetrics()` writes metrics rows at all scopes (xp=5, litter=0, uploads=1), updates Redis stats/leaderboards, and sets `processed_at` + `processed_xp=5` on the photo. When tags are added later, MetricsService routes to `doUpdate()` (delta from upload baseline).
@@ -37,6 +37,8 @@ UploadPhotoController::__invoke()
 **School photos** (school team → `is_public=false` enforced by PhotoObserver) skip XP and metrics entirely at upload time. Both are deferred until teacher approval, when `processLockedPhoto()` → `doCreate()` handles the full XP (upload + tag) in one pass.
 
 ### `ImageUploaded` listeners (v5)
+
+For a safeguarded upload the public event omits contributor and team identifiers. Country and state announcements also omit the uploader ID.
 
 All location listeners removed (wrote to dead Redis keys). `ImageUploaded` now has **zero listeners** — broadcast is handled by the event itself via `ShouldBroadcast`.
 
@@ -204,6 +206,8 @@ TagsVerifiedByAdmin
 - `user:{id}:bitmap` → streak tracking
 
 ### `TagsVerifiedByAdmin` listeners (v5 — current state)
+
+Internal metrics and reward listeners receive the event independently of broadcasting. `broadcastWhen()` limits public broadcasts to verified public community photos whose contributor identity is not safeguarded. Teacher approval continues to notify members through the private team channel.
 
 | Listener | Status |
 |---|---|

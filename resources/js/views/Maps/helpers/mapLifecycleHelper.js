@@ -78,7 +78,7 @@ export const mapLifecycleHelper = {
     /**
      * Initialize the map and all its components
      */
-    async initializeMap({ clustersStore, $loading, t }) {
+    async initializeMap({ clustersStore }) {
         // Normalize any legacy photo parameters first
         urlHelper.normalizePhotoParam();
 
@@ -159,7 +159,7 @@ export const mapLifecycleHelper = {
      */
     cleanup({ mapInstance, clusters, points, router, route, preserveUrlParams = false }) {
         // Cancel all pending operations first
-        mapEventHelper.forceCancel();
+        mapEventHelper.resetRequestState();
         pointsHelper.cleanup();
 
         // Clean up WebGL contexts
@@ -169,6 +169,7 @@ export const mapLifecycleHelper = {
             // Remove all event listeners
             mapInstance.off('moveend');
             mapInstance.off('popupclose');
+            mapInstance.off('popupopen');
             mapInstance.off('zoom');
             mapInstance.off('error');
             mapInstance.off('layeradd');
@@ -224,158 +225,6 @@ export const mapLifecycleHelper = {
                 router.replace({ path: route.path });
             }
         }
-    },
-
-    /**
-     * Save map state for potential restoration
-     */
-    saveMapState(mapInstance) {
-        if (!mapInstance) return null;
-
-        const center = mapInstance.getCenter();
-        const zoom = mapInstance.getZoom();
-        const bounds = mapInstance.getBounds();
-
-        return {
-            center: { lat: center.lat, lng: center.lng },
-            zoom: zoom,
-            bounds: {
-                north: bounds.getNorth(),
-                south: bounds.getSouth(),
-                east: bounds.getEast(),
-                west: bounds.getWest(),
-            },
-            filters: urlHelper.stateManager.getFiltersFromURL(),
-            timestamp: Date.now(),
-        };
-    },
-
-    /**
-     * Restore map state from saved data
-     */
-    restoreMapState(mapInstance, savedState) {
-        if (!mapInstance || !savedState) return;
-
-        // Check if saved state is recent (within 5 minutes)
-        const isRecent = Date.now() - savedState.timestamp < 5 * 60 * 1000;
-
-        if (isRecent) {
-            mapInstance.setView([savedState.center.lat, savedState.center.lng], savedState.zoom, { animate: false });
-        }
-    },
-
-    /**
-     * Check map health and attempt recovery if needed
-     */
-    async checkMapHealth(mapInstance) {
-        if (!mapInstance) return false;
-
-        try {
-            // Check if map is still valid
-            const center = mapInstance.getCenter();
-            const zoom = mapInstance.getZoom();
-
-            if (isNaN(center.lat) || isNaN(center.lng) || isNaN(zoom)) {
-                console.error('Map state corrupted, attempting recovery');
-
-                // Reset to default view
-                mapInstance.setView([0, 0], MIN_ZOOM, { animate: false });
-                return false;
-            }
-
-            // Check for WebGL context loss
-            const glifyLayers = [];
-            mapInstance.eachLayer((layer) => {
-                if (layer.canvas) {
-                    const gl = layer.canvas.getContext('webgl') || layer.canvas.getContext('webgl2');
-                    if (gl && gl.isContextLost()) {
-                        glifyLayers.push(layer);
-                    }
-                }
-            });
-
-            if (glifyLayers.length > 0) {
-                console.warn(`Found ${glifyLayers.length} layers with lost WebGL context`);
-
-                // Remove and re-add affected layers
-                glifyLayers.forEach((layer) => {
-                    mapInstance.removeLayer(layer);
-                });
-
-                // Trigger reload
-                mapInstance.fire('moveend');
-                return false;
-            }
-
-            return true;
-        } catch (error) {
-            console.error('Map health check failed:', error);
-            return false;
-        }
-    },
-
-    /**
-     * Get performance metrics for monitoring
-     */
-    getPerformanceMetrics(mapInstance) {
-        if (!mapInstance) return null;
-
-        const metrics = {
-            layerCount: 0,
-            visibleFeatures: 0,
-            memoryUsage: null,
-            webglContexts: 0,
-        };
-
-        // Count layers and features
-        mapInstance.eachLayer((layer) => {
-            metrics.layerCount++;
-
-            if (layer.getLayers) {
-                try {
-                    metrics.visibleFeatures += layer.getLayers().length;
-                } catch (e) {
-                    // Some layers don't support getLayers
-                }
-            }
-
-            if (layer.canvas) {
-                metrics.webglContexts++;
-            }
-        });
-
-        // Get memory usage if available
-        if (performance.memory) {
-            metrics.memoryUsage = {
-                used: Math.round(performance.memory.usedJSHeapSize / 1048576), // MB
-                total: Math.round(performance.memory.totalJSHeapSize / 1048576), // MB
-            };
-        }
-
-        return metrics;
-    },
-
-    /**
-     * Optimize map for mobile devices
-     */
-    optimizeForMobile(mapInstance) {
-        if (!mapInstance || !window.matchMedia('(max-width: 768px)').matches) {
-            return;
-        }
-
-        // Reduce tile buffer for mobile
-        mapInstance.eachLayer((layer) => {
-            if (layer.options && layer.options.keepBuffer !== undefined) {
-                layer.options.keepBuffer = 1;
-            }
-        });
-
-        // Disable animations on mobile for better performance
-        mapInstance.options.zoomAnimation = false;
-        mapInstance.options.fadeAnimation = false;
-        mapInstance.options.markerZoomAnimation = false;
-
-        console.log('Map optimized for mobile device');
     },
 };
 

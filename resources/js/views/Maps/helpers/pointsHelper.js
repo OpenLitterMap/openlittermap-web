@@ -10,7 +10,6 @@ import { urlHelper } from './urlHelper.js';
 class RequestManager {
     constructor() {
         this.activeRequests = new Map();
-        this.requestHashes = new Map();
     }
 
     /**
@@ -39,7 +38,7 @@ class RequestManager {
      * Check if we should skip this request (duplicate in flight)
      */
     shouldSkipRequest(hash) {
-        return this.activeRequests.has(hash);
+        return this.activeRequests.has(hash) && !this.activeRequests.get(hash).signal.aborted;
     }
 
     /**
@@ -52,7 +51,8 @@ class RequestManager {
     /**
      * Clear a completed request
      */
-    clearRequest(hash) {
+    clearRequest(hash, controller) {
+        if (this.activeRequests.get(hash) !== controller) return;
         this.activeRequests.delete(hash);
     }
 
@@ -75,88 +75,37 @@ export const pointsHelper = {
     /**
      * Handle points view with proper abort signal support
      */
-    async handlePointsView({
-        mapInstance,
-        pointsStore,
-        clusters,
-        prevZoom,
-        zoom,
-        bbox,
-        year,
-        fromDate,
-        toDate,
-        username,
-        tagFilter = null,
-        t,
-        page = 1,
-        abortSignal = null,
-    }) {
-        // Clear cluster layer if transitioning from cluster mode
+    async handlePointsView({ clusters, prevZoom, mapInstance, pointsStore, t, abortSignal, ...params }) {
         if (prevZoom < CLUSTER_ZOOM_THRESHOLD) {
             clusters.clearLayers();
         }
 
-        // Generate request hash for deduplication
-        const requestHash = requestManager.generateRequestHash({
-            zoom,
-            bbox,
-            year,
-            fromDate,
-            toDate,
-            username,
-            tagFilter,
-            page,
-        });
-
-        // Check if this exact request is already in flight
-        if (requestManager.shouldSkipRequest(requestHash)) {
-            console.log('Skipping duplicate request');
-            return null;
-        }
-
-        // Create abort controller if not provided
-        const controller = abortSignal ? { signal: abortSignal } : new AbortController();
-        const signal = controller.signal || controller;
-
-        // Register this request
-        requestManager.registerRequest(requestHash, controller);
+        const signal = abortSignal ?? new AbortController().signal;
+        const photoId = urlHelper.getPhotoIdFromURL();
 
         try {
-            const layers = [];
+            const request = { ...params, revalidate: Boolean(photoId), signal };
+            await pointsStore.GET_POINTS(request);
+            if (signal.aborted) return null;
 
-            // Add abort signal support to store request
-            const response = await pointsStore.GET_POINTS({
-                zoom,
-                bbox,
-                layers,
-                year,
-                fromDate,
-                toDate,
-                username,
-                tagFilter,
-                page,
-                signal, // Pass abort signal to store
-            });
-
-            // Check if request was aborted
-            if (signal.aborted) {
-                return null;
+            // A small pan can keep the requested page but lose enough points to remove it.
+            // Retry once before rendering markers or opening a linked photo.
+            if (params.page > 1 && params.page > pointsHelper.getPaginationData(pointsStore)?.last_page) {
+                await pointsStore.GET_POINTS({ ...request, page: 1 });
+                if (signal.aborted) return null;
             }
 
             // Add the new points
             const points = addGlifyPoints(pointsStore.pointsGeojson, mapInstance, t);
 
-            // Check for photo in URL using centralized helper
-            const photoId = urlHelper.getPhotoIdFromURL();
-
-            if (photoId && !signal.aborted) {
+            if (photoId && urlHelper.getPhotoIdFromURL() === photoId) {
                 const feature = pointsStore.pointsGeojson?.features?.find(
                     (f) => f.properties?.id === photoId
                 );
 
                 if (feature) {
                     requestAnimationFrame(() => {
-                        if (!signal.aborted) {
+                        if (!signal.aborted && urlHelper.getPhotoIdFromURL() === photoId) {
                             popupHelper.renderLeafletPopup(
                                 feature,
                                 [feature.geometry.coordinates[1], feature.geometry.coordinates[0]],
@@ -174,110 +123,10 @@ export const pointsHelper = {
             return points;
         } catch (error) {
             if (error.name === 'AbortError') {
-                console.log('Points request aborted');
                 return null;
             }
             console.error('Error loading points:', error);
             throw error;
-        } finally {
-            // Clear request from tracking
-            requestManager.clearRequest(requestHash);
-        }
-    },
-
-    /**
-     * Load points data for pagination with abort support
-     */
-    async loadPointsData({
-        mapInstance,
-        pointsStore,
-        zoom,
-        bbox,
-        year = null,
-        fromDate = null,
-        toDate = null,
-        username = null,
-        tagFilter = null,
-        page = 1,
-        abortSignal = null,
-    }) {
-        const requestHash = requestManager.generateRequestHash({
-            zoom,
-            bbox,
-            year,
-            fromDate,
-            toDate,
-            username,
-            tagFilter,
-            page,
-        });
-
-        if (requestManager.shouldSkipRequest(requestHash)) {
-            console.log('Skipping duplicate pagination request');
-            return null;
-        }
-
-        const controller = abortSignal ? { signal: abortSignal } : new AbortController();
-        const signal = controller.signal || controller;
-
-        requestManager.registerRequest(requestHash, controller);
-
-        try {
-            const layers = [];
-
-            await pointsStore.GET_POINTS({
-                zoom,
-                bbox,
-                layers,
-                year,
-                fromDate,
-                toDate,
-                username,
-                tagFilter,
-                page,
-                signal,
-            });
-
-            if (signal.aborted) {
-                return null;
-            }
-
-            // Add the new points with translation fallback
-            const points = addGlifyPoints(pointsStore.pointsGeojson, mapInstance, null);
-
-            // Check if we should open a popup after loading points
-            const photoId = urlHelper.getPhotoIdFromURL();
-
-            if (photoId && !signal.aborted) {
-                const feature = pointsStore.pointsGeojson?.features?.find(
-                    (f) => f.properties?.id === photoId
-                );
-
-                if (feature) {
-                    requestAnimationFrame(() => {
-                        if (!signal.aborted) {
-                            popupHelper.renderLeafletPopup(
-                                feature,
-                                [feature.geometry.coordinates[1], feature.geometry.coordinates[0]],
-                                null,
-                                mapInstance
-                            );
-                        }
-                    });
-                } else {
-                    pointsHelper.fetchAndShowPhoto(photoId, null, mapInstance, signal);
-                }
-            }
-
-            return points;
-        } catch (error) {
-            if (error.name === 'AbortError') {
-                return null;
-            }
-            console.error('Load points data error:', error);
-            throw error;
-        } finally {
-            requestManager.clearRequest(requestHash);
         }
     },
 
@@ -327,7 +176,6 @@ export const pointsHelper = {
         });
 
         if (requestManager.shouldSkipRequest(requestHash)) {
-            console.log('Skipping duplicate stats request');
             return null;
         }
 
@@ -372,6 +220,7 @@ export const pointsHelper = {
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
+                    ...(urlHelper.getPhotoIdFromURL() ? { 'Cache-Control': 'no-cache' } : {}),
                 },
                 signal,
             });
@@ -394,7 +243,7 @@ export const pointsHelper = {
             console.error('Error loading points stats:', error);
             return null;
         } finally {
-            requestManager.clearRequest(requestHash);
+            requestManager.clearRequest(requestHash, controller);
         }
     },
 
@@ -423,7 +272,7 @@ export const pointsHelper = {
             };
 
             requestAnimationFrame(() => {
-                if (!signal?.aborted) {
+                if (!signal?.aborted && urlHelper.getPhotoIdFromURL() === photoId) {
                     popupHelper.renderLeafletPopup(
                         feature,
                         [lat, lon],
@@ -444,13 +293,6 @@ export const pointsHelper = {
      */
     shouldShowPoints(zoom) {
         return zoom >= CLUSTER_ZOOM_THRESHOLD;
-    },
-
-    /**
-     * Get points data from store
-     */
-    getPointsData(pointsStore) {
-        return pointsStore.pointsGeojson;
     },
 
     /**
@@ -475,8 +317,8 @@ export const pointsHelper = {
                 per_page: pointsStore.pointsGeojson.meta.per_page || 300,
                 total: pointsStore.pointsGeojson.meta.total || 0,
                 total_matching: pointsStore.pointsGeojson.meta.total_matching ?? null,
-                from: pointsStore.pointsGeojson.meta.from ?? null,
-                to: pointsStore.pointsGeojson.meta.to ?? null,
+                from: pointsStore.pointsGeojson.meta.from_item ?? pointsStore.pointsGeojson.from ?? null,
+                to: pointsStore.pointsGeojson.meta.to_item ?? pointsStore.pointsGeojson.to ?? null,
             };
         }
 
@@ -494,13 +336,6 @@ export const pointsHelper = {
         }
 
         return null;
-    },
-
-    /**
-     * Get filters from URL using centralized helper
-     */
-    getFiltersFromURL() {
-        return urlHelper.stateManager.getFiltersFromURL();
     },
 
     /**
@@ -533,20 +368,6 @@ export const pointsHelper = {
         }
 
         return false;
-    },
-
-    /**
-     * Get popup options for points
-     */
-    getPopupOptions() {
-        return popupHelper.popupOptions;
-    },
-
-    /**
-     * Get popup content for a point feature
-     */
-    getPopupContent(properties, url, t) {
-        return popupHelper.getContent(properties, url, t);
     },
 
     /**

@@ -36,25 +36,26 @@ class ImageUploaded implements ShouldBroadcast
         ?City $city
     )
     {
+        $masked = $photo->hidesMapIdentity();
         $this->user = [
-            'name' => $user->show_name_maps ? $user->name : '',
-            'username' => $user->show_username_maps ? $user->username : '',
+            'name' => ! $masked && $user->show_name_maps ? $user->name : '',
+            'username' => ! $masked && $user->show_username_maps ? $user->username : '',
         ];
         $this->city = $city?->city;
         $this->state = $state?->state;
         $this->country = $country->country;
         $this->countryCode = $country->shortcode;
-        $this->teamName = $user->team->name ?? null;
-        $this->userId = $user->id;
+        $this->teamName = $masked ? null : $photo->team?->name;
+        $this->userId = $masked ? null : $user->id;
         $this->photoId = $photo->id;
         $this->countryId = $country->id;
         $this->stateId = $state?->id;
         $this->cityId = $city?->id;
         $this->latitude = $photo->lat;
         $this->longitude = $photo->lon;
-        $this->isUserVerified = $user->is_trusted;
-        $this->teamId = $user->active_team;
-        $this->isPickedUp = $photo->picked_up;
+        $this->isUserVerified = $masked ? null : $user->is_trusted;
+        $this->teamId = $masked ? null : $photo->team_id;
+        $this->isPickedUp = $photo->verified?->isPublicReady() ? $photo->picked_up : null;
         $this->photoSource = $photo->platform;
     }
 

@@ -5,10 +5,12 @@ namespace App\Models\Teams;
 use App\Models\Photo;
 use App\Models\Teams\TeamType;
 use App\Models\Users\User;
+use App\Services\Points\PublicMapCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Team extends Model
 {
@@ -85,6 +87,15 @@ class Team extends Model
                 ->whereColumn('photos.team_id', 'teams.id')
                 ->where('photos.is_public', true),
         ]);
+    }
+
+    protected static function booted(): void
+    {
+        static::updated(function (Team $team) {
+            if ($team->wasChanged('safeguarding')) {
+                DB::afterCommit(fn () => PublicMapCache::invalidate());
+            }
+        });
     }
 
     public function isSchool(): bool

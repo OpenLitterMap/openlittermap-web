@@ -110,7 +110,7 @@ tests/
 ## CI (GitHub Actions)
 
 Runs on pushes and PRs targeting `master` or another branch.
-Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. Node 24.22.1 runs `npm ci` and `npm test`. Run the Vite build and browser check separately.
+Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. Node 24.22.1 runs `npm ci` and `npm test`. CI builds the app and runs `npm run test:map-browser`. Run `npm run test:queue-browser` separately.
 
 ## Current State (v5 — shipped to `master`)
 
@@ -133,8 +133,8 @@ Built by a single developer over 17 years.
 - `UsersUploadsController::index()` returns `is_public` and `school_team` fields per photo
 - `TagsVerifiedByAdmin` fires for ALL non-school users at tag time (leaderboard credit is immediate). Only school students wait for teacher approval
 - All public/global queries MUST use `Photo::public()` scope or `where('is_public', true)`
-- On the global map = `is_public = 1` and not soft-deleted, at any verification level. Verified (`isPublicReady()`, level 2+) unlocks image, tags, summary, `picked_up` and social links; unverified points are amber, show date and contributor only, and every API leaves their image address, summary and tag data out. Tag filters match verified photos only. Never compare verification to a literal in new code
-- `PublicMapCache::version()` is the cache generation in `pts:v2:g{v}:`, `pts:stats:v1:g{v}:` and `clusters:v5:g{v}:` keys. `PublicMapCache::invalidate()` runs after commit when a photo is made private, deleted or loses verification, and on teacher revoke; uploads and approvals rely on normal cache expiry
+- On the global map = `is_public = 1` and not soft-deleted, at any verification level. Verified (`isPublicReady()`, level 2+) unlocks image, tags, summary, `picked_up` and social links; unverified points are amber, show date and contributor only, and public map endpoints omit their image address, summary and tag data. The member-only team map retains review access. Tag filters match verified photos only. Never compare verification to a literal in new code
+- `PublicMapCache::version()` is the cache generation in `pts:v2:g{v}:`, `pts:stats:v1:g{v}:` and `clusters:v5:g{v}:` keys. `PublicMapCache::invalidate()` runs after commit when a photo is made private, deleted or loses verification, and on teacher revoke. Rebuild affected public cells on withdrawal. Direct photo links refresh the cached box and stats. Apply the public coordinate index and `photos.map_identity_hidden` migrations before switching releases. Use `Photo::hidesMapIdentity()` on map responses
 - School teams must NOT be `is_trusted` (aggregate data would leak before teacher review)
 - `AddTagsToPhotoAction` generates summary + XP regardless of trust level (null summary = zero metrics)
 - `VerificationStatus` enum cast is on Photo model — use `->value` for `>=`/`<` comparisons, direct enum for `===`

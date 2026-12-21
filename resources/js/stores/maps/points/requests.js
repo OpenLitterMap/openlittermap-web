@@ -13,7 +13,9 @@ export const requests = {
         tagFilter = null,
         page = 1,
         signal = null,
+        revalidate = false,
     }) {
+        const requestId = ++this.requestId;
         try {
             this.setLoading(true);
             this.setError(null);
@@ -49,57 +51,23 @@ export const requests = {
 
             const config = { params };
             if (signal) config.signal = signal;
+            if (revalidate) config.headers = { 'Cache-Control': 'no-cache' };
 
             const response = await axios.get('/api/points', config);
 
-            this.setPointsGeojson(response.data);
-            this.setLoading(false);
-
+            if (signal?.aborted) return null;
+            if (requestId === this.requestId) this.setPointsGeojson(response.data);
             return response.data;
         } catch (error) {
-            if (error.name === 'AbortError' || axios.isCancel(error)) {
-                this.setLoading(false);
-                return null;
+            if (signal?.aborted || error.name === 'AbortError' || axios.isCancel(error)) return null;
+
+            if (requestId === this.requestId) {
+                this.setError(error.response?.data?.message || error.message);
+                this.setPointsGeojson(null);
             }
-
-            console.error('Failed to load points:', error);
-            this.setError(error.response?.data?.message || error.message);
-            this.setLoading(false);
-            this.setPointsGeojson(null);
             throw error;
-        }
-    },
-
-    // Get points with category filtering (for smoking data, etc.)
-    async GET_POINTS_BY_CATEGORY({ zoom, bbox, category = null, placeId = null }) {
-        try {
-            this.setLoading(true);
-            this.setError(null);
-
-            const params = {
-                zoom: Math.round(zoom),
-                'bbox[left]': bbox.left,
-                'bbox[bottom]': bbox.bottom,
-                'bbox[right]': bbox.right,
-                'bbox[top]': bbox.top,
-            };
-
-            if (category) {
-                params['categories[0]'] = category;
-            }
-
-            const response = await axios.get('/api/points', { params });
-
-            const storageKey = placeId ? `${category || 'all'}:${placeId}` : category || 'all';
-            this.categoryData[storageKey] = response.data;
-            this.setLoading(false);
-
-            return response.data;
-        } catch (error) {
-            console.error(`Failed to load ${category} points:`, error);
-            this.setError(error.response?.data?.message || error.message);
-            this.setLoading(false);
-            throw error;
+        } finally {
+            if (requestId === this.requestId) this.setLoading(false);
         }
     },
 
@@ -115,6 +83,7 @@ export const requests = {
 
     // Clear all points data
     CLEAR_POINTS() {
+        this.requestId++;
         this.setPointsGeojson(null);
         this.categoryData = {};
         this.setError(null);

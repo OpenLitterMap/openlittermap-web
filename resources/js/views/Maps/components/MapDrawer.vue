@@ -226,6 +226,16 @@ const snapToState = (state) => {
     }
 };
 
+// A point popup needs the space occupied by the mobile bottom sheet.
+defineExpose({
+    collapseForPopup() {
+        if (isMobile.value) {
+            drawerState.value = 'collapsed';
+            drawerHeight.value = SNAP_COLLAPSED;
+        }
+    },
+});
+
 const onTouchStart = (e) => {
     const touch = e.touches[0];
     touchStartY = touch.clientY;

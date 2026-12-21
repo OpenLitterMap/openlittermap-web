@@ -126,6 +126,8 @@
     "contributor has": "contributor has",
     "Contributors": "Contributors",
     "contributors have": "contributors have",
+    "Copied!": "Copied!",
+    "Copy link": "Copy link",
     "Copy location link": "Copy location link",
     "Confirm Delete": "Confirm Delete",
     "Confirm password": "Confirm password",
@@ -802,6 +804,7 @@
         "pending-note": "The photo and litter details will be available once verified."
     },
     "readout": {
+        "points-label": "Data points",
         "clusters": "{n} cluster | {n} clusters",
         "data-points": "{n} data point | {n} data points",
         "verified-data-points": "{n} verified data point | {n} verified data points",

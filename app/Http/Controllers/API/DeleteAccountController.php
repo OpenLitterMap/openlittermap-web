@@ -12,6 +12,7 @@ use App\Models\AdminVerificationLog;
 use App\Http\Controllers\Controller;
 use App\Payment;
 use App\Services\Auth\AdminTwoFactor;
+use App\Services\Points\PublicMapCache;
 use App\Services\Redis\RedisKeys;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -80,8 +81,15 @@ class DeleteAccountController extends Controller
                 ->pluck('id');
 
             if ($teamIds->isNotEmpty()) {
-                Photo::whereIn('team_id', $teamIds)->update(['team_id' => null]);
-                Team::whereIn('id', $teamIds)->delete();
+                DB::transaction(function () use ($teamIds) {
+                    $teams = Team::whereKey($teamIds)->lockForUpdate()->get(['id', 'safeguarding']);
+                    $protected = $teams->where('safeguarding', true)->modelKeys();
+                    Photo::withTrashed()->whereIn('team_id', $protected)
+                        ->update(['map_identity_hidden' => true]);
+                    Photo::withTrashed()->whereIn('team_id', $teamIds)->update(['team_id' => null]);
+                    Team::whereKey($teamIds)->delete();
+                    DB::afterCommit(fn () => PublicMapCache::invalidate());
+                }, 3);
             }
 
             // Nullify merchant photo ownership
@@ -109,6 +117,7 @@ class DeleteAccountController extends Controller
             // photos.user_id and photos.verified_by are SET NULL on delete
             // so the database automatically anonymizes photos
             $user->delete();
+            DB::afterCommit(fn () => PublicMapCache::invalidate());
         } catch (\Exception $e) {
             Log::info(['DeleteAccountController user delete', $e->getMessage()]);
 

@@ -34,7 +34,7 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 
 - Remove the unsaved photo list and keep the photo, search field, tag list and save controls in place when adding the first tag (v5.18.1)
 
-## Map counts
+## Map counts (unreleased)
 
 - Broadcast uploads and tweet new-city links only for public photos, so private and school photos send no event or location (v5.19.0)
 - Count every public, non-deleted photo in global clusters at any verification level, with one shared public-map rule for the cluster queries, stats and `--stats` check (v5.19.0)
@@ -48,3 +48,21 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 - Show a clusters and data points readout above the map, with a verification note, capped-page line and filter note, and use the data point total in the drawer (v5.19.0)
 - Draw unverified points amber and show them with date, contributor and an awaiting-verification note, without image or tags (v5.19.0)
 - Document the public map rule, cache generation, freshness by view, API fields and cluster commands (v5.19.0)
+
+## Global map review (unreleased)
+
+- Apply contributor preferences across map views and preserve member access to team review popups (v5.19.0)
+- Refresh affected clusters on withdrawal, index public coordinates, revalidate cluster responses and refresh the current box for direct photo links (v5.19.0)
+- Keep the exact data point count in the drawer and readout, fix page ranges and translations, and separate controls on narrow screens (v5.19.0)
+- Share cancellation across pages, filters and movement, reset requests on remount and cover these interactions in browser tests (v5.19.0)
+- Report missing public tile keys and make the cluster query plan command read-only (v5.19.0)
+
+## Map reliability and team privacy (unreleased)
+
+- Commit visibility changes and cluster replacements together and test rollback, moves and admin deletion (v5.19.0)
+- Apply team privacy settings to live activity, member maps and contributor filters, including after a team is removed (v5.19.0)
+- Count verified public contributions in tag suggestions and keep contribution credit independent of public announcements (v5.19.0)
+- Exercise pending markers in the team map component and run global map browser regressions in CI (v5.19.0)
+- Document the migration order and consolidate page loading in the global map update flow (v5.19.0)
+- Keep photo links in sync when switching markers and offer manual copying when clipboard access is unavailable (v5.19.0)
+- Recover page one when the visible area loses a page, clear markers in empty views and release loading indicators after cancellation (v5.19.0)

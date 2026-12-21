@@ -42,6 +42,7 @@ class QueryBuilder
     private function applyUserFilter($query, array $params): void
     {
         if (!empty($params['username'])) {
+            $query->where('photos.map_identity_hidden', false);
             $query->whereExists(function($q) use ($params) {
                 $q->select(DB::raw(1))
                     ->from('users')

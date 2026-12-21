@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Models\Photo;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -44,6 +45,15 @@ class TagsVerifiedByAdmin implements ShouldBroadcast
         $this->state_id = $state_id;
         $this->city_id = $city_id;
         $this->team_id = $team_id;
+    }
+
+    /** Internal listeners still process all eligible contributions. */
+    public function broadcastWhen(): bool
+    {
+        $photo = Photo::query()->public()->publicReady()->with('team')
+            ->find($this->photo_id, ['id', 'team_id', 'map_identity_hidden']);
+
+        return $photo && ! $photo->hidesMapIdentity() && ! $photo->team?->isSchool();
     }
 
     public function broadcastOn(): Channel

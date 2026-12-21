@@ -9,14 +9,12 @@ use App\Http\Requests\Points\PointsRequest;
 use App\Models\Photo;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class PointsController extends Controller
 {
     // Constants for configuration
-    private const CACHE_TTL = 120; // 2 minutes - shorter for fresher data
     private const MAX_PER_PAGE = 500; // Maximum allowed per page
     private const DEFAULT_PER_PAGE = 1000; // Default page size for gentler payloads
     private const HIGH_ZOOM_LIMIT = 2500; // Safety cap for high zoom
@@ -34,7 +32,7 @@ class PointsController extends Controller
                 'team:id,name,safeguarding',
             ])->findOrFail($id);
 
-        $isSafeguarded = $photo->team && $photo->team->hasSafeguarding();
+        $isSafeguarded = $photo->hidesMapIdentity();
         $isVerified = $photo->verified->isPublicReady();
 
         return [
@@ -68,7 +66,7 @@ class PointsController extends Controller
         // Check cache for public requests (no username filter)
         if (empty($params['username'])) {
             $cacheKey = $this->buildCacheKey($params);
-            return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($params) {
+            return PublicMapCache::remember($request, $cacheKey, function () use ($params) {
                 return $this->getPhotos($params);
             });
         }
@@ -153,6 +151,7 @@ class PointsController extends Controller
                 'photos.verified',
                 'photos.user_id',
                 'photos.team_id',
+                'photos.map_identity_hidden',
                 'photos.lat',
                 'photos.lon',
                 'photos.datetime',
@@ -189,6 +188,7 @@ class PointsController extends Controller
 
         // Apply username filter
         if (!empty($params['username'])) {
+            $query->where('photos.map_identity_hidden', false);
             $query->whereHas('user', function ($q) use ($params) {
                 $q->where('show_username_maps', true)
                     ->where('username', $params['username']);
@@ -398,7 +398,7 @@ class PointsController extends Controller
             }
 
             // Safeguard school team photos — hide student identity on global map
-            if ($photo->team && $photo->team->hasSafeguarding()) {
+            if ($photo->hidesMapIdentity()) {
                 $properties['name'] = null;
                 $properties['username'] = null;
                 $properties['social'] = null;

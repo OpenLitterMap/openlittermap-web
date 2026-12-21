@@ -448,6 +448,29 @@ class ClusteringTest extends TestCase
         $this->assertEquals(2, DB::table('clusters')->where('zoom', 16)->where('team_id', 0)->sum('point_count'));
     }
 
+    public function test_stats_reports_public_photos_missing_tile_keys(): void
+    {
+        $this->createPhoto(['lat' => 51.5, 'lon' => -0.1, 'tile_key' => null]);
+        DB::table('photos')->update(['tile_key' => null]);
+        $this->artisan('clustering:update --stats')
+            ->expectsOutputToContain('Public photos missing tile keys: 1')
+            ->doesntExpectOutputToContain('All photos on the public map accounted for')
+            ->assertSuccessful();
+    }
+
+    public function test_explain_is_read_only_even_when_combined_with_rebuild_flags(): void
+    {
+        $this->createPhoto(['lat' => 51.5, 'lon' => -0.1]);
+        $this->service->backfillPhotoTileKeys();
+        foreach (['--explain', '--explain --all'] as $flags) {
+            $this->artisan('clustering:update ' . $flags)
+                ->expectsOutputToContain('Query execution plan for all tiles')
+                ->expectsOutputToContain('Query execution plan for tile ')
+                ->assertSuccessful();
+            $this->assertDatabaseCount('clusters', 0);
+        }
+    }
+
     public function test_clusters_leave_out_private_and_soft_deleted_photos(): void
     {
         $this->createPhoto(['lat' => 51.5, 'lon' => -0.1]);

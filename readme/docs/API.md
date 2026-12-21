@@ -1347,7 +1347,12 @@ Hierarchical: overview > categories > objects. Sorted by progress (highest first
   "has_more_pages": true,
   "meta": {
     "bbox": [-74.006, 40.713, -74.005, 40.714],
-    "zoom": 12,
+    "zoom": 17,
+    "page": 1,
+    "from": null,
+    "to": null,
+    "from_item": 1,
+    "to_item": 1000,
     "total_matching": 9500,
     "generated_at": "2025-02-28T16:30:00Z"
   }
@@ -1356,7 +1361,9 @@ Hierarchical: overview > categories > objects. Sorted by progress (highest first
 
 Every `is_public = true`, non-deleted photo is returned, verified or not. Masks identity for safeguarded teams. Caches non-username-filtered requests for 2 minutes; the cache key carries the public map cache generation (see `Clustering.md`).
 
-`total_matching` (root and `meta`) is the number of photos matching the box and filters, uncapped. `total` is the figure the paginator uses and stops at the 2,500-photo page cap.
+`total_matching` (root and `meta`) is the number of photos matching the box and filters, uncapped. `total` is the figure the paginator uses. At zoom 19 and above, pagination stops at 2,500 photos with at most 250 per page. `meta.from_item` and `meta.to_item` are the positions on the page. `meta.from` and `meta.to` are date filters.
+
+A direct photo link sends `Cache-Control: no-cache` to the points and stats endpoints to refresh both cached responses. The drawer uses `total_matching` for the data point count. Its breakdowns cover verified photos only.
 
 **Unverified photos** (`verified < 2`) return `summary: null` and `picked_up: null`, and have no `social` key. Their `verified`, `datetime`, `username`, `name`, `flag` and `team` follow the usual privacy rules. No image address is returned for any photo here; fetch an image through `GET /api/photos/{id}/signed-url`.
 
@@ -1441,7 +1448,7 @@ Same query params as `/api/points`.
 | `bbox` | array/string | `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[top]` — or comma-separated string `-180,-90,180,90` |
 | `lat`, `lon` | numeric | Optional, creates bbox if no bbox provided |
 
-**Response:** GeoJSON FeatureCollection with cluster points containing `properties.count`. Cluster counts include every public, non-deleted photo, verified or not.
+**Response:** GeoJSON FeatureCollection with cluster points containing `properties.point_count`. Cluster counts include every public, non-deleted photo, verified or not.
 
 Supports ETag-based caching (`If-None-Match` header returns 304 if unchanged). Response includes `Cache-Control`, `ETag`, and `X-Cluster-Zoom` headers.
 
@@ -2071,6 +2078,8 @@ Returns max 5000 points with `id`, `lat`, `lng`, `tags`, `verified`, `is_public`
 
 ### GET /api/teams/points/{team} — Team Points (GeoJSON)
 
+For safeguarded teams the response sets `name`, `username` and `social` to null for all members.
+
 **Auth:** Required (team member)
 
 **Query params:** `bbox`, `layers`
@@ -2340,13 +2349,15 @@ Returns GeoJSON of photos with `art_id != null`, `verified >= 2`, `is_public = t
 
 ### GET /api/global/search/custom-tags — Search Custom Tags
 
+Suggestions and counts cover verified, public, non-deleted photos only.
+
 **Auth:** None (public)
 
 **Query params:** `search` (required, string prefix)
 
 **Response (200):**
 ```json
-{ "success": true, "tags": ["plastic wrapper", "plastic bottle"] }
+{ "success": true, "tags": [{ "tag": "plastic wrapper", "total": 42 }] }
 ```
 
 Returns top 20 matching custom tags ordered by frequency.

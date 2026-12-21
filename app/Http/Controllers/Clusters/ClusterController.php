@@ -100,24 +100,7 @@ class ClusterController extends Controller
         $ttl = (int) config('clustering.cache_ttl', 300);
         $limit = (int) config('clustering.max_clusters_per_request', 5000);
 
-        /* ── 6. ETag Computation (Data-based) ───────────────────────── */
         $version = PublicMapCache::version();
-        $etagCacheKey = "clusters:v5:g{$version}:etag:$zoom:$bboxKey";
-        $etag = Cache::remember($etagCacheKey, $ttl, function () use ($zoom) {
-            $stats = DB::table('clusters')
-                ->where('zoom', $zoom)
-                ->where('team_id', 0)
-                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(point_count), 0) as total_points')
-                ->first();
-
-            return '"' . md5(($stats->cnt ?? 0) . '|' . ($stats->total_points ?? 0)) . '"';
-        });
-
-        if ($request->header('If-None-Match') === $etag) {
-            return response('', 304)->header('ETag', $etag);
-        }
-
-        /* ── 7. Fetch Clusters (Cached) ─────────────────────────────── */
         $dataKey = "clusters:v5:g{$version}:$zoom:$bboxKey";
 
         $geojson = Cache::remember($dataKey, $ttl, function () use (
@@ -160,11 +143,14 @@ class ClusterController extends Controller
             return $this->createGeoJsonPoints('clusters', $rows, true);
         });
 
-        return response()
-            ->json($geojson)
-            ->header('Cache-Control', "public, max-age=$ttl")
-            ->header('ETag', $etag)
+        // Counts can be unchanged even when a centroid moves. Revalidate the actual representation.
+        $response = response()->json($geojson)
+            ->header('Cache-Control', 'public, no-cache')
             ->header('X-Cluster-Zoom', $zoom);
+        $response->setEtag(md5($response->getContent()));
+        $response->isNotModified($request);
+
+        return $response;
     }
 
     /**

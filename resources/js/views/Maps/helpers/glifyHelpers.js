@@ -8,7 +8,6 @@ import { popupHelper } from './popup.js';
  */
 const glify = glifyModule.glify ?? glifyModule.default ?? glifyModule;
 import { Category } from './Category.js';
-import { urlHelper } from './urlHelper.js';
 
 const VERIFIED_COLOR = { r: 0.054, g: 0.819, b: 0.27, a: 1 };
 const PENDING_COLOR = { r: 0.96, g: 0.62, b: 0.04, a: 1 };
@@ -30,7 +29,6 @@ class GlifyPointsManager {
         this.currentData = null;
         this.currentMap = null;
         this.translationFn = null;
-        this.featureIndex = new Map();
         this.isInitialized = false;
     }
 
@@ -153,10 +151,6 @@ class GlifyPointsManager {
                 return;
             }
 
-            // Update URL with photo ID
-            urlHelper.stateManager.updatePhotoId(feature.properties.id, false);
-
-            // Render popup
             return popupHelper.renderLeafletPopup(feature, e.latlng, t, map);
         };
     }
@@ -168,13 +162,9 @@ class GlifyPointsManager {
         // Initialize if needed
         this.initialize();
 
-        // Validate input
-        if (!pointsGeojson?.features?.length) {
-            return null;
-        }
-
-        // Clean up existing instance
-        this.removeCurrentInstance();
+        // Empty results must also discard the previous layer and its highlight source.
+        this.clearAll();
+        if (!pointsGeojson?.features?.length) return null;
 
         // Store references
         this.currentData = pointsGeojson;
@@ -247,7 +237,6 @@ class GlifyPointsManager {
 
         // Only render if there are matching points
         if (filteredCoords.length === 0) {
-            console.log(`No points found for filter - Category: "${category}", Object: "${objectKey}"`);
             return null;
         }
 
@@ -266,7 +255,6 @@ class GlifyPointsManager {
                 className: 'glify-points-highlighted',
             });
 
-            console.log(`Rendered ${filteredCoords.length} highlighted points`);
             return this.currentInstance;
         } catch (error) {
             console.error('Error creating highlighted points:', error);
@@ -314,17 +302,6 @@ class GlifyPointsManager {
         this.currentData = null;
         this.currentMap = null;
         this.translationFn = null;
-        this.featureIndex.clear();
-    }
-
-    /**
-     * Get memory usage estimate
-     */
-    getMemoryEstimate() {
-        if (!this.currentData) return 0;
-
-        // Rough estimate: 100 bytes per feature + overhead
-        return (this.currentData.features.length * 100) / 1024 / 1024; // MB
     }
 
     /**

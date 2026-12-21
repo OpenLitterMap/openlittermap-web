@@ -123,33 +123,32 @@ class ClusteringService
         $min = $this->minPointsForZoom($zoom);
         $globalTileKey = config('clustering.global_tile_key');
 
-        // Delete existing global clusters for this zoom (team_id=0)
-        DB::table('clusters')->where('zoom', $zoom)->where('team_id', 0)->delete();
+        DB::transaction(function () use ($zoom, $g, $min, $globalTileKey) {
+            // Delete existing global clusters for this zoom (team_id=0)
+            DB::table('clusters')->where('zoom', $zoom)->where('team_id', 0)->delete();
 
-        // Insert new clusters
-        // Note: We use the grouped columns in the outer SELECT to comply with ONLY_FULL_GROUP_BY
-        // we removed ST_SRID(POINT(AVG(lon), AVG(lat)), 4326), from 132
-        DB::statement("
-            INSERT INTO clusters
-              (tile_key, zoom, year, cell_x, cell_y,
-               lat, lon, point_count, grid_size)
-            SELECT
-              ? AS tile_key, ?, 0,
-              cell_x, cell_y,
-              AVG(lat), AVG(lon),
-              COUNT(*),
-              ?
-            FROM (
-              SELECT
-                lat, lon,
-                FLOOR((lon + 180)/?) AS cell_x,
-                FLOOR((lat + 90)/?) AS cell_y
-                FROM photos
-              WHERE " . self::ON_PUBLIC_MAP_SQL . "
-            ) AS grouped_photos
-            GROUP BY cell_x, cell_y
-            HAVING COUNT(*) >= ?
-        ", [$globalTileKey, $zoom, $g, $g, $g, $min]);
+            DB::statement("
+                INSERT INTO clusters
+                  (tile_key, zoom, year, cell_x, cell_y,
+                   lat, lon, point_count, grid_size)
+                SELECT
+                  ? AS tile_key, ?, 0,
+                  cell_x, cell_y,
+                  AVG(lat), AVG(lon),
+                  COUNT(*),
+                  ?
+                FROM (
+                  SELECT
+                    lat, lon,
+                    FLOOR((lon + 180)/?) AS cell_x,
+                    FLOOR((lat + 90)/?) AS cell_y
+                    FROM photos
+                  WHERE " . self::ON_PUBLIC_MAP_SQL . "
+                ) AS grouped_photos
+                GROUP BY cell_x, cell_y
+                HAVING COUNT(*) >= ?
+            ", [$globalTileKey, $zoom, $g, $g, $g, $min]);
+        }, 3);
 
         return DB::table('clusters')
             ->where('zoom', $zoom)
@@ -168,41 +167,18 @@ class ClusteringService
             throw new \RuntimeException('Generated columns cell_x and cell_y are required. Run migrations first.');
         }
 
-        $min = $this->minPointsForZoom($zoom);
-        $factor = $this->getCellFactor($zoom);
-        $gridSize = $this->gridSizeForZoom($zoom);
         $globalTileKey = config('clustering.global_tile_key');
 
-        // Delete existing global tile clusters for this zoom (team_id=0, exclude global sentinel)
-        DB::table('clusters')
-            ->where('zoom', $zoom)
-            ->where('team_id', 0)
-            ->where('tile_key', '!=', $globalTileKey)
-            ->delete();
+        DB::transaction(function () use ($zoom, $globalTileKey) {
+            // Delete existing global tile clusters for this zoom (team_id=0, exclude global sentinel)
+            DB::table('clusters')
+                ->where('zoom', $zoom)
+                ->where('team_id', 0)
+                ->where('tile_key', '!=', $globalTileKey)
+                ->delete();
 
-        // Process all tiles in one query using generated columns
-        DB::statement("
-        INSERT INTO clusters
-          (tile_key, zoom, year, cell_x, cell_y,
-           lat, lon, point_count, grid_size)
-        SELECT
-          tile_key, ?, 0,
-          cluster_x, cluster_y,
-          AVG(lat), AVG(lon),
-          COUNT(*),
-          ?
-        FROM (
-          SELECT
-            tile_key, lat, lon,
-            FLOOR(cell_x / ?) AS cluster_x,
-            FLOOR(cell_y / ?) AS cluster_y
-          FROM photos
-          WHERE " . self::ON_PUBLIC_MAP_SQL . "
-            AND tile_key IS NOT NULL
-        ) AS grouped_photos
-        GROUP BY tile_key, cluster_x, cluster_y
-        HAVING COUNT(*) >= ?
-    ", [$zoom, $gridSize, $factor, $factor, $min]);
+            $this->insertTileClusters($zoom);
+        }, 3);
 
         return DB::table('clusters')
             ->where('zoom', $zoom)
@@ -298,7 +274,10 @@ class ClusteringService
             'photos_verified' => DB::table('photos')->where('verified', '>=', 2)->count(),
             'photos_on_map' => DB::table('photos')
                 ->whereRaw(self::ON_PUBLIC_MAP_SQL)
-                ->whereNotNull('tile_key')
+                ->count(),
+            'public_missing_tiles' => DB::table('photos')
+                ->whereRaw(self::ON_PUBLIC_MAP_SQL)
+                ->whereNull('tile_key')
                 ->count(),
             'unique_tiles' => DB::table('photos')
                 ->whereNotNull('tile_key')
@@ -443,41 +422,130 @@ class ClusteringService
         // Get all configured zoom levels
         $tileZooms = config('clustering.zoom_levels.tile', [8, 10, 12, 14, 16]);
 
-        foreach ($tileZooms as $zoom) {
-            $min = $this->minPointsForZoom($zoom);
-            $factor = $this->getCellFactor($zoom);
-            $gridSize = $this->gridSizeForZoom($zoom);
+        DB::transaction(function () use ($tileKey, $tileZooms) {
+            foreach ($tileZooms as $zoom) {
+                // Delete existing global clusters for this tile at this zoom (team_id=0)
+                DB::table('clusters')
+                    ->where('zoom', $zoom)
+                    ->where('team_id', 0)
+                    ->where('tile_key', $tileKey)
+                    ->delete();
 
-            // Delete existing global clusters for this tile at this zoom (team_id=0)
-            DB::table('clusters')
-                ->where('zoom', $zoom)
-                ->where('team_id', 0)
-                ->where('tile_key', $tileKey)
-                ->delete();
+                $this->insertTileClusters($zoom, $tileKey);
+            }
+        }, 3);
+    }
 
-            // Re-cluster this tile
-            DB::statement("
-            INSERT INTO clusters
-              (tile_key, zoom, year, cell_x, cell_y,
-               lat, lon, point_count, grid_size)
-            SELECT
-              tile_key, ?, 0,
-              cluster_x, cluster_y,
-              AVG(lat), AVG(lon),
-              COUNT(*),
-              ?
+    /** The same aggregation is used by incremental work, rebuilds and EXPLAIN. */
+    private function tileQuery(int $zoom, ?int $tileKey): array
+    {
+        $factor = $this->getCellFactor($zoom);
+        $where = self::ON_PUBLIC_MAP_SQL . ($tileKey === null ? ' AND tile_key IS NOT NULL' : ' AND tile_key = ?');
+        $bindings = [$zoom, $this->gridSizeForZoom($zoom), $factor, $factor];
+        if ($tileKey !== null) {
+            $bindings[] = $tileKey;
+        }
+        $bindings[] = $this->minPointsForZoom($zoom);
+
+        return ["
+            SELECT tile_key, ?, 0, cluster_x, cluster_y, AVG(lat), AVG(lon), COUNT(*), ?
             FROM (
-              SELECT
-                tile_key, lat, lon,
-                FLOOR(cell_x / ?) AS cluster_x,
-                FLOOR(cell_y / ?) AS cluster_y
-                FROM photos
-              WHERE " . self::ON_PUBLIC_MAP_SQL . "
-                AND tile_key = ?
+                SELECT tile_key, lat, lon, FLOOR(cell_x / ?) AS cluster_x, FLOOR(cell_y / ?) AS cluster_y
+                FROM photos WHERE {$where}
             ) AS grouped_photos
             GROUP BY tile_key, cluster_x, cluster_y
             HAVING COUNT(*) >= ?
-        ", [$zoom, $gridSize, $factor, $factor, $tileKey, $min]);
+        ", $bindings];
+    }
+
+    private function insertTileClusters(int $zoom, ?int $tileKey = null): void
+    {
+        [$sql, $bindings] = $this->tileQuery($zoom, $tileKey);
+        DB::statement('INSERT INTO clusters (tile_key, zoom, year, cell_x, cell_y, lat, lon, point_count, grid_size) '
+            . $sql, $bindings);
+    }
+
+    public function explainTileQuery(int $zoom, ?int $tileKey = null): string
+    {
+        [$sql, $bindings] = $this->tileQuery($zoom, $tileKey);
+
+        return DB::selectOne('EXPLAIN FORMAT=JSON ' . $sql, $bindings)->EXPLAIN;
+    }
+
+    /**
+     * Rebuild affected public aggregates before a withdrawal becomes cacheable.
+     * A recent upload may never have been clustered, so subtracting one from a
+     * stored count or centroid would corrupt the other photos in the cell.
+     */
+    public function refreshWithdrawnLocations(iterable $locations): void
+    {
+        $tiles = $cells = [];
+        foreach ($locations as $location) {
+            if (isset($location['tile_key'])) {
+                $tiles[$location['tile_key']] = true;
+            }
+            if (! isset($location['lat'], $location['lon'])) {
+                continue;
+            }
+            foreach (config('clustering.zoom_levels.global') as $zoom) {
+                $grid = $this->gridSizeForZoom($zoom);
+                $x = (int) floor(($location['lon'] + 180) / $grid);
+                $y = (int) floor(($location['lat'] + 90) / $grid);
+                $cells[$zoom]["$x,$y"] = [$x, $y];
+            }
         }
+
+        $global = config('clustering.global_tile_key');
+        DB::transaction(function () use ($tiles, $cells, $global) {
+            $existing = DB::table('clusters')->where('team_id', 0)
+                ->whereIn('tile_key', [...array_keys($tiles), $global])
+                ->select('tile_key', 'zoom')->distinct()->orderBy('tile_key')->orderBy('zoom')
+                ->get()->groupBy('tile_key');
+
+            foreach ($existing as $tile => $levels) {
+                if ($tile != $global) {
+                    $this->clusterTile($tile);
+                    continue;
+                }
+
+                foreach ($levels as $level) {
+                    if (isset($cells[$level->zoom])) {
+                        $this->refreshGlobalCells($level->zoom, array_values($cells[$level->zoom]));
+                    }
+                }
+            }
+        }, 3);
+    }
+
+    /** @param list<array{int, int}> $cells */
+    private function refreshGlobalCells(int $zoom, array $cells): void
+    {
+        $global = config('clustering.global_tile_key');
+        $grid = $this->gridSizeForZoom($zoom);
+        $pairs = implode(',', array_fill(0, count($cells), '(?, ?)'));
+        $bindings = array_merge(...$cells);
+
+        // Bound the covering index scan before applying the exact grid predicate.
+        $xs = array_column($cells, 0);
+        $ys = array_column($cells, 1);
+        $bounds = [
+            min($xs) * $grid - 180, (max($xs) + 1) * $grid - 180,
+            min($ys) * $grid - 90, (max($ys) + 1) * $grid - 90,
+        ];
+
+        DB::table('clusters')->where('team_id', 0)->where('tile_key', $global)
+            ->where('zoom', $zoom)->where('year', 0)
+            ->whereRaw("(cell_x, cell_y) IN ($pairs)", $bindings)->delete();
+        DB::statement("
+            INSERT INTO clusters (tile_key, zoom, year, cell_x, cell_y, lat, lon, point_count, grid_size)
+            SELECT ?, ?, 0, x, y, AVG(lat), AVG(lon), COUNT(*), ?
+            FROM (
+                SELECT lat, lon, FLOOR((lon + 180)/?) AS x, FLOOR((lat + 90)/?) AS y
+                FROM photos WHERE " . self::ON_PUBLIC_MAP_SQL . "
+                  AND lon BETWEEN ? AND ? AND lat BETWEEN ? AND ?
+            ) AS source
+            WHERE (x, y) IN ($pairs)
+            GROUP BY x, y HAVING COUNT(*) >= ?
+        ", [$global, $zoom, $grid, $grid, $grid, ...$bounds, ...$bindings, $this->minPointsForZoom($zoom)]);
     }
 }

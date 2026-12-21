@@ -108,6 +108,7 @@ class TeamsClusterController extends Controller
                 'verified',
                 'user_id',
                 'team_id',
+                'map_identity_hidden',
                 'summary',
                 'filename',
                 'lat',
@@ -118,7 +119,7 @@ class TeamsClusterController extends Controller
             ->with([
                 'user:id,name,username,show_username_maps,show_name_maps,settings',
                 'user.team:is_trusted',
-                'team:id,name',
+                'team:id,name,safeguarding',
                 'customTags:photo_id,tag',
             ])
             ->whereTeamId($team);
@@ -154,10 +155,11 @@ class TeamsClusterController extends Controller
     private function photosToGeojson($photos): array
     {
         $features = $photos->map(function (Photo $photo) {
-            $name = $photo->user->show_name_maps ? $photo->user->name : null;
-            $username = $photo->user->show_username_maps ? $photo->user->username : null;
+            $user = $photo->hidesMapIdentity() ? null : $photo->user;
+            $name = $user?->show_name_maps ? $user->name : null;
+            $username = $user?->show_username_maps ? $user->username : null;
             $team = $photo->team ? $photo->team->name : null;
-            $filename = ($photo->user->is_trusted || $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value)
+            $filename = ($photo->user?->is_trusted || $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value)
                 ? $photo->filename
                 : '/assets/images/waiting.png';
             $summary = $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value ? $photo->summary : null;
@@ -179,7 +181,7 @@ class TeamsClusterController extends Controller
                     'username' => $username,
                     'team' => $team,
                     'picked_up' => $photo->picked_up,
-                    'social' => $photo->user->social_links,
+                    'social' => $user?->social_links,
                     'custom_tags' => $photo->customTags->pluck('tag'),
                 ],
             ];

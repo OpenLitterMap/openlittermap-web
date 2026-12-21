@@ -11,9 +11,9 @@ Team clustering is unified into the same `clusters` table via a `team_id` column
 
 ---
 
-## Migration Status
+## Database migrations
 
-The new clustering infrastructure requires 4 migrations that have **not yet been applied** to production:
+Use `php artisan migrate:status` to check which migrations are installed on the target database.
 
 | Migration | Adds |
 |-----------|------|
@@ -25,10 +25,16 @@ The new clustering infrastructure requires 4 migrations that have **not yet been
 | `2026_02_25_drop_team_clusters_table` | Drops legacy `team_clusters` table |
 | `2026_02_25_create_dirty_teams_table` | `dirty_teams` table (later dropped — see below) |
 | `2026_03_14_drop_stale_team_columns_and_dirty_teams_table` | Drops the `dirty_teams` table and stale team counters (team reclustering is now on-demand only) |
+| `2026_12_21_000003_index_public_map_coordinates` | Covers public cell lookups with `(is_public, deleted_at, lon, lat)` |
+| `2026_12_21_000004_preserve_map_identity_on_team_removal` | Preserves contributor anonymity on photos detached from safeguarded teams |
 
-**Current state:** The `clusters` table still has the legacy schema (`id` PK, `geohash`, `point_count_abbreviated`) on production. The `ClusterController.index()` endpoint works with both schemas (reads `lat`, `lon`, `point_count`, `zoom`). The new `ClusteringService` methods require the migrations to be applied.
+### Release order
 
-**After migration:** The `CheckMigrationStatus` command detects legacy columns (`id`, `geohash`, `point_count_abbreviated`, `created_at`) and warns if composite PK migration is incomplete.
+1. **Run migrations before activating the new web or worker code.** Apply both the public coordinate index and `photos.map_identity_hidden`. Schedule the schema change outside the nightly rebuild. Check `php artisan migrate:status` and `php artisan clustering:check-migration`.
+2. Run `php artisan clustering:update --explain` to inspect batch and single-tile plans. Check that supported mobile clients handle null point summaries and pickup status.
+3. Populate tile keys with `php artisan clustering:update --populate`, rebuild with `php artisan clustering:update --all`, then run `php artisan clustering:update --stats`. Check for zero missing public tile keys and matching zoom-16 totals.
+4. Switch traffic to the new release and restart queue workers so they use the same event rules.
+
 
 ---
 
@@ -71,6 +77,10 @@ Full rebuild / team clustering (on-demand):
 | `tests/Feature/Map/Clusters/ClusteringConfigurationTest.php` | Config validation tests |
 | `tests/Feature/Map/Clusters/TeamClusteringTest.php` | Team clustering tests |
 | `tests/Helpers/CreateTestClusterPhotosTrait.php` | Test utilities |
+| `tests/Feature/Map/PublicMapCacheTest.php` | Withdrawal, direct link and cache tests |
+| `tests/browser/globalMap.mjs` | Browser checks for counts, popups, paging, filters, navigation and layout |
+
+Run `npm run build` followed by `npm run test:map-browser`. The browser test serves the build with synthetic responses on loopback. CI runs the map checks after building. Set `PUPPETEER_EXECUTABLE_PATH` to use an installed Chrome executable. Locally the test launcher can use a cached Chrome for Testing when the pinned build is absent.
 
 ### Legacy files (deleted)
 
@@ -83,7 +93,7 @@ Full rebuild / team clustering (on-demand):
 
 ## Invariants
 
-1. **Global clustering counts every photo on the public map.** Global queries use `ClusteringService::ON_PUBLIC_MAP_SQL` (`is_public = 1 AND deleted_at IS NULL`) at any verification level, so an unverified public upload is counted at once. Team queries use `WHERE verified >= 1` (tagged+, so school students see their uploads on the team map before teacher approval).
+1. **Global clustering counts every photo on the public map.** Global queries use `ClusteringService::ON_PUBLIC_MAP_SQL` (`is_public = 1 AND deleted_at IS NULL`) at any verification level, so a new public upload contributes at the next rebuild of its cell. Team queries use `WHERE verified >= 1` (tagged+, so school students see their uploads on the team map before teacher approval).
 2. **PhotoObserver marks affected tiles dirty when a photo joins, leaves or moves on the public map.** Creating, deleting or moving a public photo, and changing `is_public`, mark the affected tiles. Verification changes mark nothing, because verification does not change the counts. Team clusters are rebuilt separately with `clustering:update --team` or `--all-teams`.
 3. **`ClusteringService` uses raw SQL, not Eloquent.** All clustering queries use `DB::statement()` with `INSERT...SELECT` for performance. The Cluster model exists but is not used by the clustering pipeline.
 4. **Team clusters are in the same table as global clusters.** The `clusters` table has `team_id` (0 = global, N = team-specific). All existing global queries filter by `WHERE team_id = 0`. The old `team_clusters` table has been dropped.
@@ -274,8 +284,8 @@ ON DUPLICATE KEY UPDATE
 Cluster totals count every public photo, verified or not, and can include a few photos just outside the frame because clusters sit on grid cells.
 
 **Headers:**
-- `ETag` — md5 of `COUNT(*)|SUM(point_count)` for the zoom level
-- `Cache-Control: public, max-age=300`
+- `ETag` — digest of the returned GeoJSON, including centroid positions
+- `Cache-Control: public, no-cache`
 - `X-Cluster-Zoom` — Actual zoom level used (after snapping)
 - Returns `304 Not Modified` when client `If-None-Match` matches ETag
 
@@ -316,9 +326,9 @@ php artisan clustering:update --explain     # Show query execution plans
 
 `--all-teams` iterates all teams that have at least one photo (`whereExists` on `photos`) and calls `clusterTeam()` for each. **Also flushes cluster cache after completion.**
 
-`--stats` calls `getStats()` and runs an integrity check: compares `photos_on_map` (public, not soft-deleted, with a tile key) against the zoom-16 global cluster `point_count` sum (`team_id = 0`). Warns on mismatch. `getStats()` keeps `photos_verified` as a separate figure.
+`--stats` calls `getStats()` and runs an integrity check: compares `photos_on_map` (every public, non-deleted photo) against the zoom-16 global cluster `point_count` sum (`team_id = 0`). Reports `public_missing_tiles` separately and warns on a mismatch. A missing tile key prevents the success message. `getStats()` keeps `photos_verified` as a separate figure.
 
-`--explain` prints the query plan for the full per-tile statement and for the single-tile form (one existing `tile_key`), so the per-tile plan can be checked for `tile_key` index use.
+`--explain` prints the plans for the batch aggregation and a single existing public tile at the highest configured tile zoom. It exits without writing, even when passed with rebuild flags.
 
 ### `clustering:process-dirty`
 
@@ -352,15 +362,19 @@ Every public map response key carries a cache generation from `App\Services\Poin
 |-----|----------|
 | `pts:v2:g{version}:…` | `/api/points` (two minutes) |
 | `pts:stats:v1:g{version}:…` | `/api/points/stats` |
-| `clusters:v5:g{version}:…` | `/api/clusters` data and ETag |
+| `clusters:v5:g{version}:…` | `/api/clusters` GeoJSON |
 
-`PublicMapCache::invalidate()` stores the next generation after the database commit, so earlier cached responses are never read again. It runs when a photo is made private, is deleted, or loses verification (`PhotoObserver`), and on teacher revoke (`TeamPhotosController::revoke`). Uploads and approvals do not bump it; they appear when the cached responses expire. `clustering:update --all` also flushes `clusters:v5:*`.
+`PublicMapCache::invalidate()` stores a fresh UUID after the database commit, so earlier cached responses are never read again. It runs when a photo is made private, is deleted, or loses verification (`PhotoObserver`), and on teacher revoke (`TeamPhotosController::revoke`). Uploads and approvals keep normal cache expiry. A direct photo link revalidates the points and stats for the current box.
+
+Visibility changes, teacher revocations and deletes update the source photo and its clusters in one transaction. Each global zoom rebuild and each tile rebuild replaces its rows atomically. The incremental worker locks the dirty marker until the replacement and acknowledgement commit together. Cache invalidation follows committed writes, including an independent model save whose subsequent refresh throws.
+
+For a withdrawal, deletion or move, `refreshWithdrawnLocations()` recalculates the affected global cells and public tile clusters from the remaining public photos. Teacher revocation batches the affected locations. The `photos_public_coordinates_idx` index covers the bounded global cell query. A verification downgrade on a still-public photo changes visible details and leaves the count intact. Clients revalidate cluster responses using an ETag for the returned GeoJSON. A map that is already open retains its existing layers until it requests new data. `clustering:update --all` also flushes `clusters:v5:*`.
 
 ### How fresh is the map
 
 | Where | A new public upload appears |
 |-------|-----------------------------|
-| Uploader's own map link | At once (explicit photo lookup) |
+| Uploader's own map link | On opening the link at point zoom, with a fresh box query and an individual lookup for an off-page photo |
 | A fresh `/api/points` request | At once, or when the two-minute cache expires |
 | A map that is already open | On its next move or reload |
 | Clusters at zoom 8-16 | Typically within ten minutes (`clustering:process-dirty` runs every five minutes) |
@@ -386,7 +400,7 @@ Frontend switches from clusters to individual points at zoom >= 17 (`CLUSTER_ZOO
 - At zoom 2-6 (`WORLD_LEVEL_MAX_ZOOM = 6`) the map requests the whole world for the matching cluster level (no bbox) and reuses it while the level is unchanged. Above zoom 6 every settled move requests the visible box.
 - `clusterLevelForZoom(zoom)` returns the smallest cluster level at or above the rounded zoom.
 - `countInView(features, bounds)` counts the clusters whose centre is inside the map bounds and sums their `point_count`.
-- `describeView(...)` and `readoutLines(...)` build the readout above the map. Below zoom 17 it shows clusters and data points from `countInView`. At zoom 17+ it shows `total_matching` from `/api/points` (data points matching the viewport and filters, uncapped), plus a "Showing from-to" line, and "first 2,500 available" when the page cap applies (`POINTS_PAGE_CAP`). Active tag filters switch the label to "verified data points". The strings are in the nested `readout` object of `en.json`; the info text explains that each data point is a public geotagged upload and that photos and litter details appear after verification.
+- `describeView(...)` and `readoutLines(...)` build the readout above the map. Below zoom 17 it shows clusters and data points from `countInView`. At zoom 17+ it shows `total_matching` from `/api/points` (data points matching the viewport and filters, uncapped), plus a "Showing from-to" line, and "first 2,500 available" when the page cap applies at zoom 19 or higher (`POINTS_PAGE_CAP`). Active tag filters switch the label to "verified data points". The strings are in the nested `readout` object of `en.json`; the info text explains that each data point is a public geotagged upload and that photos and litter details appear after verification.
 - Unverified points are drawn amber (`pointColor` in `glifyHelpers.js`); their popup shows the date and contributor and a note that details follow verification, and requests no signed image URL.
 
 ### Map initialization (`mapLifecycleHelper.js`)
@@ -395,7 +409,7 @@ The clusters GeoJSON layer is ALWAYS added to the Leaflet map instance during in
 
 ### Points pagination (`pointsHelper.js` + `points/requests.js`)
 
-Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `username` and abort `signal` to the backend `/api/points` endpoint. The API returns pagination at root level (`page`, `last_page`, `total`, `has_more_pages`) — note the key is `page` not `current_page`. `pointsHelper.getPaginationData()` normalizes this to `current_page` for consistency with Vue components.
+Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `username` and abort `signal` to the backend `/api/points` endpoint. The API returns pagination at root level (`page`, `last_page`, `total`, `has_more_pages`) — note the key is `page` not `current_page`. `pointsHelper.getPaginationData()` normalizes this to `current_page` for Vue. It reads positions from `meta.from_item` and `meta.to_item`, falling back to root `from` and `to`. Page changes and filter changes use the same request cancellation and sequencing as map movement.
 
 ### `clustersHelper.js`
 
@@ -416,7 +430,7 @@ Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `userna
 
 3. **Single-query clustering** — Both global and per-tile clustering use one `INSERT...SELECT` per zoom level (no cursors or PHP loops over individual photos).
 
-4. **ETag caching** — API responses cached 300s. Clients get `304 Not Modified` when data unchanged. Cache key includes the cache generation, zoom and bbox (4 decimal places).
+4. **ETag caching** — The server caches responses for 300 seconds. Clients revalidate on each request. Clients get `304 Not Modified` when data unchanged. Cache key includes the cache generation, zoom and bbox (4 decimal places).
 
 5. **Batch backfill** — Tile key population uses pure SQL (`UPDATE ... SET tile_key = ... WHERE tile_key IS NULL`), chunked at 50k rows. No PHP loop over individual photos.
 

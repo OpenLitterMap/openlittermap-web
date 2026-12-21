@@ -13,6 +13,7 @@ export const usePointsStore = defineStore('points', {
 
             // Loading and error states
             loading: false,
+            requestId: 0,
             error: null,
 
             // Current map bounds and zoom for caching

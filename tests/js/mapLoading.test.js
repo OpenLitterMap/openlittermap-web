@@ -16,12 +16,15 @@ vi.mock('@/views/Maps/helpers/glifyHelpers.js', () => ({
 }));
 vi.mock('@/views/Maps/helpers/popup.js', () => ({ popupHelper: { renderLeafletPopup: vi.fn() } }));
 
+import { usePointsStore } from '@/stores/maps/points/index.js';
+import { addGlifyPoints } from '@/views/Maps/helpers/glifyHelpers.js';
+
 let store;
 let pointsStore;
 let layer;
 let prevZoom;
 
-const update = async ({ zoom, box }) => {
+const update = async ({ zoom, box, page = 1, preservePage = false }) => {
     const [south, west, north, east] = box;
     const bounds = L.latLngBounds([south, west], [north, east]);
     const mapInstance = {
@@ -36,7 +39,8 @@ const update = async ({ zoom, box }) => {
         clusters: layer,
         points: null,
         prevZoom,
-        currentPage: 1,
+        currentPage: page,
+        preservePage,
         t: vi.fn(),
     });
     prevZoom = result.prevZoom;
@@ -182,7 +186,7 @@ it('makes no request while the map is being created', async () => {
     window.history.replaceState(null, '', '/global?lat=52&lon=8&zoom=5');
     document.body.innerHTML = '<div id="openlittermap" style="width: 800px; height: 600px"></div>';
     store.CLEAR_CLUSTERS = vi.fn();
-    const { mapInstance, clusters } = await mapLifecycleHelper.initializeMap({ clustersStore: store, t: vi.fn() });
+    const { mapInstance, clusters } = await mapLifecycleHelper.initializeMap({ clustersStore: store });
     expect(store.GET_CLUSTERS).not.toHaveBeenCalled();
     expect(mapInstance.hasLayer(clusters)).toBe(true);
     expect(clusters.getLayers()).toHaveLength(0);
@@ -207,7 +211,6 @@ it('returns the uncapped total and the page range from the points store', () => 
 it('records the complete level only for a request without a box', async () => {
     setActivePinia(createPinia());
     const clustersStore = useClustersStore();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(axios, 'get').mockResolvedValue({ status: 200, data: { type: 'FeatureCollection', features: [] } });
 
     expect(clustersStore.worldLevel).toBeNull();
@@ -219,4 +222,114 @@ it('records the complete level only for a request without a box', async () => {
     expect(clustersStore.worldLevel).toBe(4);
     clustersStore.CLEAR_CLUSTERS();
     expect(clustersStore.worldLevel).toBeNull();
+});
+
+it.each([null, '2026-01-01'])('reads item positions with a date filter of %s', (from) => {
+    const meta = {
+        page: 2, last_page: 10, total: 2500, total_matching: 3821, from, to: null, from_item: 251, to_item: 500,
+    };
+    expect(pointsHelper.getPaginationData({ pointsGeojson: { meta } })).toMatchObject({
+        current_page: 2, from: 251, to: 500, total_matching: 3821,
+    });
+});
+
+it('cancels a slow page before it can replace the newer points or markers', async () => {
+    setActivePinia(createPinia());
+    pointsStore = usePointsStore();
+    const old = Promise.withResolvers();
+    const geojson = { features: [], meta: { page: 1, last_page: 2, total_matching: 4200 } };
+    vi.spyOn(axios, 'get').mockReturnValueOnce(old.promise).mockResolvedValueOnce({ data: geojson });
+    const box = [51, -9, 52, -8];
+    const pending = update({ zoom: 19, box });
+    const current = await update({ zoom: 18, box });
+    old.resolve({ data: { features: [], meta: { page: 2, total_matching: 3821 } } });
+    await pending;
+    expect(pointsStore.pointsGeojson).toEqual(geojson);
+    expect(addGlifyPoints.mock.lastCall[0]).toEqual(geojson);
+    expect(current.paginationData.total_matching).toBe(4200);
+    const duplicate = await update({ zoom: 18, box });
+    expect(duplicate.requested).toBe(false);
+    expect(duplicate.paginationData.last_page).toBe(2);
+});
+
+it('revalidates cached points on a direct photo link', async () => {
+    setActivePinia(createPinia());
+    pointsStore = usePointsStore();
+    window.history.replaceState(null, '', '/global?photo=123');
+    const feature = { properties: { id: 123 }, geometry: { coordinates: [-8.47, 51.9] } };
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { features: [feature], page: 1, total: 1 } });
+    await update({ zoom: 17, box: [51, -9, 52, -8] });
+    expect(get.mock.lastCall[1].headers).toEqual({ 'Cache-Control': 'no-cache' });
+    mapEventHelper.resetRequestState();
+});
+
+it('keeps a valid page on small pans and retries page one only when that page disappears', async () => {
+    setActivePinia(createPinia());
+    pointsStore = usePointsStore();
+    window.history.replaceState(null, '', '/global?page=2&year=2026');
+    const pageTwo = { features: [{ id: 2 }], meta: { page: 2, last_page: 2, total: 300 } };
+    const missing = { features: [], meta: { page: 2, last_page: 1, total: 240 } };
+    const first = { features: [{ id: 1 }], meta: { page: 1, last_page: 1, total: 240 } };
+    const get = vi.spyOn(axios, 'get')
+        .mockResolvedValueOnce({ data: pageTwo })
+        .mockResolvedValueOnce({ data: pageTwo })
+        .mockResolvedValueOnce({ data: missing })
+        .mockResolvedValueOnce({ data: first });
+    await update({ zoom: 19, box: [51, -9, 52, -8], page: 2, preservePage: true });
+    const kept = await update({ zoom: 19, box: [51, -8.9, 52, -7.9], page: 2 });
+    expect(kept.paginationData.current_page).toBe(2);
+
+    addGlifyPoints.mockClear();
+    const box = [51, -8.8, 52, -7.8];
+    const result = await update({ zoom: 19, box, page: 2 });
+    expect(get.mock.calls.map(([, config]) => config.params.page ?? 1)).toEqual([2, 2, 2, 1]);
+    expect(get.mock.lastCall[1].params.year).toBe(2026);
+    expect(result.paginationData).toMatchObject({ current_page: 1, last_page: 1, total: 240 });
+    expect(addGlifyPoints).toHaveBeenCalledExactlyOnceWith(first, expect.anything(), expect.anything());
+    window.history.replaceState(null, '', '/global?year=2026');
+    expect((await update({ zoom: 19, box })).requested).toBe(false);
+});
+
+it.each(['resolve', 'reject'])('releases loading on abort when the old request ends with %s', async (outcome) => {
+    setActivePinia(createPinia());
+    pointsStore = usePointsStore();
+    const pending = Promise.withResolvers();
+    vi.spyOn(axios, 'get').mockReturnValueOnce(pending.promise);
+    const request = update({ zoom: 17, box: [51, -9, 52, -8] });
+    expect(pointsStore.loading).toBe(true);
+    mapEventHelper.resetRequestState();
+    pending[outcome](outcome === 'reject' ? new Error('cancelled') : { data: { features: [] } });
+    await request;
+    expect(pointsStore.loading).toBe(false);
+    expect(pointsStore.error).toBeNull();
+    expect(pointsStore.pointsGeojson).toBeNull();
+});
+
+it('does not clear loading for the next view when a cancelled request settles', async () => {
+    setActivePinia(createPinia());
+    pointsStore = usePointsStore();
+    const first = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    vi.spyOn(axios, 'get').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const box = [51, -9, 52, -8];
+    const previous = update({ zoom: 17, box });
+    const current = update({ zoom: 18, box });
+    first.reject(new Error('cancelled'));
+    await previous;
+    expect(pointsStore.loading).toBe(true);
+    second.resolve({ data: { features: [] } });
+    await current;
+    expect(pointsStore.loading).toBe(false);
+});
+
+it('revalidates stats on photo links and retains the breakdown sample metadata', async () => {
+    window.history.replaceState(null, '', '/global?photo=123');
+    const data = { meta: { truncated: true, total_count: 1400, max_results: 1000 } };
+    const fetchStats = vi.spyOn(window, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ data }) });
+    const mapInstance = { getBounds: () => L.latLngBounds([51, -9], [52, -8]) };
+    expect(await pointsHelper.loadPointsStats({ mapInstance, zoom: 19 })).toEqual(data);
+    expect(fetchStats.mock.lastCall[1].headers['Cache-Control']).toBe('no-cache');
+    window.history.replaceState(null, '', '/global');
+    await pointsHelper.loadPointsStats({ mapInstance, zoom: 19 });
+    expect(fetchStats.mock.lastCall[1].headers['Cache-Control']).toBeUndefined();
 });

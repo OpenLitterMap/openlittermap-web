@@ -125,6 +125,29 @@ class DeleteAccountTest extends TestCase
         $this->assertNull($teamPhoto->team_id);
     }
 
+    public function test_removing_a_safeguarded_team_preserves_ownership_and_public_anonymity(): void
+    {
+        $leader = User::factory()->create(['password' => 'secret123']);
+        $member = User::factory()->create(['show_name_maps' => true, 'show_username_maps' => true]);
+        $team = Team::factory()->create(['leader' => $leader->id, 'safeguarding' => true]);
+        $photo = Photo::factory()->for($member)->create([
+            'verified' => 2, 'is_public' => true, 'team_id' => $team->id, 'lat' => 51.5074, 'lon' => -0.1278,
+        ]);
+        $this->actingAs($leader)->postJson('/api/settings/delete-account', ['password' => 'secret123'])
+            ->assertJsonPath('success', true);
+        $photo->refresh();
+        $this->assertNull($photo->team_id);
+        $this->assertSame($member->id, $photo->user_id);
+        $this->assertTrue($photo->hidesMapIdentity());
+        $this->getJson("/api/points/{$photo->id}")->assertOk()
+            ->assertJsonPath('username', null)->assertJsonPath('name', null)->assertJsonPath('social', null);
+        $url = '/api/points?' . http_build_query([
+            'zoom' => 17, 'bbox' => ['left' => -0.13, 'bottom' => 51.50, 'right' => -0.12, 'top' => 51.51],
+        ]);
+        $this->getJson($url)->assertJsonCount(1, 'features')->assertJsonPath('features.0.properties.username', null);
+        $this->getJson($url . '&username=' . urlencode($member->username))->assertJsonCount(0, 'features');
+    }
+
     /** @test */
     public function deletion_cleans_up_per_user_metrics_rows(): void
     {

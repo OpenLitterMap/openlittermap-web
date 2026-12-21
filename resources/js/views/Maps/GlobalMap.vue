@@ -5,6 +5,7 @@
 
         <!-- Map Drawer - Always render so it can respond to URL parameters -->
         <MapDrawer
+            ref="drawer"
             :stats-data="pointsStats"
             :current-zoom="currentZoom"
             :cluster-zoom-threshold="CLUSTER_ZOOM_THRESHOLD"
@@ -19,36 +20,47 @@
             @filter-clear="handleFilterClear"
         />
 
-        <!-- Clusters and data points in view -->
-        <div
-            v-if="readout.state !== 'loading'"
-            class="map-readout"
-            :class="{
-                'map-readout--dim': isLoadingData,
-                'map-readout--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD,
-            }"
-            role="status"
-            aria-live="polite"
-        >
-            <span class="map-readout__primary">{{ lines.primary.join(' · ') }}</span>
-            <button type="button" class="map-readout__info" :title="t('readout.info')" :aria-label="t('readout.info')">
-                ⓘ
-            </button>
-            <span v-if="lines.secondary" class="map-readout__secondary">{{ lines.secondary }}</span>
-        </div>
-
         <!-- Search Custom Tags -->
         <LiveEvents @fly-to-location="handleFlyToLocation" :mapInstance="mapInstance" />
 
-        <!-- Pagination Controls -->
-        <PaginationControls
-            v-if="showPaginationControls"
-            :current-page="currentPage"
-            :total-pages="totalPages"
-            :is-loading="isLoadingPage"
-            @previous="loadPreviousPage"
-            @next="loadNextPage"
-        />
+        <div
+            class="map-controls"
+            :class="{ 'map-controls--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD }"
+        >
+            <!-- Clusters and data points in view -->
+            <div
+                v-if="readout.state !== 'loading'"
+                class="map-readout"
+                :class="{ 'map-readout--dim': isLoadingData }"
+                role="status"
+                aria-live="polite"
+            >
+                <span class="map-readout__primary">{{ lines.primary.join(' · ') }}</span>
+                <button
+                    type="button"
+                    class="map-readout__info"
+                    :aria-label="t('readout.info')"
+                    :aria-expanded="showInfo"
+                    @click="showInfo = !showInfo"
+                    @keydown.esc="showInfo = false"
+                    @blur="showInfo = false"
+                >
+                    ⓘ
+                </button>
+                <span v-if="lines.secondary" class="map-readout__secondary">{{ lines.secondary }}</span>
+                <span v-if="showInfo" class="map-readout__note">{{ t('readout.info') }}</span>
+            </div>
+
+            <!-- Pagination Controls -->
+            <PaginationControls
+                v-if="showPaginationControls"
+                :current-page="currentPage"
+                :total-pages="totalPages"
+                :is-loading="isLoadingData"
+                @previous="changePage(-1)"
+                @next="changePage(1)"
+            />
+        </div>
     </div>
 </template>
 
@@ -91,15 +103,15 @@ const points = ref(null);
 const prevZoom = ref(MIN_ZOOM);
 
 // Drawer state
+const drawer = ref(null);
 const isDrawerOpen = ref(false);
 const userHasInteractedWithDrawer = ref(false);
 
 // Pagination state
 const currentPage = ref(1);
 const totalPages = ref(1);
-const isLoadingPage = ref(false);
 const currentZoom = ref(MIN_ZOOM);
-const isLoadingData = ref(false);
+const isLoadingData = ref(true);
 
 // Stats state
 const pointsStats = ref(null);
@@ -108,16 +120,12 @@ const pointsStats = ref(null);
 const activeFilter = ref(null);
 
 // Readout state: what the latest applied update showed
+const showInfo = ref(false);
 const counts = ref(null);
 const pagination = ref(null);
 const viewFilters = ref(null);
 const failed = ref(false);
 const lastShownReadout = ref(null);
-
-// Request management
-const updateTimeout = ref(null);
-const currentPointsRequest = ref(null);
-const currentStatsRequest = ref(null);
 
 // Stores
 const clustersStore = useClustersStore();
@@ -129,7 +137,6 @@ const showPaginationControls = computed(() =>
         mapInstance: mapInstance.value,
         currentZoom: currentZoom.value,
         totalPages: totalPages.value,
-        isLoadingPage: isLoadingPage.value,
     })
 );
 
@@ -171,37 +178,12 @@ const updateCounts = () => {
     counts.value = countInView(clustersStore.clustersGeojson?.features ?? [], mapInstance.value.getBounds());
 };
 
-// Helper function to normalize photo parameter in URL
-const normalizePhotoParam = () => {
-    const url = new URL(window.location.href);
-    const photoId = url.searchParams.get('photoId');
-
-    if (photoId) {
-        // Convert photoId to photo for consistency
-        url.searchParams.delete('photoId');
-        url.searchParams.set('photo', photoId);
-        window.history.replaceState(null, '', url);
-        return parseInt(photoId);
-    }
-
-    const photo = url.searchParams.get('photo');
-    return photo ? parseInt(photo) : null;
-};
-
 // Initialize map on mount
 onMounted(async () => {
     const loader = $loading.show({ container: null });
 
     try {
-        // Normalize photo parameter first
-        normalizePhotoParam();
-
-        const initialData = await mapLifecycleHelper.initializeMap({
-            clustersStore,
-            $loading,
-            t,
-        });
-
+        const initialData = await mapLifecycleHelper.initializeMap({ clustersStore });
         mapInstance.value = initialData.mapInstance;
         clusters.value = initialData.clusters;
         currentZoom.value = initialData.currentZoom;
@@ -244,11 +226,10 @@ onMounted(async () => {
             onZoom: handleZoom,
         });
 
-        // Undebounced, so the count follows panning at once
-        mapInstance.value.on('moveend', updateCounts);
+        mapInstance.value.on('popupopen', () => drawer.value?.collapseForPopup());
 
         // Load the data for the starting view
-        await performMapUpdate();
+        await performMapUpdate(initialData.currentPage);
     } finally {
         loader.hide();
     }
@@ -256,13 +237,11 @@ onMounted(async () => {
 
 // Cleanup on unmount
 onBeforeUnmount(() => {
+    latestUpdate++;
     mapLifecycleHelper.cleanup({
         mapInstance: mapInstance.value,
         clusters: clusters.value,
         points: points.value,
-        updateTimeout: updateTimeout.value,
-        currentPointsRequest: currentPointsRequest.value,
-        currentStatsRequest: currentStatsRequest.value,
         router,
         route,
     });
@@ -300,6 +279,7 @@ watch([pointsStats, isLoadingData, currentZoom], ([stats, loading, zoom]) => {
         zoom >= CLUSTER_ZOOM_THRESHOLD &&
         stats &&
         !loading &&
+        !urlHelper.getPhotoIdFromURL() &&
         !userHasInteractedWithDrawer.value &&
         !isDrawerOpen.value
     ) {
@@ -308,11 +288,12 @@ watch([pointsStats, isLoadingData, currentZoom], ([stats, loading, zoom]) => {
     }
 });
 
-const updateState = ref({
-    updateTimeout: null,
-    currentPointsRequest: null,
-    currentStatsRequest: null,
-});
+// A move supersedes in-flight work immediately, including during the debounce.
+let latestUpdate = 0;
+const beginUpdate = () => {
+    isLoadingData.value = true;
+    return ++latestUpdate;
+};
 
 // Handle popup close
 const handlePopupClose = () => {
@@ -322,6 +303,10 @@ const handlePopupClose = () => {
 // Handle zoom changes
 const handleZoom = () => {
     const newZoom = Math.round(mapInstance.value.getZoom());
+    if (newZoom === currentZoom.value) return;
+    beginUpdate();
+    // Returning to the same zoom before the debounce expires still needs new layers.
+    mapEventHelper.resetRequestState();
     currentZoom.value = newZoom;
 
     // Clear points immediately when zooming
@@ -340,11 +325,9 @@ const handleZoom = () => {
 };
 
 // Map update handler (debounced)
-const mapUpdated = async () => {
-    mapEventHelper.debounceMapUpdate({
-        state: updateState.value,
-        callback: performMapUpdate,
-    });
+const mapUpdated = () => {
+    beginUpdate();
+    mapEventHelper.debounceMapUpdate({ callback: () => performMapUpdate() });
 };
 
 const handleCategoryHighlight = (category) => {
@@ -378,18 +361,7 @@ const handleFilterApply = async (filter) => {
         to: filter.to,
     });
 
-    // Reset pagination and re-fetch
-    paginationHelper.resetPagination({ currentPage, totalPages, pointsStats });
-    isLoadingData.value = true;
-
-    try {
-        await performMapUpdate();
-        if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-            await loadPointsStats();
-        }
-    } finally {
-        isLoadingData.value = false;
-    }
+    await performMapUpdate(1);
 };
 
 // Handle filter clear
@@ -397,39 +369,20 @@ const handleFilterClear = async () => {
     activeFilter.value = null;
     urlHelper.stateManager.clearTagFilter();
 
-    // Reset pagination and re-fetch
-    paginationHelper.resetPagination({ currentPage, totalPages, pointsStats });
-    isLoadingData.value = true;
-
-    try {
-        await performMapUpdate();
-        if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-            await loadPointsStats();
-        }
-    } finally {
-        isLoadingData.value = false;
-    }
+    await performMapUpdate(1);
 };
 
-// Sequence number of the latest map update; older results are dropped
-let latestUpdate = 0;
+const changePage = (delta) => {
+    const page = currentPage.value + delta;
+    if (isLoadingData.value || page < 1 || page > totalPages.value) return;
+    paginationHelper.updatePageInURL(page);
+    return performMapUpdate(page);
+};
 
-const performMapUpdate = async () => {
-    const update = ++latestUpdate;
-    const isLatest = () => update === latestUpdate;
-
+// A page click, filter change and map move share one sequence and abort state.
+const performMapUpdate = async (page = null) => {
+    const update = beginUpdate();
     currentZoom.value = Math.round(mapInstance.value.getZoom());
-
-    // Handle pagination
-    const urlPage = paginationHelper.getPageFromURL();
-    if (urlPage !== currentPage.value) {
-        currentPage.value = urlPage;
-    } else {
-        currentPage.value = 1;
-        paginationHelper.updatePageInURL(1);
-    }
-
-    isLoadingData.value = true;
 
     try {
         const result = await mapEventHelper.performUpdate({
@@ -439,102 +392,54 @@ const performMapUpdate = async () => {
             clusters: clusters.value,
             points: points.value,
             prevZoom: prevZoom.value,
-            currentPage: currentPage.value,
+            currentPage: page ?? currentPage.value,
+            preservePage: page !== null,
             t,
         });
 
-        if (!isLatest()) {
+        if (update !== latestUpdate) return;
+        points.value = result.points;
+        prevZoom.value = result.prevZoom;
+        failed.value = Boolean(result.error);
+        viewFilters.value = urlHelper.stateManager.getFiltersFromURL();
+        updateCounts();
+
+        if (result.error) {
+            pointsStats.value = null;
             return;
         }
 
-        points.value = result.points;
-        prevZoom.value = result.prevZoom;
+        if (currentZoom.value < CLUSTER_ZOOM_THRESHOLD) {
+            pagination.value = null;
+            paginationHelper.resetPagination({ currentPage, totalPages, pointsStats });
+            return;
+        }
 
-        failed.value = Boolean(result.error) && result.error.name !== 'AbortError';
-        viewFilters.value = urlHelper.stateManager.getFiltersFromURL();
         if (result.paginationData) {
             pagination.value = result.paginationData;
-        } else if (currentZoom.value < CLUSTER_ZOOM_THRESHOLD) {
-            pagination.value = null;
-        }
-        updateCounts();
-
-        // Update pagination info
-        if (result.paginationData) {
             currentPage.value = result.paginationData.current_page;
             totalPages.value = result.paginationData.last_page;
-
-            // Load stats for points view
-            if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-                await loadPointsStats(isLatest);
+            if (paginationHelper.getPageFromURL() !== currentPage.value) {
+                paginationHelper.updatePageInURL(currentPage.value, false);
             }
-        } else {
-            paginationHelper.resetPagination({
-                currentPage,
-                totalPages,
-                pointsStats,
+        }
+
+        if (result.requested || !pointsStats.value) {
+            pointsStats.value = null;
+            const stats = await paginationHelper.loadPointsStats({
+                mapInstance: mapInstance.value,
+                currentZoom: currentZoom.value,
+                requestState: mapEventHelper.getRequestState(),
             });
+            if (update === latestUpdate) pointsStats.value = stats;
         }
     } catch (error) {
-        if (error.name !== 'AbortError') {
+        if (update === latestUpdate && error.name !== 'AbortError') {
+            failed.value = true;
             console.error('Map update error:', error);
         }
     } finally {
-        if (isLatest()) {
-            isLoadingData.value = false;
-        }
-    }
-};
-
-// Load previous page
-const loadPreviousPage = async () => {
-    await paginationHelper.loadPreviousPage({
-        currentPage,
-        isLoadingPage,
-        loadPageData,
-        loadPointsStats,
-    });
-};
-
-// Load next page
-const loadNextPage = async () => {
-    await paginationHelper.loadNextPage({
-        currentPage,
-        totalPages,
-        isLoadingPage,
-        loadPageData,
-        loadPointsStats,
-    });
-};
-
-// Load page data
-const loadPageData = async () => {
-    const result = await paginationHelper.loadPageData({
-        mapInstance: mapInstance.value,
-        pointsStore,
-        points: points.value,
-        currentPage: currentPage.value,
-        currentPointsRequest,
-    });
-
-    points.value = result.points;
-    if (result.paginationData) {
-        pagination.value = result.paginationData;
-        currentPage.value = result.paginationData.current_page;
-        totalPages.value = result.paginationData.last_page;
-    }
-};
-
-// Load points statistics, keeping them only while isLatest() holds
-const loadPointsStats = async (isLatest = () => true) => {
-    const stats = await paginationHelper.loadPointsStats({
-        mapInstance: mapInstance.value,
-        currentZoom: currentZoom.value,
-        currentStatsRequest,
-    });
-
-    if (isLatest()) {
-        pointsStats.value = stats;
+        if (update === latestUpdate) isLoadingData.value = false;
     }
 };
 

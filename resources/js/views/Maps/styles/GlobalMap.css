@@ -153,11 +153,25 @@
 }
 
 /* Readout: clusters and data points in view */
-.map-readout {
+.map-controls {
     position: absolute;
-    left: 12px;
-    bottom: 24px;
-    z-index: 1000;
+    inset: auto 16px 24px 12px;
+    z-index: 999;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: none;
+    transition: left 0.3s ease;
+}
+
+.map-controls--drawer {
+    left: 412px;
+}
+
+.map-readout {
+    pointer-events: auto;
+    max-width: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -170,13 +184,13 @@
     color: white;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
-    transition:
-        left 0.3s ease,
-        opacity 0.2s ease;
+    transition: opacity 0.2s ease;
 }
 
-.map-readout--drawer {
-    left: 412px;
+.map-readout__note {
+    flex-basis: 100%;
+    max-width: 320px;
+    line-height: 1.4;
 }
 
 .map-readout--dim {
@@ -188,7 +202,7 @@
     border: none;
     padding: 0;
     color: rgba(255, 255, 255, 0.7);
-    cursor: help;
+    cursor: pointer;
     font-size: 14px;
     line-height: 1;
 }
@@ -204,11 +218,14 @@
 }
 
 @media (max-width: 768px) {
+    .map-controls {
+        inset: 10px 6px auto;
+        flex-direction: column;
+        align-items: center;
+        flex-wrap: nowrap;
+    }
+
     .map-readout {
-        top: 10px;
-        bottom: auto;
-        left: 50%;
-        transform: translateX(-50%);
         max-width: calc(100vw - 120px);
     }
 

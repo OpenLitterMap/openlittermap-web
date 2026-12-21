@@ -1,11 +1,7 @@
 import L from 'leaflet';
 import { removeGlifyPoints } from './glifyHelpers.js';
-import { CLUSTER_ZOOM_THRESHOLD, POINTS_PAGE_CAP } from './constants.js';
+import { CLUSTER_ZOOM_THRESHOLD, LARGE_CLUSTER_SIZE, MEDIUM_CLUSTER_SIZE, POINTS_PAGE_CAP } from './constants.js';
 import { urlHelper } from './urlHelper.js';
-
-// Cluster size constants
-const MEDIUM_CLUSTER_SIZE = 100;
-const LARGE_CLUSTER_SIZE = 1000;
 
 // Cache for marker icons to avoid recreation
 const markerIconCache = {
@@ -200,7 +196,6 @@ export const clustersHelper = {
      * Handle cluster view with abort support. A failed request rejects so the caller can retry the view.
      */
     async handleClusterView({
-        globalMapStore,
         clustersStore,
         clusters,
         zoom,
@@ -210,9 +205,6 @@ export const clustersHelper = {
         mapInstance,
         abortSignal = null,
     }) {
-        // Use the correct store name based on what's provided
-        const store = clustersStore || globalMapStore;
-
         // Remove any remaining glify points
         if (points) {
             removeGlifyPoints(points, mapInstance);
@@ -221,7 +213,7 @@ export const clustersHelper = {
         // Clean up URL when zooming out
         this.cleanupClustersURL();
 
-        await store.GET_CLUSTERS({
+        await clustersStore.GET_CLUSTERS({
             zoom,
             bbox,
             year,
@@ -234,47 +226,12 @@ export const clustersHelper = {
         }
 
         clusters.clearLayers();
-        const data = store.clustersGeojson || store.clusters;
+        const data = clustersStore.clustersGeojson;
         if (data) {
             clusters.addData(data);
         }
 
         return null; // No points in cluster view
-    },
-
-    /**
-     * Load cluster data with abort support
-     */
-    async loadClusters({ clustersStore, globalMapStore, zoom, bbox = null, year = null, abortSignal = null }) {
-        const store = clustersStore || globalMapStore;
-
-        try {
-            await store.GET_CLUSTERS({
-                zoom,
-                bbox,
-                year,
-                signal: abortSignal,
-            });
-            return store.clustersGeojson || store.clusters;
-        } catch (error) {
-            if (error.name !== 'AbortError') {
-                console.error('Failed to load clusters:', error);
-            }
-            throw error;
-        }
-    },
-
-    /**
-     * Add clusters to map layer efficiently
-     */
-    addClustersToMap(clusters, clustersData) {
-        if (clustersData && clustersData.features && clustersData.features.length > 0) {
-            // Use requestAnimationFrame for smoother rendering
-            requestAnimationFrame(() => {
-                clusters.clearLayers();
-                clusters.addData(clustersData);
-            });
-        }
     },
 
     /**
@@ -308,14 +265,6 @@ export const clustersHelper = {
     },
 
     /**
-     * Get cluster data from store with fallback
-     */
-    getClustersData(store) {
-        // Handle both possible property names
-        return store.clustersGeojson || store.clusters || null;
-    },
-
-    /**
      * Handle transition from points to clusters view
      */
     handlePointsToClusterTransition(clusters, points, mapInstance) {
@@ -340,51 +289,6 @@ export const clustersHelper = {
         // Clear clusters when switching to points view
         if (clusters) {
             clusters.clearLayers();
-        }
-    },
-
-    /**
-     * Get initial cluster parameters from URL
-     */
-    getClusterFiltersFromURL() {
-        return urlHelper.stateManager.getFiltersFromURL();
-    },
-
-    /**
-     * Calculate optimal cluster radius based on zoom
-     */
-    getClusterRadius(zoom) {
-        // Dynamic cluster radius based on zoom level
-        if (zoom <= 5) return 80;
-        if (zoom <= 10) return 60;
-        if (zoom <= 15) return 40;
-        return 20;
-    },
-
-    /**
-     * Preload adjacent zoom levels for smoother transitions
-     */
-    async preloadAdjacentZoomLevels({ store, currentZoom, bbox, year }) {
-        const preloadZooms = [];
-
-        // Preload one level up and down
-        if (currentZoom > 2) preloadZooms.push(currentZoom - 1);
-        if (currentZoom < CLUSTER_ZOOM_THRESHOLD - 1) preloadZooms.push(currentZoom + 1);
-
-        // Use requestIdleCallback for low-priority preloading
-        for (const zoom of preloadZooms) {
-            if (window.requestIdleCallback) {
-                window.requestIdleCallback(() => {
-                    this.loadClusters({
-                        clustersStore: store,
-                        zoom,
-                        bbox,
-                        year,
-                    }).catch(() => {
-                        // Silently fail for preload requests
-                    });
-                });
-            }
         }
     },
 };

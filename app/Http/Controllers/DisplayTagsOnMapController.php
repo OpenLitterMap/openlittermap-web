@@ -43,8 +43,7 @@ class DisplayTagsOnMapController extends Controller
 
         $photos = $photos->with([
                 'user:id,name,username,show_username_maps,show_name_maps,settings',
-                'user.team:is_trusted',
-                'team:id,name',
+                'team:id,name,safeguarding',
                 'customTags:photo_id,tag',
             ])
             ->limit(5000)
@@ -55,8 +54,9 @@ class DisplayTagsOnMapController extends Controller
 
         foreach ($photos as $photo)
         {
-            $name = $photo->user->show_name_maps ? $photo->user->name : null;
-            $username = $photo->user->show_username_maps ? $photo->user->username : null;
+            $user = $photo->hidesMapIdentity() ? null : $photo->user;
+            $name = $user?->show_name_maps ? $user->name : null;
+            $username = $user?->show_username_maps ? $user->username : null;
             $team = $photo->team ? $photo->team->name : null;
 
             $features[] = [
@@ -77,7 +77,7 @@ class DisplayTagsOnMapController extends Controller
                     'username' => $username,
                     'team' => $team,
                     'picked_up' => $photo->picked_up,
-                    'social' => $photo->user->social_links,
+                    'social' => $user?->social_links,
                     'custom_tags' => $photo->customTags->pluck('tag')
                 ]
             ];

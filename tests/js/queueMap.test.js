@@ -78,3 +78,14 @@ it('never opens the wrong point or a refused or cancelled request', async () => 
     await pointsHelper.fetchAndShowPhoto(42, null, {});
     expect(popupHelper.renderLeafletPopup).not.toHaveBeenCalled();
 });
+
+it.each(['/global', '/global?photo=43'])('ignores a delayed linked photo after navigation to %s', async (next) => {
+    window.history.replaceState(null, '', '/global?photo=42');
+    const frame = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', frame);
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ id: 42, lat: 0, lon: 12 }) }));
+    await pointsHelper.fetchAndShowPhoto(42, null, {});
+    window.history.replaceState(null, '', next);
+    frame.mock.lastCall[0]();
+    expect(popupHelper.renderLeafletPopup).not.toHaveBeenCalled();
+});

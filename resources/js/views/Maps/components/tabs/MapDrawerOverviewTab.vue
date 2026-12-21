@@ -6,14 +6,14 @@
 
             <!-- 2x2 Grid -->
             <div class="grid grid-cols-2 gap-3 mb-5">
-                <!-- Total Photos -->
+                <!-- Data points -->
                 <div
                     class="bg-gradient-to-br from-green-500 to-green-600 rounded-lg p-3 text-center shadow-lg hover:-translate-y-0.5 transition-transform"
                 >
                     <div class="text-2xl font-bold">
-                        {{ formatNumber(totalDataPoints) }}
+                        {{ totalDataPoints.toLocaleString(locale) }}
                     </div>
-                    <div class="text-xs opacity-90">Total Photos</div>
+                    <div class="text-xs opacity-90">{{ $t('readout.points-label') }}</div>
                 </div>
 
                 <!-- Total Objects -->

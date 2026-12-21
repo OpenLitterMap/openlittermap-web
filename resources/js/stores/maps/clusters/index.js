@@ -14,31 +14,9 @@ export const useClustersStore = defineStore('clusters', {
         loading: false,
         error: null,
 
-        // Current view bounds and zoom
-        currentBounds: null,
-        currentZoom: null,
-
         // Cluster level whose complete set is in clustersGeojson, null when it holds one box
         worldLevel: null,
-
-        // Filters
-        year: null,
     }),
-
-    getters: {
-        // Check if we have clusters for current bounds
-        hasClustersForBounds: (state) => (bounds, zoom) => {
-            if (!state.currentBounds || !state.clustersGeojson) return false;
-
-            return (
-                Math.abs(state.currentBounds.left - bounds.left) < 0.001 &&
-                Math.abs(state.currentBounds.right - bounds.right) < 0.001 &&
-                Math.abs(state.currentBounds.top - bounds.top) < 0.001 &&
-                Math.abs(state.currentBounds.bottom - bounds.bottom) < 0.001 &&
-                state.currentZoom === zoom
-            );
-        },
-    },
 
     actions: {
         /**
@@ -60,22 +38,14 @@ export const useClustersStore = defineStore('clusters', {
 
                 const response = await axios.get('/api/clusters', config);
 
-                console.log('GET_CLUSTERS response:', {
-                    status: response.status,
-                    features: response.data?.features?.length || 0,
-                });
-
+                if (signal?.aborted) return null;
                 this.clustersGeojson = response.data;
 
-                // Update current bounds and zoom
-                if (bbox) {
-                    this.currentBounds = bbox;
-                }
-                this.currentZoom = zoom;
                 this.worldLevel = bbox ? null : clusterLevelForZoom(zoom);
 
                 return response.data;
             } catch (error) {
+                if (signal?.aborted) return null;
                 console.error('GET_CLUSTERS error:', error);
                 this.error = error.message;
                 throw error;
@@ -92,25 +62,8 @@ export const useClustersStore = defineStore('clusters', {
                 type: 'FeatureCollection',
                 features: [],
             };
-            this.currentBounds = null;
-            this.currentZoom = null;
             this.worldLevel = null;
             this.error = null;
-        },
-
-        /**
-         * Set year filter
-         */
-        SET_YEAR_FILTER(year) {
-            this.year = year;
-        },
-
-        /**
-         * Update bounds without fetching new data
-         */
-        UPDATE_BOUNDS(bounds, zoom) {
-            this.currentBounds = bounds;
-            this.currentZoom = zoom;
         },
     },
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import puppeteer from 'puppeteer';
+import { launchChrome } from './chrome.mjs';
 
 const build = process.argv[2] || 'public/build';
 const manifest = JSON.parse(readFileSync(join(build, 'manifest.json')));
@@ -271,7 +271,7 @@ const stage = (name) => {
     current = name;
 };
 
-const browser = await puppeteer.launch({ headless: true });
+const browser = await launchChrome({ headless: true });
 try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     stage('Adding the first tag keeps the photo, search, tag list and save controls in place');
