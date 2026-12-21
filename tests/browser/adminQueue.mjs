@@ -64,6 +64,12 @@ const preview = {
     skipped: 0,
 };
 const api = {
+    '/api/v3/user/photos': {
+        photos: [123, 124].map((id) => ({ ...photo, id, new_tags: [], summary: null, status: 'untagged' })),
+        pagination: { current_page: 1, last_page: 1, total: 2, per_page: 25 },
+        totalUploads: 2,
+        leftToTag: 2,
+    },
     '/api/admin/users': { success: true, users: { data: [member], current_page: 1, last_page: 1, total: 1 } },
     [approvalUrl + '/preview']: preview,
     [countriesUrl]: { 1: { ...ireland, total: 1 } },
@@ -217,7 +223,14 @@ const server = createServer(async (req, res) => {
         visitor = user;
         impersonating = false;
     }
-    if (path === '/teams' || path === '/admin' || path.startsWith('/admin/') || path === '/global' || path === '/') {
+    if (
+        path === '/tag' ||
+        path === '/teams' ||
+        path === '/admin' ||
+        path.startsWith('/admin/') ||
+        path === '/global' ||
+        path === '/'
+    ) {
         res.setHeader('Content-Type', 'text/html');
         res.setHeader(
             'Content-Security-Policy',
@@ -261,6 +274,36 @@ const stage = (name) => {
 const browser = await puppeteer.launch({ headless: true });
 try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    stage('Adding the first tag keeps the photo, search, tag list and save controls in place');
+    for (const [width, height] of [
+        [1366, 768],
+        [390, 844],
+    ]) {
+        const editor = await browser.newPage();
+        editor.on('pageerror', (e) => pageErrors.push(e.message));
+        editor.setDefaultTimeout(5000);
+        await editor.setViewport({ width, height });
+        await editor.goto(`http://127.0.0.1:${server.address().port}/tag?photo=123&no_banner=1`);
+        const search = '#unified-tag-search-input';
+        await editor.waitForSelector(search);
+        await editor.focus(search);
+        const positions = () =>
+            editor.evaluate(() =>
+                ['.photo-viewport', '#unified-tag-search-input', '.tag-panel h3', '.save'].map((selector) => {
+                    const { x, y } = document.querySelector(selector).getBoundingClientRect();
+                    return { selector, x, y };
+                })
+            );
+        const before = await positions();
+        await editor.keyboard.type('cigarette');
+        await editor.waitForSelector('[role="option"]');
+        await editor.keyboard.press('Enter');
+        await editor.waitForSelector('.upload-card');
+        assert.deepEqual(await positions(), before);
+        assert.ok(!(await editor.evaluate(() => document.body.innerText.includes('Unsaved'))));
+        await editor.close();
+    }
+
     const page = await browser.newPage();
     page.on('pageerror', (e) => pageErrors.push(e.message));
     page.setDefaultTimeout(5000);

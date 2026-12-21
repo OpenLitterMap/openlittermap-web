@@ -122,6 +122,7 @@ async function key(view, key) {
 }
 const button = (view, label) => view.findAll('button').find((b) => b.text().includes(label));
 const query = () => router.currentRoute.value.query;
+const warnsOnLeave = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 const plus = '[aria-label="Increase quantity"]';
 const quantity = 'input[aria-label="Quantity"]';
 
@@ -180,13 +181,12 @@ it('uses the entire backlog and returns to a draft across filters without overwr
     expect(view.get('[aria-label="Previous photo"]').element.disabled).toBe(true);
     await key(view, 'ArrowLeft');
     expect(query().photo).toBe('6');
-    await button(view, '#7').trigger('click');
+    expect(button(view, '#7')).toBeUndefined();
+    router.back();
     await ready(view);
     expect(view.get(quantity).element.value).toBe('3');
     expect(axios.put).not.toHaveBeenCalled();
-    const event = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
+    expect(warnsOnLeave()).toBe(true);
 });
 
 it('keeps type pills and independent controls, and never saves on Enter on a disclosure or input', async () => {
@@ -224,7 +224,7 @@ it('uses PUT with a revision, stays in place, and reloads the approval state', a
     expect(query().photo).toBe('7');
     expect(view.get(quantity).element.value).toBe('3');
     expect(view.get('.save').element.disabled).toBe(true);
-    expect(view.text()).not.toContain('Unsaved');
+    expect(warnsOnLeave()).toBe(false);
 });
 
 it('preserves the draft on conflict and requires an explicit second save', async () => {
@@ -430,7 +430,7 @@ it('clears drafts and ignores a late save when the account changes', async () =>
     await flushPromises();
     write.resolve({ data: { success: true } });
     await flushPromises();
-    expect(view.text()).not.toContain('Unsaved');
+    expect(warnsOnLeave()).toBe(false);
     expect(usePhotosStore().photos).toHaveLength(0);
     expect(queries).toHaveLength(1);
     expect(toast.success).not.toHaveBeenCalled();
@@ -458,7 +458,7 @@ it('keeps the submitted cards visible while the next revision loads', async () =
     refresh.resolve(list('', { params: { view: 'all', page: 1, per_page: 25 } }));
     await ready(view);
     expect(view.text()).not.toContain('This photo changed');
-    expect(view.text()).not.toContain('Unsaved');
+    expect(warnsOnLeave()).toBe(false);
 });
 
 it('repairs observations missing a summary with a confirmed PUT even when the cards are unchanged', async () => {
@@ -520,7 +520,7 @@ it('recognizes the committed draft after a lost first-save response without show
     await ready(view);
     expect(toast.info).toHaveBeenCalled();
     expect(view.text()).not.toContain('This photo changed');
-    expect(view.text()).not.toContain('Unsaved');
+    expect(warnsOnLeave()).toBe(false);
     expect(query().photo).toBe('6');
     expect(axios.put).not.toHaveBeenCalled();
 });

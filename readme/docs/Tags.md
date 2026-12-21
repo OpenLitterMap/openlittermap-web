@@ -532,7 +532,7 @@ Click a tag name, summary or blank card area to toggle its details. Type, quanti
 - A first submission requires both an absent summary and no observations. If only one exists, **Repair tags** asks the owner to confirm a non-empty replacement via PUT. Teacher-approved photos remain read-only for owners.
 - The shared serializer preserves category, type, pickup, extras and independent brand quantities. Unresolved tags, missing images, unchanged drafts and active writes disable saving.
 - **Save changes** keeps the current photo. Select **Next after save** for batch editing. **Not tagged yet** advances automatically. When a photo leaves the selection, its successor takes its place. Clearing all saved tags and deleting a photo require confirmation.
-- Drafts stay in memory across pages and views. Unsaved photo IDs reopen their drafts. Leaving the editor or reloading warns about unsaved changes. A new session clears them.
+- Drafts stay in memory across pages and views. Return to a photo with the arrows or use browser Back to revisit a previous view. The editor restores your draft automatically. Leaving the editor or reloading warns about unsaved changes. A new session clears them.
 - After a conflicting write, compare the latest saved tags and the draft. Keeping the draft requires confirmation and a separate save. Retry after a successful save reloads the selection without replaying the write. A successful write refreshes user XP. Submitted cards remain visible until the refreshed selection arrives. A retried first save that already matches the saved tags clears the draft.
 
 ### Keyboard shortcuts

@@ -29,3 +29,7 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 - Index uploads by owner and creation time, reuse loaded observations and avoid fetching a moved photo’s grid page twice (v5.18.1)
 - Remove the unused single-photo handler and retired tagging controls (v5.18.1)
 - Cover both magnifier shortcuts, grid focus, tag loading and file cleanup retries in regression tests (v5.18.1)
+
+## Tagging layout
+
+- Remove the unsaved photo list and keep the photo, search field, tag list and save controls in place when adding the first tag (v5.18.1)

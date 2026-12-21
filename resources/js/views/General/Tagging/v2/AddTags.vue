@@ -24,22 +24,12 @@
         </TaggingHeader>
 
         <div
-            v-if="dirtyIds.length || filtered"
+            v-if="filtered"
             class="flex gap-2 items-center px-4 py-1.5 overflow-x-auto whitespace-nowrap text-xs bg-slate-800"
         >
-            <span v-if="filtered" class="max-w-[44vw] shrink-0 truncate" :title="filtered">{{ filtered }}</span>
-            <button v-if="filtered" class="underline" :disabled="busy" @click="navigation.clearFilters()">
+            <span class="max-w-[44vw] shrink-0 truncate" :title="filtered">{{ filtered }}</span>
+            <button class="underline" :disabled="busy" @click="navigation.clearFilters()">
                 {{ $t('Clear filters') }}
-            </button>
-            <span v-if="dirtyIds.length" class="text-amber-200">{{ $t('Unsaved') }}</span>
-            <button
-                v-for="id in dirtyIds"
-                :key="id"
-                class="rounded bg-white/10 px-2 py-1"
-                :disabled="busy"
-                @click="jump(id)"
-            >
-                #{{ id }}
             </button>
         </div>
 
@@ -148,15 +138,6 @@
                                   )
                         }}
                     </p>
-                    <div v-if="dirty || draft.undo || tags.length" class="flex gap-2 items-center text-xs">
-                        <span v-if="dirty" class="text-amber-200" role="status">{{ $t('Unsaved') }}</span>
-                        <button v-if="draft.undo" class="underline" :disabled="busy" @click="undo">
-                            {{ $t('Undo removal') }}
-                        </button>
-                        <button v-if="tags.length" class="ml-auto text-red-300" :disabled="busy" @click="clear">
-                            {{ $t('Clear') }}
-                        </button>
-                    </div>
                     <TagEditor
                         :key="current.id"
                         upload
@@ -166,26 +147,40 @@
                         class="flex-1"
                     >
                         <OnboardingChips v-if="onboarding" @add-tag="editor.handleTagSelection" />
-                        <div
-                            v-else-if="recent.length"
-                            class="flex items-center overflow-x-auto gap-2 shrink-0 text-xs whitespace-nowrap text-slate-200"
-                        >
-                            <span>{{ $t('Recent') }}</span>
-                            <button
-                                v-for="item in recent"
-                                :key="item.id"
-                                class="bg-white/10 hover:bg-white/20 rounded-lg py-2 px-3"
-                                @click="editor.handleTagSelection(item)"
+                        <div class="flex h-8 shrink-0 items-center gap-3 whitespace-nowrap text-xs">
+                            <div
+                                v-if="!onboarding && recent.length"
+                                class="flex min-w-0 items-center overflow-x-auto gap-2 text-slate-200"
                             >
-                                {{
-                                    item.type === 'type'
-                                        ? item.label + ' ' + item.objectLabel
-                                        : item.label || formatKey(item.key)
-                                }}
-                                <span v-if="item.categoryKey">
-                                    · {{ item.categoryLabel || formatKey(item.categoryKey) }}</span
+                                <span>{{ $t('Recent') }}</span>
+                                <button
+                                    v-for="item in recent"
+                                    :key="item.id"
+                                    class="bg-white/10 hover:bg-white/20 rounded-lg py-2 px-3"
+                                    @click="editor.handleTagSelection(item)"
                                 >
-                            </button>
+                                    {{
+                                        item.type === 'type'
+                                            ? item.label + ' ' + item.objectLabel
+                                            : item.label || formatKey(item.key)
+                                    }}
+                                    <span v-if="item.categoryKey">
+                                        · {{ item.categoryLabel || formatKey(item.categoryKey) }}</span
+                                    >
+                                </button>
+                            </div>
+                            <div class="ml-auto flex shrink-0 gap-3">
+                                <button v-if="draft.undo" class="underline" :disabled="busy" @click="undo">
+                                    {{ $t('Undo removal') }}
+                                </button>
+                                <button
+                                    class="text-red-300 disabled:opacity-50"
+                                    :disabled="busy || !tags.length"
+                                    @click="clear"
+                                >
+                                    {{ $t('Clear') }}
+                                </button>
+                            </div>
                         </div>
                     </TagEditor>
                     <div class="actions space-y-2 bg-slate-900">
@@ -203,7 +198,7 @@
                         </p>
                         <div class="flex items-center gap-3">
                             <label
-                                v-if="!batch && store.pagination.total > 1 && tags.length"
+                                v-if="!batch && store.pagination.total > 1 && (!tagged || tags.length)"
                                 class="flex items-center gap-2 text-sm"
                             >
                                 <input
