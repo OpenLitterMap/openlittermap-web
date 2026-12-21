@@ -1,4 +1,4 @@
-import { CLUSTER_ZOOM_THRESHOLD, MAX_ZOOM, MIN_ZOOM } from './constants.js';
+import { CLUSTER_ZOOM_THRESHOLD, MAP_YEARS, MAX_ZOOM, MIN_ZOOM } from './constants.js';
 import L from 'leaflet';
 
 /**
@@ -124,14 +124,43 @@ class URLStateManager {
             }
         }
 
+        const year = parseInt(params.get('year')) || null;
+        const annual = MAP_YEARS && year;
+        if (annual && tagFilter?.type === 'date') tagFilter = null;
         return {
-            year: parseInt(params.get('year')) || null,
-            fromDate: params.get('fromDate') || null,
-            toDate: params.get('toDate') || null,
+            year,
+            fromDate: annual ? null : params.get('fromDate') || null,
+            toDate: annual ? null : params.get('toDate') || null,
             username: params.get('username') || null,
             page: parseInt(params.get('page')) || 1,
             tagFilter,
         };
+    }
+
+    removeDateRange(url) {
+        url.searchParams.delete('fromDate');
+        url.searchParams.delete('toDate');
+        if (url.searchParams.get('filter')?.startsWith('date:')) url.searchParams.delete('filter');
+    }
+
+    setYear(year) {
+        const url = new URL(window.location.href);
+        if (year) url.searchParams.set('year', year);
+        else url.searchParams.delete('year');
+        for (const key of ['page', 'photo', 'photoId']) url.searchParams.delete(key);
+        this.removeDateRange(url);
+        this.commitURL(url, false);
+    }
+
+    normalizeYear() {
+        const url = new URL(window.location.href);
+        const value = url.searchParams.get('year');
+        if (!MAP_YEARS || value === null) return true;
+        const valid = /^\d{4}$/.test(value) && +value >= MAP_YEARS[0] && +value <= MAP_YEARS[1];
+        if (valid) this.removeDateRange(url);
+        else url.searchParams.delete('year');
+        if (url.href !== window.location.href) this.commitURL(url, true);
+        return valid;
     }
 
     /**
@@ -145,6 +174,7 @@ class URLStateManager {
 
         // Date filters also set fromDate/toDate
         if (type === 'date' && from && to) {
+            if (MAP_YEARS) url.searchParams.delete('year');
             url.searchParams.set('fromDate', from);
             url.searchParams.set('toDate', to);
         }

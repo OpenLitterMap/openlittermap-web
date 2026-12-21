@@ -1317,8 +1317,10 @@ Hierarchical: overview > categories > objects. Sorted by progress (highest first
 | `custom_tags` | array | — | Custom tag keys to filter |
 | `from` | string | — | Start date (YYYY-MM-DD) |
 | `to` | string | — | End date (YYYY-MM-DD) |
-| `year` | int | — | Filter by year (overrides from/to) |
+| `year` | int | — | Capture year from 2017 through the current UTC year. A valid year overrides from/to. |
 | `username` | string | — | Filter by username |
+
+On `/api/points` and `/api/points/stats`, an empty `year=` behaves like an omitted year. Any date range still applies. Malformed or out-of-range years return HTTP 422. For `/api/clusters`, omit the year for All time.
 
 **Response (200):** GeoJSON FeatureCollection
 ```json
@@ -1416,7 +1418,7 @@ Use the same viewport and filters as `/api/points`, without pagination. Only ver
 
 The `clustering.map_summary` flag controls both the route and the web panel. It defaults to enabled in `local` and `testing` and is always disabled elsewhere. Set `MAP_SUMMARY_ENABLED=false` to disable the experiment locally. The route allows 60 requests per minute.
 
-Pass an integer `zoom` and `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[top]`. At zoom 2–16 the summary includes all members of public clusters whose centres are in view. Filters apply from zoom 17, using the same selection as `/api/points` before pagination or display limits.
+Pass an integer `zoom` and `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[top]`. At zoom 2–16 the summary includes all members of public clusters whose centres are in view. By default, `year` also selects the matching annual cells and their members. Other filters apply from zoom 17, using the same selection as `/api/points` before pagination or display limits.
 
 ```json
 { "photos": 150, "brands": 12, "people": 36, "teams": 4 }
@@ -1436,7 +1438,8 @@ At zoom 17 and above, `Cache-Control: no-cache` refreshes the point summary for 
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `zoom` | numeric | Snapped to nearest configured zoom level |
+| `zoom` | numeric | Smallest configured level at or above the rounded zoom |
+| `year` | integer | Optional capture year from 2017 through the current UTC year when annual reads are enabled (default). Omit for all years. |
 | `bbox` | array/string | `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[top]` — or comma-separated string `-180,-90,180,90` |
 | `lat`, `lon` | numeric | Optional, creates bbox if no bbox provided |
 
@@ -1444,7 +1447,15 @@ At zoom 17 and above, `Cache-Control: no-cache` refreshes the point summary for 
 
 Supports ETag-based caching (`If-None-Match` header returns 304 if unchanged). Response includes `Cache-Control`, `ETag`, and `X-Cluster-Zoom` headers.
 
-With `CLUSTERING_WORLD_ROLLUP` enabled, the five-minute tile worker also updates the public world levels from zoom 8. Committed regional work and world publication refresh the public cluster and cluster summary caches. Backlogs and failed tiles can delay updates. Open maps receive changes on their next fetch. See [Clustering](Clustering.md) for rollout and recovery.
+The five-minute tile worker updates annual world levels in `build` and `on`. The separate `CLUSTERING_WORLD_ROLLUP` setting enables all-time world updates from zoom 8. Committed regional work and world publication refresh the public cluster and cluster summary caches. Backlogs and failed tiles can delay updates. Open maps receive changes on their next fetch. See [Clustering](Clustering.md) for rollout and recovery.
+
+---
+
+For example, `/api/clusters?zoom=6&year=2021` returns the public 2021 world level. With annual reads on, unsupported or malformed years return HTTP 422. Empty years return an empty feature collection. In `off` and `build`, cluster requests ignore the year and point requests retain their existing year filter.
+
+### GET /api/clusters/years — Annual timeline
+
+Public by default. Returns HTTP 404 in `build` and `off` modes. Each entry contains a numeric `year` and `photos` count, ordered from 2017 through the current UTC year. These are worldwide totals from one uncapped public world level. Empty years have zero photos. Opening the timeline requests this list once, independently of the visible map box.
 
 ---
 

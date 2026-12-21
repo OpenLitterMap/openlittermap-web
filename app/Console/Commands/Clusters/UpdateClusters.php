@@ -3,6 +3,7 @@
 namespace App\Console\Commands\Clusters;
 
 use App\Services\Clustering\ClusteringService;
+use App\Services\Clustering\MapYear;
 use App\Services\Clustering\ClusterJobLock;
 use App\Services\Clustering\WorldClusterRollup;
 use App\Services\Points\PublicMapCache;
@@ -130,6 +131,8 @@ class UpdateClusters extends Command
 
         $this->info("Populating $missing photos - chunking...");
         $bar = $this->output->createProgressBar($missing);
+        $bar->setFormat('Tile keys  %current%/%max% [%bar%] %percent:3s%%');
+        $bar->start();
 
         $totalTime = 0;
         while (true) {
@@ -150,7 +153,8 @@ class UpdateClusters extends Command
     {
         $start = hrtime(true);
         try {
-            $result = app(WorldClusterRollup::class)->compare();
+            $levels = count(config('clustering.zoom_levels.global'));
+            $result = ClusterProgress::audit($this->output, $levels, app(WorldClusterRollup::class)->compare(...));
         } catch (\Throwable $error) {
             report($error);
             $result = ['status' => 'failed', 'error' => $error::class];
@@ -178,6 +182,8 @@ class UpdateClusters extends Command
         // Get zoom levels from config
         $globalZooms = config('clustering.zoom_levels.global', [0, 2, 4, 6]);
         $tileZooms = config('clustering.zoom_levels.tile', [8, 10, 12, 14, 16]);
+        $levels = count($globalZooms) + count($tileZooms);
+        $done = 0;
 
         // Global clustering for low zoom levels
         $this->info('Processing global zoom levels...');
@@ -187,7 +193,7 @@ class UpdateClusters extends Command
             $count = $this->service->clusterGlobal($zoom);
             $time = microtime(true) - $start;
             $globalStats[] = compact('zoom', 'count', 'time');
-            $this->line(sprintf("✓ Zoom %2d: %6d clusters (%5.2fs)", $zoom, $count, $time));
+            $this->line(ClusterProgress::prefix(++$done, $levels).sprintf("✓ Zoom %2d: %6d clusters (%5.2fs)", $zoom, $count, $time));
         }
 
         // Batch clustering for high zoom levels
@@ -203,7 +209,7 @@ class UpdateClusters extends Command
             $memUsed = (memory_get_usage(true) - $memBefore) / 1024 / 1024;
             $tileStats[] = compact('zoom', 'count', 'time', 'memUsed');
 
-            $this->line(sprintf(
+            $this->line(ClusterProgress::prefix(++$done, $levels).sprintf(
                 "✓ Zoom %2d: %6d clusters (%5.2fs, %.1fMB)",
                 $zoom, $count, $time, $memUsed
             ));
@@ -211,7 +217,7 @@ class UpdateClusters extends Command
 
         $totalTime = microtime(true) - $startTime;
 
-        if (config('clustering.world_rollup')) {
+        if (PublicMapCache::usesClusterRevision()) {
             PublicMapCache::refreshClusters();
         } else {
             $this->flushClusterCache();
@@ -228,6 +234,10 @@ class UpdateClusters extends Command
     {
         $this->info('Zoom 8 locking query plan');
         $this->line(json_encode(app(WorldClusterRollup::class)->lockingPlan(), JSON_THROW_ON_ERROR));
+        if (MapYear::maintains()) {
+            $this->info('Annual zoom 8 locking query plan');
+            $this->line(json_encode(app(WorldClusterRollup::class)->lockingPlan(MapYear::current()), JSON_THROW_ON_ERROR));
+        }
         $zoom = max(config('clustering.zoom_levels.tile'));
         $this->info("Query execution plan for all tiles at zoom $zoom");
         $this->line($this->service->explainTileQuery($zoom));
@@ -289,6 +299,7 @@ class UpdateClusters extends Command
         $this->info(sprintf('Clustering %d teams...', $teams->count()));
         $startTime = microtime(true);
         $totalClusters = 0;
+        $done = 0;
 
         foreach ($teams as $name => $id) {
             $start = microtime(true);
@@ -296,7 +307,7 @@ class UpdateClusters extends Command
             $time = microtime(true) - $start;
             $totalClusters += $count;
 
-            $this->line(sprintf("✓ %s (id=%d): %d clusters (%.2fs)", $name, $id, $count, $time));
+            $this->line(ClusterProgress::prefix(++$done, $teams->count()).sprintf("✓ %s (id=%d): %d clusters (%.2fs)", $name, $id, $count, $time));
         }
 
         $totalTime = microtime(true) - $startTime;
@@ -345,7 +356,7 @@ class UpdateClusters extends Command
         $this->newLine();
         $this->info('Data Integrity Check:');
         $photosOnMap = $stats['photos_on_map'];
-        $z16Points = DB::table('clusters')->where('zoom', 16)->where('team_id', 0)->sum('point_count');
+        $z16Points = DB::table('clusters')->where('zoom', 16)->where('team_id', 0)->where('year', 0)->sum('point_count');
 
         if ($stats['public_missing_tiles'] > 0) {
             $this->warn(sprintf('Public photos missing tile keys: %d. Run --populate before --all.', $stats['public_missing_tiles']));

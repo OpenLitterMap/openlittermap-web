@@ -663,12 +663,13 @@ export const popupHelper = {
         const drawer = container?.querySelector('.map-drawer.open:not(.mobile) .drawer-content');
         const options = { ...popupHelper.popupOptions };
         if (container?.querySelector('.map-drawer.mobile')) {
-            const controls = container.querySelector('.map-controls')?.offsetHeight ?? 0;
-            options.autoPanPaddingTopLeft = [8, controls + 18];
-            const bottomReadout = container.querySelector('.map-controls--summary .map-readout');
-            const bottom = bottomReadout ? bottomReadout.offsetHeight + 90 : 68;
+            // The overview and page controls share one footprint above the collapsed sheet.
+            const bottom = (container.querySelector('.map-readout')?.offsetHeight ?? 0) + 90;
+            options.maxWidth = Math.min(options.maxWidth, mapInstance.getSize().x - 24);
+            options.minWidth = Math.min(options.minWidth, options.maxWidth);
+            options.autoPanPaddingTopLeft = [8, 18];
             options.autoPanPaddingBottomRight = [8, bottom];
-            options.maxHeight = Math.max(130, mapInstance.getSize().y - controls - bottom - 62);
+            options.maxHeight = Math.max(130, mapInstance.getSize().y - bottom - 62);
         } else if (drawer?.offsetWidth) {
             options.autoPanPaddingTopLeft = [drawer.offsetWidth + 12, 12];
             options.maxWidth = Math.min(options.maxWidth, Math.max(220, mapInstance.getSize().x - drawer.offsetWidth - 60));

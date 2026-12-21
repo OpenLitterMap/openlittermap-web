@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Points;
 
+use App\Services\Clustering\MapYear;
+
 class MapSummaryRequest extends PointsStatsRequest
 {
     private const POINT_ZOOM = 17;
@@ -19,6 +21,7 @@ class MapSummaryRequest extends PointsStatsRequest
 
         // Leaflet bounds can extend past the world. Match the same unwrapped centroid test as the readout.
         return [
+            ...(MapYear::visible() ? ['year' => MapYear::rule()] : []),
             'zoom' => 'required|integer|between:2,'.(self::POINT_ZOOM - 1),
             'bbox.left' => 'required|numeric',
             'bbox.right' => 'required|numeric|different:bbox.left',

@@ -2,6 +2,7 @@
 
 namespace App\Services\Points\Builders;
 
+use App\Services\Clustering\MapYear;
 use App\Enums\VerificationStatus;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ class QueryBuilder
     private function applyDateFilters($query, array $params): void
     {
         if (!empty($params['year'])) {
-            $query->whereYear('datetime', $params['year']);
+            MapYear::filter($query, $params['year']);
         } elseif (!empty($params['from']) && !empty($params['to'])) {
             $query->whereBetween('datetime', [$params['from'], $params['to']]);
         }

@@ -9,7 +9,9 @@ All custom commands registered via `app/Console/Commands/`. Auto-discovered by L
 | Command | Frequency |
 |---------|-----------|
 | `twitter:daily-report` | Daily at 00:00 |
+| `clustering:year --current` | January 1 at 00:01 UTC when annual maintenance is enabled |
 | `clustering:process-dirty` | Every 5 minutes |
+| `clustering:update --compare-world` | Daily at 00:10 before the rebuild when the all-time rollup is enabled |
 | `clustering:update --all --all-teams` | Daily at 00:10 |
 | `backup:clean` | Daily at 01:00 (production only) — prunes old archives per `config/backup.php` retention |
 | `backup:run --only-db` | Daily at 01:30 (production only) — MySQL dump to the private `backups` S3 disk (`AWS_BACKUP_BUCKET`) |
@@ -24,12 +26,16 @@ All custom commands registered via `app/Console/Commands/`. Auto-discovered by L
 | Command | Purpose |
 |---------|---------|
 | `clustering:update --populate` | Backfill NULL tile_keys on photos (50k chunks) |
-| `clustering:update --all` | Full recluster all global + tile zoom levels |
+| `clustering:update --all` | Rebuild All time across all public zoom levels, preserving annual and team rows |
+| `clustering:update --compare-world` | Check all-time world cells and the zoom 8 source against public photos without writing |
+| `clustering:year --all` | Build all supported capture years. Populate missing tile keys first. |
+| `clustering:year --year=2021` | Rebuild one capture year. Use `--current` instead for the current UTC year. |
+| `clustering:year --all --compare` | Audit all annual cells without writing. Use `--year=2021` in place of `--all` to check a single year. |
 | `clustering:update --team=N` | Cluster a specific team |
 | `clustering:update --all-teams` | Cluster all teams with photos |
 | `clustering:update --stats` | Report missing public tile keys and compare all public photos against zoom-16 clusters |
 | `clustering:update --explain` | Show batch and single-tile plans and exit without rebuilding |
-| `clustering:process-dirty` | Process dirty tiles + teams (incremental, scheduled) |
+| `clustering:process-dirty` | Process due public tiles and publish enabled world levels. Team maps rebuild separately. |
 | `clustering:check-migration` | Verify clustering migration state |
 
 See `readme/docs/Clustering.md` for full details.

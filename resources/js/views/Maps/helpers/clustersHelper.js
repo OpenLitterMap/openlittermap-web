@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { removeGlifyPoints } from './glifyHelpers.js';
-import { CLUSTER_ZOOM_THRESHOLD, LARGE_CLUSTER_SIZE, MEDIUM_CLUSTER_SIZE, POINTS_PAGE_CAP } from './constants.js';
+import { CLUSTER_ZOOM_THRESHOLD, MAP_YEARS, LARGE_CLUSTER_SIZE, MEDIUM_CLUSTER_SIZE, POINTS_PAGE_CAP } from './constants.js';
 import { urlHelper } from './urlHelper.js';
 
 // Cache for marker icons to avoid recreation
@@ -65,9 +65,8 @@ export function countInView(features, bounds) {
  */
 export function describeView({ zoom, counts, pagination, filters, loading = false, failed = false }) {
     const atPoints = zoom >= CLUSTER_ZOOM_THRESHOLD;
-    const anyFilter = Boolean(
-        filters && (filters.year || filters.fromDate || filters.toDate || filters.username || filters.tagFilter)
-    );
+    const pointFilter = Boolean(filters?.fromDate || filters?.toDate || filters?.username || filters?.tagFilter);
+    const anyFilter = pointFilter || Boolean(filters?.year);
     const readout = {
         state: 'ready',
         clusters: null,
@@ -90,7 +89,7 @@ export function describeView({ zoom, counts, pagination, filters, loading = fals
     } else {
         readout.clusters = counts ? counts.clusters : 0;
         readout.dataPoints = counts ? counts.dataPoints : 0;
-        readout.filterNote = anyFilter;
+        readout.filterNote = MAP_YEARS ? pointFilter : anyFilter;
     }
 
     if (failed) {
@@ -128,7 +127,7 @@ export function readoutLines(readout, t, fmt) {
             ? t('readout.showing-capped', { ...range, cap: fmt(readout.cap) })
             : t('readout.showing', range);
     } else if (readout.filterNote) {
-        secondary = t('readout.filter-note');
+        secondary = t(MAP_YEARS ? 'map-years.other-filters' : 'readout.filter-note');
     }
 
     return { primary, secondary };

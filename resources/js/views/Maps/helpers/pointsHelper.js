@@ -264,6 +264,8 @@ export const pointsHelper = {
             if (!response.ok || signal?.aborted) return;
 
             const photo = await response.json();
+            const { year } = urlHelper.stateManager.getFiltersFromURL();
+            if (year && Number(String(photo.datetime).slice(0, 4)) !== year) return;
             const coords = mapCoordinates(photo);
             if (!coords || Number(photo.id) !== photoId || signal?.aborted) return;
             const { lat, lon } = coords;

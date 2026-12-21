@@ -69,7 +69,9 @@ class PhotoObserver
     {
         $moved = $photo->wasChanged(['lat', 'lon']);
         $removed = $photo->wasChanged('is_public') && ! $photo->is_public;
-        $withdrawn = $removed || ($moved && $photo->getOriginal('is_public'));
+        $changedYear = $photo->wasChanged('datetime')
+            && substr((string) $photo->getRawOriginal('datetime'), 0, 4) !== substr((string) $photo->getAttributes()['datetime'], 0, 4);
+        $withdrawn = $removed || (($moved || $changedYear) && $photo->getOriginal('is_public'));
         $previous = $photo->getOriginal('verified');
         if (is_int($previous) || is_string($previous)) {
             $previous = VerificationStatus::tryFrom((int) $previous);
@@ -79,7 +81,7 @@ class PhotoObserver
             && ! ($photo->verified?->isPublicReady() ?? false);
 
         try {
-            if ($photo->wasChanged(['lat', 'lon', 'tile_key', 'is_public'])) {
+            if ($changedYear || $photo->wasChanged(['lat', 'lon', 'tile_key', 'is_public'])) {
                 $tiles = [];
                 if ($photo->getOriginal('is_public') && $photo->getOriginal('tile_key') !== null) {
                     $tiles[] = $photo->getOriginal('tile_key');

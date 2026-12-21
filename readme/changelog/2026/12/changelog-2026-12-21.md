@@ -2,7 +2,7 @@
 
 ## Public
 
-The global map marks pending public uploads with amber dots and hides their images and tags until verification. See how many clusters and data points are in view as you zoom. In My uploads, check verification status, magnify photos with M or Z and keep unsaved edits as you browse.
+The global map marks pending public uploads in amber and hides images and tags until verification. Switch between a capture year and All time to see how many clusters and data points are in view. In My uploads, check verification, zoom with M or Z and keep drafts as you browse.
 
 ## Web tagging
 
@@ -94,3 +94,48 @@ The global map marks pending public uploads with amber dots and hides their imag
 - Add a read-only world comparison and monitor its nightly result in Sentry before the full rebuild when enabled (v5.19.0)
 - Cover concurrent withdrawals, exact coordinate limits, retries, foreground scheduling and cache recovery in regression tests (v5.19.0)
 - Remove the refresh-delay message from the map summary and keep the visible bubble count in the readout (v5.19.0)
+
+## Yearly map filtering research
+
+- Compare live and precomputed 2021 clusters across six isolated map views and outline January rollover and historical corrections for review (v5.20.0)
+
+## Global map by capture year
+
+- Add annual cluster maintenance and public reads through `CLUSTERING_YEARS` (v5.20.0)
+- Build or repair individual years and backfill all supported years with `clustering:year` using the existing public cluster partitions (v5.20.0)
+- Compare uncapped annual cells with public photos and report excluded dates, invalid locations and pending tiles (v5.20.0)
+- Reconcile the current year every January 1 at 00:01 UTC and monitor the scheduled job in Sentry (v5.20.0)
+- Keep historical clusters current through the dirty tile worker and weighted annual world updates, independently of all-time world publication (v5.20.0)
+- Repair old annual cells on capture year corrections, moves, deletions and school revocations and lock the affected tiles by primary key (v5.20.0)
+- Scope public clusters, cache entries, point queries and the optional summary to the selected capture year (v5.20.0)
+- Add a year selector, previous and next controls, shareable map links and an expandable worldwide contribution timeline (v5.20.0)
+- Cover annual rebuilds, concurrent withdrawals, cache separation, browser history, filtering and mobile map controls in regression tests (v5.20.0)
+- Document the annual endpoints, initial backfill, January rollover and rollback procedure (v5.20.0)
+
+## Global map overview
+
+- Combine the readout, capture year selector, timeline and pagination in one expandable map card (v5.20.0)
+- Place the visible cluster and data point counts and local metrics above the worldwide timeline (v5.20.0)
+- Keep the year picker anchored during expansion and load the timeline and summary independently on demand (v5.20.0)
+- Fit the overview around the mobile drawer and constrain photo popups to the available screen width (v5.20.0)
+- Cover section order, keyboard collapse, independent retries, lazy loading and small screens in browser checks (v5.20.0)
+- Prepare the global map overview release and document the initial backfill and verification checks (v5.20.0)
+
+## Year filter
+
+- Enable capture year filtering for everyone by default and keep All time beside the year picker when the overview is collapsed (v5.20.0)
+- Check for missing tile keys across the requested years before starting a backfill and show the repair command (v5.20.0)
+- Test missing tile recovery, default public access, separate all-time totals, year navigation and clearing date filters on mobile (v5.20.0)
+- Show percentages during cluster builds, tile processing and audits, with regression checks that comparison JSON stays separate from progress (v5.20.0)
+- Move the year picker above the map counts and replace the dropdown with a keyboard-accessible grid that highlights the selected year alongside the timeline (v5.20.0)
+- Remove the visible map summary heading and tighten the spacing above the three counts (v5.20.0)
+- Remove the information button and explanatory text from the map overview (v5.20.0)
+- Rename the worldwide timeline to “Global uploads by year” to distinguish it from the visible map counts (v5.20.0)
+- Simplify the year filter code: share the cluster insert, year range and cache revision checks, remove duplicate date and pagination conditions and clear each rebuilt tile with one delete (v5.20.0)
+
+## Annual map review
+
+- Accept empty years again on points and drawer stats while preserving date ranges and rejecting malformed years (v5.20.0)
+- Include capture time in the existing public coordinate index for annual repairs and document the upgrade for earlier development databases (v5.20.0)
+- Show plain two-digit years on the timeline and retain the full year in accessible labels (v5.20.0)
+- Clarify which commands rebuild and compare All time and annual clusters in the release and scheduler guides (v5.20.0)

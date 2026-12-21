@@ -2,6 +2,7 @@
 
 namespace App\Services\Points;
 
+use App\Services\Clustering\MapYear;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
@@ -66,7 +67,13 @@ class PublicMapCache
     {
         $version = self::version();
 
-        return config('clustering.world_rollup') ? $version.':r'.self::generation(self::CLUSTER_KEY) : $version;
+        return self::usesClusterRevision() ? $version.':r'.self::generation(self::CLUSTER_KEY) : $version;
+    }
+
+    /** The world rollup and annual maintenance each publish through the cluster cache revision. */
+    public static function usesClusterRevision(): bool
+    {
+        return config('clustering.world_rollup') || MapYear::maintains();
     }
 
     public static function refreshClusters(): void

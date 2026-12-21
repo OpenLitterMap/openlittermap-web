@@ -12,10 +12,12 @@ export const useClustersStore = defineStore('clusters', {
 
         // Loading and error states
         loading: false,
+        requestId: 0,
         error: null,
 
         // Cluster level whose complete set is in clustersGeojson, null when it holds one box
         worldLevel: null,
+        worldYear: null,
     }),
 
     actions: {
@@ -23,6 +25,7 @@ export const useClustersStore = defineStore('clusters', {
          * Get clusters for the global map
          */
         async GET_CLUSTERS({ zoom, year, bbox = null, signal = null }) {
+            const requestId = ++this.requestId;
             this.loading = true;
             this.error = null;
 
@@ -38,19 +41,20 @@ export const useClustersStore = defineStore('clusters', {
 
                 const response = await axios.get('/api/clusters', config);
 
-                if (signal?.aborted) return null;
+                if (signal?.aborted || requestId !== this.requestId) return null;
                 this.clustersGeojson = response.data;
 
                 this.worldLevel = bbox ? null : clusterLevelForZoom(zoom);
+                this.worldYear = bbox ? null : year ?? null;
 
                 return response.data;
             } catch (error) {
-                if (signal?.aborted) return null;
+                if (signal?.aborted || requestId !== this.requestId) return null;
                 console.error('GET_CLUSTERS error:', error);
                 this.error = error.message;
                 throw error;
             } finally {
-                this.loading = false;
+                if (requestId === this.requestId) this.loading = false;
             }
         },
 
@@ -58,11 +62,14 @@ export const useClustersStore = defineStore('clusters', {
          * Clear clusters data
          */
         CLEAR_CLUSTERS() {
+            this.requestId++;
+            this.loading = false;
             this.clustersGeojson = {
                 type: 'FeatureCollection',
                 features: [],
             };
             this.worldLevel = null;
+            this.worldYear = null;
             this.error = null;
         },
     },

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Clusters;
 
+use App\Services\Clustering\MapYear;
 use App\Services\Clustering\ClusteringService;
 use App\Services\Clustering\ClusterJobLock;
 use App\Services\Clustering\WorldClusterRollup;
@@ -42,8 +43,9 @@ class ProcessDirtyTiles extends Command
         $processed = 0;
         $failed = 0;
         $published = false;
-        $enabled = config('clustering.world_rollup');
+        $enabled = PublicMapCache::usesClusterRevision();
 
+        $bar = ClusterProgress::bar($this->output, $tiles->count(), 'Dirty tiles', liveOnly: true);
         try {
             foreach ($tiles as $tileKey) {
                 try {
@@ -60,13 +62,16 @@ class ProcessDirtyTiles extends Command
                         return 1;
                     }, 3);
                 } catch (Throwable $error) {
+                    $bar?->clear();
                     $failed++;
                     report($error);
                     $service->markTileDirty($tileKey, true);
                     $this->error('Tile rebuild failed. Retrying with backoff. '.$error::class);
                 }
+                $bar?->advance();
             }
 
+            ClusterProgress::finish($this->output, $bar);
             $this->info("Tiles processed: $processed, failed: $failed");
             if ($enabled) {
                 if (DB::table('dirty_tiles')->where('attempts', '>', 0)->exists()) {
@@ -84,8 +89,20 @@ class ProcessDirtyTiles extends Command
                 }
 
                 // Even an empty queue can follow a crash after the last tile committed.
-                $published = $rollup->publish();
-                $this->info($published ? 'Published world clusters.' : 'World clusters unchanged.');
+                if (config('clustering.world_rollup')) {
+                    $published = $rollup->publish();
+                    $this->info($published ? 'Published world clusters.' : 'World clusters unchanged.');
+                }
+                if (MapYear::maintains()) {
+                    // Include empty years so the last stale cell can disappear after a crash.
+                    $years = range(MapYear::FIRST, MapYear::current());
+                    $bar = ClusterProgress::bar($this->output, count($years), 'Annual world levels', liveOnly: true);
+                    foreach ($years as $year) {
+                        $published = $rollup->publish($year) || $published;
+                        $bar?->advance();
+                    }
+                    ClusterProgress::finish($this->output, $bar);
+                }
             }
         } finally {
             // Regional geometry can change without altering a single world centre.
