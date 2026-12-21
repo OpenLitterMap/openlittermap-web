@@ -3,8 +3,12 @@
 namespace App\Console\Commands\Clusters;
 
 use App\Services\Clustering\ClusteringService;
+use App\Services\Clustering\ClusterJobLock;
+use App\Services\Clustering\WorldClusterRollup;
+use App\Services\Points\PublicMapCache;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 
 class UpdateClusters extends Command
@@ -15,6 +19,7 @@ class UpdateClusters extends Command
         {--team= : Cluster a specific team by ID}
         {--all-teams : Cluster all teams with photos}
         {--stats : Show statistics only}
+        {--compare-world : Audit public world clusters against photos without writing}
         {--explain : Show query execution plans}';
 
     protected $description = 'Update photo clustering';
@@ -29,6 +34,10 @@ class UpdateClusters extends Command
 
     public function handle(): int
     {
+        if ($this->option('compare-world')) {
+            return $this->compareWorld();
+        }
+
         if ($this->option('explain')) {
             $this->showQueryPlan();
             return self::SUCCESS;
@@ -137,7 +146,31 @@ class UpdateClusters extends Command
         $this->info(sprintf('✓ tile_key back-fill complete in %.2fs', $totalTime));
     }
 
+    private function compareWorld(): int
+    {
+        $start = hrtime(true);
+        try {
+            $result = app(WorldClusterRollup::class)->compare();
+        } catch (\Throwable $error) {
+            report($error);
+            $result = ['status' => 'failed', 'error' => $error::class];
+        }
+        $result['duration_ms'] = round((hrtime(true) - $start) / 1e6, 1);
+        $clean = $result['status'] === 'clean';
+        Log::log($clean ? 'info' : 'warning', 'map.world_compare', $result);
+        $this->line(json_encode($result, JSON_THROW_ON_ERROR));
+
+        return $clean ? self::SUCCESS : self::FAILURE;
+    }
+
     private function clusterAll(): void
+    {
+        if (! ClusterJobLock::run(600, fn () => $this->rebuildPublic())) {
+            throw new \RuntimeException('Timed out waiting for the dirty tile worker.');
+        }
+    }
+
+    private function rebuildPublic(): void
     {
         $startTime = microtime(true);
         $this->info('Starting clustering process...');
@@ -178,8 +211,11 @@ class UpdateClusters extends Command
 
         $totalTime = microtime(true) - $startTime;
 
-        // Flush stale cluster API cache
-        $this->flushClusterCache();
+        if (config('clustering.world_rollup')) {
+            PublicMapCache::refreshClusters();
+        } else {
+            $this->flushClusterCache();
+        }
 
         $this->newLine();
         $this->info(sprintf("✓ Clustering complete in %.2fs", $totalTime));
@@ -190,6 +226,8 @@ class UpdateClusters extends Command
 
     private function showQueryPlan(): void
     {
+        $this->info('Zoom 8 locking query plan');
+        $this->line(json_encode(app(WorldClusterRollup::class)->lockingPlan(), JSON_THROW_ON_ERROR));
         $zoom = max(config('clustering.zoom_levels.tile'));
         $this->info("Query execution plan for all tiles at zoom $zoom");
         $this->line($this->service->explainTileQuery($zoom));

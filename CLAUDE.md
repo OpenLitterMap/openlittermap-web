@@ -41,7 +41,7 @@ php artisan horizon
 
 - **Backend:** PHP 8.5, Laravel 13
 - **Frontend:** Vue 3 (Composition API + `<script setup>`), Pinia, Vue Router 4, Tailwind CSS 3.4, Vite 6
-- **Database:** MySQL 5.7+, Redis 7+
+- **Database:** MySQL 8.0+, Redis 7+
 - **Auth:** Laravel Passport (OAuth2) + Sanctum
 - **Storage:** AWS S3 (prod), MinIO (dev)
 - **Real-time:** Laravel Reverb / Pusher + Echo

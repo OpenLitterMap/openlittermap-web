@@ -4,7 +4,7 @@
 
 - PHP 8.5+, Composer
 - Node v24.22.1, npm v12.2.1 (npm 12 blocks install scripts, so Puppeteer no longer downloads Chrome on install — run `npx puppeteer browsers install chrome` once before using `_puptest.cjs`)
-- MySQL 5.7+, Redis 7+
+- MySQL 8.0+, Redis 7+
 - Laravel Valet (macOS)
 - `heif-convert` (for HEIC/HEIF uploads — see below)
 

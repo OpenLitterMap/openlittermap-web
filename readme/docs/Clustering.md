@@ -4,7 +4,7 @@
 
 Hierarchical grid-based clustering for map visualization. Photos are grouped into clusters at 9 zoom levels (0, 2, 4, 6, 8, 10, 12, 14, 16) using a two-tier strategy:
 
-- **Global (zoom 0-6):** Single query across all photos on the public map
+- **Global (zoom 0-6):** Nightly calculation directly from public photos, with optional five-minute updates from zoom 8
 - **Per-tile (zoom 8-16):** Uses pre-computed tile keys and generated columns for performance
 
 Team clustering is unified into the same `clusters` table via a `team_id` column (`0` = global, `N` = team-specific). Incremental updates for global/per-tile photo tiles use dirty tile tracking; team clustering is on-demand only (manual command or nightly rebuild). API responses use ETag caching + GeoJSON format.
@@ -61,6 +61,8 @@ Full rebuild / team clustering (on-demand):
 |------|---------|
 | `config/clustering.php` | Grid sizes, zoom levels, tile size, TTL, limits |
 | `app/Services/Clustering/ClusteringService.php` | Core clustering logic |
+| `app/Services/Clustering/WorldClusterRollup.php` | Weighted world calculation, publication and read-only comparison |
+| `app/Services/Clustering/ClusterJobLock.php` | MySQL advisory lock for public rebuilds and the dirty worker |
 | `app/Http/Controllers/Clusters/ClusterController.php` | API endpoint (GeoJSON + ETag) |
 | `app/Http/Controllers/Teams/TeamsClusterController.php` | Team cluster API (GeoJSON + bbox) |
 | `app/Observers/PhotoObserver.php` | Dirty tile marking + school privacy |
@@ -233,25 +235,28 @@ The clustering service deduplicates tile keys before writing them. Bulk approval
 
 The observer does not mark teams dirty — team clusters are not tracked incrementally.
 
-### Dirty storage with backoff
+### Retry and publication
 
-`dirty_tiles` uses this upsert pattern:
+**Changes on deployment, even with `CLUSTERING_WORLD_ROLLUP=false`.** The dirty worker and full public rebuild share a database-scoped MySQL advisory lock. A busy worker skips to the next tick. The worker waits until retries are due and keeps unresolved failures beyond 24 hours. Laravel reports the original tile exception to the application log and configured production Sentry integration.
 
-```sql
-INSERT INTO dirty_tiles (tile_key, changed_at, attempts)
-VALUES (?, NOW(), 0)
-ON DUPLICATE KEY UPDATE
-    changed_at = IF(attempts < 3, VALUES(changed_at), changed_at + INTERVAL 5 MINUTE),
-    attempts = attempts + 1
-```
+The worker takes up to 100 due rows in timestamp and tile order. It locks and rechecks each marker, then rebuilds the tile and removes the marker in one transaction. A concurrent upload can mark it again. A failure schedules a retry after one minute, increasing by five minutes per failure up to 30 minutes. The attempt counter saturates at 255. A new upload brings a failed tile forward without erasing the failure. Unresolved markers stay queued until successfully processed.
 
-### Processing flow (`clustering:process-dirty`)
+With `CLUSTERING_WORLD_ROLLUP=true`, **one failed tile pauses incremental world publication everywhere**. Other regional tiles continue to update. The worker reports the pause, returns a failure status and retries on subsequent runs. The direct overnight rebuild remains available. Investigate sustained failures instead of deleting the markers.
 
-1. **Tiles:** Fetches dirty tiles ordered by `changed_at`, limited by `--limit` (default 100). Calls `clusterTile()` for each.
-2. On success: deletes from `dirty_tiles`
-3. On failure: logs error, re-marks with backoff
-4. After processing: auto-cleanup of entries with `attempts >= 3` older than TTL (24 hours)
-5. Returns exit code 1 if any tiles failed
+### Incremental world levels
+
+Incremental world publication requires MySQL 8.0+ and uses `SELECT … FOR SHARE` to protect the zoom 8 source during publication. It defaults to off and needs no migration. Photo withdrawals continue to repair affected locations directly in their own transactions.
+
+When enabled, the worker compares the entire public all-time zoom 8 source with the stored world even on an empty queue. A crash after the last tile committed can therefore recover on the next run. It decodes physical tile keys using the configured width. World sizes of 30°, 15°, 5° and 2° span 120, 60, 20 and 8 physical tiles per side. Each target level is calculated independently. The centre is the sum of each source centre multiplied by its photo count, divided by the combined count.
+
+The first comparison uses ordinary reads. On a difference the worker checks the locking plan, locks the public zoom 8 rows for shared reading and recalculates before writing. It replaces the four public all-time sentinel levels atomically only if a difference remains. The readout cap never limits this calculation. Withdrawal repair locks physical rows before discovering current world levels so a concurrent publication cannot restore a withdrawn singleton.
+
+### Activation and recovery
+
+1. Keep the switch off. Run `php artisan clustering:update --explain` on representative data. The locking read must use bounded access to `idx_team_zoom` with `ref` or `range`. Verify concurrent writes to other zooms and teams remain unblocked. Reject broad scans.
+2. Run `php artisan clustering:update --compare-world` after the queue drains and the direct rebuild completes. This read-only audit compares both the proposed calculation and the published world with public photos on one snapshot. It checks missing and extra cells, exact counts, grid sizes and centre differences over 0.0000001° per axis. The JSON result and `map.world_compare` log include source coverage, key errors, north and east edge counts, queue state and timing. Only `clean` returns zero. Investigate `failed` and repeat `backlog` once the queue drains. An upload between the worker and the comparison can cause a backlog alert even when cell counts match. That night cannot certify a drained snapshot. Missing or incorrect keys and exact +90° or +180° photos require review before rollout.
+3. Verify the production Sentry Cron monitor and alert routing for `map-world-compare`. Enable the switch consistently for web, scheduler and workers, refresh cached configuration and restart long-lived workers. The check runs before the 00:10 direct repair. The initial check-in margin and maximum runtime are ten minutes each. Confirm the scheduler timezone and tune both against measured durations. Verify a nonzero result and a missed check-in reach the release owner. Keep the nightly public and team rebuilds scheduled. Require 14 consecutive successful nightly comparisons before revisiting the public schedule.
+4. For rollback, disable the switch everywhere, refresh configuration, let the current writer finish and run `php artisan clustering:update --all`. Verify the result with `--compare-world`. Keep tile processing and immediate withdrawals active.
 
 ---
 
@@ -316,11 +321,12 @@ php artisan clustering:update --team=5      # Cluster a specific team
 php artisan clustering:update --all-teams   # Cluster all teams with photos
 php artisan clustering:update --stats       # Show statistics + integrity check
 php artisan clustering:update --explain     # Show query execution plans
+php artisan clustering:update --compare-world # Read-only comparison before repair
 ```
 
 `--populate` loops `backfillPhotoTileKeys()` until no photos remain with NULL `tile_key`. Progress bar shows count.
 
-`--all` runs global zooms (0-6) then per-tile zooms (8-16). Outputs cluster count, time, and memory per zoom. Shows performance summary with throughput. **Automatically flushes stale `clusters:v5:*` cache keys from Redis after completion.**
+`--all` runs global zooms (0-6) then per-tile zooms (8-16). Outputs cluster count, time, and memory per zoom. Shows performance summary with throughput. Refreshes public cluster caches after completion.
 
 `--team=N` calls `clusterTeam(N)` — reclusters all zoom levels for that team.
 
@@ -346,6 +352,7 @@ Validates migration state: checks for required columns/indexes on photos and clu
 
 `Kernel.php` runs:
 - `clustering:process-dirty` — every 5 minutes (incremental)
+- `clustering:update --compare-world` — at 00:10 when incremental world updates are enabled, after dirty processing and before repair
 - `clustering:update --all --all-teams` — nightly at 00:10 (full rebuild)
 
 ### Legacy commands (deleted)
@@ -367,11 +374,13 @@ Every public map response key carries a cache generation from `App\Services\Poin
 
 On a cold cache, `PublicMapCache::version()` uses `Cache::add()` with a positive expiry of 30 days so Redis can initialize the generation atomically without a blocking lock. A new generation on expiry simply starts a fresh set of cache keys.
 
-`PublicMapCache::invalidate()` stores a fresh UUID after the database commit, so earlier cached responses are never read again. It runs when a photo is made private, is deleted, or loses verification (`PhotoObserver`), and on teacher revoke (`TeamPhotosController::revoke`). Uploads and approvals keep normal cache expiry. A direct photo link revalidates the points and stats for the current box.
+`PublicMapCache::invalidate()` stores a fresh UUID after the database commit, so earlier cached responses are never read again. It runs when a photo is made private, is deleted, or loses verification (`PhotoObserver`), and on teacher revoke (`TeamPhotosController::revoke`). Point caches retain their normal expiry on uploads and approvals. A direct photo link revalidates the points and stats for the current box.
 
 Visibility changes, teacher revocations and deletes update the source photo and its clusters in one transaction. Each global zoom rebuild and each tile rebuild replaces its rows atomically. The incremental worker locks the dirty marker until the replacement and acknowledgement commit together. Cache invalidation follows committed writes, including an independent model save whose subsequent refresh throws.
 
-For a withdrawal, deletion or move, `refreshWithdrawnLocations()` recalculates the affected global cells and public tile clusters from the remaining public photos. Teacher revocation batches the affected locations. The `photos_public_coordinates_idx` index covers the bounded global cell query. A verification downgrade on a still-public photo changes visible details and leaves the count intact. Clients revalidate cluster responses using an ETag for the returned GeoJSON. A map that is already open retains its existing layers until it requests new data. `clustering:update --all` also flushes `clusters:v5:*`.
+For a withdrawal, deletion or move, `refreshWithdrawnLocations()` recalculates the affected global cells and public tile clusters from the remaining public photos. Teacher revocation batches the affected locations. The `photos_public_coordinates_idx` index covers the bounded global cell query. A verification downgrade on a still-public photo changes visible details and leaves the count intact. Clients revalidate cluster responses using an ETag for the returned GeoJSON. A map that is already open retains its existing layers until it requests new data. With the switch off, `clustering:update --all` flushes `clusters:v5:*`.
+
+With the switch on, a cluster revision is appended to the privacy generation for public GeoJSON and cluster summary indexes. A successful public rebuild, committed regional work or changed world data rotates this revision globally. A regional change can leave its parent unchanged. Point and drawer cache keys are unaffected. Old entries expire normally, including after an interrupted cache update.
 
 ### How fresh is the map
 
@@ -379,9 +388,9 @@ For a withdrawal, deletion or move, `refreshWithdrawnLocations()` recalculates t
 |-------|-----------------------------|
 | Uploader's own map link | On opening the link at point zoom, with a fresh box query and an individual lookup for an off-page photo |
 | A fresh `/api/points` request | At once, or when the two-minute cache expires |
-| A map that is already open | On its next move or reload |
-| Clusters at zoom 8-16 | Typically within ten minutes (`clustering:process-dirty` runs every five minutes) |
-| Clusters at zoom 0-6 | At the nightly rebuild |
+| A map that is already open | On the next fetch. Pans at a loaded world level reuse the current data. |
+| Clusters at zoom 8-16 | After the worker processes the tile and the response cache refreshes |
+| Clusters at zoom 0-6 | After the next successful world publication when enabled, otherwise at the nightly rebuild |
 
 ---
 
@@ -415,7 +424,7 @@ In the local web app, `MapSummary.vue` opens upwards from the bottom left, above
 - People and teams count distinct contributors and teams on public uploads. Brands count distinct brand IDs on verified public uploads. Country labels are unreliable and excluded. The drawer separately reports quantities for its top 30 brands and contributors to verified photos.
 - `ClusteringService::summaryGrid()` shares one-degree cells across whole-degree global levels. Fractional levels use their actual grid size. Higher levels restrict work to selected tiles. The SQL expressions also feed cluster rebuilds.
 - `PublicMapCache::summary()` caches the index or point totals for 120 seconds. Concurrent requests for the same key share one build under a lock. A waiter times out after six seconds with HTTP 503. A direct photo link revalidates the point summary. The shared cluster indexes refresh on expiry or generation change and ignore client refresh headers. Username filters bypass caching.
-- The panel compares the JSON field `photos` with the displayed data point count and warns when the numbers differ. The summary reads current photos while the bubbles follow the cluster schedule. Matching counts cannot detect a change of contributor or a tag edit that leaves the number of photos unchanged.
+- The summary reads current photos while the bubbles follow the cluster schedule. The readout retains the sum of visible bubbles when the totals differ.
 
 ### Map initialization (`mapLifecycleHelper.js`)
 
@@ -459,7 +468,7 @@ Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `userna
 'global_tile_key'         => 4294967295,  // UINT max = global sentinel
 'smallest_grid'           => 0.01,        // Precision of generated cell columns
 'min_cluster_size'        => 1,           // Min photos per cluster
-'dirty_tile_ttl'          => 24,          // Hours before stuck tiles auto-cleaned
+'world_rollup'            => false,       // Publish world levels from zoom 8
 'cache_ttl'               => 300,         // API cache seconds
 'update_chunk_size'       => 50000,       // Tile key backfill batch size
 'max_clusters_per_request'=> 5000,        // API response limit
@@ -475,7 +484,7 @@ Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `userna
 - **Running `clustering:update --all` without `--populate` first.** Photos without `tile_key` are excluded from per-tile clustering. Always populate first.
 - **Assuming `Cluster` model is used by the pipeline.** `ClusteringService` uses raw SQL. The model exists but has `$timestamps = false` and a composite key — Eloquent save/find operations are not compatible with the legacy `id` PK until migration completes.
 - **Forgetting `team_id = 0` in global queries.** All global cluster queries must include `WHERE team_id = 0` to exclude team-specific clusters. This is already done in `ClusterController` and `ClusteringService`.
-- **Not flushing cluster cache after regeneration.** `clustering:update --all` and `--all-teams` automatically flush `clusters:v5:*` cache keys. If running `ClusteringService` methods directly (e.g., from tinker), manually flush via `Redis::connection('cache')->keys($prefix . 'clusters:v5:*')` and `->del()`, or call `PublicMapCache::invalidate()`.
+- **Refreshing cache after regeneration.** Use the public rebuild command to refresh the appropriate cache generation. When invoking services directly, invalidate after commit.
 - **Cache key prefix format.** Laravel's Redis cache uses `config('cache.prefix')` with NO separator colon before the key. Actual keys look like `openlittermap_cacheclusters:v5:g{version}:geojson:2:...` (not `openlittermap_cache:clusters:v5:...`).
 
 ---

@@ -12,7 +12,7 @@ Built in Cork, Ireland. Used in 110+ countries. 500,000+ geotagged observations.
 
 - **Backend:** PHP 8.5, Laravel 13
 - **Frontend:** Vue 3 (Composition API), Pinia, Vue Router 4, Tailwind CSS 3, Vite 6
-- **Database:** MySQL 5.7+, Redis 7+
+- **Database:** MySQL 8.0+, Redis 7+
 - **Auth:** Laravel Passport + Sanctum
 - **Real-time:** Laravel Reverb (WebSockets)
 - **Storage:** AWS S3 (prod), MinIO (dev)
@@ -26,7 +26,7 @@ Built in Cork, Ireland. Used in 110+ countries. 500,000+ geotagged observations.
 
 - PHP 8.5+, Composer
 - Node v24.22.1, npm v12.2.1
-- MySQL 5.7+, Redis 7+
+- MySQL 8.0+, Redis 7+
 - [Laravel Valet](https://laravel.com/docs/11.x/valet) (macOS)
 
 ### Install

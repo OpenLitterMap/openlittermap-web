@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'world_rollup' => env('CLUSTERING_WORLD_ROLLUP', false),
+
     // The experiment can be disabled locally, but never enabled on a public deployment.
     'map_summary' => in_array(env('APP_ENV'), ['local', 'testing'], true) && env('MAP_SUMMARY_ENABLED', true),
 
@@ -104,9 +106,6 @@ return [
     | Processing Configuration
     |--------------------------------------------------------------------------
     */
-
-    // How long to keep dirty tiles before automatic cleanup (hours)
-    'dirty_tile_ttl' => env('CLUSTERING_DIRTY_TTL', 24),
 
     // Cache TTL for API responses (seconds)
     'cache_ttl' => env('CLUSTERING_CACHE_TTL', 300),

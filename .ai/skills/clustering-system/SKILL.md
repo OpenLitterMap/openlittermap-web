@@ -116,7 +116,7 @@ Uses upsert with backoff: after 3 attempts, `changed_at` advances by 5 minutes. 
 - At zoom 2–6 reuse the loaded world level across pans. Recount visible cluster centres and sum their `point_count` on every settled move. Above zoom 6 load the new viewport. At zoom 17+ use `total_matching` from the points response, even when pagination is capped.
 - The expandable `MapSummary.vue` panel is a local experiment. Keep its requests separate from the main readout and skip them while collapsed. It counts distinct people, teams and verified brands. Omit countries because stored locations can disagree with coordinates.
 - `app/Services/Points/MapSummary.php` unions IDs across whole cells selected by centre. Preserve the clustering grid and tile boundaries. Use `ClusteringService::visibleCells()` for shared selection and `summaryGrid()` for the cell SQL. `PublicClusters::snapshot()` caches encoded GeoJSON and its ETag. Only include cell rows when the experiment is enabled. Keep team results out of this cache. Filter the capped world rows locally at low zoom. Point summaries reuse `matchingPhotos()` before pagination.
-- Initialize the public version with a nonblocking, expiring cache add. `PublicMapCache::summary()` locks concurrent builds. Only point summaries honor direct-link refreshes. Keep the generation in the key and bump the summary namespace when the index format changes. Compare the JSON field `photos` against the displayed total to warn about refresh delays.
+- Initialize the public version with a nonblocking, expiring cache add. `PublicMapCache::summary()` locks concurrent builds. Only point summaries honor direct-link refreshes. Keep the generation in the key and bump the summary namespace when the index format changes.
 
 ## API Endpoints
 

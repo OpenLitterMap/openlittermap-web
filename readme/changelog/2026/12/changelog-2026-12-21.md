@@ -83,3 +83,14 @@ The global map marks pending public uploads with amber dots and hides their imag
 - Initialize public cache generations without a blocking lock, reuse encoded cluster responses and ETags, and keep team data out of the public cache (v5.19.0)
 - Prevent client refresh headers from rebuilding shared cluster indexes, retain direct point refreshes and return the photo count in the local summary JSON (v5.19.0)
 - Cover cold cache contention, conditional requests, expiry, withdrawals and invalid summary counts in regression tests (v5.19.0)
+
+## Global map refresh
+
+- Document MySQL 8.0+ as the database requirement and the shared read lock used during world publication (v5.19.0)
+- On deployment, serialize the dirty worker and full public rebuild even when incremental world updates are disabled (v5.19.0)
+- On deployment, wait until retries are due, keep failed tiles beyond 24 hours and report the original exceptions even with the switch off (v5.19.0)
+- Add optional five-minute world updates from weighted zoom 8 counts and centres, with immediate withdrawal repair and recovery after interruption (v5.19.0)
+- Refresh cluster responses and summary indexes after committed regional or world updates while retaining point caches (v5.19.0)
+- Add a read-only world comparison and monitor its nightly result in Sentry before the full rebuild when enabled (v5.19.0)
+- Cover concurrent withdrawals, exact coordinate limits, retries, foreground scheduling and cache recovery in regression tests (v5.19.0)
+- Remove the refresh-delay message from the map summary and keep the visible bubble count in the readout (v5.19.0)

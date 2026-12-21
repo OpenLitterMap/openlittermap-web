@@ -810,7 +810,6 @@
         "teams": "Teams",
         "mentions": "Brand mentions (top 30)",
         "contributors": "Contributors to verified photos",
-        "out-of-sync": "The map and summary cover different numbers of uploads. They refresh at different times.",
         "retry": "Retry summary",
         "loading": "Loading summary…"
     },

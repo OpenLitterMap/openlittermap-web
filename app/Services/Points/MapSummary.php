@@ -44,7 +44,8 @@ class MapSummary
     {
         $level = $this->grid->clusterLevel($request->integer('zoom'));
         $global = in_array($level, config('clustering.zoom_levels.global'), true);
-        $cells = $this->clusters->summaryCells($level, $request->validated('bbox'));
+        $generation = PublicMapCache::clusterVersion();
+        $cells = $this->clusters->summaryCells($level, $request->validated('bbox'), $generation);
         if ($cells->isEmpty()) {
             return self::EMPTY;
         }
@@ -52,7 +53,7 @@ class MapSummary
         $tiles = $global ? [] : $cells->pluck('tile_key')->unique()->sort()->values()->all();
         $grid = $this->grid->summaryGrid($level);
         $scope = $grid['scope'].($tiles ? ':'.md5(implode(',', $tiles)) : '');
-        $index = PublicMapCache::summary($scope, fn () => $this->index($grid, $tiles));
+        $index = PublicMapCache::summary($scope, fn () => $this->index($grid, $tiles), generation: $generation);
 
         $selected = [];
         foreach ($cells as $cell) {

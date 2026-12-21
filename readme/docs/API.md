@@ -1422,7 +1422,7 @@ Pass an integer `zoom` and `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[to
 { "photos": 150, "brands": 12, "people": 36, "teams": 4 }
 ```
 
-The panel displays distinct brands, people and teams. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs. The panel compares `photos` with the data point count on the map to flag a refresh delay.
+The panel displays distinct brands, people and teams. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs.
 
 At zoom 17 and above, `Cache-Control: no-cache` refreshes the point summary for the requested box. Shared cluster indexes ignore client refresh headers. If a concurrent build takes longer than the six-second wait, the endpoint returns HTTP 503 with `Retry-After: 2`.
 
@@ -1443,6 +1443,8 @@ At zoom 17 and above, `Cache-Control: no-cache` refreshes the point summary for 
 **Response:** GeoJSON FeatureCollection with cluster points containing `properties.point_count`. Cluster counts include every public, non-deleted photo, verified or not.
 
 Supports ETag-based caching (`If-None-Match` header returns 304 if unchanged). Response includes `Cache-Control`, `ETag`, and `X-Cluster-Zoom` headers.
+
+With `CLUSTERING_WORLD_ROLLUP` enabled, the five-minute tile worker also updates the public world levels from zoom 8. Committed regional work and world publication refresh the public cluster and cluster summary caches. Backlogs and failed tiles can delay updates. Open maps receive changes on their next fetch. See [Clustering](Clustering.md) for rollout and recovery.
 
 ---
 

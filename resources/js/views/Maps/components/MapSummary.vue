@@ -10,7 +10,6 @@
                         <dd>{{ totals[key].toLocaleString(locale) }}</dd>
                     </div>
                 </dl>
-                <p v-if="outOfSync" class="summary-note">{{ t('map-summary.out-of-sync') }}</p>
             </section>
         </Transition>
         <button
@@ -49,7 +48,6 @@ try {
 const totals = ref(null);
 const error = ref(false);
 const retry = ref(0);
-const outOfSync = ref(false);
 let loadedQuery = '';
 let loadedCount = null;
 
@@ -58,7 +56,6 @@ function reset() {
     loadedQuery = '';
     loadedCount = null;
     error.value = false;
-    outOfSync.value = false;
 }
 
 watch(expanded, (open) => {
@@ -93,7 +90,6 @@ watch([expanded, () => props.query, retry, () => props.failed, () => props.photo
         if (!['photos', ...Object.keys(metrics)].every(key => Number.isInteger(result[key]) && result[key] >= 0)) {
             throw new Error('Invalid map summary');
         }
-        outOfSync.value = result.photos !== props.photoCount;
         loadedQuery = query;
         loadedCount = props.photoCount;
         totals.value = result;
@@ -140,7 +136,6 @@ dl > div { justify-content: space-between; padding: 8px 0; }
 dl > div + div { border-top: 1px solid #ffffff20; }
 dt { color: #e5e7eb; }
 dd { font-size: 15px; font-weight: 700; }
-.summary-note { margin: 4px 0; color: #fde68a; font-size: 13px; }
 .retry { text-decoration: underline; padding: 6px; }
 @media (prefers-reduced-motion: no-preference) {
     .rise-enter-active, .rise-leave-active { transition: transform 160ms ease, opacity 160ms ease; }

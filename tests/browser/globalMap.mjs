@@ -237,7 +237,9 @@ try {
     summaryCount = 382542;
     await page.click(toggle);
     await visible();
-    await page.waitForSelector(`${panel} .summary-note`);
+    assert.equal(await page.$eval(panel, el => el.innerText.trim()), await page.$eval(`${panel} dl`, el => el.innerText.trim()),
+        'only the metrics should appear when the summary and map totals differ');
+    await ready('382,541');
     summaryCount = 382541;
     assert.deepEqual(await page.$$eval(`${panel} dt`, labels => labels.map(el => el.textContent.trim())),
         ['Brands identified', 'People', 'Teams']);
@@ -252,7 +254,6 @@ try {
     await page.waitForNetworkIdle();
     assert.equal(summaryRequests.length, first + 1);
     await visible();
-    assert.equal(await page.$(`${panel} .summary-note`), null);
     summaryCount = undefined;
     await visit(360, 'zoom=16&year=2026', 'zoom in to apply filters');
     await visible();

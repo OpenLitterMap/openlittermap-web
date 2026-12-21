@@ -91,7 +91,7 @@ class PhotoObserver
             }
 
             if ($withdrawn) {
-                $this->clustering->refreshWithdrawnLocations([$photo->getRawOriginal()]);
+                $this->repairWithdrawal($photo->getRawOriginal());
             }
         } finally {
             // An autocommit save is durable even if the derived cluster write failed.
@@ -120,10 +120,24 @@ class PhotoObserver
     {
         if ($photo->is_public) {
             try {
-                $this->clustering->refreshWithdrawnLocations([$photo->getAttributes()]);
+                $this->repairWithdrawal($photo->getAttributes());
             } finally {
                 DB::afterCommit(fn () => PublicMapCache::invalidate());
             }
+        }
+    }
+
+    private function repairWithdrawal(array $location): void
+    {
+        try {
+            $this->clustering->refreshWithdrawnLocations([$location]);
+        } catch (\Throwable $error) {
+            // A rolled-back withdrawal must not poison the queue. An autocommit
+            // withdrawal must stop the worker from publishing the suspect tile.
+            if (isset($location['tile_key'])) {
+                DB::afterCommit(fn () => $this->clustering->markTileDirty($location['tile_key'], true));
+            }
+            throw $error;
         }
     }
 }

@@ -14,12 +14,12 @@ class PublicClusters
     public function __construct(private ClusteringService $grid) {}
 
     /** Cache the exact response bytes. Only the local experiment needs the source rows. */
-    public function snapshot(int $level, array $box = []): array
+    public function snapshot(int $level, array $box = [], ?string $generation = null): array
     {
         $bounds = $this->grid->bounds($box);
         $limit = (int) config('clustering.max_clusters_per_request');
         $summary = config('clustering.map_summary');
-        $key = 'clusters:v5:g'.PublicMapCache::version().":geojson:$level:$limit:"
+        $key = 'clusters:v5:g'.($generation ?? PublicMapCache::clusterVersion()).":geojson:$level:$limit:"
             .md5(json_encode([$bounds, $summary]));
 
         return Cache::remember($key, config('clustering.cache_ttl', 300), function () use ($level, $bounds, $summary) {
@@ -35,10 +35,10 @@ class PublicClusters
     }
 
     /** At low zoom the browser fetches the capped world level once and then pans locally. */
-    public function summaryCells(int $level, array $box): Collection
+    public function summaryCells(int $level, array $box, string $generation): Collection
     {
         if (! in_array($level, config('clustering.zoom_levels.global'), true)) {
-            return $this->snapshot($level, $box)['cells'];
+            return $this->snapshot($level, $box, $generation)['cells'];
         }
 
         [$west, $south, $east, $north] = $this->grid->bounds($box);
@@ -46,7 +46,7 @@ class PublicClusters
             return collect();
         }
 
-        return $this->snapshot($level)['cells']->filter(fn ($row) =>
+        return $this->snapshot($level, [], $generation)['cells']->filter(fn ($row) =>
             $row->lat >= $south && $row->lat <= $north && ($west > $east
                 ? $row->lon >= $west || $row->lon <= $east
                 : $row->lon >= $west && $row->lon <= $east)

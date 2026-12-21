@@ -45,7 +45,7 @@ class ClusteringService
         }
 
         $limit = (int) config('clustering.max_clusters_per_request', 5000);
-        $query = DB::table('clusters')->where('zoom', $level)->where('team_id', $teamId)
+        $query = DB::table('clusters')->where('zoom', $level)->where('team_id', $teamId)->where('year', 0)
             ->whereBetween('lat', [$south, $north]);
         if ($west > $east) {
             $query->where(fn ($q) => $q->where('lon', '>=', $west)->orWhere('lon', '<=', $east));
@@ -188,47 +188,37 @@ class ClusteringService
         ", [$max]);
     }
 
-    /**
-     * Cluster all photos globally for a given zoom level
-     */
+    /** Direct photo reference shared by the nightly rebuild and the independent audit. */
+    public function globalQuery(int $zoom): array
+    {
+        [$x, $y] = self::GLOBAL_CELL;
+        $grid = $this->gridSizeForZoom($zoom);
+
+        return ["
+            SELECT ? AS tile_key, ? AS zoom, 0 AS year, cell_x, cell_y,
+                   AVG(lat) AS lat, AVG(lon) AS lon, COUNT(*) AS point_count, ? AS grid_size
+            FROM (
+                SELECT lat, lon, {$x} AS cell_x, {$y} AS cell_y
+                FROM photos WHERE ".self::ON_PUBLIC_MAP_SQL."
+            ) AS grouped_photos
+            GROUP BY cell_x, cell_y
+            HAVING COUNT(*) >= ?
+        ", [config('clustering.global_tile_key'), $zoom, $grid, $grid, $grid, $this->minPointsForZoom($zoom)]];
+    }
+
     public function clusterGlobal(int $zoom): int
     {
-        $g = $this->gridSizeForZoom($zoom);
-        $min = $this->minPointsForZoom($zoom);
-        $globalTileKey = config('clustering.global_tile_key');
+        [$sql, $bindings] = $this->globalQuery($zoom);
 
-        DB::transaction(function () use ($zoom, $g, $min, $globalTileKey) {
-            [$xSql, $ySql] = self::GLOBAL_CELL;
-            // Delete existing global clusters for this zoom (team_id=0)
-            DB::table('clusters')->where('zoom', $zoom)->where('team_id', 0)->delete();
+        return DB::transaction(function () use ($zoom, $sql, $bindings) {
+            DB::table('clusters')->where('team_id', 0)->where('year', 0)
+                ->where('tile_key', config('clustering.global_tile_key'))->where('zoom', $zoom)->delete();
 
-            DB::statement("
-                INSERT INTO clusters
-                  (tile_key, zoom, year, cell_x, cell_y,
-                   lat, lon, point_count, grid_size)
-                SELECT
-                  ? AS tile_key, ?, 0,
-                  cell_x, cell_y,
-                  AVG(lat), AVG(lon),
-                  COUNT(*),
-                  ?
-                FROM (
-                  SELECT
-                    lat, lon,
-                    {$xSql} AS cell_x,
-                    {$ySql} AS cell_y
-                    FROM photos
-                  WHERE " . self::ON_PUBLIC_MAP_SQL . "
-                ) AS grouped_photos
-                GROUP BY cell_x, cell_y
-                HAVING COUNT(*) >= ?
-            ", [$globalTileKey, $zoom, $g, $g, $g, $min]);
+            return DB::affectingStatement(
+                'INSERT INTO clusters (tile_key, zoom, year, cell_x, cell_y, lat, lon, point_count, grid_size) '.$sql,
+                $bindings
+            );
         }, 3);
-
-        return DB::table('clusters')
-            ->where('zoom', $zoom)
-            ->where('tile_key', $globalTileKey)
-            ->count();
     }
 
     /**
@@ -248,7 +238,7 @@ class ClusteringService
             // Delete existing global tile clusters for this zoom (team_id=0, exclude global sentinel)
             DB::table('clusters')
                 ->where('zoom', $zoom)
-                ->where('team_id', 0)
+                ->where('team_id', 0)->where('year', 0)
                 ->where('tile_key', '!=', $globalTileKey)
                 ->delete();
 
@@ -258,7 +248,7 @@ class ClusteringService
         return DB::table('clusters')
             ->where('zoom', $zoom)
             ->where('tile_key', '!=', $globalTileKey)
-            ->count();
+            ->where('team_id', 0)->where('year', 0)->count();
     }
 
     /**
@@ -320,8 +310,8 @@ class ClusteringService
             INSERT INTO dirty_tiles (tile_key, changed_at, attempts)
             VALUES (?, ?, 1)
             ON DUPLICATE KEY UPDATE
-                changed_at = IF(attempts < 3, VALUES(changed_at), changed_at + INTERVAL 5 MINUTE),
-                attempts = attempts + 1
+                changed_at = DATE_ADD(VALUES(changed_at), INTERVAL LEAST(29, attempts * 5) MINUTE),
+                attempts = LEAST(255, attempts + 1)
         ', [$tileKey, now()->addMinute()]);
     }
 
@@ -335,7 +325,7 @@ class ClusteringService
         $now = now();
         DB::table('dirty_tiles')->upsert(array_map(fn ($key) => [
             'tile_key' => $key, 'changed_at' => $now, 'attempts' => 0,
-        ], array_unique($tileKeys)), ['tile_key'], ['changed_at', 'attempts']);
+        ], array_unique($tileKeys)), ['tile_key'], ['changed_at']);
     }
 
     /**
@@ -504,7 +494,7 @@ class ClusteringService
                 // Delete existing global clusters for this tile at this zoom (team_id=0)
                 DB::table('clusters')
                     ->where('zoom', $zoom)
-                    ->where('team_id', 0)
+                    ->where('team_id', 0)->where('year', 0)
                     ->where('tile_key', $tileKey)
                     ->delete();
 
@@ -575,21 +565,21 @@ class ClusteringService
 
         $global = config('clustering.global_tile_key');
         DB::transaction(function () use ($tiles, $cells, $global) {
-            $existing = DB::table('clusters')->where('team_id', 0)
-                ->whereIn('tile_key', [...array_keys($tiles), $global])
-                ->select('tile_key', 'zoom')->distinct()->orderBy('tile_key')->orderBy('zoom')
-                ->get()->groupBy('tile_key');
+            // Lock physical rows first. A publisher may be creating the first world
+            // level while we wait, so discover current levels only after tile repair.
+            $existing = DB::table('clusters')->where('team_id', 0)->where('year', 0)
+                ->whereIn('tile_key', array_keys($tiles))->orderBy('tile_key')
+                ->lockForUpdate()->pluck('tile_key')->unique();
 
-            foreach ($existing as $tile => $levels) {
-                if ($tile != $global) {
-                    $this->clusterTile($tile);
-                    continue;
-                }
+            foreach ($existing as $tile) {
+                $this->clusterTile($tile);
+            }
 
-                foreach ($levels as $level) {
-                    if (isset($cells[$level->zoom])) {
-                        $this->refreshGlobalCells($level->zoom, array_values($cells[$level->zoom]));
-                    }
+            $levels = DB::table('clusters')->where('team_id', 0)->where('year', 0)
+                ->where('tile_key', $global)->orderBy('zoom')->lockForUpdate()->pluck('zoom')->unique();
+            foreach ($levels as $zoom) {
+                if (isset($cells[$zoom])) {
+                    $this->refreshGlobalCells($zoom, array_values($cells[$zoom]));
                 }
             }
         }, 3);
