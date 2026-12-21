@@ -90,15 +90,8 @@ export const requests = {
         this.endSession();
     },
 
-    endSession() {
-        this.$reset();
-        window.dispatchEvent(new Event('olm:logout'));
-        window.location.replace('/');
-    },
-
-    changeIdentity(destination) {
-        this.$reset();
-        window.dispatchEvent(new Event('olm:identity-changed'));
+    endSession(destination = '/') {
+        window.dispatchEvent(new Event('olm:session-ended'));
         window.location.replace(destination);
     },
 

@@ -43,7 +43,11 @@ final class ApprovePhotosAction
             }
 
             foreach ($byTile as $tile => $ids) {
-                $changes = ['verified' => VerificationStatus::ADMIN_APPROVED->value] + $attributes;
+                // Query updates bypass PhotoObserver.
+                $changes = [
+                    'verified' => VerificationStatus::ADMIN_APPROVED->value,
+                    'approved_at' => $attributes['team_approved_at'] ?? now(),
+                ] + $attributes;
                 if ($tile !== 'unchanged') {
                     $changes['tile_key'] = $tile;
                 }

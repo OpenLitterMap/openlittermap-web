@@ -1,0 +1,23 @@
+# 2026-12-21
+
+## Public
+
+In My uploads, see which photos are verified and how many still need tags. Use the arrows to browse photos and your browser’s Back button to return to the previous view. Click a tag to edit its details. Your unsaved edits stay with each photo as you browse.
+
+## Web tagging
+
+- Keep the selected upload, filters and page in the URL, wrap across pages and restore focus on return to My uploads (v5.18.0)
+- Show verification dates, school review status and an account-wide count of photos left to tag (v5.18.0)
+- Toggle tag details from the card, keep drafts across views, compare conflicting edits and confirm destructive actions (v5.18.0)
+- Document the shared v3 API and cover navigation, approval transitions, owner revisions and legacy clients with Vue and Laravel tests (v5.18.0)
+
+## Web tagging review
+
+- Keep owner revisions stable across delayed metrics updates and make repeated first submissions safe (v5.18.0)
+- Remove stored images after the database commits and retry failed file cleanup independently of XP and metrics (v5.18.0)
+- Preserve the active view and saved cards, support confirmed repairs and remove the retired upload details panel (v5.18.0)
+- Reuse the tag serializer and live upload counts, consolidate grid requests and cover the changes with regression tests (v5.18.0)
+- Remove the focus outline around the photo status row during keyboard navigation while keeping button focus visible (v5.18.0)
+- Let browser Back and Forward revisit upload views while arrows browse photos within the current view (v5.18.0)
+- Remove the unavailable FAQ links from the welcome footer and tagging editor (v5.18.0)
+- Update the tagging, upload and mobile API guides and project skills for the new editor (v5.18.0)

@@ -270,6 +270,22 @@ class TeamPhotosTest extends TestCase
         Event::assertNotDispatched(SchoolDataApproved::class);
     }
 
+    public function test_student_sees_teacher_approval_in_verified_uploads(): void
+    {
+        Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);
+        $photo = Photo::factory()->for($this->student)->awaitingAdminReview()->create([
+            'team_id' => $this->schoolTeam->id,
+            'verified' => VerificationStatus::VERIFIED,
+        ]);
+        $this->actingAs($this->teacher)->postJson('/api/teams/photos/approve', [
+            'team_id' => $this->schoolTeam->id,
+            'photo_ids' => [$photo->id],
+        ])->assertOk();
+        $this->actingAs($this->student)->getJson('/api/v3/user/photos?view=verified')
+            ->assertOk()->assertJsonPath('photos.0.status', 'teacher_approved')
+            ->assertJsonPath('photos.0.team_approved_at', $photo->fresh()->team_approved_at->toJSON());
+    }
+
     public function test_teacher_can_approve_specific_photos()
     {
         Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);
@@ -973,6 +989,8 @@ class TeamPhotosTest extends TestCase
 
         $this->assertTrue((bool) $photo->fresh()->is_public);
 
+        $this->assertNotNull($photo->fresh()->approved_at);
+
         // Revoke
         $response = $this->actingAs($this->teacher)
             ->postJson('/api/teams/photos/revoke', [
@@ -987,6 +1005,7 @@ class TeamPhotosTest extends TestCase
         $photo->refresh();
         $this->assertFalse((bool) $photo->is_public);
         $this->assertNull($photo->team_approved_at);
+        $this->assertNull($photo->approved_at);
         $this->assertNull($photo->team_approved_by);
         $this->assertEquals(VerificationStatus::VERIFIED->value, $photo->verified->value ?? $photo->verified);
     }

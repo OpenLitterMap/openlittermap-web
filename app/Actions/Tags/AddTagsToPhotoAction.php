@@ -33,14 +33,20 @@ class AddTagsToPhotoAction
      *
      * @throws \Exception
      */
-    public function run(int $userId, int $photoId, array $tags, bool $skipVerification = false): array
-    {
-        return DB::transaction(function () use ($userId, $photoId, $tags, $skipVerification) {
+    public function run(
+        int $userId,
+        int $photoId,
+        array $tags,
+        bool $skipVerification = false,
+        bool $replacingObservations = false,
+    ): array {
+        return DB::transaction(function () use ($userId, $photoId, $tags, $skipVerification, $replacingObservations) {
             $photoTags = $this->addTagsToPhoto($userId, $photoId, $tags);
 
             // Generate summary JSON + XP — MetricsService reads from these
             $photo = Photo::find($photoId);
-            $wasUntagged = $photo->summary === null;
+            // Repairing a missing summary for existing observations is still an edit.
+            $wasUntagged = ! $replacingObservations && $photo->summary === null;
             $photo->generateSummary();
             $photo->refresh();
 

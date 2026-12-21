@@ -2,7 +2,9 @@
 import { usePhotosStore } from '@/stores/photos';
 import { useUserStore } from '@/stores/user';
 import axios from 'axios';
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, watch } from 'vue';
+import UploadViews from '@/components/Tagging/UploadViews.vue';
+import { switchView } from '@/stores/photos/selection';
 import ExportDrawer from '@/components/ExportDrawer.vue';
 
 const store = usePhotosStore();
@@ -56,66 +58,19 @@ const exportCsv = async ({ layout, format }) => {
     }
 };
 
-const filters = ref({
-    id: '',
-    idOperator: '=',
-    tag: '',
-    customTag: '',
-    dateFrom: '',
-    dateTo: '',
-    perPage: '25',
-    taggedState: 'all', // 'all' | 'tagged' | 'untagged'
-    pickedUp: 'all', // 'all' | 'true' | 'false'
-});
+const emit = defineEmits(['apply']);
+const filters = ref({ ...store.currentFilters });
+watch(
+    () => store.currentFilters,
+    (current) => {
+        filters.value = { ...current };
+    }
+);
+const totalPhotos = computed(() => store.stats.totalPhotos);
+const totalTags = computed(() => store.stats.totalTags);
+const taggedPercentage = computed(() => store.stats.taggedPercentage);
 
-// Get stats from store (updates when filters are applied)
-const totalPhotos = computed(() => store.untaggedStats.totalPhotos);
-const totalTags = computed(() => store.untaggedStats.totalTags);
-const leftToTag = computed(() => store.untaggedStats.leftToTag);
-const taggedPercentage = computed(() => store.untaggedStats.taggedPercentage);
-
-// Show header once data has loaded (even if filtered to 0)
-const hasEverLoaded = computed(() => store.pagination.total !== undefined);
-
-// Convert taggedState to API parameter
-const getTaggedParam = () => {
-    if (filters.value.taggedState === 'tagged') return true;
-    if (filters.value.taggedState === 'untagged') return false;
-    return null; // 'all' state
-};
-
-// Build filter object for API
-const buildFilterParams = () => {
-    return {
-        tagged: getTaggedParam(),
-        pickedUp: filters.value.pickedUp,
-        id: filters.value.id || null,
-        idOperator: filters.value.idOperator,
-        tag: filters.value.tag || null,
-        customTag: filters.value.customTag || null,
-        dateFrom: filters.value.dateFrom || null,
-        dateTo: filters.value.dateTo || null,
-        perPage: parseInt(filters.value.perPage),
-    };
-};
-
-// Load photos with filters
-const loadPhotos = async (page = 1) => {
-    await store.fetchPhotosOnly(page, buildFilterParams());
-};
-
-// Apply filters and reload
-const applyFilters = () => {
-    loadPhotos(1);
-};
-
-// Cycle through states: all -> untagged -> tagged -> all
-const cycleTaggedState = () => {
-    const states = ['all', 'untagged', 'tagged'];
-    const currentIndex = states.indexOf(filters.value.taggedState);
-    filters.value.taggedState = states[(currentIndex + 1) % states.length];
-    applyFilters();
-};
+const applyFilters = () => emit('apply', { ...filters.value, perPage: Number(filters.value.perPage) });
 
 // Cycle picked up: all -> true -> false -> all
 const cyclePickedUp = () => {
@@ -124,17 +79,12 @@ const cyclePickedUp = () => {
     filters.value.pickedUp = states[(currentIndex + 1) % states.length];
     applyFilters();
 };
-
-// Initial load: fetch both photos and stats
-onMounted(async () => {
-    await store.fetchUntaggedData(1, buildFilterParams());
-});
 </script>
 
 <template>
-    <div v-if="hasEverLoaded" class="bg-white rounded-lg shadow-sm mb-6">
+    <div class="bg-white rounded-lg shadow-sm mb-6">
         <!-- Stats Row -->
-        <div v-if="totalPhotos > 0" class="grid grid-cols-4 px-6 py-2 border-b border-gray-100">
+        <div v-if="totalPhotos > 0" class="grid grid-cols-3 px-2 sm:px-6 py-2 border-b border-gray-100">
             <!-- Total Photos Column -->
             <div class="flex items-center justify-center">
                 <div class="text-center">
@@ -155,16 +105,6 @@ onMounted(async () => {
                 </div>
             </div>
 
-            <!-- Left to Tag Column -->
-            <div class="flex items-center justify-center">
-                <div class="text-center">
-                    <div class="text-xl font-semibold text-gray-900">
-                        {{ leftToTag.toLocaleString() }}
-                    </div>
-                    <div class="text-xs text-gray-500 uppercase tracking-wide mt-0.5">{{ $t('Untagged') }}</div>
-                </div>
-            </div>
-
             <!-- Tagged Percentage Column -->
             <div class="flex items-center justify-center">
                 <div class="text-center">
@@ -174,30 +114,15 @@ onMounted(async () => {
             </div>
         </div>
 
-        <!-- Filters Row -->
-        <div class="flex items-end gap-3 px-6 py-4 flex-wrap justify-center">
-            <!-- Three-state Toggle for Tagged/Untagged/All -->
-            <div class="flex flex-col gap-1">
-                <label class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{ $t('Tagged') }}</label>
-                <button
-                    @click="cycleTaggedState"
-                    class="px-3 py-1.5 text-xs font-medium border rounded transition-colors min-w-[90px]"
-                    :class="{
-                        'bg-gray-100 border-gray-300 text-gray-700': filters.taggedState === 'all',
-                        'bg-red-50 border-red-300 text-red-700': filters.taggedState === 'untagged',
-                        'bg-green-50 border-green-300 text-green-700': filters.taggedState === 'tagged',
-                    }"
-                >
-                    {{
-                        filters.taggedState === 'all'
-                            ? $t('All Photos')
-                            : filters.taggedState === 'untagged'
-                              ? $t('Untagged')
-                              : $t('Tagged')
-                    }}
-                </button>
-            </div>
-
+        <div class="px-3 pt-3 sm:px-6 text-slate-800">
+            <UploadViews
+                :view="store.currentFilters.view"
+                :count="store.leftToTag"
+                :disabled="store.loading"
+                @change="emit('apply', switchView(store.currentFilters, $event))"
+            />
+        </div>
+        <div class="flex items-end gap-3 px-3 sm:px-6 py-4 flex-wrap">
             <!-- Picked Up Filter -->
             <div class="flex flex-col gap-1">
                 <label class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{ $t('Picked Up') }}</label>
@@ -222,18 +147,23 @@ onMounted(async () => {
 
             <!-- ID Filter -->
             <div class="flex flex-col gap-1">
-                <label class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{ $t('Photo ID') }}</label>
+                <label for="uploads-id" class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{
+                    $t('Photo ID')
+                }}</label>
                 <div class="flex gap-1">
                     <select
+                        :aria-label="$t('Photo ID comparison')"
                         v-model="filters.idOperator"
                         class="w-10 px-1 py-1.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                     >
                         <option value="=">=</option>
                         <option value=">">></option>
-                        <option value="<"><</option>
+                        <option value="<">&lt;</option>
                     </select>
                     <input
                         type="number"
+                        id="uploads-id"
+                        @keyup.enter="applyFilters"
                         v-model="filters.id"
                         placeholder="ID"
                         class="w-20 px-2 py-1.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
@@ -243,8 +173,12 @@ onMounted(async () => {
 
             <!-- Tag Filter -->
             <div class="flex flex-col gap-1">
-                <label class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{ $t('Tag') }}</label>
+                <label for="uploads-tag" class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{
+                    $t('Tag')
+                }}</label>
                 <input
+                    id="uploads-tag"
+                    @keyup.enter="applyFilters"
                     v-model="filters.tag"
                     placeholder="Enter tag"
                     class="w-32 px-2 py-1.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
@@ -253,8 +187,12 @@ onMounted(async () => {
 
             <!-- Custom Tag Filter -->
             <div class="flex flex-col gap-1">
-                <label class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{ $t('Custom Tag') }}</label>
+                <label for="uploads-customTag" class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{
+                    $t('Custom Tag')
+                }}</label>
                 <input
+                    id="uploads-customTag"
+                    @keyup.enter="applyFilters"
                     v-model="filters.customTag"
                     placeholder="Enter custom tag"
                     class="w-32 px-2 py-1.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
@@ -263,9 +201,12 @@ onMounted(async () => {
 
             <!-- Date From -->
             <div class="flex flex-col gap-1">
-                <label class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{ $t('From Date') }}</label>
+                <label for="uploads-dateFrom" class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{
+                    $t('From Date')
+                }}</label>
                 <input
                     type="date"
+                    id="uploads-dateFrom"
                     v-model="filters.dateFrom"
                     class="px-2 py-1.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                 />
@@ -273,9 +214,12 @@ onMounted(async () => {
 
             <!-- Date To -->
             <div class="flex flex-col gap-1">
-                <label class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{ $t('To Date') }}</label>
+                <label for="uploads-dateTo" class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{
+                    $t('To Date')
+                }}</label>
                 <input
                     type="date"
+                    id="uploads-dateTo"
                     v-model="filters.dateTo"
                     class="px-2 py-1.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                 />
@@ -283,14 +227,17 @@ onMounted(async () => {
 
             <!-- Per Page -->
             <div class="flex flex-col gap-1">
-                <label class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{ $t('Per Page') }}</label>
+                <label for="uploads-perPage" class="text-xs font-medium text-gray-600 uppercase tracking-wider">{{
+                    $t('Per Page')
+                }}</label>
                 <select
+                    id="uploads-perPage"
                     v-model="filters.perPage"
                     class="w-16 px-2 py-1.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                 >
-                    <option value="25">25</option>
-                    <option value="50">50</option>
-                    <option value="100">100</option>
+                    <option :value="25">25</option>
+                    <option :value="50">50</option>
+                    <option :value="100">100</option>
                 </select>
             </div>
 
@@ -302,6 +249,9 @@ onMounted(async () => {
                 {{ $t('Apply') }}
             </button>
 
+            <button class="px-3 py-1.5 text-sm text-slate-700 underline" @click="emit('apply', null)">
+                {{ $t('Clear filters') }}
+            </button>
             <!-- Export CSV Button (toggles drawer below) -->
             <button
                 @click="toggleDrawer"
@@ -326,7 +276,7 @@ onMounted(async () => {
         />
 
         <!-- Export error (only on failure — queued state lives inside the drawer) -->
-        <div v-if="exportError" class="px-6 py-2 border-t border-gray-100">
+        <div v-if="exportError" class="px-2 sm:px-6 py-2 border-t border-gray-100">
             <p class="text-xs text-red-600">{{ exportError }}</p>
         </div>
     </div>

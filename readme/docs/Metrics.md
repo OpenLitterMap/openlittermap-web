@@ -35,7 +35,7 @@ processPhoto($photo)
 
 ### `deletePhoto($photo)` — Reverse
 
-Called before a photo is soft-deleted. Calculates negative deltas from stored `processed_tags` and reverses all metrics.
+Called before removing a processed photo. Calculates negative deltas from stored `processed_tags` and reverses all metrics.
 
 ```
 deletePhoto($photo)
@@ -44,10 +44,10 @@ deletePhoto($photo)
 ├── Calculate negative metrics
 ├── Upsert negative deltas (GREATEST prevents going below 0)
 ├── Clear processed_at/fp/tags/xp on photo
-└── Update Redis (decrements)
+└── Decrement Redis counters after commit
 ```
 
-**Status:** Active. The `Photo` model uses `SoftDeletes`. Controllers call `MetricsService::deletePhoto()` before `$photo->delete()`, which preserves the row for metric reversal. The `Photo::public()` scope automatically excludes soft-deleted records.
+Admin deletion uses `SoftDeletes`. Single owner deletion checks the revision, reverses processed credit and calls `forceDelete()` within the same transaction. File cleanup runs after commit. A failed cleanup queues `DeletePhotoFiles` without repeating the reversal.
 
 ---
 

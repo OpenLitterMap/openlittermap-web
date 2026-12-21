@@ -3,11 +3,12 @@
 namespace App\Http\Controllers\API\Tags;
 
 use App\Actions\Tags\AddTagsToPhotoAction;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\PhotoTagsRequest;
 use App\Http\Requests\Api\ReplacePhotoTagsRequest;
-use App\Http\Controllers\Controller;
 use App\Models\Photo;
 use App\Services\Metrics\MetricsService;
+use App\Services\Photos\UploadRevision;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -28,13 +29,18 @@ class PhotoTagsController extends Controller
     {
         $validatedData = $request->validated();
 
-        $result = DB::transaction(function () use ($validatedData) {
+        $result = DB::transaction(function () use ($validatedData, $request) {
             $photo = $this->lockForTagging($validatedData['photo_id']);
 
             // A retried POST must not append the same tags twice.
             if ($photo->summary !== null) {
                 return ['already_tagged' => true, 'photoTags' => $photo->photoTags()->get()];
             }
+
+            // Recheck under lock. A retry of an automatically approved submission
+            // may read its previous result, but must never append new tags.
+            abort_if($photo->verified->isVerified(), 403);
+            UploadRevision::check($photo, $request->input('revision'));
 
             return ['photoTags' => $this->addTagsToPhotoActionNew->run(
                 Auth::id(), $photo->id, $validatedData['tags']
@@ -58,14 +64,15 @@ class PhotoTagsController extends Controller
     {
         $validatedData = $request->validated();
 
-        $photoTags = DB::transaction(function () use ($validatedData, $metrics) {
+        $photoTags = DB::transaction(function () use ($validatedData, $metrics, $request) {
             $photo = $this->lockForTagging($validatedData['photo_id']);
+            UploadRevision::check($photo, $request->input('revision'));
 
-            // Delete existing tags (extra_tags cascade via FK)
-            $photo->photoTags()->each(function ($tag) {
+            $previous = $photo->photoTags()->get();
+            foreach ($previous as $tag) {
                 $tag->extraTags()->delete();
                 $tag->delete();
-            });
+            }
 
             if (empty($validatedData['tags'])) {
                 $photo->resetTagSummary();
@@ -82,7 +89,8 @@ class PhotoTagsController extends Controller
             return $this->addTagsToPhotoActionNew->run(
                 Auth::id(),
                 $photo->id,
-                $validatedData['tags']
+                $validatedData['tags'],
+                replacingObservations: $previous->isNotEmpty(),
             );
         });
 

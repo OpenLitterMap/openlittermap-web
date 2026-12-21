@@ -3,46 +3,39 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Photos\DeletePhotoAction;
+use App\Http\Requests\User\DeletePhotoRequest;
+use App\Jobs\DeletePhotoFiles;
 use App\Models\Photo;
 use App\Services\Metrics\MetricsService;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use App\Services\Photos\UploadRevision;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class PhotosController extends Controller
 {
-    public function __construct(
-        private DeletePhotoAction $deletePhotoAction,
-    ) {
-        // Auth handled by route middleware (auth:sanctum)
-    }
-
-    /**
-     * Delete a photo — reverses metrics, removes S3 files, hard-deletes the row.
-     * Cascading FKs on photo_tags (→ photo_tag_extras) handle relationship cleanup.
-     */
-    public function deleteImage(Request $request)
+    public function deleteImage(DeletePhotoRequest $request, DeletePhotoAction $delete): JsonResponse
     {
-        $user = Auth::user();
-        $photo = Photo::findOrFail($request->photoid);
+        DB::transaction(function () use ($request, $delete) {
+            $photo = Photo::lockForUpdate()->findOrFail($request->photoid);
+            abort_unless($request->user()->id === $photo->user_id, 403);
+            UploadRevision::check($photo, $request->input('revision'));
 
-        if ($user->id !== $photo->user_id) {
-            abort(403);
-        }
+            if ($photo->processed_at !== null) {
+                app(MetricsService::class)->deletePhoto($photo);
+            }
+            abort_unless($photo->forceDelete(), 409, 'Photo could not be deleted.');
 
-        // Reverse metrics before delete (if photo was processed)
-        // MetricsService::deletePhoto() reverses both upload XP and tag XP
-        // from MySQL metrics, Redis, and users.xp
-        if ($photo->processed_at !== null) {
-            app(MetricsService::class)->deletePhoto($photo);
-        }
-
-        // Delete S3 files
-        $this->deletePhotoAction->run($photo);
-
-        // Hard delete — cascading FKs clean up photo_tags and extras
-        $photo->forceDelete();
+            DB::afterCommit(function () use ($photo, $delete) {
+                try {
+                    $delete->run($photo);
+                } catch (Throwable $error) {
+                    report($error);
+                    DeletePhotoFiles::dispatch($photo->filename, $photo->five_hundred_square_filepath);
+                }
+            });
+        });
 
         return response()->json(['message' => 'Photo deleted successfully!']);
     }
-
 }

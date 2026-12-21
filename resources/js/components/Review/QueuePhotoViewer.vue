@@ -325,7 +325,7 @@ function resetZoom() {
     zoomAt(1);
     return true;
 }
-defineExpose({ ready, resetZoom, toggleMagnifier });
+defineExpose({ ready, zoom, resetZoom, toggleMagnifier });
 </script>
 
 <style scoped>

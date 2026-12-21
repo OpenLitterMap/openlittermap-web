@@ -91,9 +91,6 @@
                     <router-link to="/credits" class="block text-blue-100 hover:text-white">
                         {{ t('Credits') }}
                     </router-link>
-                    <router-link to="/faq" class="block text-blue-100 hover:text-white">
-                        {{ t('FAQ') }}
-                    </router-link>
                 </div>
 
                 <div>

@@ -46,7 +46,7 @@ const impersonating = ref(window.initialProps?.impersonating ?? false);
 const stopImpersonating = async () => {
     try {
         await axios.post('/api/impersonate/stop');
-        userStore.changeIdentity('/admin/users');
+        userStore.endSession('/admin/users');
     } catch (e) {
         if (e.response?.data?.code === 'session_ended') return userStore.endSession();
         toast.error('Failed to stop impersonating');

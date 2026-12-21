@@ -34,6 +34,9 @@ description: Writing and fixing tests, test factories, Event::fake patterns, aut
 - `tests/Feature/Signup/CreateNewUserTest.php` — Registration flow tests
 - `tests/Feature/Tags/ClassifyTagsServiceTest.php` — 12 tests (category aliases, deprecated tag mapping, unknown tags, getCategory)
 - `tests/Feature/User/UsersUploadsControllerTest.php` — 9 tests (picked_up filter, pagination, tagged/untagged filters)
+- `tests/Feature/User/UploadNavigationTest.php` — owner views, approval dates, anchors and stable pagination
+- `tests/Feature/Photos/WebDeletePhotoTest.php` — owner revision checks, rollback and storage retries
+- `tests/js/uploadEditor.test.js` — view history, keyboard navigation, drafts and saves
 - `tests/Feature/Photos/PhotoVisibilityTest.php` — 7 tests (per-photo visibility toggle: owner-only, school block, is_public persistence, PhotoObserver dirty tiles)
 
 ## Invariants

@@ -325,7 +325,7 @@ facilitator's `user_id`.)
 
 **Note:** `geocoding_failed` and `heic_conversion_failed` are emitted by `UploadPhotoController` during processing (same envelope shape), not by `UploadPhotoRequest::failedValidation()`.
 
-**Note:** `PhotoTagsRequest` (POST/PUT `/api/v3/tags`) still uses Laravel's default validation response format (`{ message, errors }`), not the structured envelope above.
+**Note:** `PhotoTagsRequest` (POST) and `ReplacePhotoTagsRequest` (PUT) for `/api/v3/tags` use Laravel's default validation response format (`{ message, errors }`), not the structured envelope above.
 
 Side effects: S3 upload (full + bbox thumbnail), reverse geocoding via `ResolveLocationAction`, `ImageUploaded` broadcast event. No metrics/XP processing (happens at tagging time).
 
@@ -451,6 +451,8 @@ When a user selects "wine", you submit `category_litter_object_id: 42, litter_ob
 
 ### POST /api/v3/tags — Add Tags to Photo
 
+Both v3 tag writes accept an optional top-level `revision` (64 characters) from the uploads list. A stale revision checked under the photo lock returns 409 on a write. A repeated POST for an already tagged photo returns the previous result without writing. Delayed XP processing alone leaves the owner revision unchanged. Fetch the latest version and let the user compare changes before resubmitting. Ownership, existing POST verification restrictions and school approval can still produce 403. Mobile clients may continue sending requests without a revision.
+
 **Auth:** Required (Sanctum)
 
 **Request:**
@@ -499,7 +501,7 @@ The standalone `{ custom: true, key }` form (below) sanitizes `key` the same way
 
 **Gates:**
 - 403 if user doesn't own photo
-- 403 if photo already verified (`verified >= 1`)
+- 403 for teacher-approved photos. For `verified >= 1`, a POST is forbidden unless it supplies a revision and the photo already has a summary. That exception only returns the existing result.
 
 **Idempotent guard (already tagged).** POST **appends** tags, so a retried POST
 (lost response) would double-count. If the target photo already has a `summary`
@@ -507,9 +509,7 @@ The standalone `{ custom: true, key }` form (below) sanitizes `key` the same way
 ```json
 { "success": true, "already_tagged": true, "photoTags": [ /* existing tags */ ] }
 ```
-This protects ordinary users (who stay `verified = 0` after tagging, so the 403
-gate above does not fire for them). To **re-tag / edit** an already-tagged photo,
-use `PUT /api/v3/tags` (replace).
+The server checks for a saved summary before comparing revisions so a lost response can be retried safely. Compare the returned state with the intended edits. Use `PUT /api/v3/tags` to replace observations.
 
 **Response (200) — tags added:**
 ```json
@@ -540,7 +540,7 @@ For **active** object-only submissions, prefer an existing `other` CLO; otherwis
 
 Same request format as POST. Key differences:
 - Owners can replace or clear tags while a school photo is pending. Once a teacher approves it, both operations return HTTP 403. School reviewers can still edit through the team photo endpoint.
-- Replaces tags and extras, rebuilds the summary and XP, and updates verification and metrics in one transaction. Tagging an untagged community photo advances Littercoin progress via either POST or PUT. Replacing existing tags leaves progress unchanged.
+- Replaces tags and extras, rebuilds the summary and XP, and updates verification and metrics in one transaction. First tagging of a community photo advances Littercoin progress via either POST or PUT. Replacing existing observations, including a repair of a missing summary, leaves progress unchanged.
 - **Accepts empty `tags: []`** to clear all tags from a photo. Validation uses `present|array` (not `required|array|min:1`). The photo returns to an untagged state (null summary, 0 tag XP, verified=0). For previously processed photos the same transaction removes tag credit and preserves the upload bonus. Pending school photos receive no XP.
 - **Marks `onboarding_completed_at`** on first tag submission (parity with POST) when `tags` is non-empty — so clients can tag exclusively via PUT (idempotent). On a first-time, never-tagged photo, PUT produces the same `verified`/XP/metrics outcome as POST for trusted, school, and ordinary users.
 
@@ -749,21 +749,28 @@ Queues CSV export, emails S3 download link when ready.
 
 **Auth:** Required (Sanctum)
 
-**Query params (all optional):**
+Web and mobile share this v3 endpoint. Existing callers can omit the new parameters and ignore additional response fields.
+
+**Optional query parameters**
 
 | Param | Type | Description |
 |-------|------|-------------|
+| `view` | string | `all` (default), `untagged`, `tagged`, `verified` or `pending`. Invalid views return 422. |
+| `page` | integer | One-based page, default 1 |
+| `include_stats` | boolean | Set to `1` to include filtered `stats` with the same fields as the standalone stats endpoint. Defaults to off. |
+| `anchor` | integer | Select the page containing this photo within the filtered results. Fall back to the requested page if absent. |
+| `verified` | integer | Exact verification level. The Verified view includes later approval stages. |
 | `tagged` | bool | `true` = has summary (tagged), `false` = no summary (untagged). Uses `whereNull('summary')` |
 | `picked_up` | bool | `true` = picked up only, `false` = not picked up only |
 | `id` | int | Filter by photo ID |
 | `id_operator` | string | Comparison operator: `=`, `>`, or `<` (default `=`) |
 | `tag` | string | Filter by litter object key (LIKE search) |
 | `custom_tag` | string | Filter by custom tag key (LIKE search) |
-| `date_from` | string | Start date (ISO) |
-| `date_to` | string | End date (ISO) |
+| `date_from` | string | Inclusive capture date (ISO) |
+| `date_to` | string | Inclusive capture date (ISO). A date without a time includes that full day. |
 | `per_page` | integer | Results per page (default 8, max 100) |
 
-Pagination: Configurable via `per_page` (default 8, max 100), ordered by `created_at` DESC.
+Filters combine with AND. The server orders the owner’s uploads by `created_at DESC, id DESC` and excludes deleted photos and placeholders. An anchor locates a page without restricting the result to one ID. Clients opening a specific photo must check for that ID on the returned page.
 
 **Response (200):**
 ```json
@@ -776,11 +783,18 @@ Pagination: Configurable via `per_page` (default 8, max 100), ordered by `create
     "lon": -74.0060,
     "model": "iPhone 12",
     "picked_up": false,
-    "remaining": true,
+    "verified": 2,
+    "status": "verified",
+    "approved_at": "2026-12-21T11:00:00.000000Z",
+    "team_approved_at": null,
+    "school_team": false,
+    "is_public": true,
+    "review_on_edit": true,
+    "revision": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "team": { "id": 5, "name": "Team A" },
     "new_tags": [{
       "id": 1,
-      "category_litter_object_id": "smoking_cigarette",
+      "category_litter_object_id": 42,
       "quantity": 3,
       "picked_up": true,
       "category": { "id": 1, "key": "smoking" },
@@ -794,6 +808,8 @@ Pagination: Configurable via `per_page` (default 8, max 100), ordered by `create
     "xp": 12,
     "total_tags": 1
   }],
+  "totalUploads": 40,
+  "leftToTag": 12,
   "pagination": {
     "current_page": 1,
     "last_page": 5,
@@ -808,7 +824,18 @@ Tags are under the `new_tags` key (v5 format with nested category/object/extra_t
 
 Each `new_tags[].picked_up` records that observation’s own status. Preserve `true` (collected), `false` (left behind) and `null` (unknown) when editing. The photo-level `picked_up` reflects the first summary row and is null for an untagged photo. The API omits the deprecated `remaining` field.
 
-Each photo includes `is_public`, `school_team` and `team_approved_at`. A non-null approval timestamp makes the owner’s tag view read-only. School teams control visibility through approval and revocation.
+The list’s `totalUploads` counts all eligible uploads across the owner’s account. `leftToTag` counts those with a null summary. Both ignore every filter. `pagination.total` counts the current selection. All counts are live.
+
+| `status` | Meaning |
+|---|---|
+| `untagged` | No saved summary |
+| `pending` | Eligible for community review |
+| `teacher_pending` | Tagged school upload awaiting teacher approval |
+| `unverified` | Tagged outside the review queue, including private community photos |
+| `verified` | Community approval, including automatic approval for trusted contributors |
+| `teacher_approved` | Teacher approval recorded. Owner tagging is read-only. |
+
+The pending and verified views each include the corresponding school status. Visibility is separate. Use `team_approved_at` for teacher approval and `approved_at` for the current community approval. Older approvals may have no date. `review_on_edit` warns that saving edits removes the current verification. Send the opaque `revision` back on edits to detect intervening changes.
 
 ---
 
@@ -835,6 +862,8 @@ Toggling `is_public` on a verified (`>= ADMIN_APPROVED`) photo marks its cluster
 ---
 
 ### GET /api/v3/user/photos/stats — Upload Statistics
+
+All four statistics reflect the current filters, including `view`. The server calculates these values directly from the matching photos. Use the list’s `leftToTag` for the account-wide backlog.
 
 **Auth:** Required (Sanctum)
 
@@ -939,9 +968,9 @@ Reverses metrics, removes S3 files, soft-deletes. Only deletes user's own photos
 **Important:** The parameter is `photoid` (all lowercase, no underscore or camelCase).
 
 **Response (200):** `{ "message": "Photo deleted successfully!" }`
-**Error:** 403 if photo not owned by user. 404 if `photoid` missing or invalid.
+Optionally include the list’s `revision` to reject a stale deletion with 409. Missing or malformed IDs return 422, missing photos return 404 and ownership failures return 403.
 
-Reverses metrics, removes S3 files, soft-deletes, decrements user XP and total_images.
+Deletion reverses processed metrics and permanently deletes the photo and associated tags. Redis and image cleanup run after commit. If storage fails, a queued job retries file removal independently.
 
 ---
 

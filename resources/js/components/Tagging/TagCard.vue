@@ -1,6 +1,9 @@
 <template>
     <div
+        @click="toggleBackground"
+        @keydown.esc="closeDetails"
         :class="[
+            upload && 'upload-card cursor-pointer',
             compact ? 'compact-card rounded-lg' : 'rounded-xl p-3 transition-all duration-200',
             isUnresolvedTag(tag)
                 ? 'bg-amber-500/10 border border-amber-500/30 border-l-4 border-l-amber-400'
@@ -9,34 +12,55 @@
     >
         <!-- Row 1: Tag name, quantity, actions -->
         <div :class="compact ? 'compact-controls' : 'tag-controls flex items-center gap-2'">
-            <!-- Custom tag badge -->
-            <span
-                v-if="tag.custom && !compact"
-                class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex-shrink-0"
+            <button
+                v-if="upload"
+                ref="disclosure"
+                type="button"
+                class="disclosure flex items-center flex-1 text-left text-white gap-2 min-w-0"
+                :aria-expanded="showDetails"
+                :aria-controls="panelId"
+                @click="showDetails = !showDetails"
             >
-                Custom
-            </span>
+                <ChevronRightIcon class="size-5 shrink-0 text-emerald-300" :class="{ 'rotate-90': showDetails }" />
+                <span class="min-w-0 break-words">
+                    <span class="font-semibold">{{ tagDisplay }}</span>
+                    <span v-if="tag.custom" class="text-amber-300 text-xs"> · {{ $t('Custom') }}</span>
+                    <span v-if="selectedTypeName" class="text-emerald-300 text-xs"> · {{ selectedTypeName }}</span>
+                    <span v-if="extrasLabel && !showDetails" class="block text-xs text-slate-300">{{
+                        extrasLabel
+                    }}</span>
+                </span>
+            </button>
+            <template v-else>
+                <!-- Custom tag badge -->
+                <span
+                    v-if="tag.custom && !compact"
+                    class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex-shrink-0"
+                >
+                    Custom
+                </span>
 
-            <!-- Tag name -->
-            <span
-                class="tag-name text-white font-semibold min-w-0"
-                :class="{ truncate: !compact || !showDetails }"
-                :title="tagDisplay"
-            >
-                {{ tagDisplay
-                }}<span v-if="compact && selectedTypeName" class="text-emerald-300"> · {{ selectedTypeName }}</span>
-            </span>
+                <!-- Tag name -->
+                <span
+                    class="tag-name text-white font-semibold min-w-0"
+                    :class="{ truncate: !compact || !showDetails }"
+                    :title="tagDisplay"
+                >
+                    {{ tagDisplay
+                    }}<span v-if="compact && selectedTypeName" class="text-emerald-300"> · {{ selectedTypeName }}</span>
+                </span>
 
-            <!-- Type badge (when type is selected) -->
-            <span
-                v-if="selectedTypeName && !compact"
-                class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium bg-emerald-500/30 text-white border border-emerald-400/50 flex-shrink-0"
-            >
-                {{ selectedTypeName }}
-            </span>
+                <!-- Type badge (when type is selected) -->
+                <span
+                    v-if="selectedTypeName && !compact"
+                    class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium bg-emerald-500/30 text-white border border-emerald-400/50 flex-shrink-0"
+                >
+                    {{ selectedTypeName }}
+                </span>
 
-            <!-- Spacer -->
-            <div v-if="!compact" class="flex-1 min-w-0"></div>
+                <!-- Spacer -->
+                <div v-if="!compact" class="flex-1 min-w-0"></div>
+            </template>
 
             <!-- Quantity controls -->
             <div class="quantity-controls flex items-center gap-0.5 flex-shrink-0 bg-white/5 rounded-lg p-0.5">
@@ -93,6 +117,7 @@
 
             <!-- Add details button -->
             <button
+                v-if="!upload"
                 @click="showDetails ? (showDetails = false) : openDetails()"
                 :aria-expanded="showDetails"
                 :aria-label="compact ? (showDetails ? 'Close details' : 'Edit details') : undefined"
@@ -147,175 +172,182 @@
             </div>
         </div>
 
-        <!-- Suggested materials (quick-add chips) -->
-        <div v-if="showDetails && unusedSuggestedMaterials.length > 0" class="flex items-center gap-1 mt-3">
-            <div class="flex-1 min-w-0"></div>
-            <span class="text-[10px] text-white/30 mr-1 flex-shrink-0">{{
-                unusedSuggestedMaterials.length > 1 ? 'Materials:' : 'Material:'
-            }}</span>
-            <button
-                v-for="m in unusedSuggestedMaterials"
-                :key="'sm-' + m.id"
-                @click="quickAddMaterial(m)"
-                class="px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors border bg-cyan-500/10 text-cyan-400/70 border-cyan-500/20 hover:bg-cyan-500/20 hover:text-cyan-300"
+        <div :id="upload ? panelId : undefined" :class="upload ? 'cursor-auto' : 'contents'" data-tag-details>
+            <!-- Suggested materials (quick-add chips) -->
+            <div
+                v-if="showDetails && unusedSuggestedMaterials.length > 0"
+                class="flex items-center gap-1 mt-3"
+                :class="{ 'flex-wrap': upload }"
             >
-                + {{ formatKey(m.key) }}
-            </button>
-        </div>
-
-        <!-- Line 2: Detail badges (when panel closed and has details) -->
-        <div
-            v-if="!compact && !showDetails && hasDetails"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 pt-2 border-t border-white/10"
-        >
-            <div v-if="tag.brands?.length" class="flex items-center gap-1">
-                <span class="text-white/40 text-xs">Brands:</span>
-                <span
-                    v-for="brand in tag.brands"
-                    :key="'b-' + brand.id"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-500/20 text-purple-300 rounded text-xs border border-purple-500/20"
+                <div class="flex-1 min-w-0"></div>
+                <span class="text-[10px] text-white/30 mr-1 flex-shrink-0">{{
+                    unusedSuggestedMaterials.length > 1 ? 'Materials:' : 'Material:'
+                }}</span>
+                <button
+                    v-for="m in unusedSuggestedMaterials"
+                    :key="'sm-' + m.id"
+                    @click="quickAddMaterial(m)"
+                    class="px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors border bg-cyan-500/10 text-cyan-400/70 border-cyan-500/20 hover:bg-cyan-500/20 hover:text-cyan-300"
                 >
-                    {{ translateTag(brand.key, 'brands') }}
-                    <button
-                        @click="removeBrand(brand)"
-                        aria-label="Remove brand"
-                        class="hover:text-red-300 transition-colors"
-                    >
-                        ×
-                    </button>
-                </span>
-            </div>
-            <div v-if="tag.materials?.length" class="flex items-center gap-1">
-                <span class="text-white/40 text-xs">Materials:</span>
-                <span
-                    v-for="material in tag.materials"
-                    :key="'m-' + material.id"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded text-xs border border-cyan-500/20"
-                >
-                    {{ translateTag(material.key, 'material') }}
-                    <button
-                        @click="removeMaterial(material)"
-                        aria-label="Remove material"
-                        class="hover:text-red-300 transition-colors"
-                    >
-                        ×
-                    </button>
-                </span>
-            </div>
-            <div v-if="tag.customTags?.length" class="flex items-center gap-1">
-                <span class="text-white/40 text-xs">Custom:</span>
-                <span
-                    v-for="custom in tag.customTags"
-                    :key="'c-' + custom"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded text-xs border border-amber-500/20"
-                >
-                    {{ custom }}
-                    <button
-                        @click="removeCustom(custom)"
-                        aria-label="Remove custom tag"
-                        class="hover:text-red-300 transition-colors"
-                    >
-                        ×
-                    </button>
-                </span>
-            </div>
-        </div>
-
-        <!-- Detail inputs section (collapsible) -->
-        <div v-if="showDetails" class="space-y-2 pt-3 mt-3 border-t border-white/10">
-            <!-- Hint text -->
-            <p v-if="!hasDetails && !compact" class="text-xs text-white/40 mb-2">
-                Add brands, materials or custom tags here. Use the main search for another object.
-            </p>
-
-            <!-- Current details with remove capability -->
-            <div v-if="hasDetails" class="flex flex-wrap gap-1 mb-2">
-                <span
-                    v-for="brand in tag.brands"
-                    :key="'b-' + brand.id"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-500/20 text-purple-300 rounded text-xs border border-purple-500/20"
-                >
-                    {{ translateTag(brand.key, 'brands') }}
-                    <button
-                        @click="removeBrand(brand)"
-                        aria-label="Remove brand"
-                        class="hover:text-red-300 transition-colors"
-                    >
-                        ×
-                    </button>
-                </span>
-                <span
-                    v-for="material in tag.materials"
-                    :key="'m-' + material.id"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded text-xs border border-cyan-500/20"
-                >
-                    {{ translateTag(material.key, 'material') }}
-                    <button
-                        @click="removeMaterial(material)"
-                        aria-label="Remove material"
-                        class="hover:text-red-300 transition-colors"
-                    >
-                        ×
-                    </button>
-                </span>
-                <span
-                    v-for="custom in tag.customTags"
-                    :key="'c-' + custom"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded text-xs border border-amber-500/20"
-                >
-                    {{ custom }}
-                    <button
-                        @click="removeCustom(custom)"
-                        aria-label="Remove custom tag"
-                        class="hover:text-red-300 transition-colors"
-                    >
-                        ×
-                    </button>
-                </span>
+                    + {{ formatKey(m.key) }}
+                </button>
             </div>
 
-            <!-- Add Brands -->
-            <div class="relative">
-                <UnifiedTagSearch
-                    ref="brandSearchRef"
-                    v-model="brandQuery"
-                    :tags="brandsForSelect"
-                    placeholder="Add brand..."
-                    custom-tag-label="Create custom brand tag:"
-                    @tag-selected="addBrand"
-                    @custom-tag="addCustomFromBrand"
-                    :autofocus="!compact"
-                    class="detail-select"
+            <!-- Line 2: Detail badges (when panel closed and has details) -->
+            <div
+                v-if="!upload && !compact && !showDetails && hasDetails"
+                class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 pt-2 border-t border-white/10"
+            >
+                <div v-if="tag.brands?.length" class="flex items-center gap-1">
+                    <span class="text-white/40 text-xs">Brands:</span>
+                    <span
+                        v-for="brand in tag.brands"
+                        :key="'b-' + brand.id"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-500/20 text-purple-300 rounded text-xs border border-purple-500/20"
+                    >
+                        {{ translateTag(brand.key, 'brands') }}
+                        <button
+                            @click="removeBrand(brand)"
+                            aria-label="Remove brand"
+                            class="hover:text-red-300 transition-colors"
+                        >
+                            ×
+                        </button>
+                    </span>
+                </div>
+                <div v-if="tag.materials?.length" class="flex items-center gap-1">
+                    <span class="text-white/40 text-xs">Materials:</span>
+                    <span
+                        v-for="material in tag.materials"
+                        :key="'m-' + material.id"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded text-xs border border-cyan-500/20"
+                    >
+                        {{ translateTag(material.key, 'material') }}
+                        <button
+                            @click="removeMaterial(material)"
+                            aria-label="Remove material"
+                            class="hover:text-red-300 transition-colors"
+                        >
+                            ×
+                        </button>
+                    </span>
+                </div>
+                <div v-if="tag.customTags?.length" class="flex items-center gap-1">
+                    <span class="text-white/40 text-xs">Custom:</span>
+                    <span
+                        v-for="custom in tag.customTags"
+                        :key="'c-' + custom"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded text-xs border border-amber-500/20"
+                    >
+                        {{ custom }}
+                        <button
+                            @click="removeCustom(custom)"
+                            aria-label="Remove custom tag"
+                            class="hover:text-red-300 transition-colors"
+                        >
+                            ×
+                        </button>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Detail inputs section (collapsible) -->
+            <div v-if="showDetails" class="space-y-2 pt-3 mt-3 border-t border-white/10">
+                <!-- Hint text -->
+                <p v-if="!hasDetails && !compact" class="text-xs text-white/40 mb-2">
+                    Add brands, materials or custom tags here. Use the main search for another object.
+                </p>
+
+                <!-- Current details with remove capability -->
+                <div v-if="hasDetails" class="flex flex-wrap gap-1 mb-2">
+                    <span
+                        v-for="brand in tag.brands"
+                        :key="'b-' + brand.id"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-500/20 text-purple-300 rounded text-xs border border-purple-500/20"
+                    >
+                        {{ translateTag(brand.key, 'brands') }}
+                        <button
+                            @click="removeBrand(brand)"
+                            aria-label="Remove brand"
+                            class="hover:text-red-300 transition-colors"
+                        >
+                            ×
+                        </button>
+                    </span>
+                    <span
+                        v-for="material in tag.materials"
+                        :key="'m-' + material.id"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded text-xs border border-cyan-500/20"
+                    >
+                        {{ translateTag(material.key, 'material') }}
+                        <button
+                            @click="removeMaterial(material)"
+                            aria-label="Remove material"
+                            class="hover:text-red-300 transition-colors"
+                        >
+                            ×
+                        </button>
+                    </span>
+                    <span
+                        v-for="custom in tag.customTags"
+                        :key="'c-' + custom"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded text-xs border border-amber-500/20"
+                    >
+                        {{ custom }}
+                        <button
+                            @click="removeCustom(custom)"
+                            aria-label="Remove custom tag"
+                            class="hover:text-red-300 transition-colors"
+                        >
+                            ×
+                        </button>
+                    </span>
+                </div>
+
+                <!-- Add Brands -->
+                <div class="relative">
+                    <UnifiedTagSearch
+                        ref="brandSearchRef"
+                        v-model="brandQuery"
+                        :tags="brandsForSelect"
+                        placeholder="Add brand..."
+                        custom-tag-label="Create custom brand tag:"
+                        @tag-selected="addBrand"
+                        @custom-tag="addCustomFromBrand"
+                        :autofocus="!compact && !upload"
+                        class="detail-select"
+                    />
+                </div>
+
+                <!-- Add Materials -->
+                <div class="relative">
+                    <UnifiedTagSearch
+                        ref="materialSearchRef"
+                        v-model="materialQuery"
+                        :tags="materialsForSelect"
+                        placeholder="Add material..."
+                        custom-tag-label="Create custom material tag:"
+                        @tag-selected="addMaterial"
+                        @custom-tag="addCustomFromMaterial"
+                        :autofocus="!compact && !upload"
+                        class="detail-select"
+                    />
+                </div>
+
+                <!-- Add Custom Tags -->
+                <input
+                    v-model="customTagInput"
+                    @keydown.enter="addCustomTag"
+                    placeholder="Custom tag (press Enter)"
+                    class="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-emerald-500/50"
                 />
             </div>
-
-            <!-- Add Materials -->
-            <div class="relative">
-                <UnifiedTagSearch
-                    ref="materialSearchRef"
-                    v-model="materialQuery"
-                    :tags="materialsForSelect"
-                    placeholder="Add material..."
-                    custom-tag-label="Create custom material tag:"
-                    @tag-selected="addMaterial"
-                    @custom-tag="addCustomFromMaterial"
-                    :autofocus="!compact"
-                    class="detail-select"
-                />
-            </div>
-
-            <!-- Add Custom Tags -->
-            <input
-                v-model="customTagInput"
-                @keydown.enter="addCustomTag"
-                placeholder="Custom tag (press Enter)"
-                class="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-emerald-500/50"
-            />
         </div>
     </div>
 </template>
 
 <script setup>
+import { ChevronRightIcon } from '@heroicons/vue/24/outline';
 import { isUnresolvedTag } from '@/composables/tagging/catalogue';
 import { quantityLimit } from '@/composables/tagging/useTagEdits';
 import { formatKey, typeLabel } from '@/composables/tagging/useTagSearch';
@@ -328,6 +360,7 @@ const { t } = useI18n();
 
 const props = defineProps({
     compact: Boolean,
+    upload: Boolean,
     expanded: Boolean,
     tag: {
         type: Object,
@@ -361,11 +394,23 @@ const emit = defineEmits([
     'remove',
 ]);
 
+const disclosure = ref(null);
+const panelId = computed(() => 'upload-tag-' + props.tag.id);
+function toggleBackground(event) {
+    if (!props.upload || event.target.closest('button, input, a, .quantity-controls, [data-tag-details]')) return;
+    showDetails.value = !showDetails.value;
+}
+function closeDetails(event) {
+    if (!props.upload || !showDetails.value || event.defaultPrevented || event.isComposing) return;
+    event.preventDefault();
+    showDetails.value = false;
+    disclosure.value.focus();
+}
 const localDetails = ref(false);
 const showDetails = computed({
-    get: () => (props.compact ? props.expanded : localDetails.value),
+    get: () => (props.compact || props.upload ? props.expanded : localDetails.value),
     set: (value) => {
-        if (props.compact) emit('expand', value);
+        if (props.compact || props.upload) emit('expand', value);
         else localDetails.value = value;
     },
 });
@@ -583,6 +628,29 @@ const removeCustom = (custom) => {
 </script>
 
 <style scoped>
+.upload-card {
+    container-type: inline-size;
+}
+.upload-card .tag-controls {
+    flex-wrap: wrap;
+}
+.upload-card .disclosure {
+    min-height: 36px;
+    overflow-wrap: anywhere;
+}
+.upload-card :deep([role='listbox']) {
+    position: relative;
+    max-height: 12rem;
+}
+@container (max-width: 390px) {
+    .upload-card .disclosure {
+        flex-basis: 100%;
+    }
+    .upload-card .tag-controls > button:last-child {
+        margin-left: auto;
+    }
+}
+
 .compact-card {
     padding: 8px 10px;
     overflow-wrap: anywhere;

@@ -44,7 +44,7 @@ Date accepts Unix timestamp (seconds) or ISO 8601 string. `(0, 0)` coordinates r
 
 ## User Photos: Configurable Pagination
 
-`GET /api/v3/user/photos?tagged=false&per_page=100` — fetches untagged photos. `per_page` default 8, max 100.
+`GET /api/v3/user/photos?tagged=false&per_page=100` — fetches untagged photos. `per_page` default 8, max 100. The v3 list also supplies account-wide `leftToTag` and `totalUploads`. Existing clients may omit `revision`. When sending the photo’s revision with tag writes or single deletion, reload on HTTP 409 and compare changes before resubmitting.
 
 ## Invariants
 

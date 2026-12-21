@@ -1,6 +1,7 @@
 <template>
     <div class="relative">
         <Combobox :modelValue="selected" @update:modelValue="handleSelection" nullable>
+            <ComboboxLabel class="sr-only">{{ placeholder }}</ComboboxLabel>
             <div class="relative">
                 <ComboboxInput
                     :id="instanceId"
@@ -11,7 +12,7 @@
                     class="w-full rounded-lg bg-white/5 border border-white/10 text-white px-4 py-3 focus:border-emerald-500/50 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 placeholder-white/30"
                 />
 
-                <ComboboxButton class="absolute inset-y-0 right-0 flex items-center pr-3">
+                <ComboboxButton :aria-label="$t('Show options')" class="absolute inset-y-0 right-0 flex items-center pr-3">
                     <svg class="h-5 w-5 text-white/30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                     </svg>
@@ -127,7 +128,7 @@
 <script setup>
 import { formatKey, groupMatches } from '@/composables/tagging/useTagSearch';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
-import { Combobox, ComboboxButton, ComboboxInput, ComboboxOption, ComboboxOptions } from '@headlessui/vue';
+import { Combobox, ComboboxButton, ComboboxInput, ComboboxLabel, ComboboxOption, ComboboxOptions } from '@headlessui/vue';
 import { CheckIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps({

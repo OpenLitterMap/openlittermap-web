@@ -51,6 +51,7 @@
                 :key="tag.id"
                 :tag="tag"
                 :compact="compact"
+                :upload="upload"
                 :expanded="expandedId === tag.id"
                 @expand="expandedId = $event ? tag.id : null"
                 :brands="brands"
@@ -79,6 +80,7 @@ const expandedId = ref(null);
 
 defineProps({
     compact: Boolean,
+    upload: Boolean,
     hasPhotos: {
         type: Boolean,
         default: true,

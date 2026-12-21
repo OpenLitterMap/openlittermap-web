@@ -4,6 +4,8 @@ namespace Tests\Feature\Tags;
 
 use App\Enums\CategoryKey;
 use App\Enums\VerificationStatus;
+use App\Events\TagsVerifiedByAdmin;
+use App\Listeners\Metrics\ProcessPhotoMetrics;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\PhotoTag;
@@ -11,6 +13,7 @@ use App\Models\Litter\Tags\PhotoTagExtraTags;
 use App\Models\Photo;
 use App\Models\Users\User;
 use Database\Seeders\Tags\GenerateTagsSeeder;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 class ReplacePhotoTagsTest extends TestCase
@@ -19,6 +22,102 @@ class ReplacePhotoTagsTest extends TestCase
     {
         parent::setUp();
         $this->seed(GenerateTagsSeeder::class);
+    }
+
+    private function firstSubmission(bool $trusted = false): array
+    {
+        $user = User::factory()->create(['verification_required' => ! $trusted]);
+        $photo = Photo::factory()->for($user)->create(['verified' => 0]);
+        $this->actingAs($user);
+        $payload = [
+            'photo_id' => $photo->id,
+            'revision' => $this->getJson('/api/v3/user/photos')->assertOk()->json('photos.0.revision'),
+            'tags' => [[
+                'category_litter_object_id' => $this->getCloId(
+                    Category::firstWhere('key', CategoryKey::Alcohol->value)->id,
+                    LitterObject::firstWhere('key', 'can')->id
+                ),
+                'quantity' => 2,
+            ]],
+        ];
+
+        $this->postJson('/api/v3/tags', $payload)->assertOk();
+
+        return [$user, $photo, $payload];
+    }
+
+    public function test_repair_rebuilds_a_missing_summary_without_awarding_a_second_contribution(): void
+    {
+        [$user, $photo, $payload] = $this->firstSubmission();
+        $progress = $user->littercoin_progress;
+        $photo->update(['summary' => null]);
+        $payload['revision'] = $this->getJson('/api/v3/user/photos')->json('photos.0.revision');
+        $this->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->assertNotNull($photo->refresh()->summary);
+        $this->assertSame(1, $photo->photoTags()->count());
+        $this->assertSame($progress, $user->littercoin_progress);
+    }
+
+    public function test_repair_replaces_a_summary_that_lost_its_observations(): void
+    {
+        [, $photo, $payload] = $this->firstSubmission();
+        $photo->photoTags()->delete();
+        $payload['revision'] = $this->getJson('/api/v3/user/photos')->json('photos.0.revision');
+        $this->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->assertSame(2, $photo->photoTags()->sole()->quantity);
+    }
+
+    public function test_delayed_metrics_do_not_invalidate_an_owner_edit(): void
+    {
+        Event::fake([TagsVerifiedByAdmin::class]);
+        [, $photo, $payload] = $this->firstSubmission();
+        $revision = $this->getJson('/api/v3/user/photos')->json('photos.0.revision');
+        $savedAt = $photo->refresh()->updated_at;
+
+        $this->travel(3)->seconds();
+        $event = Event::dispatched(TagsVerifiedByAdmin::class)->first()[0];
+        app(ProcessPhotoMetrics::class)->handle($event);
+        $this->assertTrue($photo->refresh()->updated_at->greaterThan($savedAt));
+
+        $payload['revision'] = $revision;
+        $payload['tags'][0]['quantity'] = 3;
+        $this->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->assertSame(3, $photo->photoTags()->sole()->quantity);
+    }
+
+    public function test_first_submission_retry_with_original_revision_is_a_no_op(): void
+    {
+        [, $photo, $payload] = $this->firstSubmission();
+        $this->postJson('/api/v3/tags', $payload)->assertOk()->assertJsonPath('already_tagged', true);
+        $this->assertSame(2, $photo->photoTags()->sole()->quantity);
+    }
+
+    public function test_auto_approval_allows_a_revisioned_retry_without_reopening_legacy_post(): void
+    {
+        [, , $payload] = $this->firstSubmission(true);
+        $this->postJson('/api/v3/tags', $payload)->assertOk()->assertJsonPath('already_tagged', true);
+        unset($payload['revision']);
+        $this->postJson('/api/v3/tags', $payload)->assertForbidden();
+    }
+
+    public function test_untrusted_edit_clears_automatic_approval(): void
+    {
+        [$user, , $payload] = $this->firstSubmission(true);
+        $user->update(['verification_required' => true]);
+        $approved = $this->getJson('/api/v3/user/photos')->assertJsonPath('photos.0.review_on_edit', true);
+        $this->assertNotNull($approved->json('photos.0.approved_at'));
+        $payload['revision'] = $approved->json('photos.0.revision');
+        $this->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->getJson('/api/v3/user/photos')->assertJsonPath('photos.0.approved_at', null);
+    }
+
+    public function test_second_edit_with_a_stale_tag_revision_is_rejected(): void
+    {
+        [, , $payload] = $this->firstSubmission();
+        $payload['revision'] = $this->getJson('/api/v3/user/photos')->json('photos.0.revision');
+        $payload['tags'][0]['quantity'] = 3;
+        $this->putJson('/api/v3/tags', $payload)->assertOk();
+        $this->putJson('/api/v3/tags', $payload)->assertConflict();
     }
 
     public function test_replace_tags_deletes_old_tags_and_adds_new(): void

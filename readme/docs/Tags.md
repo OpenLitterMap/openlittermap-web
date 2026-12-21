@@ -435,7 +435,7 @@ The action also accepts the **legacy per-tag formats** the current Vue frontend 
 
 The `/tag?photo=<id>` URL loads a specific photo for editing. If it already has tags, `AddTags.vue` enters **edit mode** and uses `PUT /api/v3/tags` to replace all tags. An empty `tags: []` clears the tags and their XP while retaining any existing upload credit.
 
-Both tag endpoints lock the photo and check school approval before writing. Owners can edit pending photos. Once approved, uploads open in a read-only view and owner tag writes return HTTP 403. School reviewers can correct tags through the team photo endpoint.
+Both tag endpoints lock the photo and check school approval before writing. Owners can edit pending photos. Once a teacher approves a school photo, it opens in a read-only view and owner tag writes return HTTP 403. School reviewers can correct tags through the team photo endpoint.
 
 `PhotoTagsController::update()` replaces the observations, summary and XP in one transaction. The tagging action checks the previous summary to distinguish a new submission from an edit. A failed replacement leaves the original tags intact.
 
@@ -443,13 +443,13 @@ Owner clears and admin resets share `Photo::resetTagSummary()`. It clears the su
 
 **Metrics delta handling:** when `TagsVerifiedByAdmin` fires, `ProcessPhotoMetrics → MetricsService::processLockedPhoto()` detects the photo was previously processed (has `processed_at`) and calls `doUpdate()`, which diffs old `processed_tags` against the new summary and applies positive/negative adjustments to all MySQL + Redis metrics.
 
-**Security / ownership:** both `PhotoTagsRequest` (POST) and `ReplacePhotoTagsRequest` (PUT) enforce `$photo->user_id === $this->user()->id`, returning 403 for non-owners. `GET_SINGLE_PHOTO` loads via `/api/v3/user/photos?id=X&id_operator==&per_page=1`, which is filtered by `Auth::user()->id` server-side, so a user cannot load another user's photo.
+Both tag requests enforce ownership. The editor uses `GET /api/v3/user/photos?anchor=<id>` to load the containing page within the owner’s filters. It checks the ID before displaying a photo and sends the list revision when saving.
 
 Tests: `tests/Feature/Tags/ReplacePhotoTagsTest.php` (replace tags, already-tagged photos, ownership, auth, extra-tag cleanup).
 
-### Uploads serializer — `getNewTags()`
+### Uploads serializer
 
-`UsersUploadsController::index()` returns each photo's tags under the key `new_tags` (frontend reads `photo.new_tags`). `UsersUploadsController::getNewTags()` builds the array:
+`UsersUploadsController::index()` uses `ReviewTags::forPhoto($photo, upload: true)` for both `new_tags` and the owner revision. `UploadRevision` excludes `updated_at` and XP so that delayed metrics processing preserves the owner’s revision.
 
 - `category` and `object` keys are included only when **both** relations resolve (`category_id != null && litter_object_id != null`). Extra-tag-only PhotoTags omit them.
 - `extra_tags` is omitted when empty. On objectless rows, the first saved detail supplies the card label. Additional details stay on the same card.
@@ -506,7 +506,7 @@ Use the main search for each additional object. A cup and lid have separate card
 
 ### Search index (category disambiguation)
 
-`AddTags.vue` builds a `searchableTags` computed that generates **one entry per (object, category) pair** instead of one per object. This prevents corruption when the same object exists in multiple categories (e.g. "bottle" in alcohol, beverages, and food). Each entry has:
+The shared tag search builds a `searchableTags` computed that generates **one entry per (object, category) pair** instead of one per object. This prevents corruption when the same object exists in multiple categories (e.g. "bottle" in alcohol, beverages, and food). Each entry has:
 
 - `id`: composite `obj-{objectId}-cat-{categoryId}` for deduplication.
 - `cloId`: pre-resolved `category_litter_object_id` from the store's `getCloId(categoryId, objectId)`.
@@ -519,65 +519,38 @@ Use the main search for each additional object. A cup and lid have separate card
 
 `formatKey(key)` converts `snake_case` to `Title Case`: `key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())`. Tag cards show `"Bottle · Alcohol"` (object + category). Type pills replace the old `<select>` — clicking an active pill deselects it.
 
-### Validation (frontend)
+### Browsing and editing uploads
 
-`hasUnresolvedTags` blocks saving if a card has an unresolved detail or an object lacks a category–object association (`cloId`). The editor highlights the affected card.
+A bare `/tag` starts with **Not tagged yet** and ignores previous grid filters. A link such as `/tag?view=verified&page=2&photo=4831&per_page=50` restores the selection from the URL. The grid and editor use the same filter serializer. **Not tagged yet** always opens the entire backlog and preserves page size. The count describes the whole account. The position describes the current view.
 
-### Edit mode
+Browser Back and Forward step through views in both the uploads grid and the editor. Previous and Next wrap across pages and update the current history entry. Returning to a view restores its filters and last selected photo. **My uploads** goes directly to the original grid page and focuses the original card or its nearest remaining neighbour. Selecting another view keeps the current photo if it still matches. **Clear filters** in the editor preserves the current view and page size.
 
-- `GET_SINGLE_PHOTO(id)` loads the photo (ownership enforced server-side).
-- Uploads and review queues use `hydrateReviewTags()` and `buildReviewPayload()` to restore and save one observation per card. This preserves category, type, pickup status, extras and independent brand quantities. Separate custom cards keep their own quantities. Existing combined observations stay together.
-- Submit calls `REPLACE_TAGS({ photoId, tags })` → `PUT /api/v3/tags`.
+Click a tag name, summary or blank card area to toggle its details. Type, quantity, pickup and removal controls work independently. Opening one card closes another. **Undo removal** restores the last removed observation or cleared group.
 
-### Frontend guards
+### Saving and conflicts
 
-- **Double-submit prevention:** `isSubmitting` ref blocks `submitTags()` re-entry on rapid clicks / Ctrl+Enter.
-- **XP bar refresh:** after a successful POST/PUT, `REFRESH_USER()` updates the nav XP bar with server-side totals (non-blocking).
-- **Parallel store refresh:** `UPLOAD_TAGS` refreshes stats and photos via `Promise.all()` to avoid stale intermediate state.
-- **Nullish coalescing:** `TaggingHeader.vue` uses `??` (not `||`) for `untaggedCount` so `0` doesn't fall through to a stale `total`.
-- **imageLoading guard:** `handleNavigation` only sets `imageLoading = true` when `currentPhoto` exists, preventing a stuck skeleton on empty pages.
+- A first submission requires both an absent summary and no observations. If only one exists, **Repair tags** asks the owner to confirm a non-empty replacement via PUT. Teacher-approved photos remain read-only for owners.
+- The shared serializer preserves category, type, pickup, extras and independent brand quantities. Unresolved tags, missing images, unchanged drafts and active writes disable saving.
+- **Save changes** keeps the current photo. Select **Next after save** for batch editing. **Not tagged yet** advances automatically. When a photo leaves the selection, its successor takes its place. Clearing all saved tags and deleting a photo require confirmation.
+- Drafts stay in memory across pages and views. Unsaved photo IDs reopen their drafts. Leaving the editor or reloading warns about unsaved changes. A new session clears them.
+- After a conflicting write, compare the latest saved tags and the draft. Keeping the draft requires confirmation and a separate save. Retry after a successful save reloads the selection without replaying the write. A successful write refreshes user XP. Submitted cards remain visible until the refreshed selection arrives. A retried first save that already matches the saved tags clears the draft.
 
 ### Keyboard shortcuts
 
-| Key | Action | Works in input? |
-|-----|--------|----------------|
-| `/` | Focus search | No |
-| `Escape` | Blur input / close shortcuts panel | Yes |
-| `J` / `ArrowLeft` | Previous photo | No |
-| `K` / `ArrowRight` | Next photo | No |
-| `Enter` | Confirm tags (bare, not in input) | No |
-| `Ctrl+Enter` | Confirm tags | Yes |
-| `?` | Toggle shortcuts hint panel | No |
+| Key | Action |
+|---|---|
+| ← or J, → or K | Previous or next photo outside text fields and zoom |
+| / | Focus search |
+| Enter or Space on a card heading | Toggle details |
+| Enter outside controls, Ctrl/Cmd + Enter from a text field | Save when enabled |
+| 1–9 | Adjust the last tag quantity outside controls |
+| M | Toggle magnifier |
+| Escape | Close details or reset zoom |
+| ? | Show shortcuts |
 
-All shortcuts except Escape and Ctrl+Enter early-return when the focused element is INPUT, SELECT, or TEXTAREA. `hasUnresolvedTags` blocks confirm shortcuts.
+### Implementation and tests
 
-### Search UX & level titles
-
-`UnifiedTagSearch.vue` uses a 100ms debounce. Results are grouped: `['object', 'type', 'material', 'brand', 'customTag']`, with category breadcrumbs for object results and parent object names for type results. `TaggingHeader.vue` displays user level titles matching `config/levels.php`.
-
-### Dark Glass UI
-
-The tagging frontend uses the dark-glass design system:
-- **Background:** `bg-gradient-to-br from-slate-900 via-blue-900 to-emerald-900`
-- **Glass panels:** `bg-white/5 border border-white/10 rounded-xl`
-- **Accent:** Emerald (`text-emerald-400`, `bg-emerald-500`, `focus:border-emerald-500/50`)
-- **Text hierarchy:** `text-white`, `text-white/60`, `text-white/40`, `text-white/30`
-- **Layout:** two-panel split — 55% photo (left) / 45% tags (right); on mobile, photo is `h-[40vh]` with tags scrolling below.
-- **Progress bar:** thin emerald bar showing `taggedCount / totalPhotos`.
-- **Auto-advance:** after a successful submission, a green flash overlay (400ms) appears, tags clear, and the next photo loads. When all photos are tagged, an empty-state celebratory checkmark links to Upload / My Photos.
-
-### Frontend files
-
-| File | Purpose |
-|------|---------|
-| `resources/js/views/General/Tagging/v2/AddTags.vue` | Main tagging page — search index, selection, submit, edit mode |
-| `resources/js/views/General/Tagging/v2/components/UnifiedTagSearch.vue` | Debounced search combobox with grouped results |
-| `resources/js/views/General/Tagging/v2/components/TagCard.vue` | Tag card with type pills, category display, `formatKey` |
-| `resources/js/views/General/Tagging/v2/components/ActiveTagsList.vue` | Container for active tags |
-| `resources/js/views/General/Tagging/v2/components/TaggingHeader.vue` | XP bar, level title, pagination, unresolved warning, edit badge |
-| `resources/js/views/General/Tagging/v2/components/PhotoViewer.vue` | Photo display with zoom |
-| `resources/js/stores/photos/requests.js` | `UPLOAD_TAGS()` (POST), `REPLACE_TAGS()` (PUT), `GET_SINGLE_PHOTO()` |
-| `resources/js/stores/tags/requests.js` | `GET_ALL_TAGS()` → `GET /api/tags/all` |
+`AddTags.vue` uses `useUploadNavigation` for selection and `useUploadDrafts` for per-photo edits. Both live under `resources/js/composables/tagging`. The owner flow shares tag serialization, snapshot comparison and the photo viewer with review screens. The photos store owns pagination and API calls. See [the v3 API](API.md#user-photos), `tests/js/uploadEditor.test.js`, `tests/js/tagging.test.js` and `tests/Feature/User/UploadNavigationTest.php`.
 
 ## Related Docs
 

@@ -34,6 +34,15 @@ class PhotoObserver
 
     public function saving(Photo $photo): void
     {
+        if ($photo->isDirty('verified')) {
+            $approved = $photo->verified?->isPublicReady() ?? false;
+            if (! $approved) {
+                $photo->approved_at = null;
+            } elseif (! $photo->getOriginal('verified')?->isPublicReady()) {
+                $photo->approved_at = now();
+            }
+        }
+
         if (! $photo->verified?->isPublicReady()) {
             return;
         }

@@ -18,7 +18,7 @@ Photos flow through three phases: Upload (observation only) -> Tag (summary + XP
 - `app/Services/Tags/GeneratePhotoSummaryService.php` — Builds summary JSON + calculates XP
 - `app/Enums/VerificationStatus.php` — Photo verification state machine
 - `app/Enums/XpScore.php` — XP values per tag type
-- `app/Http/Requests/Api/PhotoTagsRequest.php` — V5 tag request validation (POST — blocks already-verified photos)
+- `app/Http/Requests/Api/PhotoTagsRequest.php` — V5 tag request validation (POST, optional owner revision)
 - `app/Http/Requests/Api/ReplacePhotoTagsRequest.php` — V5 replace tag request validation (PUT checks ownership, then the controller checks school approval under lock)
 - `app/Http/Controllers/API/GetUntaggedUploadController.php` — Mobile untagged photos (supports `?platform=web|mobile` filter)
 - `app/Observers/PhotoObserver.php` — Sets `is_public = false` for school team photos
@@ -92,7 +92,7 @@ Mobile clients should read the `error` field for programmatic handling. Note: `H
 
 ### Phase 2: Tagging
 
-**POST is append-only + has an idempotent guard.** `store()` first checks the target photo's `summary`: if non-null (already tagged), it returns an idempotent no-op `{ success: true, already_tagged: true, photoTags: [...] }` WITHOUT re-adding — because POST appends, a retried POST would otherwise double-tag/double-count (the `verified >= 1` authorize gate does NOT catch ordinary users, who stay `verified = 0`). To re-tag/edit an already-tagged photo, use `PUT /api/v3/tags` (replace).
+**First submission.** After locking the owned photo and checking school approval, `store()` returns `already_tagged` for a saved summary before checking the revision. A revisioned retry can therefore read a trusted user’s first result. An unversioned POST to a verified photo still returns 403. Use PUT for changes.
 
 `PhotoTagsController::store()` calls `AddTagsToPhotoAction::run()`. Within one transaction the action creates the observations and extras, calls `$photo->generateSummary()`, then refreshes the photo before verification.
 
@@ -110,6 +110,8 @@ Each web editor sends one observation per card. All four kinds can include brand
 ### Verification routing
 
 Check the photo’s school before personal trust. Pending school photos stay private at `VERIFIED` until the teacher approves a tagged photo. A teacher correction preserves approval and updates processed metrics. Community contributions trigger `TagsVerifiedByAdmin` at tag time regardless of trust. Trusted contributors also receive `ADMIN_APPROVED`.
+
+`PhotoObserver` records `approved_at` when a photo reaches `ADMIN_APPROVED` and clears it on a downgrade. `ApprovePhotosAction` handles bulk updates that bypass the observer. Preserve missing dates for older approvals. For schools, `team_approved_at` determines teacher approval.
 
 ### XP calculation
 
@@ -137,11 +139,11 @@ BagsLitter => 10 // Special objects: 'bags_litter'
 4. For community photos, `MetricsService::processLockedPhoto()` detects prior processing (has `processed_at`), calls `doUpdate()` which calculates deltas between old `processed_tags` and new summary, applies adjustments to all metrics
 5. Set `onboarding_completed_at` on the first non-empty submission. The mobile auto-upload flow tags via PUT. Both POST and PUT advance Littercoin progress when tagging an untagged community photo. Replacing existing tags leaves progress unchanged.
 
-**Frontend edit mode** — `/tag?photo=<id>` uses POST for untagged photos and PUT to edit or clear existing tags. The upload and review editors share `hydrateReviewTags()` and `buildReviewPayload()` to preserve one observation per card, including types, details and nullable pickup status.
+**Owner editor.** Use POST only when both summary and observations are absent. When they disagree, confirm a non-empty repair via PUT. Preserve existing rewards. Teacher-approved photos are read-only for owner tag edits.
 
-**Frontend guards:** Double-submit prevention via `isSubmitting` ref. After success, `REFRESH_USER()` updates the nav XP bar (non-blocking). Stats and photos refresh in parallel via `Promise.all()`.
+**Owner revisions.** `UploadRevision` hashes the serialized upload observations, summary, ownership, file and approval/visibility fields. Keep XP and `updated_at` out of the hash so queued processing leaves edits valid. Check a supplied revision under lock before replacing tags or deleting the photo. A mismatch returns HTTP 409.
 
-**Security:** `ReplacePhotoTagsRequest` checks `$photo->user_id === $this->user()->id`. `GET_SINGLE_PHOTO` calls `/api/v3/user/photos` which filters by authenticated user.
+**Single photo deletion.** `PhotosController::deleteImage` reverses processed metrics and permanently deletes the row inside a transaction. Redis updates and file removal run after commit. `DeletePhotoFiles` retries failed storage cleanup using only file paths.
 
 ### result_string and total_litter (v4 compatibility — write-only)
 
@@ -196,10 +198,10 @@ Always ensure `geom` stays in `$hidden`. If you need coordinates, use `lat`/`lon
 - **Rejecting 0,0 coordinates.** Photos at latitude 0, longitude 0 are valid (Gulf of Guinea). Do not reject `0,0` — only reject `null`.
 - **Forgetting `city_id` in factory.** PhotoFactory doesn't include `city_id` by default. Add `'city_id' => City::factory()` when testing location-dependent features.
 - **Confusing `category_litter_object_id` with `category_id`.** Phase 1 adds `category_litter_object_id` (FK to `category_litter_object` pivot) and `litter_object_type_id` (FK to `litter_object_types`) to `photo_tags`. Both are nullable in Phase 1. The existing `category_id` and `litter_object_id` columns remain and are still the authoritative source until Phase 3.
-- **Returning `'tags'` instead of `'new_tags'` in upload controller.** `UsersUploadsController` must return tags under the key `'new_tags'` — the `Uploads.vue` frontend reads `photo.new_tags` for tag counts and objects list.
+- **Returning `'tags'` instead of `'new_tags'` in upload controller.** `UsersUploadsController` must return tags under the key `'new_tags'` — the editor uses it to rebuild observations and the summary determines tagged status.
 - **Using `where('verified', 0)` or `doesntHave('photoTags')` for untagged filter.** Use `whereNull('summary')` — summary is set by `GeneratePhotoSummaryService` when tags are added, regardless of verification status. After "leaderboard immediate credit," untrusted users' `verified` stays at 0 after tagging, so `where('verified', 0)` includes tagged photos.
-- **Not including `litter_object_type_id` in photo response.** `UsersUploadsController::getNewTags()` must include `litter_object_type_id` so the frontend can preserve the type dimension on edit round-trips.
+- **Not including `litter_object_type_id` in photo response.** `ReviewTags::forPhoto($photo, upload: true)` must include `litter_object_type_id` so the frontend can preserve the type dimension on edit round-trips.
 - **Replace tags without `DB::transaction()`.** If `AddTagsToPhotoAction::run()` fails after old tags are deleted, the photo loses all tag data. The entire delete-reset-add sequence must be atomic. `AddTagsToPhotoAction::run()` itself is also wrapped in a transaction — both operations are independently protected.
-- **`getNewTags()` conditionally includes `category`/`object`.** For extra-tag-only PhotoTags (brand/material/custom-only), `category` and `object` fields are `null`. The serializer only includes them when both `category_id` and `litter_object_id` are non-null. Frontend must handle `null` category/object gracefully.
+- **Objectless rows.** The uploads serializer omits `category` and `object` when no object resolves. Preserve the attached details.
 - **Expecting `UploadPhotoRequest` errors to match Laravel's default shape.** `UploadPhotoRequest` overrides `failedValidation()` to return a custom `{ success, error, message, errors }` shape with typed `error` codes. Do not assert the standard Laravel `{ errors: { field: [...] } }` shape for upload failures.
 - **Adding `image`/`dimensions` back unconditionally, running raw `exif_read_data()` on HEIC, or swapping the converter to ImageMagick.** Laravel's `image` rule excludes HEIC and `dimensions` (`getimagesize()`) returns false for HEIC — `UploadPhotoRequest::rules()` drops both for HEIC (detected via `MakeImageAction::isHeic()`), keeping `mimes`+`max`. `after()` also skips the raw `exif_read_data()` GPS/datetime checks for HEIC (PHP can't read HEIC EXIF pre-conversion → false `no_exif`); the controller validates GPS from the converted JPEG instead and returns `no_gps` if genuinely missing. And `MakeImageAction` converts via **`heif-convert`** (libheif; path from `config('services.heif_convert.path')`), NOT ImageMagick `convert`/`magick` — IM's HEIC delegate is unreliable across variants. Reintroducing any of these breaks HEIC upload (silent client/server rejection, or conversion failure).

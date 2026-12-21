@@ -233,7 +233,7 @@ Accessed via `$user->setting('key')` and `$user->settings(['key' => 'value'])`. 
 
 | # | Bug | Fix |
 |---|-----|-----|
-| 1 | Uploads page double-fetched on mount | Removed `onMounted` from `Uploads.vue` (UploadsHeader already handles initial fetch) |
+| 1 | Uploads page double-fetched on mount | The route watcher in `Uploads.vue` loads photos and filtered stats together on initial navigation and view changes |
 | 2 | UploadsPagination lost filters on page change | Fixed `fetchPhotosOnly(page)` — no longer passes `perPage` as filters arg |
 | 3 | No empty state on Uploads page | Added "You haven't uploaded any photos yet" message with Upload link |
 | 4 | Login modal caused full page reload | Changed `<a href="/signup">` to `<router-link>` with modal close |

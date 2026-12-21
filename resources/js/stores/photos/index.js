@@ -1,135 +1,66 @@
 import { defineStore } from 'pinia';
-import { requests } from './requests.js';
+import { readSelection, selectionQuery } from './selection';
 
 export const usePhotosStore = defineStore('photos', {
     state: () => ({
-        // Photos array
         photos: [],
-
-        // Paginated response (used by tagging page)
-        paginated: null,
-
-        // Pagination data
-        pagination: {
-            current_page: 1,
-            last_page: 1,
-            per_page: 25,
-            total: 0,
-        },
-
-        // User data
-        user: null,
-
-        // Current filters
-        currentFilters: {
-            tagged: null,
-            id: null,
-            idOperator: '=',
-            tag: null,
-            customTag: null,
-            dateFrom: null,
-            dateTo: null,
-            perPage: 25,
-        },
-
-        // Stats (separate from photos for caching)
-        untaggedStats: {
-            totalPhotos: 0,
-            totalTags: 0,
-            leftToTag: 0,
-            taggedPercentage: 0,
-        },
-
-        // Previous custom tags
-        previousCustomTags: [],
-
-        // Loading states
-        loading: {
-            photos: false,
-            stats: false,
-        },
-
-        // Error handling
-        error: null,
+        pagination: { current_page: 1, last_page: 1, per_page: 25, total: 0 },
+        currentFilters: readSelection({}).filters,
+        stats: { totalPhotos: 0, totalTags: 0, taggedPercentage: 0 },
+        leftToTag: null,
+        totalUploads: null,
+        loading: false,
+        error: false,
+        requestId: 0,
+        gridReturn: null,
     }),
-
     getters: {
         currentPage: (state) => state.pagination.current_page,
         lastPage: (state) => state.pagination.last_page,
-        perPage: (state) => state.pagination.per_page,
-        total: (state) => state.pagination.total,
     },
-
     actions: {
-        ...requests,
-
-        /**
-         * Fetch both photos and stats (for initial load)
-         */
-        async fetchUntaggedData(page = 1, filters = {}) {
-            this.loading.photos = true;
-            this.loading.stats = true;
-            this.currentFilters = { ...this.currentFilters, ...filters };
+        async load({ filters, page = 1, anchor = null, grid = false }) {
+            const id = ++this.requestId;
+            this.loading = true;
+            this.error = false;
+            const params = { ...selectionQuery(filters), page, per_page: filters.perPage };
+            if (anchor) params.anchor = anchor;
+            if (grid) params.include_stats = 1;
             try {
-                await Promise.all([
-                    this.GET_USERS_PHOTOS(page, this.currentFilters),
-                    this.GET_UNTAGGED_STATS(this.currentFilters),
-                ]);
+                const { data } = await axios.get('/api/v3/user/photos', { params });
+                if (id !== this.requestId) return false;
+                this.$patch((state) => {
+                    state.currentFilters = { ...filters };
+                    state.photos = data.photos;
+                    state.pagination = data.pagination;
+                    state.leftToTag = data.leftToTag;
+                    state.totalUploads = data.totalUploads;
+                    if (data.stats) state.stats = data.stats;
+                });
+                return true;
+            } catch {
+                if (id === this.requestId) this.error = true;
+                return false;
             } finally {
-                this.loading.photos = false;
-                this.loading.stats = false;
+                if (id === this.requestId) this.loading = false;
             }
         },
-
-        /**
-         * Fetch photos and refresh stats (for filter/pagination changes)
-         */
-        async fetchPhotosOnly(page = 1, filters = {}) {
-            return this.fetchUntaggedData(page, filters);
-        },
-
-        /**
-         * Just fetch stats (for refresh after tagging)
-         */
-        async fetchStatsOnly() {
-            this.loading.stats = true;
-            try {
-                await this.GET_UNTAGGED_STATS();
-            } finally {
-                this.loading.stats = false;
-            }
-        },
-
-        /**
-         * Clear all data
-         */
         clearData() {
-            this.photos = [];
-            this.pagination = {
-                current_page: 1,
-                last_page: 1,
-                per_page: 25,
-                total: 0,
-            };
-            this.user = null;
-            this.currentFilters = {
-                tagged: null,
-                id: null,
-                idOperator: '=',
-                tag: null,
-                customTag: null,
-                dateFrom: null,
-                dateTo: null,
-                perPage: 25,
-            };
-            this.untaggedStats = {
-                totalPhotos: 0,
-                totalTags: 0,
-                leftToTag: 0,
-                taggedPercentage: 0,
-            };
-            this.previousCustomTags = [];
-            this.error = null;
+            const id = this.requestId + 1;
+            this.$reset();
+            this.requestId = id;
+        },
+        async saveTags(photo, tags) {
+            const method = photo.summary == null && !photo.new_tags?.length ? 'post' : 'put';
+            const { data } = await axios[method]('/api/v3/tags', {
+                photo_id: photo.id,
+                tags,
+                revision: photo.revision,
+            });
+            return data;
+        },
+        async deletePhoto(photo) {
+            await axios.post('/api/profile/photos/delete', { photoid: photo.id, revision: photo.revision });
         },
     },
 });

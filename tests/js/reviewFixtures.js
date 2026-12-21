@@ -12,6 +12,7 @@ const toast = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn(
 vi.mock('vue-toastification', () => ({ useToast: () => toast }));
 vi.mock('vue-router', () => ({
     onBeforeRouteLeave: vi.fn(),
+    onBeforeRouteUpdate: vi.fn(),
     useRoute: vi.fn(() => ({ name: 'AdminQueue', query: {} })),
     useRouter: () => ({ replace: replaceRoute, push: vi.fn() }),
 }));

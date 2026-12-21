@@ -3,7 +3,7 @@
         <UnifiedTagSearch
             :key="searchKey"
             :class="compact ? 'queue-search mx-3 shrink-0' : 'shrink-0'"
-            :autofocus="upload"
+            :autofocus="false"
             :input-id="upload ? 'unified-tag-search-input' : 'queue-search'"
             :tags="searchableTags"
             @tag-selected="editor.handleTagSelection"
@@ -15,6 +15,7 @@
             :has-photos="hasPhotos"
             class="min-h-0 flex-1"
             :compact="compact"
+            :upload="upload"
             :tags="activeTags"
             :brands="tagsStore.brands"
             :materials="tagsStore.materials"

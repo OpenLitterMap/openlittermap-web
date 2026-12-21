@@ -516,6 +516,7 @@ class TeamPhotosController extends Controller
                 'is_public' => false,
                 'verified' => VerificationStatus::VERIFIED->value,
                 'team_approved_at' => null,
+                'approved_at' => null,
                 'team_approved_by' => null,
             ]);
 

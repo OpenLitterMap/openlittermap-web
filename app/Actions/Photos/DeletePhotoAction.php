@@ -4,6 +4,7 @@ namespace App\Actions\Photos;
 
 use App\Models\Photo;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 class DeletePhotoAction
 {
@@ -17,14 +18,19 @@ class DeletePhotoAction
      *
      * @param Photo $photo
      */
-    public function run (Photo $photo)
+    public function run(Photo $photo): void
     {
-        if ($photo->filename) {
-            $this->deletePhoto($photo->filename, 's3');
+        $this->deleteFiles($photo->filename, $photo->five_hundred_square_filepath);
+    }
+
+    public function deleteFiles(?string $filename, ?string $preview): void
+    {
+        if ($filename) {
+            $this->deletePhoto($filename, 's3');
         }
 
-        if ($photo->five_hundred_square_filepath) {
-            $this->deletePhoto($photo->five_hundred_square_filepath, 'bbox');
+        if ($preview) {
+            $this->deletePhoto($preview, 'bbox');
         }
     }
 
@@ -51,8 +57,9 @@ class DeletePhotoAction
             return;
         }
 
-        if (Storage::disk($disk)->exists($path)) {
-            Storage::disk($disk)->delete($path);
+        $storage = Storage::disk($disk);
+        if ($storage->exists($path) && ! $storage->delete($path)) {
+            throw new RuntimeException("Could not remove photo from {$disk}.");
         }
     }
 }

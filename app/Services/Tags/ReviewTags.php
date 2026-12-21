@@ -10,6 +10,8 @@ final class ReviewTags
 {
     public const RELATIONS = ['photoTags.category', 'photoTags.object', 'photoTags.extraTags.extraTag'];
 
+    public const UPLOAD_RELATIONS = [...self::RELATIONS, 'photoTags.type'];
+
     public static function approvalRevision(Photo $photo, array $tags): string
     {
         return hash('sha256', json_encode([
@@ -69,7 +71,7 @@ final class ReviewTags
         }
     }
 
-    public static function forPhoto(Photo $photo): array
+    public static function forPhoto(Photo $photo, bool $upload = false): array
     {
         $newTags = [];
 
@@ -94,6 +96,18 @@ final class ReviewTags
                     'id' => $photoTag->object->id,
                     'key' => $photoTag->object->key,
                 ];
+            }
+
+            if ($upload) {
+                // Preserve the v3 owner response for unresolved category/object pairs.
+                if (! isset($tag['category'], $tag['object'])) {
+                    unset($tag['category'], $tag['object']);
+                    $tag['category_litter_object_id'] = null;
+                }
+                $tag['picked_up'] = $photoTag->picked_up === null ? null : (bool) $photoTag->picked_up;
+                if ($photoTag->type) {
+                    $tag['type'] = ['id' => $photoTag->type->id, 'key' => $photoTag->type->key];
+                }
             }
 
             $extraTags = [];

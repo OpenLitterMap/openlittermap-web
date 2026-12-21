@@ -52,10 +52,14 @@ app.use(FloatingVue);
 app.use(installRecaptcha, { sitekey: window.signupCaptcha?.siteKey ?? '' });
 app.mount('#app');
 
-window.addEventListener('olm:session-ended', () => {
-    useAdminQueueStore().clear('unauthenticated');
-    useModalStore().$reset();
-    useUserStore().$reset();
-    // Remove component-local data and draft navigation warnings before leaving the page.
-    app.unmount();
-});
+function clearSession() {
+    try {
+        // Clear mounted review drafts, then stop watchers before resetting the user.
+        useAdminQueueStore().clear('unauthenticated');
+        useModalStore().$reset();
+        app.unmount();
+    } finally {
+        useUserStore().$reset();
+    }
+}
+window.addEventListener('olm:session-ended', clearSession, { once: true });

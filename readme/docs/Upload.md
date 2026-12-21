@@ -171,7 +171,7 @@ If `heif-convert` (or the libde265 plugin) is ever missing, conversion fails and
 
 **Transaction:** `AddTagsToPhotoAction::run()` wraps all tag creation + summary generation + verification update in a single `DB::transaction()`. This ensures photo tags, summary JSON, XP, and `TagsVerifiedByAdmin` dispatch are all atomic — a partial failure cannot leave the photo in an inconsistent state.
 
-**Idempotent POST guard:** `POST /api/v3/tags` **appends** tags (it does not replace). Since ordinary non-trusted users stay at `verified=0` after tagging, the `verified >= 1` authorize gate does not catch them, so a retried POST (lost response) would double-tag. `PhotoTagsController::store()` therefore checks `summary` first: if the photo is already tagged (`summary !== null`) it returns an idempotent no-op `{ success: true, already_tagged: true, photoTags }` without re-adding. To re-tag/edit an already-tagged photo, use `PUT /api/v3/tags` (replace — see Phase 2b).
+A retried POST checks for an existing summary before checking the revision. A tagged photo returns `already_tagged` without appending observations. This also covers a revisioned retry after automatic approval. Teacher-approved photos reject owner writes. See [the v3 API](API.md#user-photos).
 
 The listener locks the photo and skips private school photos, including those revoked while the event was queued.
 
@@ -239,21 +239,17 @@ PhotoTagsController::update()
 
 `update()` also stamps `onboarding_completed_at` on the first non-empty tag submission (parity with `store()`), so the mobile auto-upload flow can tag exclusively via PUT. On a never-tagged photo, PUT's reset is a no-op and it runs the same `AddTagsToPhotoAction::run(..., skipVerification=false)` as POST — identical `verified`/XP/metrics for trusted, school, and ordinary users.
 
-Approved school photos open read-only in Uploads. A direct edit link redirects there. For editable photos, `/tag?photo=<id>` loads the selected photo. If it has tags, enters edit mode (PUT). If untagged, uses normal tagging (POST). Security: `ReplacePhotoTagsRequest` enforces ownership. `GET_SINGLE_PHOTO` calls `/api/v3/user/photos` which filters by `Auth::user()->id`.
+Opening a thumbnail loads `/tag?photo=<id>` with the grid’s view, filters and page size. The editor requests the containing page with `anchor` and keeps approved school photos navigable in read-only mode. A photo with neither a summary nor observations uses POST. All replacements and repairs use PUT. Both writes accept the optional owner revision returned by the [v3 list](API.md#user-photos). See [browsing and editing uploads](Tags.md#browsing-and-editing-uploads).
+
+`PhotoObserver` records when a photo crosses the community approval threshold. `ApprovePhotosAction` records the same timestamp for bulk updates that bypass model events. Losing approval clears it. Teacher approvals use `team_approved_at` for display. Earlier community approvals without a recorded date show the status alone.
 
 ---
 
 ## Phase 3: Delete (active)
 
-```
-MetricsService::deletePhoto()
-├── MySQL: negative deltas across all timescales + locations
-├── Redis: decrements stats, tags, rankings, leaderboard ZSETs
-├── Clears processed_at/fp/tags/xp on photo
-└── Photo::delete() soft-deletes (row preserved, excluded by Photo::public() scope)
-```
+The single-photo owner endpoint locks the photo, checks ownership and compares the optional revision. `MetricsService::deletePhoto()` reverses processed MySQL metrics and XP in the same transaction as the permanent row deletion. The service defers Redis updates until commit. A failed row deletion rolls back the database changes and leaves the images in place.
 
-The `Photo` model uses `SoftDeletes`. Controllers call `MetricsService::deletePhoto()` **before** `$photo->delete()`. This preserves the row for metric reversal (reads `processed_tags` JSON, applies negative deltas), then soft-deletes.
+After commit, `DeletePhotoAction` removes the original and preview. If storage fails, `DeletePhotoFiles` retries using only the two paths. Missing files are harmless on retry. The job never changes XP or metrics.
 
 ### `ImageDeleted` listeners (v5 — current state)
 

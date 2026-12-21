@@ -35,7 +35,7 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 5. **Unknown tags are auto-created:** `LitterObject::firstOrCreate(['key' => $key], ['crowdsourced' => true])`.
 6. **Loose PhotoTags (nullable CLO).** `category_litter_object_id`, `category_id`, `litter_object_id` are all nullable. `AddTagsToPhotoAction::createExtraTagOnly()` creates standalone extra-tag PhotoTags with null CLO fields. `GeneratePhotoSummaryService` only counts objects and awards object and pickup XP when `objectId > 0`. Loose tags earn only their extra tag XP.
 7. **No unique constraint on `photo_tags` for (CLO, type) pairs.** There is no DB-level unique constraint on `(photo_id, category_litter_object_id, litter_object_type_id)`. Duplicate CLO+type pairs are possible (each is a separate PhotoTag row). Do NOT assume uniqueness. Extra-tag deduplication (materials/brands within a single tag) is handled via `upsert` inside a single PhotoTag's extra tags, not across multiple PhotoTag rows.
-8. **`getNewTags()` serializer contract.** The uploads API includes `category` and `object` only when both resolve. It returns each observation’s `quantity`, nullable `litter_object_type_id` and nullable `picked_up`. Extras appear in insertion order when present.
+8. **Upload serializer contract.** The uploads API includes `category` and `object` only when both resolve. It returns each observation’s `quantity`, nullable `litter_object_type_id` and nullable `picked_up`. Extras appear in insertion order when present.
 
 ## Object retirement
 
@@ -221,12 +221,12 @@ Same pattern as brand-only — PhotoTag with null FKs, material as extra tag.
 ### Frontend files
 | File | Purpose |
 |---|---|
-| `resources/js/views/General/Tagging/v2/AddTags.vue` | Main tagging page — dark glass UI, 55/45 split layout, search index with per-(object,category) entries, progress bar, auto-advance, success flash, keyboard shortcuts (/, Escape, J/K/←/→, Enter, Ctrl+Enter, ?), empty state |
-| `resources/js/views/General/Tagging/v2/components/UnifiedTagSearch.vue` | Debounced (100ms) search combobox, grouped results (object/type/material/brand/customTag), i18n translated labels, category breadcrumbs, emerald accent |
-| `resources/js/views/General/Tagging/v2/components/TagCard.vue` | Tag card with "Object · Category" display, type pills, picked-up pills, dark glass styling, red border on unresolved CLO |
-| `resources/js/views/General/Tagging/v2/components/TaggingHeader.vue` | XP bar (emerald), level titles, unresolved tags warning, submit disabled when unresolved, edit mode badge |
-| `resources/js/views/General/Tagging/v2/components/ActiveTagsList.vue` | Container for active tags, keyboard hint in empty state |
-| `resources/js/stores/photos/requests.js` | `UPLOAD_TAGS()` → POST, `REPLACE_TAGS()` → PUT, `GET_SINGLE_PHOTO()` |
+| `resources/js/views/General/Tagging/v2/AddTags.vue` | Owner editor, keyboard shortcuts, save and delete confirmations, conflicts and repair |
+| `resources/js/views/General/Tagging/v2/components/TaggingHeader.vue` | Arrows, queue position, XP and level |
+| `resources/js/components/Tagging/` | Shared editor, search, active cards, upload views and status badges |
+| `resources/js/composables/tagging/useUploadNavigation.js` | URL selection, page boundaries, return to grid |
+| `resources/js/composables/tagging/useUploadDrafts.js` | Per-photo in-memory drafts and conflicts. Compare normalized observations with `tagSnapshot.js` |
+| `resources/js/stores/photos/` | `selection.js` serializes filters. `index.js` exposes `load`, `saveTags` and `deletePhoto` |
 | `resources/js/stores/user/requests.js` | `REFRESH_USER()` — refreshes user XP/level after tag submission |
 | `resources/js/stores/tags/requests.js` | `GET_ALL_TAGS()` → GET /api/tags/all |
 
@@ -253,9 +253,12 @@ All tagging components use a dark glass UI with emerald accent:
 - **Accent:** Emerald (`text-emerald-400`, `bg-emerald-500`, `focus:border-emerald-500/50`)
 - **Text:** `text-white` / `text-white/60` / `text-white/40` / `text-white/30`
 
-**Auto-advance flow:** Submit → success flash (green border pulse, 400ms) → clear tags → advance to next photo.
+### Owner navigation and saves
 
-**Keyboard shortcuts:** `/` focus search, `Escape` blur/close, `J/←` prev, `K/→` next, `Enter` confirm (bare), `Ctrl+Enter` confirm (in input), `?` toggle hints.
+- Start `/tag` with a fresh untagged selection. A photo link defaults to all uploads. Carry view, filters, page size and photo ID in the URL. Push history when switching views and replace it when stepping between photos. Wrap both ways across pages.
+- **Not tagged yet** opens the whole backlog. Clear filters keeps the current view and page size. Preserve drafts across view changes and warn before leaving.
+- Show a single save action. Advance in the backlog or with **Next after save**. Keep the submitted cards visible through refresh. Retry a failed refresh without repeating the write.
+- Enter or Space on the card heading toggles details. Keep type, pickup, quantity and remove controls independent. Reserve bare Enter for saving outside interactive controls. See [editor shortcuts](../../../readme/docs/Tags.md#keyboard-shortcuts).
 
 ## Common Mistakes
 
@@ -272,6 +275,6 @@ All tagging components use a dark glass UI with emerald accent:
 - **Relying on old localStorage recentTags.** Entries from before category disambiguation lack `cloId`. Filter them out on mount: `parsed.filter((t) => t.type !== 'object' || t.cloId)`.
 - **Preserve the type.** `hydrateReviewTags()` reads `litter_object_type_id` from uploads and reviews to restore the type ID and XP key.
 - **Replace tags without DB::transaction.** `PhotoTagsController::update()` must wrap delete + reset + add in `DB::transaction()`. If `AddTagsToPhotoAction::run()` throws after tags are deleted, the photo loses all data.
-- **Using `||` instead of `??` for counts that can be zero.** `photosStore.untaggedStats.leftToTag || fallback` treats `0` as falsy. Use `??` (nullish coalescing) to only fall through on `null`/`undefined`.
+- **Using `||` instead of `??` for counts that can be zero.** `photosStore.leftToTag || fallback` treats `0` as falsy. Use `??` (nullish coalescing) to only fall through on `null`/`undefined`.
 - **Assuming one PhotoTag row per (photo, CLO, type).** There is no unique constraint. Multiple rows with the same `category_litter_object_id` and `litter_object_type_id` can exist on the same photo. Don't add a UNIQUE index or query logic that assumes uniqueness across rows.
-- **Expecting `category`/`object` to always be present in `getNewTags()` output.** For brand-only, material-only, or custom-only PhotoTags, `category` and `object` are `null` in the serializer output. The frontend must handle null gracefully.
+- **Objectless rows.** `ReviewTags::forPhoto($photo, upload: true)` omits `category` and `object` for observations with only details. Preserve the details on a single card.

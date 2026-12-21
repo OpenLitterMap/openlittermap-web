@@ -118,7 +118,7 @@ export const useAdminUsersStore = defineStore('adminUsers', {
         async impersonateUser(userId) {
             try {
                 await axios.post(`/api/admin/users/${userId}/impersonate`);
-                useUserStore().changeIdentity('/');
+                useUserStore().endSession();
             } catch (e) {
                 console.error('impersonateUser', e);
                 toast.error(e.response?.data?.message || t('Failed to impersonate user'));

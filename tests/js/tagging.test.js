@@ -79,14 +79,17 @@ describe('shared tag edits', () => {
 });
 
 async function uploadEditor(row) {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     useRoute.mockReturnValueOnce({ query: { photo: '1' } });
     useUserStore().REFRESH_USER = vi.fn();
     usePhotosStore.mockReturnValue(
         reactive({
-            GET_SINGLE_PHOTO: async () => row,
-            REPLACE_TAGS: vi.fn(),
-            UPLOAD_TAGS: vi.fn(),
-            untaggedStats: {},
+            load: vi.fn(async () => true),
+            photos: [{ ...row, summary: row.new_tags.length ? {} : null }],
+            saveTags: vi.fn(async () => ({ success: true })),
+            currentFilters: { view: 'all', perPage: 25, pickedUp: 'all' },
+            currentPage: 1,
+            pagination: { current_page: 1, total: 1, per_page: 25 },
         })
     );
     const view = mount(AddTags, {
@@ -100,10 +103,12 @@ async function uploadEditor(row) {
     return view;
 }
 
-it('returns owners to uploads when opening an approved school photo for editing', async () => {
-    await uploadEditor({ ...photo(1), team_approved_at: '2026-12-19T12:00:00Z' });
-    expect(replaceRoute).toHaveBeenCalledWith('/uploads');
-    expect(usePhotosStore().REPLACE_TAGS).not.toHaveBeenCalled();
+it('shows approved school photos read-only in the owner editor', async () => {
+    const view = await uploadEditor({ ...photo(1), team_approved_at: '2026-12-19T12:00:00Z' });
+    expect(replaceRoute).not.toHaveBeenCalledWith('/uploads');
+    expect(view.text()).toContain('Only a school reviewer');
+    expect(view.find('.save').exists()).toBe(false);
+    expect(usePhotosStore().saveTags).not.toHaveBeenCalled();
 });
 
 it('adds a second object from the main search as a separate observation', async () => {
@@ -111,17 +116,17 @@ it('adds a second object from the main search as a separate observation', async 
     const search = view.getComponent({ name: 'UnifiedTagSearch' });
     search.vm.$emit('tag-selected', { type: 'object', cloId: 5, raw: { id: 1, key: 'cup' } });
     await nextTick();
-    await button(view, 'Add more tags').trigger('click');
+    await view.get('.disclosure').trigger('click');
     expect(view.find('[placeholder="Add more objects..."]').exists()).toBe(false);
     expect(view.find('[placeholder="Add brand..."]').exists()).toBe(true);
     search.vm.$emit('tag-selected', { type: 'object', cloId: 8, raw: { id: 2, key: 'lid' } });
     await nextTick();
     await button(view, 'Confirm Tags').trigger('click');
-    expect(usePhotosStore().UPLOAD_TAGS).toHaveBeenCalledWith({
-        photoId: 1,
-        tags: [5, 8].map((id) => expect.objectContaining({ category_litter_object_id: id, quantity: 1 })),
-    });
-    localStorage.removeItem('recentTags');
+    expect(usePhotosStore().saveTags).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 1 }),
+        [5, 8].map((id) => expect.objectContaining({ category_litter_object_id: id, quantity: 1 }))
+    );
+    localStorage.removeItem('recentTags:42');
 });
 
 it.each(['brand', 'material'])('keeps a standalone %s and its details together after editing', async (type) => {
@@ -136,21 +141,18 @@ it.each(['brand', 'material'])('keeps a standalone %s and its details together a
     cards.vm.$emit('add-detail', tag.id, { type: 'material', value: { id: 12, key: 'glass' } });
     cards.vm.$emit('add-detail', tag.id, { type: 'custom', value: 'stained' });
     await edit(view, 3);
-    await button(view, 'Update Tags').trigger('click');
-    expect(usePhotosStore().REPLACE_TAGS).toHaveBeenCalledWith({
-        photoId: 1,
-        tags: [
-            {
-                [type + '_only']: true,
-                [type]: { id: 44, key: 'example' },
-                quantity: 3,
-                picked_up: null,
-                brands: [{ id: 10, quantity: 7 }],
-                materials: [12],
-                custom_tags: ['stained'],
-            },
-        ],
-    });
+    await button(view, 'Save changes').trigger('click');
+    expect(usePhotosStore().saveTags).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), [
+        {
+            [type + '_only']: true,
+            [type]: { id: 44, key: 'example' },
+            quantity: 3,
+            picked_up: null,
+            brands: [{ id: 10, quantity: 7 }],
+            materials: [12],
+            custom_tags: ['stained'],
+        },
+    ]);
 });
 
 it('previews the difference from saved XP, including when clearing the last tag', async () => {
@@ -164,7 +166,7 @@ it('previews the difference from saved XP, including when clearing the last tag'
     await view.get('[aria-label="Remove tag"]').trigger('click');
     expect(header.text()).toContain('-6 XP');
     await button(view, 'Clear All Tags').trigger('click');
-    expect(usePhotosStore().REPLACE_TAGS).toHaveBeenCalledWith({ photoId: 1, tags: [] });
+    expect(usePhotosStore().saveTags).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), []);
 });
 
 it.each([
@@ -174,7 +176,7 @@ it.each([
     [true, true, 'No new tags were saved'],
 ])('reports tag credit for school=%s and duplicate=%s', async (school, duplicate, message) => {
     const view = await uploadEditor({ ...photo(1), new_tags: [], school_team: school });
-    usePhotosStore().UPLOAD_TAGS.mockResolvedValue({ success: true, already_tagged: duplicate });
+    usePhotosStore().saveTags.mockResolvedValue({ success: true, already_tagged: duplicate });
     view.getComponent({ name: 'UnifiedTagSearch' }).vm.$emit('tag-selected', {
         type: 'object',
         cloId: 5,
@@ -188,7 +190,7 @@ it.each([
     const notification = duplicate ? toast.info : toast.success;
     expect(notification.mock.calls[0][0]).toContain(message);
     if (duplicate) expect(toast.success).not.toHaveBeenCalled();
-    localStorage.removeItem('recentTags');
+    localStorage.removeItem('recentTags:42');
 });
 
 it('matches backend special object scores and uses independent brand quantities', () => {
@@ -231,7 +233,7 @@ it('leaves historical upload quantities alone when reselecting a brand or custom
             .props('tags')
             .map((tag) => tag.quantity)
     ).toEqual([175, 150]);
-    localStorage.removeItem('recentTags');
+    localStorage.removeItem('recentTags:42');
 });
 
 it('keeps upload XP in sync when changing a dumping size and adding or removing details', async () => {
@@ -295,5 +297,5 @@ it('offers one typed upload shortcut and only increments the matching category a
         [5, 4, 1],
         [6, 4, 2],
     ]);
-    localStorage.removeItem('recentTags');
+    localStorage.removeItem('recentTags:42');
 });

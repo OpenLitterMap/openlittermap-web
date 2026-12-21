@@ -90,7 +90,7 @@ When an owner clears tags, `PhotoTagsController` uses `processLockedPhoto()` onl
 ### Delete flow (metrics reversal)
 
 ```php
-// MetricsService::deletePhoto() — called synchronously in controllers before soft-delete
+// MetricsService::deletePhoto() runs before the photo is removed.
 // Reads processed_tags JSON, applies negative deltas, clears processed_* columns
 $photo->update([
     'processed_at' => null,
@@ -99,6 +99,8 @@ $photo->update([
     'processed_xp' => null,
 ]);
 ```
+
+For single owner deletion, `PhotosController::deleteImage` locks the photo, checks its revision and reverses processed credit before `forceDelete()`. Redis and image cleanup run after commit. A storage retry must only remove files.
 
 In Redis, the delete operation also prunes zero-XP members from leaderboard ZSETs:
 ```php

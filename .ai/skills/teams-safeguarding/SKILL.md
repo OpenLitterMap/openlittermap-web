@@ -94,7 +94,7 @@ public function creating(Photo $photo): void
 
 ### Teacher approval flow
 
-`TeamPhotosController::approve()` passes private photos with a saved summary to `ApprovePhotosAction`. It locks eligible rows and checks any supplied revision. Only newly published photos generate reward-eligible `TagsVerifiedByAdmin` events. `SchoolDataApproved` carries the number of new approvals. The metrics listener skips school photos revoked before processing.
+`TeamPhotosController::approve()` passes private photos with a saved summary to `ApprovePhotosAction`. It locks eligible rows and checks any supplied revision. Only newly published photos generate reward-eligible `TagsVerifiedByAdmin` events. `SchoolDataApproved` carries the number of new approvals. The metrics listener skips school photos revoked before processing. In My uploads, `team_approved_at` determines whether owner tagging is locked. Revocation clears the approval dates.
 
 ### Photo scopes for team queries
 
@@ -172,7 +172,7 @@ Use `PATCH /api/teams/photos/{photo}/tags` for teacher corrections. Send the rev
 
 ```php
 // TeamPhotosController::index() and show() return new_tags
-// Same format as UsersUploadsController::getNewTags() and AdminQueueController
+// ReviewTags::forPhoto() serializes observations. The owner list uses upload: true.
 // Includes: category_litter_object_id, litter_object_type_id, category, object, extra_tags
 ```
 

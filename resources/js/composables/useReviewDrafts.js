@@ -3,25 +3,7 @@ import { computed, onMounted, ref, shallowReactive, watch } from 'vue';
 import { isUnresolvedTag } from './tagging/catalogue';
 import { useTagEditor } from './tagging/useTagEditor';
 import { hydrateReviewTags, buildReviewPayload } from './tagging/tagSerializer';
-
-// Compare only persisted fields. A translated label or catalogue refresh is not an edit.
-function snapshot(tags) {
-    return JSON.stringify(
-        tags.map((tag) => [
-            tag.cloId,
-            tag.typeId,
-            tag.quantity,
-            tag.pickedUp,
-            tag.custom && tag.key,
-            tag.brand?.id,
-            tag.brand?.quantity,
-            tag.material?.id,
-            tag.brands.map((item) => [item.id, item.quantity ?? 1]),
-            tag.materials.map((item) => item.id),
-            tag.customTags,
-        ])
-    );
-}
+import { snapshot } from './tagging/tagSnapshot';
 
 // Scoped to the mounted queue. Never persist drafts in Pinia or browser storage.
 export function useReviewDrafts(currentPhoto, tagsStore) {

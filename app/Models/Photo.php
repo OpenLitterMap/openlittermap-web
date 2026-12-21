@@ -36,7 +36,7 @@ class Photo extends Model
 
     protected $appends = ['selected', 'picked_up'];
 
-    protected $hidden = ['geom', 'remaining'];
+    protected $hidden = ['geom', 'remaining', 'approved_at'];
 
     protected $casts = [
         'datetime' => 'datetime',
@@ -46,6 +46,7 @@ class Photo extends Model
         'verified' => VerificationStatus::class,
         'is_public' => 'boolean',
         'team_approved_at' => 'datetime',
+        'approved_at' => 'datetime',
     ];
 
     // ─── Relationships ───

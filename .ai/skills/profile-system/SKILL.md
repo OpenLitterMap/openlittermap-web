@@ -95,20 +95,19 @@ POST   /api/settings/email/toggle                 → EmailSubController@toggleE
 GET    /api/settings/flags/countries              → SettingsController@getCountries
 POST   /api/settings/save-flag                    → SettingsController@saveFlag
 PATCH  /api/settings                              → SettingsController@update
-
-# Photo delete (mobile)
-DELETE /api/photos/delete                         → ApiPhotosController@deleteImage
 ```
 
-### v3 routes — `auth:api,web` (both guards)
+### v3 routes — `auth:sanctum`
 
 ```
 GET    /api/v3/user/photos                        → UsersUploadsController@index
 GET    /api/v3/user/photos/stats                  → UsersUploadsController@stats
-PATCH  /api/v3/photos/{id}/visibility             → PhotoVisibilityController (or inline)
+PATCH  /api/v3/photos/{id}/visibility             → UsersUploadsController@toggleVisibility
                                                      Owner only. Blocked for school team photos (403).
                                                      Toggles is_public per-photo. Triggers dirty tile marking via PhotoObserver.
 ```
+
+My uploads requests `include_stats=1` with the paginated list. Use `stats` for the active filters and top-level `leftToTag` for the whole account. Owner deletion uses `POST /api/profile/photos/delete` with `photoid` and an optional `revision`.
 
 ## Patterns
 

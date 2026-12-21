@@ -1,6 +1,7 @@
 // Shared by the Vue app and the standalone Horizon and Pulse dashboards.
 (() => {
-    const key = 'olm:logout';
+    const key = 'olm:logout'; // Keep the channel and storage key shared with older tabs.
+    const eventName = 'olm:session-ended';
     let ended = false;
     let channel;
     try {
@@ -18,38 +19,31 @@
         }
     }
 
-    function announce(reason) {
+    function announce() {
         try {
-            localStorage.setItem(key, reason + ':' + Date.now());
+            localStorage.setItem(key, String(Date.now()));
         } catch {
             // Live tabs can still receive the broadcast when storage is disabled.
         }
-        channel?.postMessage(reason);
-    }
-
-    function hideSession() {
-        ended = true;
-        document.documentElement.hidden = true;
-        window.dispatchEvent(new Event('olm:session-ended'));
+        channel?.postMessage(null);
     }
 
     function receiveChange() {
         if (ended) return;
-        hideSession();
+        ended = true; // Run the same cleanup without broadcasting the change back.
+        window.dispatchEvent(new Event(eventName));
         window.location.replace('/');
     }
 
     // The legacy GET /logout already redirected this tab home.
-    if (document.currentScript.hasAttribute('data-logged-out')) announce('logout');
+    if (document.currentScript.hasAttribute('data-logged-out')) announce();
     const initial = marker();
-    // The initiating tab chooses its own destination. Other tabs return home to load the new identity.
-    for (const reason of ['logout', 'identity-changed']) {
-        window.addEventListener('olm:' + reason, () => {
-            if (ended) return;
-            announce(reason);
-            hideSession();
-        });
-    }
+    window.addEventListener(eventName, () => {
+        document.documentElement.hidden = true;
+        if (ended) return;
+        ended = true;
+        announce();
+    });
     window.addEventListener('storage', (event) => {
         if (event.key === key && event.newValue !== null) receiveChange();
     });

@@ -127,7 +127,7 @@ The app, Horizon and Pulse load `/js/session-sync.js`. When logout succeeds or i
 
 Each app tab clears the previous user, admin stores and unsaved review drafts and unmounts its current view. The user store ignores late authentication and profile responses from a previous session, even when the same account signs back in.
 
-The script sends a change notification over BroadcastChannel and writes the event type and time to local storage. Pages restored from the browser's back-forward cache check for missed changes. The notification contains no account data or credentials. Laravel handles session changes independently of these browser notifications.
+Logout and impersonation both trigger `olm:session-ended`. Only the initiating tab sends a signal over BroadcastChannel and writes a timestamp to local storage. Pages restored from the browser's back-forward cache check the timestamp for missed changes. The signal contains no account data or credentials. Laravel handles session changes independently of these browser notifications.
 
 ---
 

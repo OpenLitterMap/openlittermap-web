@@ -73,7 +73,7 @@ Rejects `(0, 0)` coordinates. Duplicate detection (`user_id + datetime`) uses th
 **Response (duplicate — idempotent, 200 not 422):**
 `{ "success": true, "photo_id": <existing>, "already_uploaded": true, "tagged": <bool>, "xp_awarded": 0 }`
 
-A re-upload of an already-uploaded photo returns the **existing** `photo_id` (no error, no second row, no extra XP) so a lost-response retry can recover. If `tagged` is `true`, skip tagging; otherwise tag via **`PUT /api/v3/tags`** (idempotent — `POST` appends and a retry would double-tag). This is the backend fix for the "photo id field must be an integer" loop.
+A re-upload of an already-uploaded photo returns the **existing** `photo_id` (no error, no second row, no extra XP) so a lost-response retry can recover. If `tagged` is `true`, skip tagging. Otherwise submit the full set via `PUT /api/v3/tags`. A repeated first POST on a photo with a saved summary can return `already_tagged`. Reload the photo before deciding whether to replace its tags.
 
 ## User Photos: Pagination & Filters
 
@@ -82,6 +82,8 @@ A re-upload of an already-uploaded photo returns the **existing** `photo_id` (no
 Fetch all untagged: `GET /api/v3/user/photos?tagged=false&per_page=100`
 
 Response includes `picked_up` (`true`/`false`/`null` — null for untagged photos, derived from the first tag). The deprecated `remaining` field has been **removed** from responses — use `picked_up`.
+
+The [v3 list](API.md#user-photos) also returns account-wide `totalUploads` and `leftToTag`. Each photo includes `status`, nullable `approved_at`, `review_on_edit` and an opaque `revision`. Existing clients can keep using `tagged` and omit `revision`. Clients that supply it on tag writes or deletion should reload on HTTP 409 and let the owner compare changes before retrying.
 
 ## Delete Photo
 

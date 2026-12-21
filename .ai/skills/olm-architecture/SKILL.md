@@ -203,7 +203,7 @@ photo_tag_extra_tags (
 
 **No unique constraint on `photo_tags`:** There is no unique constraint on `(photo_id, category_litter_object_id, litter_object_type_id)`. Duplicate CLO+type combinations are possible (each row is a separate PhotoTag). Extra-tag deduplication (materials/brands) is handled via upsert within a single PhotoTag row, not across rows. Do NOT add a unique constraint expecting one row per (photo, CLO, type) combination.
 
-**`getNewTags()` conditional inclusion:** `UsersUploadsController::getNewTags()` conditionally includes `category` and `object` only when both resolve (i.e., when both `category_id` and `litter_object_id` are non-null). Extra-tag-only PhotoTags (brand/material/custom-only) return `category: null` and `object: null`.
+**Upload observations.** `ReviewTags::forPhoto($photo, upload: true)` omits `category` and `object` on objectless rows. The uploads controller reuses the same observations for `new_tags` and `UploadRevision`.
 
 **Upload error contract:** `UploadPhotoRequest::failedValidation()` returns `{ success: false, error: <code>, message: <string>, errors: {...} }`. `resolveErrorCode()` maps validation failures to typed string codes: `no_exif`, `no_gps`, `no_datetime`, `duplicate`, `invalid_coordinates`, `validation_error`. Mobile clients should read the `error` field for programmatic handling.
 
