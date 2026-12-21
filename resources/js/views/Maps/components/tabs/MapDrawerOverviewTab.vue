@@ -168,6 +168,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { MAP_SUMMARY_ENABLED as summaryEnabled } from '../../helpers/constants.js';
 import MapDrawerHelper from '../../helpers/mapDrawerHelper.js';
 
 const props = defineProps({
@@ -194,7 +195,6 @@ const emit = defineEmits(['highlight-category', 'filter-apply']);
 const { t, locale } = useI18n();
 
 const highlightedCategory = ref(null);
-const summaryEnabled = window.mapSummaryEnabled === true;
 
 const breakdownCaption = computed(() => {
     const note = t('readout.breakdown-note');

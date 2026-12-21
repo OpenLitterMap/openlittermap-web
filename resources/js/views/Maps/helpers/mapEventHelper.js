@@ -1,3 +1,4 @@
+import { mapBounds } from './mapCoordinates.js';
 import { clustersHelper } from './clustersHelper.js';
 import { WORLD_LEVEL_MAX_ZOOM } from './constants.js';
 import { pointsHelper } from './pointsHelper.js';
@@ -167,13 +168,7 @@ export const mapEventHelper = {
         // Update URL with current location
         urlHelper.updateLocationInURL(mapInstance);
 
-        const bounds = mapInstance.getBounds();
-        const bbox = {
-            left: bounds.getWest(),
-            bottom: bounds.getSouth(),
-            right: bounds.getEast(),
-            top: bounds.getNorth(),
-        };
+        const bbox = mapBounds(mapInstance.getBounds());
         const zoom = Math.round(mapInstance.getZoom());
 
         // Get current filters

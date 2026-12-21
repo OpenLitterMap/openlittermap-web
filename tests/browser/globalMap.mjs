@@ -19,6 +19,8 @@ const clusters = { type: 'FeatureCollection', features: [feature({ cluster: true
 let holdPage;
 let holdSummary;
 let failSummary = false;
+let summaryEnabled = true;
+let summaryCount;
 const summaryRequests = [];
 let stale;
 let viewportTotal;
@@ -32,7 +34,7 @@ const server = createServer(async (req, res) => {
         res.setHeader('Content-Security-Policy', "connect-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'");
         return res.end(`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/build/${entry.css[0]}">
             <div id="app"></div><script src="/js/session-sync.js"></script>
-            <script>window.mapSummaryEnabled=true;window.initialProps={auth:false,user:null}</script><script type="module" src="/build/${entry.file}"></script>`);
+            <script>window.mapSummaryEnabled=${summaryEnabled};window.initialProps={auth:false,user:null}</script><script type="module" src="/build/${entry.file}"></script>`);
     }
     const asset = pathname.split('/').pop();
     if (assets.has(asset) || pathname === '/js/session-sync.js') {
@@ -50,9 +52,10 @@ const server = createServer(async (req, res) => {
             res.statusCode = 503;
             return res.end('{}');
         }
+        const photos = summaryCount ?? (Number(searchParams.get('zoom')) < 17 ? 382541 : 3821);
         const held = holdSummary;
         if (held) await held.promise;
-        return res.end(JSON.stringify({ brands: 359, people: held ? 4 : 1599, teams: 127 }));
+        return res.end(JSON.stringify({ photos, brands: 359, people: held ? 4 : 1599, teams: 127 }));
     }
     if (pathname === '/api/points/stats') {
         statsRequests++;
@@ -229,22 +232,28 @@ try {
     assert.equal(summaryRequests.length, 0, 'collapsed summaries should not issue a request');
     const toggle = '.summary-toggle';
     const panel = '.summary-panel';
-    const visible = async () => page.waitForFunction(() =>
-        document.querySelector('.summary-panel')?.innerText.includes('1,599'));
+    const visible = async () => page.waitForFunction(selector =>
+        document.querySelector(selector)?.innerText.includes('1,599'), {}, panel);
+    summaryCount = 382542;
     await page.click(toggle);
     await visible();
-    assert.deepEqual(await page.$$eval('.summary-panel dt', labels => labels.map(el => el.textContent.trim())),
+    await page.waitForSelector(`${panel} .summary-note`);
+    summaryCount = 382541;
+    assert.deepEqual(await page.$$eval(`${panel} dt`, labels => labels.map(el => el.textContent.trim())),
         ['Brands identified', 'People', 'Teams']);
     assert.equal(summaryRequests[0].get('zoom'), '5');
-    await page.waitForFunction(() => {
-        const panel = document.querySelector('.summary-panel').getBoundingClientRect();
+    await page.waitForFunction(selector => {
+        const panel = document.querySelector(selector).getBoundingClientRect();
         const readout = document.querySelector('.map-readout').getBoundingClientRect();
         return panel.left < 20 && panel.bottom <= readout.top && readout.bottom > innerHeight - 60;
-    });
+    }, {}, panel);
     const first = summaryRequests.length;
     await pan();
     await page.waitForNetworkIdle();
     assert.equal(summaryRequests.length, first + 1);
+    await visible();
+    assert.equal(await page.$(`${panel} .summary-note`), null);
+    summaryCount = undefined;
     await visit(360, 'zoom=16&year=2026', 'zoom in to apply filters');
     await visible();
     assert.equal(summaryRequests.at(-1).has('year'), false);
@@ -262,9 +271,17 @@ try {
     await page.click(toggle);
     failSummary = true;
     await page.click(toggle);
-    await page.waitForSelector('.summary-panel .retry');
+    await page.waitForSelector(`${panel} .retry`);
     failSummary = false;
-    await page.click('.summary-panel .retry');
+    // The source count belongs in JSON and must be a non-negative integer.
+    summaryCount = -1;
+    const invalid = page.waitForResponse(res => res.url().includes('/api/map/summary'));
+    await page.click(`${panel} .retry`);
+    await invalid;
+    await page.waitForSelector(`${panel} .retry`);
+    assert.equal(await page.$(`${panel} dd`), null);
+    summaryCount = undefined;
+    await page.click(`${panel} .retry`);
     await visible();
     await page.click(toggle);
     holdSummary = Promise.withResolvers();
@@ -272,9 +289,27 @@ try {
     await page.click(toggle);
     await waiting;
     await page.click(toggle);
-    holdSummary.resolve();
-    holdSummary = null;
     await page.waitForSelector(panel, { hidden: true });
+    // Reopen before the old response arrives. Its four people must never replace 1,599.
+    const late = holdSummary;
+    holdSummary = null;
+    await page.click(toggle);
+    await visible();
+    late.resolve();
+    await page.waitForNetworkIdle();
+    assert.deepEqual(await page.$$eval(`${panel} dd`, els => els.map(el => el.textContent)), ['359', '1,599', '127']);
+
+    // The disabled build must ignore even a previously saved open preference.
+    summaryEnabled = false;
+    const beforeDisabled = summaryRequests.length;
+    await visit(1280, 'zoom=5', '382,541');
+    assert.equal(await page.$(toggle), null);
+    await visit(360, 'zoom=19&open=true', '3,821');
+    await page.waitForNetworkIdle();
+    assert.equal(await page.$(panel), null);
+    assert.equal(await page.$(toggle), null);
+    assert.equal(summaryRequests.length, beforeDisabled);
+    assert.match(await page.$eval('.drawer-content', el => el.innerText), /Total Brands/);
     assert.deepEqual(errors, []);
     console.log('Global map browser checks passed');
 } finally {

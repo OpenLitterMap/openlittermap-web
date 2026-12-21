@@ -71,3 +71,15 @@ The global map marks pending public uploads with amber dots and hides their imag
 
 - Expand the readout upwards to show distinct brands, people and teams on demand, leaving out unreliable country counts and keeping the experiment local (v5.19.0)
 - Share point filters across the drawer and summary, distinguish verified brand mentions from distinct brands and test the three totals across zoom levels (v5.19.0)
+
+## Map summary review
+
+- Share cluster selection and grid calculations across the public map, team map and local summary, with tests for dateline crossings, boundaries and world limits (v5.19.0)
+- Use one local flag, share cache builds across concurrent requests, revalidate direct links and flag differences between the summary and displayed photo counts (v5.19.0)
+- Check both flag states, late responses, cache expiry and withdrawals, and benchmark concurrent summary requests on an isolated copy (v5.19.0)
+
+## Map cache reliability
+
+- Initialize public cache generations without a blocking lock, reuse encoded cluster responses and ETags, and keep team data out of the public cache (v5.19.0)
+- Prevent client refresh headers from rebuilding shared cluster indexes, retain direct point refreshes and return the photo count in the local summary JSON (v5.19.0)
+- Cover cold cache contention, conditional requests, expiry, withdrawals and invalid summary counts in regression tests (v5.19.0)

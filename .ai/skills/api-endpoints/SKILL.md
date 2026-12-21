@@ -194,7 +194,7 @@ Each `new_tags` row includes `category_litter_object_id`, `litter_object_type_id
 
 Public points and clusters include pending public uploads. Only verified points expose tag details and match tag filters. Apply contributor preferences and `Photo::hidesMapIdentity()` before returning identity fields. Drawer breakdowns from `/api/points/stats` cover up to 1,000 verified photos, with a full time histogram.
 
-`GET /api/map/summary` is registered only in local and testing environments. It returns exactly three distinct counts, `brands`, `people` and `teams`. Only verified public photos contribute brands. Below zoom 17 select whole visible clusters. At zoom 17+ reuse point filters before pagination. Keep the experiment out of the production API contract.
+`clustering.map_summary` gates both `GET /api/map/summary` and its panel in local and testing environments. The JSON includes `photos` for the freshness check and three visible counts, `brands`, `people` and `teams`. Only verified public photos contribute brands. Below zoom 17 select whole visible clusters. At zoom 17+ reuse point filters before pagination. Revalidate point summaries on direct links and never force a shared cluster index rebuild from a request header. Keep the experiment out of the production API contract.
 
 ### ETag caching (clusters)
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Clustering;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -11,6 +12,79 @@ class ClusteringService
      * Raw SQL for photos shown on the public map: public and not soft-deleted.
      */
     public const ON_PUBLIC_MAP_SQL = 'is_public = 1 AND deleted_at IS NULL';
+
+    private const GLOBAL_CELL = ['FLOOR((lon + 180)/?)', 'FLOOR((lat + 90)/?)'];
+    private const TILE_CELL = ['FLOOR(cell_x / ?)', 'FLOOR(cell_y / ?)'];
+
+    public function clusterLevel(float $zoom): int
+    {
+        $levels = config('clustering.zoom_levels.all');
+
+        return collect($levels)->first(fn ($level) => $level >= round($zoom)) ?? max($levels);
+    }
+
+    /** @return array{float, float, float, float} */
+    public function bounds(array $box): array
+    {
+        $west = max(-180, (float) ($box['left'] ?? $box[0] ?? -180));
+        $east = min(180, (float) ($box['right'] ?? $box[2] ?? 180));
+        $south = (float) ($box['bottom'] ?? $box[1] ?? -90);
+        $north = (float) ($box['top'] ?? $box[3] ?? 90);
+        if ($south > $north) {
+            [$south, $north] = [$north, $south];
+        }
+        return [$west, max(-90, $south), $east, min(90, $north)];
+    }
+
+    /** Use the same ordered, capped rows for the public and team maps. */
+    public function visibleCells(int $level, array $bounds, int $teamId = 0): Collection
+    {
+        [$west, $south, $east, $north] = $bounds;
+        if ($west > 180 || $east < -180 || $south > $north) {
+            return collect();
+        }
+
+        $limit = (int) config('clustering.max_clusters_per_request', 5000);
+        $query = DB::table('clusters')->where('zoom', $level)->where('team_id', $teamId)
+            ->whereBetween('lat', [$south, $north]);
+        if ($west > $east) {
+            $query->where(fn ($q) => $q->where('lon', '>=', $west)->orWhere('lon', '<=', $east));
+        } else {
+            $query->whereBetween('lon', [$west, $east]);
+        }
+        return $query->orderBy('lat')->orderBy('lon')->orderBy('tile_key')->orderBy('cell_x')
+            ->orderBy('cell_y')->limit($limit)
+            ->get(['lon', 'lat', 'point_count', 'tile_key', 'cell_x', 'cell_y']);
+    }
+
+    /**
+     * Whole-degree global grids can share one index across levels. Fractional
+     * grids and tile grids use the exact same divisors as the cluster writers.
+     * @return array{sql: string, bindings: array, group: int, scope: string}
+     */
+    public function summaryGrid(int $level): array
+    {
+        $group = 1;
+        if (in_array($level, config('clustering.zoom_levels.global'), true)) {
+            [$x, $y] = self::GLOBAL_CELL;
+            $size = $this->gridSizeForZoom($level);
+            $whole = $size >= 1 && floor($size) === $size;
+            $group = $whole ? (int) $size : 1;
+            $step = $whole ? 1 : $size;
+            $scope = "world:$step";
+            $tile = '?';
+            $bindings = [config('clustering.global_tile_key'), $step, $step];
+        } else {
+            [$x, $y] = self::TILE_CELL;
+            $factor = $this->getCellFactor($level);
+            $tile = 'tile_key';
+            $bindings = [$factor, $factor];
+            $scope = "tiles:$level:$factor";
+        }
+        $sql = "CONCAT($tile, ':', $x, ':', $y) AS cell";
+
+        return compact('sql', 'bindings', 'group', 'scope');
+    }
 
     /**
      * Compute tile key from coordinates
@@ -42,7 +116,7 @@ class ClusteringService
      * Get grid size for a given zoom level
      * Now uses configured grid sizes from config
      */
-    public function gridSizeForZoom(int $zoom): float
+    private function gridSizeForZoom(int $zoom): float
     {
         // First check if we have a configured grid size for this zoom
         $configuredSize = config("clustering.grid_sizes.$zoom");
@@ -71,7 +145,7 @@ class ClusteringService
      * Get cell division factor for a zoom level
      * This converts from smallest grid cells to zoom-specific cells
      */
-    public function getCellFactor(int $zoom): int
+    private function getCellFactor(int $zoom): int
     {
         $gridSize = $this->gridSizeForZoom($zoom);
         $smallestGrid = config('clustering.smallest_grid', 0.0025);
@@ -124,6 +198,7 @@ class ClusteringService
         $globalTileKey = config('clustering.global_tile_key');
 
         DB::transaction(function () use ($zoom, $g, $min, $globalTileKey) {
+            [$xSql, $ySql] = self::GLOBAL_CELL;
             // Delete existing global clusters for this zoom (team_id=0)
             DB::table('clusters')->where('zoom', $zoom)->where('team_id', 0)->delete();
 
@@ -140,8 +215,8 @@ class ClusteringService
                 FROM (
                   SELECT
                     lat, lon,
-                    FLOOR((lon + 180)/?) AS cell_x,
-                    FLOOR((lat + 90)/?) AS cell_y
+                    {$xSql} AS cell_x,
+                    {$ySql} AS cell_y
                     FROM photos
                   WHERE " . self::ON_PUBLIC_MAP_SQL . "
                 ) AS grouped_photos
@@ -332,6 +407,7 @@ class ClusteringService
         // Delete existing clusters for this team
         DB::table('clusters')->where('team_id', $teamId)->delete();
 
+        [$xSql, $ySql] = self::GLOBAL_CELL;
         // Global zoom levels — compute cells from lat/lon
         foreach ($globalZooms as $zoom) {
             $g = $this->gridSizeForZoom($zoom);
@@ -349,8 +425,8 @@ class ClusteringService
                 FROM (
                   SELECT
                     lat, lon,
-                    FLOOR((lon + 180)/?) AS cell_x,
-                    FLOOR((lat + 90)/?) AS cell_y
+                    {$xSql} AS cell_x,
+                    {$ySql} AS cell_y
                   FROM photos
                   WHERE team_id = ?
                     AND verified >= 1
@@ -368,6 +444,7 @@ class ClusteringService
                 ->count();
         }
 
+        [$xSql, $ySql] = self::TILE_CELL;
         // Tile zoom levels — use generated cell columns
         foreach ($tileZooms as $zoom) {
             $factor = $this->getCellFactor($zoom);
@@ -386,8 +463,8 @@ class ClusteringService
                 FROM (
                   SELECT
                     tile_key, lat, lon,
-                    FLOOR(cell_x / ?) AS cluster_x,
-                    FLOOR(cell_y / ?) AS cluster_y
+                    {$xSql} AS cluster_x,
+                    {$ySql} AS cluster_y
                   FROM photos
                   WHERE team_id = ?
                     AND verified >= 1
@@ -439,6 +516,7 @@ class ClusteringService
     /** The same aggregation is used by incremental work, rebuilds and EXPLAIN. */
     private function tileQuery(int $zoom, ?int $tileKey): array
     {
+        [$xSql, $ySql] = self::TILE_CELL;
         $factor = $this->getCellFactor($zoom);
         $where = self::ON_PUBLIC_MAP_SQL . ($tileKey === null ? ' AND tile_key IS NOT NULL' : ' AND tile_key = ?');
         $bindings = [$zoom, $this->gridSizeForZoom($zoom), $factor, $factor];
@@ -450,7 +528,7 @@ class ClusteringService
         return ["
             SELECT tile_key, ?, 0, cluster_x, cluster_y, AVG(lat), AVG(lon), COUNT(*), ?
             FROM (
-                SELECT tile_key, lat, lon, FLOOR(cell_x / ?) AS cluster_x, FLOOR(cell_y / ?) AS cluster_y
+                SELECT tile_key, lat, lon, {$xSql} AS cluster_x, {$ySql} AS cluster_y
                 FROM photos WHERE {$where}
             ) AS grouped_photos
             GROUP BY tile_key, cluster_x, cluster_y
@@ -520,6 +598,7 @@ class ClusteringService
     /** @param list<array{int, int}> $cells */
     private function refreshGlobalCells(int $zoom, array $cells): void
     {
+        [$xSql, $ySql] = self::GLOBAL_CELL;
         $global = config('clustering.global_tile_key');
         $grid = $this->gridSizeForZoom($zoom);
         $pairs = implode(',', array_fill(0, count($cells), '(?, ?)'));
@@ -540,7 +619,7 @@ class ClusteringService
             INSERT INTO clusters (tile_key, zoom, year, cell_x, cell_y, lat, lon, point_count, grid_size)
             SELECT ?, ?, 0, x, y, AVG(lat), AVG(lon), COUNT(*), ?
             FROM (
-                SELECT lat, lon, FLOOR((lon + 180)/?) AS x, FLOOR((lat + 90)/?) AS y
+                SELECT lat, lon, {$xSql} AS x, {$ySql} AS y
                 FROM photos WHERE " . self::ON_PUBLIC_MAP_SQL . "
                   AND lon BETWEEN ? AND ? AND lat BETWEEN ? AND ?
             ) AS source

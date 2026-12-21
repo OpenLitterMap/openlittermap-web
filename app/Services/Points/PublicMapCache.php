@@ -3,6 +3,7 @@
 namespace App\Services\Points;
 
 use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -25,12 +26,49 @@ class PublicMapCache
         return Cache::remember($key, self::TTL, $load);
     }
 
-    /**
-     * The generation embedded in every cached public map response key.
-     */
+    /** Client revalidation applies to the point box only, never a shared cluster index. */
+    public static function summary(string $scope, Closure $load, bool $refresh = false): array
+    {
+        $key = 'map:summary:v2:g'.self::version().':'.$scope;
+        if (! $refresh && ($cached = Cache::get($key)) !== null) {
+            return $cached;
+        }
+
+        $lock = Cache::lock($key.':build', 30)->betweenBlockedAttemptsSleepFor(25);
+        try {
+            // A refresh already in flight satisfies other callers waiting for it.
+            if ($refresh) {
+                $fresh = $lock->get(function () use ($key, $load) {
+                    $value = $load();
+                    Cache::put($key, $value, self::TTL);
+
+                    return $value;
+                });
+                if ($fresh !== false) {
+                    return $fresh;
+                }
+            }
+
+            return $lock->block(6, fn () => Cache::remember($key, self::TTL, $load));
+        } catch (LockTimeoutException) {
+            abort(503, 'Map summary is being refreshed.', ['Retry-After' => '2']);
+        }
+    }
+
+    /** Never block public map reads on the summary builder or an initialization lock. */
     public static function version(): string
     {
-        return Cache::rememberForever(self::KEY, fn () => (string) Str::uuid());
+        $version = Cache::get(self::KEY);
+        if ($version !== null) {
+            return $version;
+        }
+
+        // A positive TTL selects Laravel's atomic add on Redis. Only a cold key
+        // needs this expiry. Invalidation replaces it with a fresh permanent UUID.
+        $candidate = (string) Str::uuid();
+        Cache::add(self::KEY, $candidate, 30 * 86400);
+
+        return Cache::get(self::KEY) ?? $candidate;
     }
 
     /**

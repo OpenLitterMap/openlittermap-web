@@ -10,6 +10,7 @@ use App\Models\Teams\Team;
 use App\Models\Teams\TeamType;
 use App\Models\Users\User;
 use App\Services\Clustering\ClusteringService;
+use App\Services\Clustering\PublicClusters;
 use App\Services\Points\PublicMapCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -51,6 +52,68 @@ class PublicMapCacheTest extends TestCase
         DB::statement('UPDATE photos SET geom = ST_SRID(POINT(lon, lat), 4326) WHERE id = ?', [$photo->id]);
 
         return $photo;
+    }
+
+    public function test_a_busy_initialization_lock_cannot_break_public_map_requests(): void
+    {
+        $this->publicPhoto();
+        $lock = Cache::lock('map:public:version:init', 30);
+        $this->assertTrue($lock->get());
+        try {
+            foreach (['/api/clusters?zoom=6', $this->pointsUrl(), str_replace('points?', 'points/stats?', $this->pointsUrl())] as $url) {
+                Cache::forget('map:public:version');
+                $this->getJson($url)->assertOk();
+                $this->assertNotEmpty(Cache::get('map:public:version'));
+                $this->assertSame(Cache::get('map:public:version'), PublicMapCache::version());
+            }
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_production_snapshot_caches_encoded_geojson_and_etag_without_cell_rows(): void
+    {
+        $this->publicPhoto();
+        app(ClusteringService::class)->clusterGlobal(6);
+        config(['clustering.map_summary' => false]);
+        $url = '/api/clusters?zoom=6';
+        $first = $this->getJson($url)->assertOk()->assertJsonCount(1, 'features');
+        $etag = $first->headers->get('ETag');
+        $snapshot = app(PublicClusters::class)->snapshot(6);
+        $this->assertSame(['json', 'etag'], array_keys($snapshot));
+        $this->assertSame($first->getContent(), $snapshot['json']);
+        $this->assertSame('"'.$snapshot['etag'].'"', $etag);
+
+        // A hit must reuse the encoded response even when the underlying rows change.
+        DB::table('clusters')->where('zoom', 6)->delete();
+        $this->getJson($url, ['If-None-Match' => $etag])->assertStatus(304);
+        $this->assertSame($first->getContent(), $this->getJson($url)->assertOk()->getContent());
+        PublicMapCache::invalidate();
+        $this->getJson($url, ['If-None-Match' => $etag])->assertOk()->assertJsonCount(0, 'features');
+    }
+
+    public function test_summary_cache_expires_and_releases_the_lock_after_a_failed_build(): void
+    {
+        $attempts = 0;
+        $load = function () use (&$attempts) {
+            if (++$attempts === 1) {
+                throw new \RuntimeException('Interrupted build');
+            }
+
+            return [$attempts];
+        };
+
+        try {
+            PublicMapCache::summary('world', $load);
+            $this->fail('The failed build must not be cached.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Interrupted build', $exception->getMessage());
+        }
+
+        $this->assertSame([2], PublicMapCache::summary('world', $load));
+        $this->assertSame([2], PublicMapCache::summary('world', $load));
+        $this->travel(121)->seconds();
+        $this->assertSame([3], PublicMapCache::summary('world', $load));
     }
 
     public function test_the_first_invalidation_changes_the_version(): void

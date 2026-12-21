@@ -1414,15 +1414,17 @@ Use the same viewport and filters as `/api/points`, without pagination. Only ver
 
 ### GET /api/map/summary — Local experiment
 
-Laravel registers this route only in `local` and `testing`, with a limit of 60 requests per minute. The web panel is enabled only in `local`.
+The `clustering.map_summary` flag controls both the route and the web panel. It defaults to enabled in `local` and `testing` and is always disabled elsewhere. Set `MAP_SUMMARY_ENABLED=false` to disable the experiment locally. The route allows 60 requests per minute.
 
 Pass an integer `zoom` and `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[top]`. At zoom 2–16 the summary includes all members of public clusters whose centres are in view. Filters apply from zoom 17, using the same selection as `/api/points` before pagination or display limits.
 
 ```json
-{ "brands": 12, "people": 36, "teams": 4 }
+{ "photos": 150, "brands": 12, "people": 36, "teams": 4 }
 ```
 
-Each value is a distinct count across the selection. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs.
+The panel displays distinct brands, people and teams. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs. The panel compares `photos` with the data point count on the map to flag a refresh delay.
+
+At zoom 17 and above, `Cache-Control: no-cache` refreshes the point summary for the requested box. Shared cluster indexes ignore client refresh headers. If a concurrent build takes longer than the six-second wait, the endpoint returns HTTP 503 with `Retry-After: 2`.
 
 ---
 

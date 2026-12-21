@@ -42,7 +42,7 @@
                 <MapSummary
                     v-if="summaryEnabled"
                     :query="summaryQuery"
-                    :empty="readout.dataPoints === 0"
+                    :photo-count="readout.dataPoints"
                     :failed="failed"
                     :label="lines.primary.join(' · ')"
                     @expand="drawer?.collapseForPopup()"
@@ -84,7 +84,7 @@ import 'leaflet/dist/leaflet.css';
 import { useRoute, useRouter } from 'vue-router';
 
 // Constants
-import { CLUSTER_ZOOM_THRESHOLD, MIN_ZOOM } from './helpers/constants.js';
+import { CLUSTER_ZOOM_THRESHOLD, MIN_ZOOM, MAP_SUMMARY_ENABLED as summaryEnabled } from './helpers/constants.js';
 
 // Helpers
 import { urlHelper } from './helpers/urlHelper.js';
@@ -101,6 +101,7 @@ import { usePointsStore } from '../../stores/maps/points/index.js';
 // Components
 import LiveEvents from '../../components/Websockets/GlobalMap/LiveEvents.vue';
 import MapSummary from './components/MapSummary.vue';
+import { mapBounds } from './helpers/mapCoordinates.js';
 import { mapViewParams } from './helpers/pointsHelper.js';
 import MapDrawer from './components/MapDrawer.vue';
 import PaginationControls from './components/PaginationControls.vue';
@@ -184,18 +185,12 @@ const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
 
 const lines = computed(() => readoutLines(readout.value, t, (n) => numberFormat.value.format(n)));
 
-const summaryEnabled = window.mapSummaryEnabled === true;
 const summaryQuery = computed(() => {
     if (!summaryEnabled || isLoadingData.value || failed.value || !mapInstance.value) return '';
     const bounds = mapInstance.value.getBounds();
     const zoom = currentZoom.value;
     const filters = zoom >= CLUSTER_ZOOM_THRESHOLD ? viewFilters.value : undefined;
-    return mapViewParams(zoom, {
-        left: bounds.getWest(),
-        bottom: bounds.getSouth(),
-        right: bounds.getEast(),
-        top: bounds.getNorth(),
-    }, filters).toString();
+    return mapViewParams(zoom, mapBounds(bounds), filters).toString();
 });
 
 // Recount the loaded clusters inside the current view

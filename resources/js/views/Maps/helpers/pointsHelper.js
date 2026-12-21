@@ -1,8 +1,15 @@
-import { mapCoordinates } from './mapCoordinates.js';
+import { mapBounds, mapCoordinates } from './mapCoordinates.js';
 import { CLUSTER_ZOOM_THRESHOLD } from './constants.js';
 import { addGlifyPoints, removeGlifyPoints, clearGlifyReferences } from './glifyHelpers.js';
 import { popupHelper } from './popup.js';
 import { urlHelper } from './urlHelper.js';
+
+export function mapRequestHeaders() {
+    return {
+        Accept: 'application/json',
+        ...(urlHelper.getPhotoIdFromURL() ? { 'Cache-Control': 'no-cache' } : {}),
+    };
+}
 
 // The drawer and the summary use the same point filters, independently of pagination.
 export function mapViewParams(zoom, bbox, { year, fromDate, toDate, username, tagFilter } = {}) {
@@ -189,13 +196,7 @@ export const pointsHelper = {
         tagFilter = null,
         abortSignal = null,
     }) {
-        const bounds = mapInstance.getBounds();
-        const bbox = {
-            left: bounds.getWest(),
-            bottom: bounds.getSouth(),
-            right: bounds.getEast(),
-            top: bounds.getNorth(),
-        };
+        const bbox = mapBounds(mapInstance.getBounds());
 
         // Generate hash for stats request
         const requestHash = requestManager.generateRequestHash({
@@ -223,11 +224,7 @@ export const pointsHelper = {
         try {
             const response = await fetch(`/api/points/stats?${params.toString()}`, {
                 method: 'GET',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    ...(urlHelper.getPhotoIdFromURL() ? { 'Cache-Control': 'no-cache' } : {}),
-                },
+                headers: mapRequestHeaders(),
                 signal,
             });
 

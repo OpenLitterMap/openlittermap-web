@@ -362,7 +362,10 @@ Every public map response key carries a cache generation from `App\Services\Poin
 |-----|----------|
 | `pts:v2:g{version}:…` | `/api/points` (two minutes) |
 | `pts:stats:v1:g{version}:…` | `/api/points/stats` |
-| `clusters:v5:g{version}:…` | `/api/clusters` GeoJSON |
+| `clusters:v5:g{version}:geojson:…` | Encoded public GeoJSON and ETag, plus cell rows when the experiment is enabled |
+| `map:summary:v2:g{version}:…` | Local cluster membership indexes and point totals |
+
+On a cold cache, `PublicMapCache::version()` uses `Cache::add()` with a positive expiry of 30 days so Redis can initialize the generation atomically without a blocking lock. A new generation on expiry simply starts a fresh set of cache keys.
 
 `PublicMapCache::invalidate()` stores a fresh UUID after the database commit, so earlier cached responses are never read again. It runs when a photo is made private, is deleted, or loses verification (`PhotoObserver`), and on teacher revoke (`TeamPhotosController::revoke`). Uploads and approvals keep normal cache expiry. A direct photo link revalidates the points and stats for the current box.
 
@@ -407,10 +410,12 @@ Frontend switches from clusters to individual points at zoom >= 17 (`CLUSTER_ZOO
 
 In the local web app, `MapSummary.vue` opens upwards from the bottom left, above the mobile drawer. It remembers the open state. A collapsed panel makes no summary requests. An open panel requests `/api/map/summary` after the view settles, cancels stale requests and reuses the result across page changes. The standard readout works independently of this request.
 
-- At zoom 2–16, `MapSummary` selects whole public cells by centre, including members beyond the edge of the viewport. It unions distinct IDs across the selected cells so someone who contributed to several clusters counts once.
+- At zoom 2–16, `ClusteringService::visibleCells()` selects whole cells by centre. It handles clamped bounds, dateline crossings and deterministic ordering for the global map, team map and summary. `PublicClusters::snapshot()` caches the encoded public response and ETag. With the experiment enabled, it also stores the selected cells alongside that response for `summaryCells()`. Team requests bypass this cache. At zoom 2–6 the summary filters the capped world result in memory to match the browser. At zoom 7–16 it applies the viewport before the cap. A contributor in several selected cells counts once.
 - At zoom 17+, `PointsController::matchingPhotos()` applies the same filters as the points layer before pagination and the display cap.
 - People and teams count distinct contributors and teams on public uploads. Brands count distinct brand IDs on verified public uploads. Country labels are unreliable and excluded. The drawer separately reports quantities for its top 30 brands and contributors to verified photos.
-- The cluster index shares one-degree cells across global levels and restricts higher levels to selected tiles. It uses a 120-second cache keyed by the public map generation and `MapSummary::CACHE_VERSION`. Point summaries use the same versions and bypass caching for username filters. A cluster rebuild can lag behind the current photos used for the summary.
+- `ClusteringService::summaryGrid()` shares one-degree cells across whole-degree global levels. Fractional levels use their actual grid size. Higher levels restrict work to selected tiles. The SQL expressions also feed cluster rebuilds.
+- `PublicMapCache::summary()` caches the index or point totals for 120 seconds. Concurrent requests for the same key share one build under a lock. A waiter times out after six seconds with HTTP 503. A direct photo link revalidates the point summary. The shared cluster indexes refresh on expiry or generation change and ignore client refresh headers. Username filters bypass caching.
+- The panel compares the JSON field `photos` with the displayed data point count and warns when the numbers differ. The summary reads current photos while the bubbles follow the cluster schedule. Matching counts cannot detect a change of contributor or a tag edit that leaves the number of photos unchanged.
 
 ### Map initialization (`mapLifecycleHelper.js`)
 
@@ -439,7 +444,7 @@ Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `userna
 
 3. **Single-query clustering** — Both global and per-tile clustering use one `INSERT...SELECT` per zoom level (no cursors or PHP loops over individual photos).
 
-4. **ETag caching** — The server caches responses for 300 seconds. Clients revalidate on each request. Clients get `304 Not Modified` when data unchanged. Cache key includes the cache generation, zoom and bbox (4 decimal places).
+4. **ETag caching** — The server caches the encoded public response and its ETag for 300 seconds by default. The key includes the public cache generation, snapped level, row limit, summary flag and exact normalized bounds. Clients revalidate the GeoJSON on each request and receive `304 Not Modified` for unchanged data.
 
 5. **Batch backfill** — Tile key population uses pure SQL (`UPDATE ... SET tile_key = ... WHERE tile_key IS NULL`), chunked at 50k rows. No PHP loop over individual photos.
 
@@ -471,7 +476,7 @@ Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `userna
 - **Assuming `Cluster` model is used by the pipeline.** `ClusteringService` uses raw SQL. The model exists but has `$timestamps = false` and a composite key — Eloquent save/find operations are not compatible with the legacy `id` PK until migration completes.
 - **Forgetting `team_id = 0` in global queries.** All global cluster queries must include `WHERE team_id = 0` to exclude team-specific clusters. This is already done in `ClusterController` and `ClusteringService`.
 - **Not flushing cluster cache after regeneration.** `clustering:update --all` and `--all-teams` automatically flush `clusters:v5:*` cache keys. If running `ClusteringService` methods directly (e.g., from tinker), manually flush via `Redis::connection('cache')->keys($prefix . 'clusters:v5:*')` and `->del()`, or call `PublicMapCache::invalidate()`.
-- **Cache key prefix format.** Laravel's Redis cache uses `config('cache.prefix')` with NO separator colon before the key. Actual keys look like `openlittermap_cacheclusters:v5:z2:...` (not `openlittermap_cache:clusters:v5:...`).
+- **Cache key prefix format.** Laravel's Redis cache uses `config('cache.prefix')` with NO separator colon before the key. Actual keys look like `openlittermap_cacheclusters:v5:g{version}:geojson:2:...` (not `openlittermap_cache:clusters:v5:...`).
 
 ---
 

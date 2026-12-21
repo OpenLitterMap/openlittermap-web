@@ -99,7 +99,7 @@ Route::group(['prefix' => 'v3', 'middleware' => ['auth:sanctum']], function () {
 
 Route::get('/tags', [GetTagsController::class, 'index']);
 Route::get('/tags/all', [GetTagsController::class, 'getAllTags']);
-if (app()->environment('local', 'testing')) {
+if (config('clustering.map_summary')) {
     Route::get('/map/summary', [PointsController::class, 'summary'])->middleware('throttle:60,1');
 }
 Route::get('/points', [PointsController::class, 'index']);

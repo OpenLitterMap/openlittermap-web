@@ -3,6 +3,7 @@
 namespace Tests\Feature\Map\Points;
 
 use Tests\TestCase;
+use App\Services\Clustering\ClusteringService;
 use App\Enums\CategoryKey;
 use App\Models\Photo;
 use App\Models\Users\User;
@@ -1495,12 +1496,28 @@ class PointsTest extends TestCase
         $this->assertNotContains($outside->id, $ids);
     }
 
-    private function url(array $extra = [], ?array $bbox = null): string
+    private function url(array $extra = [], ?array $bbox = null, ?string $endpoint = null): string
     {
-        return $this->endpoint . '?' . http_build_query(array_merge([
+        return ($endpoint ?? $this->endpoint) . '?' . http_build_query(array_merge([
             'zoom' => 17,
             'bbox' => $bbox ?? ['left' => 4.41, 'bottom' => 52.14, 'right' => 4.43, 'top' => 52.15],
         ], $extra));
+    }
+
+    private function summaryUrl(int $zoom, ?array $box = null, array $filters = []): string
+    {
+        return $this->url(['zoom' => $zoom] + $filters, $box, '/api/map/summary');
+    }
+
+    private function brand(Photo $photo, string $key): void
+    {
+        $this->tag($photo, CategoryKey::Softdrinks->value, 'bottle');
+        PhotoTagExtraTags::create([
+            'photo_tag_id' => $photo->photoTags()->firstOrFail()->id,
+            'tag_type' => 'brand',
+            'tag_type_id' => BrandList::firstOrCreate(['key' => $key])->id,
+            'quantity' => 5,
+        ]);
     }
 
     private function tag(Photo $photo, string $categoryKey, string $objectKey): void
@@ -1657,7 +1674,7 @@ class PointsTest extends TestCase
 
         // Only the oldest photo, beyond the display cap, belongs to another contributor.
         $template->update(['user_id' => User::factory()->create()->id, 'datetime' => '1971-01-01 01:00:00']);
-        $this->getJson(str_replace('/api/points?', '/api/map/summary?', $this->url(['zoom' => 19])))
+        $this->getJson($this->summaryUrl(19))
             ->assertOk()->assertJsonPath('people', 2);
     }
 
@@ -1702,43 +1719,35 @@ class PointsTest extends TestCase
         $private = Photo::factory()->create(['is_public' => false] + $base);
         $deleted = Photo::factory()->create(['deleted_at' => now()] + $base);
         foreach ([$first, $other, $pending, $private, $deleted] as $photo) {
-            $this->tag($photo, CategoryKey::Softdrinks->value, 'bottle');
-            $brand = BrandList::firstOrCreate(['key' => $photo->is($first) || $photo->is($other) ? 'shared-brand' : 'excluded-brand']);
-            PhotoTagExtraTags::create([
-                'photo_tag_id' => $photo->photoTags()->firstOrFail()->id, 'tag_type' => 'brand',
-                'tag_type_id' => $brand->id, 'quantity' => 5,
-            ]);
+            $this->brand($photo, $photo->is($first) || $photo->is($other) ? 'shared-brand' : 'excluded-brand');
         }
-        $grid = app(\App\Services\Clustering\ClusteringService::class);
+        $grid = app(ClusteringService::class);
         $grid->clusterGlobal(2);
         $grid->clusterGlobal(6);
         $grid->clusterAllTilesForZoom(16);
-        $url = fn ($z, $extra = []) => '/api/map/summary?'.http_build_query($extra + [
-            'zoom' => $z,
-            'bbox' => ['left' => 4.40, 'right' => 4.44, 'bottom' => 52.14, 'top' => 52.15],
-        ]);
-        $all = ['brands' => 1, 'people' => 2, 'teams' => 1];
+        $box = ['left' => 4.40, 'right' => 4.44, 'bottom' => 52.14, 'top' => 52.15];
+        $all = ['photos' => 3, 'brands' => 1, 'people' => 2, 'teams' => 1];
         foreach ([2, 5, 15, 16, 17, 19] as $zoom) {
-            $this->getJson($url($zoom))->assertOk()->assertExactJson($all);
+            $this->getJson($this->summaryUrl($zoom, $box))->assertOk()->assertHeaderMissing('X-Map-Photo-Count')->assertExactJson($all);
         }
-        $this->getJson($url(17, ['brands' => ['shared-brand']]))->assertOk()
-            ->assertExactJson(['brands' => 1, 'people' => 1, 'teams' => 1]);
-        $this->getJson($url(17, ['year' => 2026]))->assertOk()
-            ->assertExactJson(['brands' => 0, 'people' => 1, 'teams' => 0]);
-        $this->getJson($url(5, ['year' => 2026]))->assertOk()->assertExactJson($all);
+        $this->getJson($this->summaryUrl(17, $box, ['brands' => ['shared-brand']]))->assertOk()
+            ->assertExactJson(['photos' => 2, 'brands' => 1, 'people' => 1, 'teams' => 1]);
+        $this->getJson($this->summaryUrl(17, $box, ['year' => 2026]))->assertOk()
+            ->assertExactJson(['photos' => 1, 'brands' => 0, 'people' => 1, 'teams' => 0]);
+        $this->getJson($this->summaryUrl(5, $box, ['year' => 2026]))->assertOk()->assertHeaderMissing('X-Map-Photo-Count')->assertExactJson($all);
         $first->update(['verified' => 0]);
         $other->update(['verified' => 0]);
         foreach ([2, 16, 17] as $zoom) {
-            $this->getJson($url($zoom))->assertOk()->assertJsonPath('brands', 0);
+            $this->getJson($this->summaryUrl($zoom, $box))->assertOk()->assertJsonPath('brands', 0);
         }
     }
 
-    public function test_map_summary_returns_only_the_three_totals_even_when_empty(): void
+    public function test_empty_map_summary_includes_the_photo_count_and_three_metrics(): void
     {
         $bbox = ['left' => -86.92, 'right' => -86.88, 'bottom' => 35.33, 'top' => 35.36];
         foreach ([6, 7, 17] as $zoom) {
-            $this->getJson('/api/map/summary?'.http_build_query(compact('zoom', 'bbox')))
-                ->assertOk()->assertExactJson(['brands' => 0, 'people' => 0, 'teams' => 0]);
+            $this->getJson($this->summaryUrl($zoom, $bbox))
+                ->assertOk()->assertExactJson(['photos' => 0, 'brands' => 0, 'people' => 0, 'teams' => 0]);
         }
     }
 
@@ -1747,10 +1756,104 @@ class PointsTest extends TestCase
         foreach ([4.421, 4.427, 4.435] as $lon) {
             Photo::factory()->create(['lat' => 52.145, 'lon' => $lon, 'verified' => 0]);
         }
-        app(\App\Services\Clustering\ClusteringService::class)->clusterAllTilesForZoom(16);
-        $query = http_build_query(['bbox' => ['left' => 4.423, 'right' => 4.425, 'bottom' => 52.14, 'top' => 52.15]]);
-        $this->getJson('/api/map/summary?zoom=16&'.$query)->assertOk()->assertJsonPath('people', 2);
-        $this->getJson('/api/map/summary?zoom=17&'.$query)->assertOk()->assertJsonPath('people', 0);
+        app(ClusteringService::class)->clusterAllTilesForZoom(16);
+        $box = ['left' => 4.423, 'right' => 4.425, 'bottom' => 52.14, 'top' => 52.15];
+        $this->getJson($this->summaryUrl(16, $box))->assertOk()->assertJsonPath('people', 2);
+        $this->getJson($this->summaryUrl(17, $box))->assertOk()->assertJsonPath('people', 0);
         $this->getJson('/api/map/summary?zoom=4')->assertUnprocessable();
+    }
+
+    public function test_cluster_summary_matches_dateline_and_clamped_cluster_bounds(): void
+    {
+        foreach ([175, -175, 0] as $lon) {
+            Photo::factory()->create(['lat' => 30, 'lon' => $lon]);
+        }
+        $grid = app(ClusteringService::class);
+        $grid->clusterGlobal(6);
+        $grid->clusterAllTilesForZoom(8);
+
+        foreach ([6, 7] as $zoom) {
+            foreach ([[170, -170, 2], [-220, 220, 3], [170, 195, 1], [190, 195, 0]] as [$left, $right, $count]) {
+                $box = compact('left', 'right') + ['bottom' => -93, 'top' => 100];
+                $this->getJson($this->url(compact('zoom'), $box, '/api/clusters'))
+                    ->assertOk()->assertJsonCount($count, 'features')
+                    ->assertJsonMissingPath('features.0.properties.tile_key');
+                $this->getJson($this->summaryUrl($zoom, $box))->assertOk()->assertJsonPath('people', $count);
+            }
+        }
+        $this->getJson($this->summaryUrl(17, $box))->assertUnprocessable();
+    }
+
+    public function test_world_summary_applies_the_world_limit_before_filtering_the_view(): void
+    {
+        config(['clustering.max_clusters_per_request' => 1]);
+        Photo::factory()->create(['lat' => 40, 'lon' => 4.42]);
+        Photo::factory()->create(['lat' => 52.145, 'lon' => 4.42]);
+        $grid = app(ClusteringService::class);
+        $grid->clusterGlobal(6);
+        $grid->clusterAllTilesForZoom(8);
+        $this->getJson('/api/clusters?zoom=6')->assertJsonCount(1, 'features')
+            ->assertJsonPath('features.0.geometry.coordinates.1', 40);
+        $this->getJson($this->summaryUrl(6))->assertOk()->assertJsonPath('people', 0);
+        $this->getJson($this->summaryUrl(7))->assertOk()->assertJsonPath('people', 1);
+    }
+
+    public function test_fractional_global_grid_preserves_boundary_cells(): void
+    {
+        config(['clustering.grid_sizes.6' => 0.5]);
+        foreach ([4.49, 4.51] as $lon) {
+            Photo::factory()->create(['lat' => 52.145, 'lon' => $lon]);
+        }
+        app(ClusteringService::class)->clusterGlobal(6);
+        $box = ['left' => 4.48, 'right' => 4.50, 'bottom' => 52.14, 'top' => 52.15];
+        $this->getJson($this->summaryUrl(6, $box))->assertOk()->assertJsonPath('people', 1);
+    }
+
+    public function test_nearby_viewports_do_not_share_a_cluster_across_the_edge(): void
+    {
+        Photo::factory()->create(['lat' => 52.145, 'lon' => 4.42]);
+        app(ClusteringService::class)->clusterAllTilesForZoom(16);
+
+        // Both right edges previously rounded to 4.4200 in the cluster cache key.
+        foreach ([[4.41999, 0], [4.42001, 1]] as [$right, $count]) {
+            $box = ['left' => 4.41, 'right' => $right, 'bottom' => 52.14, 'top' => 52.15];
+            $this->getJson($this->url(['zoom' => 16], $box, '/api/clusters'))
+                ->assertOk()->assertJsonCount($count, 'features');
+            $this->getJson($this->summaryUrl(16, $box))
+                ->assertOk()->assertJsonPath('people', $count);
+        }
+    }
+
+    public function test_direct_links_refresh_points_but_cannot_force_cluster_index_rebuilds(): void
+    {
+        $base = ['lat' => 52.145, 'lon' => 4.421, 'verified' => 2];
+        Photo::factory()->create($base);
+        $grid = app(ClusteringService::class);
+        $grid->clusterGlobal(6);
+        $grid->clusterAllTilesForZoom(16);
+        $one = ['photos' => 1, 'brands' => 0, 'people' => 1, 'teams' => 0];
+        $two = ['photos' => 2, 'brands' => 1, 'people' => 2, 'teams' => 0];
+        foreach ([6, 16, 17] as $zoom) {
+            $this->getJson($this->summaryUrl($zoom))->assertOk()->assertExactJson($one);
+        }
+
+        $new = Photo::factory()->create($base);
+        $this->brand($new, 'recent-brand');
+        foreach ([6, 16, 17] as $zoom) {
+            $this->getJson($this->summaryUrl($zoom))->assertOk()->assertExactJson($one);
+            $this->getJson($this->summaryUrl($zoom), ['Cache-Control' => 'no-cache'])
+                ->assertOk()->assertExactJson($zoom === 17 ? $two : $one);
+        }
+
+        // All three should see the new upload after normal cache expiry.
+        $this->travel(121)->seconds();
+        foreach ([6, 16, 17] as $zoom) {
+            $this->getJson($this->summaryUrl($zoom))->assertOk()->assertExactJson($two);
+        }
+
+        $new->update(['is_public' => false]);
+        foreach ([6, 16, 17] as $zoom) {
+            $this->getJson($this->summaryUrl($zoom))->assertOk()->assertExactJson($one);
+        }
     }
 }

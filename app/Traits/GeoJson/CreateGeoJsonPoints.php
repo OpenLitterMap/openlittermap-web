@@ -25,13 +25,13 @@ trait CreateGeoJsonPoints {
         ];
 
         foreach ($features as $row) {
-            $props = (array) $row;
+            // Cluster rows also carry internal cell keys for the map summary.
+            $props = $cluster ? ['lon' => $row->lon, 'lat' => $row->lat] : (array) $row;
 
             if ($cluster) {
                 $props['cluster']                 = true;
-                $props['point_count']             = (int) ($props['count'] ?? 0);
+                $props['point_count']             = (int) $row->point_count;
                 $props['point_count_abbreviated'] = $this->abbreviate($props['point_count']);
-                unset($props['count']);
             }
 
             $geojson['features'][] = [

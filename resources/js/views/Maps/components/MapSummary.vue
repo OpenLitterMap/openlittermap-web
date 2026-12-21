@@ -10,6 +10,7 @@
                         <dd>{{ totals[key].toLocaleString(locale) }}</dd>
                     </div>
                 </dl>
+                <p v-if="outOfSync" class="summary-note">{{ t('map-summary.out-of-sync') }}</p>
             </section>
         </Transition>
         <button
@@ -29,9 +30,9 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { urlHelper } from '../helpers/urlHelper.js';
+import { mapRequestHeaders } from '../helpers/pointsHelper.js';
 
-const props = defineProps({ query: String, empty: Boolean, label: String, failed: Boolean });
+const props = defineProps({ query: String, photoCount: Number, label: String, failed: Boolean });
 const emit = defineEmits(['expand']);
 const { t, locale } = useI18n();
 const metrics = {
@@ -48,7 +49,17 @@ try {
 const totals = ref(null);
 const error = ref(false);
 const retry = ref(0);
+const outOfSync = ref(false);
 let loadedQuery = '';
+let loadedCount = null;
+
+function reset() {
+    totals.value = null;
+    loadedQuery = '';
+    loadedCount = null;
+    error.value = false;
+    outOfSync.value = false;
+}
 
 watch(expanded, (open) => {
     if (open) emit('expand');
@@ -57,19 +68,15 @@ watch(expanded, (open) => {
     } catch { /* Storage is optional. */ }
 });
 
-watch([expanded, () => props.query, retry, () => props.failed], async ([open, query, , failed], _, onCleanup) => {
+watch([expanded, () => props.query, retry, () => props.failed, () => props.photoCount], async ([open, query, , failed], _, onCleanup) => {
     if (!open || failed) {
-        totals.value = null;
-        loadedQuery = '';
-        error.value = false;
+        reset();
         return;
     }
     // A move clears the query immediately. Only the settled view can start a request.
-    if (!query || query === loadedQuery) return;
-    error.value = false;
-    totals.value = null;
-    loadedQuery = '';
-    if (props.empty) {
+    if (!query || (query === loadedQuery && props.photoCount === loadedCount)) return;
+    reset();
+    if (props.photoCount === 0) {
         totals.value = { brands: 0, people: 0, teams: 0 };
         return;
     }
@@ -78,18 +85,17 @@ watch([expanded, () => props.query, retry, () => props.failed], async ([open, qu
     try {
         const response = await fetch('/api/map/summary?' + query, {
             signal: controller.signal,
-            headers: {
-                Accept: 'application/json',
-                ...(urlHelper.getPhotoIdFromURL() ? { 'Cache-Control': 'no-cache' } : {}),
-            },
+            headers: mapRequestHeaders(),
         });
         if (!response.ok) throw new Error('Summary unavailable');
         const result = await response.json();
         if (controller.signal.aborted) return;
-        if (!Object.keys(metrics).every(key => Number.isInteger(result[key]) && result[key] >= 0)) {
+        if (!['photos', ...Object.keys(metrics)].every(key => Number.isInteger(result[key]) && result[key] >= 0)) {
             throw new Error('Invalid map summary');
         }
+        outOfSync.value = result.photos !== props.photoCount;
         loadedQuery = query;
+        loadedCount = props.photoCount;
         totals.value = result;
     } catch {
         if (!controller.signal.aborted) error.value = true;
@@ -134,6 +140,7 @@ dl > div { justify-content: space-between; padding: 8px 0; }
 dl > div + div { border-top: 1px solid #ffffff20; }
 dt { color: #e5e7eb; }
 dd { font-size: 15px; font-weight: 700; }
+.summary-note { margin: 4px 0; color: #fde68a; font-size: 13px; }
 .retry { text-decoration: underline; padding: 6px; }
 @media (prefers-reduced-motion: no-preference) {
     .rise-enter-active, .rise-leave-active { transition: transform 160ms ease, opacity 160ms ease; }

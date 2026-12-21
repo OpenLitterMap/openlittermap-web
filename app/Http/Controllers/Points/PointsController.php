@@ -146,18 +146,21 @@ class PointsController extends Controller
 
     public function summary(MapSummaryRequest $request, MapSummary $summary): array
     {
-        $validated = $request->validated();
-        if ($validated['zoom'] < 17) {
-            return $summary->clusters((int) $validated['zoom'], $validated['bbox']);
+        if (! $request->usesPoints()) {
+            return $summary->clusters($request);
         }
 
-        $params = $this->prepareParameters($validated, $request);
+        $params = $this->prepareParameters($request->validated(), $request);
         $load = fn () => $summary->points($this->matchingPhotos($params));
-        if (!empty($params['username'])) {
+        if (! empty($params['username'])) {
             return $load();
         }
 
-        return PublicMapCache::remember($request, 'summary:'.MapSummary::CACHE_VERSION.':'.$this->buildCacheKey($params), $load);
+        return PublicMapCache::summary(
+            'points:'.$this->viewHash($params),
+            $load,
+            refresh: $request->headers->hasCacheControlDirective('no-cache'),
+        );
     }
 
     /** The summary uses precisely the same selection, before pagination and the high-zoom cap. */
@@ -475,19 +478,13 @@ class PointsController extends Controller
 
     private function buildCacheKey(array $params): string
     {
-        // Clean internal params before building key
-        $cleanParams = $params;
-        unset($cleanParams['_from_carbon'], $cleanParams['_to_carbon']);
+        return 'pts:v2:g'.PublicMapCache::version().':z'.$params['zoom'].':'.$this->viewHash($params);
+    }
 
-        $key = 'pts:v2:g' . PublicMapCache::version() . ':';
-        $key .= 'z' . $params['zoom'];
+    private function viewHash(array $params): string
+    {
+        unset($params['_from_carbon'], $params['_to_carbon']);
 
-        // Sort parameters for consistent cache keys
-        $sortedParams = Arr::sortRecursive($cleanParams);
-
-        // Create a hash of all parameters including normalized bbox and dates
-        $key .= ':' . md5(json_encode($sortedParams));
-
-        return $key;
+        return md5(json_encode(Arr::sortRecursive($params)));
     }
 }
