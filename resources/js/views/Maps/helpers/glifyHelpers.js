@@ -10,6 +10,16 @@ const glify = glifyModule.glify ?? glifyModule.default ?? glifyModule;
 import { Category } from './Category.js';
 import { urlHelper } from './urlHelper.js';
 
+const VERIFIED_COLOR = { r: 0.054, g: 0.819, b: 0.27, a: 1 };
+const PENDING_COLOR = { r: 0.96, g: 0.62, b: 0.04, a: 1 };
+
+/**
+ * Marker colour for a point: green when verified, amber while awaiting verification
+ */
+export function pointColor(properties) {
+    return popupHelper.isVerified(properties) ? VERIFIED_COLOR : PENDING_COLOR;
+}
+
 /**
  * Glify Points Manager
  * Manages WebGL-based point rendering with proper cleanup and memory management
@@ -186,7 +196,7 @@ class GlifyPointsManager {
                 map: mapInstance,
                 data: coords,
                 size: 10,
-                color: { r: 0.054, g: 0.819, b: 0.27, a: 1 },
+                color: (index) => pointColor(features[index]?.properties),
                 click: this.createClickHandler(features, mapInstance, t),
                 // Performance optimizations
                 pane: 'overlayPane',

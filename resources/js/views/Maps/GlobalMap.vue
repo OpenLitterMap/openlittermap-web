@@ -11,12 +11,31 @@
             :is-loading="isLoadingData"
             :is-open="isDrawerOpen"
             :active-filter="activeFilter"
+            :total-data-points="readout.dataPoints"
             @toggle="handleDrawerToggle"
             @highlight-category="handleCategoryHighlight"
             @highlight-object="handleObjectHighlight"
             @filter-apply="handleFilterApply"
             @filter-clear="handleFilterClear"
         />
+
+        <!-- Clusters and data points in view -->
+        <div
+            v-if="readout.state !== 'loading'"
+            class="map-readout"
+            :class="{
+                'map-readout--dim': isLoadingData,
+                'map-readout--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD,
+            }"
+            role="status"
+            aria-live="polite"
+        >
+            <span class="map-readout__primary">{{ lines.primary.join(' · ') }}</span>
+            <button type="button" class="map-readout__info" :title="t('readout.info')" :aria-label="t('readout.info')">
+                ⓘ
+            </button>
+            <span v-if="lines.secondary" class="map-readout__secondary">{{ lines.secondary }}</span>
+        </div>
 
         <!-- Search Custom Tags -->
         <LiveEvents @fly-to-location="handleFlyToLocation" :mapInstance="mapInstance" />
@@ -48,6 +67,7 @@ import { urlHelper } from './helpers/urlHelper.js';
 import { mapLifecycleHelper } from './helpers/mapLifecycleHelper.js';
 import { mapEventHelper } from './helpers/mapEventHelper.js';
 import { paginationHelper } from './helpers/paginationHelper.js';
+import { countInView, describeView, readoutLines } from './helpers/clustersHelper.js';
 import { highlightPointsByCategory, highlightPointsByObject, initializeGlify } from './helpers/glifyHelpers.js';
 
 // Stores
@@ -60,7 +80,7 @@ import MapDrawer from './components/MapDrawer.vue';
 import PaginationControls from './components/PaginationControls.vue';
 
 const $loading = useLoading();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const route = useRoute();
 
@@ -87,6 +107,13 @@ const pointsStats = ref(null);
 // Filter state
 const activeFilter = ref(null);
 
+// Readout state: what the latest applied update showed
+const counts = ref(null);
+const pagination = ref(null);
+const viewFilters = ref(null);
+const failed = ref(false);
+const lastShownReadout = ref(null);
+
 // Request management
 const updateTimeout = ref(null);
 const currentPointsRequest = ref(null);
@@ -105,6 +132,44 @@ const showPaginationControls = computed(() =>
         isLoadingPage: isLoadingPage.value,
     })
 );
+
+const liveReadout = computed(() =>
+    describeView({
+        zoom: currentZoom.value,
+        counts: counts.value,
+        pagination: pagination.value,
+        filters: viewFilters.value,
+        loading: isLoadingData.value,
+        failed: failed.value,
+    })
+);
+
+watch(
+    liveReadout,
+    (current) => {
+        if (current.state !== 'loading') {
+            lastShownReadout.value = current;
+        }
+    },
+    { immediate: true }
+);
+
+// While loading, keep showing the last settled readout
+const readout = computed(() =>
+    liveReadout.value.state === 'loading' && lastShownReadout.value ? lastShownReadout.value : liveReadout.value
+);
+
+const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
+
+const lines = computed(() => readoutLines(readout.value, t, (n) => numberFormat.value.format(n)));
+
+// Recount the loaded clusters inside the current view
+const updateCounts = () => {
+    if (!mapInstance.value || currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
+        return;
+    }
+    counts.value = countInView(clustersStore.clustersGeojson?.features ?? [], mapInstance.value.getBounds());
+};
 
 // Helper function to normalize photo parameter in URL
 const normalizePhotoParam = () => {
@@ -129,7 +194,7 @@ onMounted(async () => {
 
     try {
         // Normalize photo parameter first
-        const photoId = normalizePhotoParam();
+        normalizePhotoParam();
 
         const initialData = await mapLifecycleHelper.initializeMap({
             clustersStore,
@@ -144,14 +209,6 @@ onMounted(async () => {
 
         // Initialize glify
         initializeGlify();
-
-        // Set up event handlers
-        mapEventHelper.setupMapEvents({
-            mapInstance: mapInstance.value,
-            onMoveEnd: mapUpdated,
-            onPopupClose: handlePopupClose,
-            onZoom: handleZoom,
-        });
 
         // Check URL for drawer state preference
         const urlParams = new URLSearchParams(window.location.search);
@@ -179,18 +236,19 @@ onMounted(async () => {
         // Fly to location if specified in URL
         urlHelper.flyToLocationFromURL(mapInstance.value);
 
-        // If there's a photoId and we should load data, trigger map update
-        if (photoId && hasLoad) {
-            // Wait a bit for the map to be ready after flying to location
-            setTimeout(async () => {
-                await performMapUpdate();
+        // Set up event handlers
+        mapEventHelper.setupMapEvents({
+            mapInstance: mapInstance.value,
+            onMoveEnd: mapUpdated,
+            onPopupClose: handlePopupClose,
+            onZoom: handleZoom,
+        });
 
-                // If we're in points view and stats should be loaded, load them
-                if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-                    await loadPointsStats();
-                }
-            }, 500);
-        }
+        // Undebounced, so the count follows panning at once
+        mapInstance.value.on('moveend', updateCounts);
+
+        // Load the data for the starting view
+        await performMapUpdate();
     } finally {
         loader.hide();
     }
@@ -353,7 +411,13 @@ const handleFilterClear = async () => {
     }
 };
 
+// Sequence number of the latest map update; older results are dropped
+let latestUpdate = 0;
+
 const performMapUpdate = async () => {
+    const update = ++latestUpdate;
+    const isLatest = () => update === latestUpdate;
+
     currentZoom.value = Math.round(mapInstance.value.getZoom());
 
     // Handle pagination
@@ -379,8 +443,21 @@ const performMapUpdate = async () => {
             t,
         });
 
+        if (!isLatest()) {
+            return;
+        }
+
         points.value = result.points;
         prevZoom.value = result.prevZoom;
+
+        failed.value = Boolean(result.error) && result.error.name !== 'AbortError';
+        viewFilters.value = urlHelper.stateManager.getFiltersFromURL();
+        if (result.paginationData) {
+            pagination.value = result.paginationData;
+        } else if (currentZoom.value < CLUSTER_ZOOM_THRESHOLD) {
+            pagination.value = null;
+        }
+        updateCounts();
 
         // Update pagination info
         if (result.paginationData) {
@@ -389,7 +466,7 @@ const performMapUpdate = async () => {
 
             // Load stats for points view
             if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-                await loadPointsStats();
+                await loadPointsStats(isLatest);
             }
         } else {
             paginationHelper.resetPagination({
@@ -403,7 +480,9 @@ const performMapUpdate = async () => {
             console.error('Map update error:', error);
         }
     } finally {
-        isLoadingData.value = false;
+        if (isLatest()) {
+            isLoadingData.value = false;
+        }
     }
 };
 
@@ -440,18 +519,23 @@ const loadPageData = async () => {
 
     points.value = result.points;
     if (result.paginationData) {
+        pagination.value = result.paginationData;
         currentPage.value = result.paginationData.current_page;
         totalPages.value = result.paginationData.last_page;
     }
 };
 
-// Load points statistics
-const loadPointsStats = async () => {
-    pointsStats.value = await paginationHelper.loadPointsStats({
+// Load points statistics, keeping them only while isLatest() holds
+const loadPointsStats = async (isLatest = () => true) => {
+    const stats = await paginationHelper.loadPointsStats({
         mapInstance: mapInstance.value,
         currentZoom: currentZoom.value,
         currentStatsRequest,
     });
+
+    if (isLatest()) {
+        pointsStats.value = stats;
+    }
 };
 
 // Handle fly to location from LiveEvents

@@ -5,3 +5,5 @@ export const ZOOM_STEP = 3;
 export const MEDIUM_CLUSTER_SIZE = 100;
 export const LARGE_CLUSTER_SIZE = 1000;
 export const MAX_RECENTLY_TAGS = 30;
+export const WORLD_LEVEL_MAX_ZOOM = 6;
+export const POINTS_PAGE_CAP = 2500;

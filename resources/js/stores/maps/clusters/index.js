@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import axios from 'axios';
+import { clusterLevelForZoom } from '../../../views/Maps/helpers/clustersHelper.js';
 
 export const useClustersStore = defineStore('clusters', {
     state: () => ({
@@ -17,25 +18,14 @@ export const useClustersStore = defineStore('clusters', {
         currentBounds: null,
         currentZoom: null,
 
+        // Cluster level whose complete set is in clustersGeojson, null when it holds one box
+        worldLevel: null,
+
         // Filters
         year: null,
     }),
 
     getters: {
-        // Get cluster count
-        clusterCount: (state) => {
-            return state.clustersGeojson?.features?.length || 0;
-        },
-
-        // Get total points across all clusters
-        totalPoints: (state) => {
-            if (!state.clustersGeojson?.features) return 0;
-
-            return state.clustersGeojson.features.reduce((sum, feature) => {
-                return sum + (feature.properties?.point_count || 1);
-            }, 0);
-        },
-
         // Check if we have clusters for current bounds
         hasClustersForBounds: (state) => (bounds, zoom) => {
             if (!state.currentBounds || !state.clustersGeojson) return false;
@@ -82,6 +72,7 @@ export const useClustersStore = defineStore('clusters', {
                     this.currentBounds = bbox;
                 }
                 this.currentZoom = zoom;
+                this.worldLevel = bbox ? null : clusterLevelForZoom(zoom);
 
                 return response.data;
             } catch (error) {
@@ -103,6 +94,7 @@ export const useClustersStore = defineStore('clusters', {
             };
             this.currentBounds = null;
             this.currentZoom = null;
+            this.worldLevel = null;
             this.error = null;
         },
 

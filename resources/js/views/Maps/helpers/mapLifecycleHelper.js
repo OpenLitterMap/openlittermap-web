@@ -82,16 +82,11 @@ export const mapLifecycleHelper = {
         // Normalize any legacy photo parameters first
         urlHelper.normalizePhotoParam();
 
-        const clusterFilters = clustersHelper.getClusterFiltersFromURL();
         const initialPage = urlHelper.stateManager.getFiltersFromURL().page;
         const locationParams = urlHelper.stateManager.getLocationFromURL();
 
-        // Load initial cluster data
-        await clustersHelper.loadClusters({
-            clustersStore,
-            zoom: 2,
-            year: clusterFilters.year,
-        });
+        // The first map update loads the data for this view; start from an empty layer
+        clustersStore.CLEAR_CLUSTERS();
 
         // Create map instance with optimized settings
         const mapInstance = L.map('openlittermap', {
@@ -138,10 +133,6 @@ export const mapLifecycleHelper = {
         });
 
         // Always add clusters layer to the map so subsequent loads render
-        const clustersData = clustersHelper.getClustersData(clustersStore);
-        if (clustersData?.features?.length > 0) {
-            clustersHelper.addClustersToMap(clusters, clustersData);
-        }
         mapInstance.addLayer(clusters);
 
         // Register for WebGL monitoring if Glify will be used

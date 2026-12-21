@@ -27,7 +27,8 @@ All custom commands registered via `app/Console/Commands/`. Auto-discovered by L
 | `clustering:update --all` | Full recluster all global + tile zoom levels |
 | `clustering:update --team=N` | Cluster a specific team |
 | `clustering:update --all-teams` | Cluster all teams with photos |
-| `clustering:update --stats` | Show statistics + integrity check |
+| `clustering:update --stats` | Show statistics + integrity check (`photos_on_map` vs zoom-16 clusters) |
+| `clustering:update --explain` | Show query plans for the per-tile and single-tile cluster queries |
 | `clustering:process-dirty` | Process dirty tiles + teams (incremental, scheduled) |
 | `clustering:check-migration` | Verify clustering migration state |
 

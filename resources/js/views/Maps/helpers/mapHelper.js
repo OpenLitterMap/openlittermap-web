@@ -124,12 +124,6 @@ export const mapHelper = {
             return { points, prevZoom };
         }
 
-        // Check if we should skip low-zoom panning
-        if (!clustersHelper.shouldReloadClusters(zoom, prevZoom)) {
-            unifiedState.state.isUpdating = false;
-            return { points, prevZoom };
-        }
-
         // Determine if pagination should reset
         const shouldResetPage =
             !preservePage && this.shouldResetPagination(unifiedState.state, { bbox, zoom, filters });

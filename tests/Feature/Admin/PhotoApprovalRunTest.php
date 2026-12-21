@@ -78,7 +78,7 @@ class PhotoApprovalRunTest extends TestCase
         ]]], 'xp' => 3]);
         app(MetricsService::class)->processPhoto($this->photo);
         $row = $this->photo->fresh()->only(['user_id', 'country_id', 'state_id', 'filename', 'model', 'datetime', 'lat',
-            'lon', 'is_public', 'processed_at', 'processed_fp', 'processed_xp', 'processed_tags', 'created_at', 'xp']);
+            'lon', 'tile_key', 'is_public', 'processed_at', 'processed_fp', 'processed_xp', 'processed_tags', 'created_at', 'xp']);
         $row['summary'] = json_encode($this->photo->summary);
         $row['verified'] = 1;
         foreach (array_chunk(array_fill(0, $extra, $row), 500) as $chunk) {
@@ -450,6 +450,17 @@ class PhotoApprovalRunTest extends TestCase
         }
         \Illuminate\Support\Facades\Queue::assertNotPushed(\Illuminate\Events\CallQueuedListener::class,
             fn ($job) => $job->class === \App\Listeners\Littercoin\RewardLittercoin::class);
+    }
+
+    public function test_admin_approval_of_a_public_photo_marks_no_tile(): void
+    {
+        $this->assertNotNull($this->photo->tile_key);
+        DB::table('dirty_tiles')->delete();
+
+        $this->postJson('/api/admin/verify', ['photoId' => $this->photo->id])->assertOk();
+
+        $this->assertSame(VerificationStatus::ADMIN_APPROVED, $this->photo->fresh()->verified);
+        $this->assertDatabaseCount('dirty_tiles', 0);
     }
 
     public function test_one_tile_uses_one_approval_update(): void

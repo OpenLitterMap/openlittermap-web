@@ -14,6 +14,7 @@ use App\Models\Photo;
 use App\Models\Teams\Team;
 use App\Services\Clustering\ClusteringService;
 use App\Services\Metrics\MetricsService;
+use App\Services\Points\PublicMapCache;
 use App\Services\Tags\ReviewTags;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -520,6 +521,7 @@ class TeamPhotosController extends Controller
         });
 
         if ($revokedCount) {
+            PublicMapCache::invalidate();
             Cache::forget("team:{$team->id}:photo_stats");
         }
 

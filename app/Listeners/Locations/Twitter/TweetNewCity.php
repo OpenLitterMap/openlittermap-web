@@ -17,18 +17,7 @@ class TweetNewCity
      */
     public function handle (NewCityAdded $event)
     {
-        $link = null;
-
-        // Get the first photo that created this City
-        if ($event->cityId)
-        {
-            $link = "https://openlittermap.com/global?lat=" . $event->lat . "&lon=" . $event->lon . "&zoom=16";
-
-            if ($event->photoId !== null)
-            {
-                $link .= "&photoId=" . $event->photoId;
-            }
-        }
+        $link = $this->link($event);
 
         if (app()->environment() === 'production')
         {
@@ -37,5 +26,23 @@ class TweetNewCity
                 . $link ?: ''
             );
         }
+    }
+
+    /**
+     * Map link for the city's first photo, or null when no public location is known.
+     */
+    public function link(NewCityAdded $event): ?string
+    {
+        if ($event->cityId === null || $event->lat === null || $event->lon === null) {
+            return null;
+        }
+
+        $link = "https://openlittermap.com/global?lat=" . $event->lat . "&lon=" . $event->lon . "&zoom=16";
+
+        if ($event->photoId !== null) {
+            $link .= "&photoId=" . $event->photoId;
+        }
+
+        return $link;
     }
 }

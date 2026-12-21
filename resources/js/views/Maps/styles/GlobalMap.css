@@ -151,3 +151,68 @@
 .marker-cluster div {
     margin: 0 !important;
 }
+
+/* Readout: clusters and data points in view */
+.map-readout {
+    position: absolute;
+    left: 12px;
+    bottom: 24px;
+    z-index: 1000;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 6px 10px;
+    border-left: 2px solid #14d145;
+    border-radius: 6px;
+    background: rgba(31, 41, 55, 0.95);
+    backdrop-filter: blur(10px);
+    color: white;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    transition:
+        left 0.3s ease,
+        opacity 0.2s ease;
+}
+
+.map-readout--drawer {
+    left: 412px;
+}
+
+.map-readout--dim {
+    opacity: 0.55;
+}
+
+.map-readout__info {
+    background: none;
+    border: none;
+    padding: 0;
+    color: rgba(255, 255, 255, 0.7);
+    cursor: help;
+    font-size: 14px;
+    line-height: 1;
+}
+
+.map-readout__info:hover,
+.map-readout__info:focus-visible {
+    color: white;
+}
+
+.map-readout__secondary {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+}
+
+@media (max-width: 768px) {
+    .map-readout {
+        top: 10px;
+        bottom: auto;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: calc(100vw - 120px);
+    }
+
+    .map-readout__secondary {
+        flex-basis: 100%;
+    }
+}

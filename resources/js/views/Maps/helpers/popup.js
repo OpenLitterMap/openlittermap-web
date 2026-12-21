@@ -131,12 +131,13 @@ export const popupHelper = {
                 : null,
         };
 
-        // A photo is "trusted" if it has been admin-approved (verified >= 2)
-        // The signed URL will be fetched async, so we derive trust from verification status
-        const verifiedValue = typeof safeProps.verified === 'object'
-            ? safeProps.verified?.value ?? 0
-            : parseInt(safeProps.verified) || 0;
-        const isTrustedUser = verifiedValue >= 2;
+        // The signed URL is fetched async, so trust is derived from the verification status
+        const isTrustedUser = popupHelper.isVerified(safeProps);
+
+        if (!isTrustedUser) {
+            return popupHelper.getPendingContent(safeProps, url, translate);
+        }
+
         const tagsHtml = popupHelper.parseSummaryTags(safeProps.summary, isTrustedUser, translate);
         const dateFormatted = popupHelper.formatPhotoTakenTime(safeProps.datetime);
         const userHtml = popupHelper.formatUser(safeProps.name, safeProps.username, safeProps.team, safeProps.flag, translate);
@@ -184,6 +185,43 @@ export const popupHelper = {
                 ${adminInfo ? `<div class="popup-admin">${adminInfo}</div>` : ''}
                 ${removedTags ? `<div class="popup-admin">${removedTags}</div>` : ''}
                 ${hasFooterContent ? popupHelper.buildFooter(safeProps.social, shareUrl, translate) : ''}
+            </div>`;
+    },
+
+    /**
+     * True when the point is verified (level 2 or higher); accepts an integer, a numeric string or { value }
+     */
+    isVerified: (properties) => {
+        const verified = properties?.verified;
+        const level = verified !== null && typeof verified === 'object' ? parseInt(verified.value) : parseInt(verified);
+
+        return level >= 2;
+    },
+
+    /**
+     * Popup body for a point that is recorded but not yet verified: no image, tags or social links
+     */
+    getPendingContent: (safeProps, url, translate) => {
+        const dateFormatted = popupHelper.formatPhotoTakenTime(safeProps.datetime);
+        const userHtml = popupHelper.formatUser(
+            safeProps.name,
+            safeProps.username,
+            safeProps.team,
+            safeProps.flag,
+            translate
+        );
+        const shareUrl = url || popupHelper.buildShareUrl(safeProps.id);
+
+        return `
+            <div class="popup-body popup-body--pending">
+                <div class="popup-pending-heading">
+                    <span class="popup-pending-dot" aria-hidden="true"></span>
+                    <span>${translate('popup.awaiting')}</span>
+                </div>
+                ${dateFormatted ? `<div class="popup-date">${translate('popup.recorded', { date: dateFormatted })}</div>` : ''}
+                ${userHtml ? `<div class="popup-attribution">${userHtml}</div>` : ''}
+                <div class="popup-pending-note">${translate('popup.pending-note')}</div>
+                ${popupHelper.buildFooter({}, shareUrl, translate)}
             </div>`;
     },
 
@@ -648,7 +686,9 @@ export const popupHelper = {
 
         // Fetch signed URL and update the image
         const popupElement = popup.getElement();
-        popupHelper.fetchAndSetSignedUrl(feature.properties.id, popupElement);
+        if (popupHelper.isVerified(feature.properties)) {
+            popupHelper.fetchAndSetSignedUrl(feature.properties.id, popupElement);
+        }
 
         return popup;
     },

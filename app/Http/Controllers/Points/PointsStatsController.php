@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Points;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Points\PointsStatsRequest;
 use App\Services\Points\PointsStatsService;
+use App\Services\Points\PublicMapCache;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 
@@ -56,7 +57,7 @@ class PointsStatsController extends Controller
 
     private function buildCacheKey(array $params): string
     {
-        $key = 'pts:stats:v1:z' . $params['zoom'];
+        $key = 'pts:stats:v1:g' . PublicMapCache::version() . ':z' . $params['zoom'];
         $key .= ':' . md5(json_encode(Arr::sortRecursive($params)));
 
         return $key;

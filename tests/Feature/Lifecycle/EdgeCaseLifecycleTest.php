@@ -217,7 +217,7 @@ class EdgeCaseLifecycleTest extends TestCase
         $this->assertMetricsRow($user->id, 1, 8, 2, 3);
         $this->assertRedisLeaderboardXp($user->id, 8);
 
-        // Simulate the map worker having processed the approval already.
+        // The map worker has processed the upload already.
         $tile = Photo::findOrFail($photoId)->tile_key;
         $this->assertNotNull($tile);
         DB::table('dirty_tiles')->where('tile_key', $tile)->delete();
@@ -233,7 +233,7 @@ class EdgeCaseLifecycleTest extends TestCase
 
         // Photo is now untagged
         $photo = Photo::find($photoId);
-        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tile]);
+        $this->assertDatabaseMissing('dirty_tiles', ['tile_key' => $tile]);
         $this->assertSame(VerificationStatus::UNVERIFIED, $photo->verified);
         $this->assertEquals(0, $photo->verification);
         $this->assertSame(0, $photo->total_brands);

@@ -21,10 +21,10 @@ class RequestManager {
         return JSON.stringify({
             z: Math.round(zoom),
             b: [
-                Math.round(bbox.left * 1000),
-                Math.round(bbox.bottom * 1000),
-                Math.round(bbox.right * 1000),
-                Math.round(bbox.top * 1000),
+                Math.round(bbox.left * 1e5),
+                Math.round(bbox.bottom * 1e5),
+                Math.round(bbox.right * 1e5),
+                Math.round(bbox.top * 1e5),
             ],
             y: year,
             f: fromDate,
@@ -474,6 +474,9 @@ export const pointsHelper = {
                 last_page: pointsStore.pointsGeojson.meta.last_page || 1,
                 per_page: pointsStore.pointsGeojson.meta.per_page || 300,
                 total: pointsStore.pointsGeojson.meta.total || 0,
+                total_matching: pointsStore.pointsGeojson.meta.total_matching ?? null,
+                from: pointsStore.pointsGeojson.meta.from ?? null,
+                to: pointsStore.pointsGeojson.meta.to ?? null,
             };
         }
 
@@ -484,6 +487,9 @@ export const pointsHelper = {
                 last_page: pointsStore.pointsGeojson.last_page || 1,
                 per_page: pointsStore.pointsGeojson.per_page || 300,
                 total: pointsStore.pointsGeojson.total || 0,
+                total_matching: pointsStore.pointsGeojson.total_matching ?? null,
+                from: pointsStore.pointsGeojson.from ?? null,
+                to: pointsStore.pointsGeojson.to ?? null,
             };
         }
 

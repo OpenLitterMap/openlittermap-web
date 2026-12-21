@@ -85,6 +85,7 @@
                     :stats-data="statsData"
                     :processed-data="processedData"
                     :active-filter="activeFilter"
+                    :total-data-points="totalDataPoints"
                     @highlight-category="handleCategoryHighlight"
                     @filter-apply="handleFilterApply"
                 />
@@ -149,6 +150,10 @@ const props = defineProps({
     activeFilter: {
         type: Object,
         default: null,
+    },
+    totalDataPoints: {
+        type: Number,
+        default: 0,
     },
 });
 

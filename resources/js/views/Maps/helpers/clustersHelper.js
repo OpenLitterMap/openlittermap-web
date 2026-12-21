@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { removeGlifyPoints } from './glifyHelpers.js';
-import { CLUSTER_ZOOM_THRESHOLD } from './constants.js';
+import { CLUSTER_ZOOM_THRESHOLD, POINTS_PAGE_CAP } from './constants.js';
 import { urlHelper } from './urlHelper.js';
 
 // Cluster size constants
@@ -35,7 +35,114 @@ const markerIconCache = {
     },
 };
 
+const CLUSTER_LEVELS = [0, 2, 4, 6, 8, 10, 12, 14, 16];
+const TAG_FILTER_TYPES = ['category', 'object', 'brand', 'material'];
+
+/**
+ * Smallest cluster level that is at or above the rounded zoom, or 16.
+ */
+export function clusterLevelForZoom(zoom) {
+    const rounded = Math.round(zoom);
+    return CLUSTER_LEVELS.find((level) => level >= rounded) ?? 16;
+}
+
+/**
+ * Count the clusters whose position is inside the bounds, and the photos they hold.
+ */
+export function countInView(features, bounds) {
+    let clusters = 0;
+    let dataPoints = 0;
+
+    for (const feature of features) {
+        const [lon, lat] = feature.geometry.coordinates;
+        if (bounds.contains([lat, lon])) {
+            clusters++;
+            dataPoints += feature.properties?.point_count || 0;
+        }
+    }
+
+    return { clusters, dataPoints };
+}
+
+/**
+ * Describe what the map is showing, for the readout above it.
+ */
+export function describeView({ zoom, counts, pagination, filters, loading = false, failed = false }) {
+    const atPoints = zoom >= CLUSTER_ZOOM_THRESHOLD;
+    const anyFilter = Boolean(
+        filters && (filters.year || filters.fromDate || filters.toDate || filters.username || filters.tagFilter)
+    );
+    const readout = {
+        state: 'ready',
+        clusters: null,
+        dataPoints: 0,
+        verifiedOnly: false,
+        showing: null,
+        cap: null,
+        filterNote: false,
+    };
+
+    if (atPoints) {
+        readout.dataPoints = pagination ? (pagination.total_matching ?? pagination.total ?? 0) : 0;
+        readout.verifiedOnly = TAG_FILTER_TYPES.includes(filters?.tagFilter?.type);
+        if (pagination?.last_page > 1) {
+            readout.showing = { from: pagination.from, to: pagination.to };
+        }
+        if (pagination && pagination.total_matching > pagination.total) {
+            readout.cap = POINTS_PAGE_CAP;
+        }
+    } else {
+        readout.clusters = counts ? counts.clusters : 0;
+        readout.dataPoints = counts ? counts.dataPoints : 0;
+        readout.filterNote = anyFilter;
+    }
+
+    if (failed) {
+        readout.state = 'failed';
+    } else if (loading) {
+        readout.state = 'loading';
+    } else if (readout.dataPoints === 0) {
+        readout.state = atPoints && anyFilter ? 'empty-filtered' : 'empty';
+    }
+
+    return readout;
+}
+
+/**
+ * Turn a readout into the translated lines shown on the map.
+ * Counts go to t() formatted as named params, with the raw count as the plural choice.
+ */
+export function readoutLines(readout, t, fmt) {
+    if (['empty', 'empty-filtered', 'failed'].includes(readout.state)) {
+        return { primary: [t(`readout.${readout.state}`)], secondary: null };
+    }
+
+    const counted = (key, count) => t(`readout.${key}`, { n: fmt(count) }, count);
+    const primary = [];
+
+    if (readout.clusters !== null && readout.clusters !== undefined) {
+        primary.push(counted('clusters', readout.clusters));
+    }
+    primary.push(counted(readout.verifiedOnly ? 'verified-data-points' : 'data-points', readout.dataPoints));
+
+    let secondary = null;
+    if (readout.showing) {
+        const range = { from: fmt(readout.showing.from), to: fmt(readout.showing.to) };
+        secondary = readout.cap
+            ? t('readout.showing-capped', { ...range, cap: fmt(readout.cap) })
+            : t('readout.showing', range);
+    } else if (readout.filterNote) {
+        secondary = t('readout.filter-note');
+    }
+
+    return { primary, secondary };
+}
+
 export const clustersHelper = {
+    clusterLevelForZoom,
+    countInView,
+    describeView,
+
     /**
      * Create cluster icon for map markers with caching
      */
@@ -90,7 +197,7 @@ export const clustersHelper = {
     },
 
     /**
-     * Handle cluster view with abort support
+     * Handle cluster view with abort support. A failed request rejects so the caller can retry the view.
      */
     async handleClusterView({
         globalMapStore,
@@ -114,28 +221,22 @@ export const clustersHelper = {
         // Clean up URL when zooming out
         this.cleanupClustersURL();
 
-        try {
-            await store.GET_CLUSTERS({
-                zoom,
-                bbox,
-                year,
-                signal: abortSignal,
-            });
+        await store.GET_CLUSTERS({
+            zoom,
+            bbox,
+            year,
+            signal: abortSignal,
+        });
 
-            // Check if request was aborted
-            if (abortSignal?.aborted) {
-                return null;
-            }
+        // Check if request was aborted
+        if (abortSignal?.aborted) {
+            return null;
+        }
 
-            clusters.clearLayers();
-            const data = store.clustersGeojson || store.clusters;
-            if (data) {
-                clusters.addData(data);
-            }
-        } catch (error) {
-            if (error.name !== 'AbortError') {
-                console.error('Error loading clusters:', error);
-            }
+        clusters.clearLayers();
+        const data = store.clustersGeojson || store.clusters;
+        if (data) {
+            clusters.addData(data);
         }
 
         return null; // No points in cluster view
@@ -191,8 +292,8 @@ export const clustersHelper = {
     cleanupClustersURL() {
         const url = new URL(window.location.href);
 
-        // Remove points-specific filters when in cluster view
-        ['fromDate', 'toDate', 'username', 'photo', 'photoId', 'page'].forEach((param) => {
+        // Remove the open photo and page; filters stay for the cluster view
+        ['photo', 'photoId', 'page'].forEach((param) => {
             url.searchParams.delete(param);
         });
 
@@ -212,17 +313,6 @@ export const clustersHelper = {
     getClustersData(store) {
         // Handle both possible property names
         return store.clustersGeojson || store.clusters || null;
-    },
-
-    /**
-     * Check if zoom level should trigger cluster reload
-     */
-    shouldReloadClusters(zoom, prevZoom) {
-        // Skip reload if just panning at very low zoom levels
-        if (zoom <= 5 && zoom === prevZoom) {
-            return false;
-        }
-        return true;
     },
 
     /**

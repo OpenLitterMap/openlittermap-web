@@ -4,7 +4,7 @@
 
 Hierarchical grid-based clustering for map visualization. Photos are grouped into clusters at 9 zoom levels (0, 2, 4, 6, 8, 10, 12, 14, 16) using a two-tier strategy:
 
-- **Global (zoom 0-6):** Single query across all verified photos
+- **Global (zoom 0-6):** Single query across all photos on the public map
 - **Per-tile (zoom 8-16):** Uses pre-computed tile keys and generated columns for performance
 
 Team clustering is unified into the same `clusters` table via a `team_id` column (`0` = global, `N` = team-specific). Incremental updates for global/per-tile photo tiles use dirty tile tracking; team clustering is on-demand only (manual command or nightly rebuild). API responses use ETag caching + GeoJSON format.
@@ -36,7 +36,7 @@ The new clustering infrastructure requires 4 migrations that have **not yet been
 
 ```
 Photo saved/deleted
-  → PhotoObserver marks affected tiles dirty if the photo met the approval threshold before or after the change
+  → PhotoObserver marks affected tiles dirty if the photo was or is on the public map (public and not soft-deleted)
     → clustering:process-dirty (scheduler or manual)
       → ClusteringService::clusterTile()   — Reclusters one tile across tile zooms (8-16)
 
@@ -83,8 +83,8 @@ Full rebuild / team clustering (on-demand):
 
 ## Invariants
 
-1. **Global clustering includes all public-ready photos.** Global queries use `WHERE verified >= 2` (ADMIN_APPROVED+). Team queries use `WHERE verified >= 1` (tagged+, so school students see their uploads on the team map before teacher approval).
-2. **PhotoObserver marks affected tiles dirty when approval changes.** Reaching `ADMIN_APPROVED` marks the current tile. Dropping below that threshold marks the previous tile. Team clusters are rebuilt separately with `clustering:update --team` or `--all-teams`.
+1. **Global clustering counts every photo on the public map.** Global queries use `ClusteringService::ON_PUBLIC_MAP_SQL` (`is_public = 1 AND deleted_at IS NULL`) at any verification level, so an unverified public upload is counted at once. Team queries use `WHERE verified >= 1` (tagged+, so school students see their uploads on the team map before teacher approval).
+2. **PhotoObserver marks affected tiles dirty when a photo joins, leaves or moves on the public map.** Creating, deleting or moving a public photo, and changing `is_public`, mark the affected tiles. Verification changes mark nothing, because verification does not change the counts. Team clusters are rebuilt separately with `clustering:update --team` or `--all-teams`.
 3. **`ClusteringService` uses raw SQL, not Eloquent.** All clustering queries use `DB::statement()` with `INSERT...SELECT` for performance. The Cluster model exists but is not used by the clustering pipeline.
 4. **Team clusters are in the same table as global clusters.** The `clusters` table has `team_id` (0 = global, N = team-specific). All existing global queries filter by `WHERE team_id = 0`. The old `team_clusters` table has been dropped.
 
@@ -172,7 +172,7 @@ Cell sizes are approximate at the equator. At higher latitudes, east-west distan
 
 ### Global clustering (zoom 0-6)
 
-`ClusteringService::clusterGlobal(int $zoom)` deletes existing clusters for the zoom, queries all verified photos (`WHERE verified >= 2`), groups by `FLOOR((lon+180)/gridSize)` / `FLOOR((lat+90)/gridSize)`, and inserts with `tile_key = 4294967295` (global sentinel).
+`ClusteringService::clusterGlobal(int $zoom)` deletes existing clusters for the zoom, queries all photos on the public map (`ON_PUBLIC_MAP_SQL`), groups by `FLOOR((lon+180)/gridSize)` / `FLOOR((lat+90)/gridSize)`, and inserts with `tile_key = 4294967295` (global sentinel).
 
 ### Per-tile clustering (zoom 8-16)
 
@@ -197,7 +197,7 @@ Key differences from global clustering:
 - Uses `verified >= 1` (includes tagged-but-unapproved photos, important for school teams)
 - Scoped to one team's photos
 - Covers all zoom levels (0-16) in one call — team datasets are small enough for this
-- No USE INDEX hint — team photo counts are small
+- Team photo counts are small, so no index tuning is needed
 
 ### Hierarchical clustering (experimental, unused)
 
@@ -213,11 +213,13 @@ Key differences from global clustering:
 
 | Event | Condition | Action |
 |-------|-----------|--------|
-| `saving` | Approved with changed coordinates, or newly approved | Compute and set `tile_key` |
-| `saved` | Coordinates, approval, tile or visibility changed | Mark the previous tile if previously approved and the current tile if still or newly approved |
-| `deleting` | `verified >= ADMIN_APPROVED` + has tile_key | Mark tile dirty |
+| `saving` | Any photo with coordinates, when coordinates changed or `tile_key` is null | Compute and set `tile_key` |
+| `created` | Public photo with a tile | Mark the tile |
+| `saved` | Coordinates, tile or `is_public` changed | Mark the previous tile if the photo was public and the current tile if it is public |
+| `deleting` | Public photo with a tile | Mark the tile |
+| `saved` / `deleted` | Photo made private, loses verification, or public photo deleted | Start a new public cache generation after commit (see Caching) |
 
-The clustering service deduplicates tile keys before writing them. Bulk approvals and school revocations mark affected tiles directly because bulk updates bypass model observers.
+The clustering service deduplicates tile keys before writing them. Bulk approvals and school revocations mark affected tiles directly because bulk updates bypass model observers. `ApprovePhotosAction` marks a tile only when the call publishes the photo (`is_public` set to true) or moves its tile; approving a photo that is already public marks nothing.
 
 The observer does not mark teams dirty — team clusters are not tracked incrementally.
 
@@ -269,6 +271,8 @@ ON DUPLICATE KEY UPDATE
 }
 ```
 
+Cluster totals count every public photo, verified or not, and can include a few photos just outside the frame because clusters sit on grid cells.
+
 **Headers:**
 - `ETag` — md5 of `COUNT(*)|SUM(point_count)` for the zoom level
 - `Cache-Control: public, max-age=300`
@@ -312,7 +316,9 @@ php artisan clustering:update --explain     # Show query execution plans
 
 `--all-teams` iterates all teams that have at least one photo (`whereExists` on `photos`) and calls `clusterTeam()` for each. **Also flushes cluster cache after completion.**
 
-`--stats` calls `getStats()` and runs integrity check: compares verified photo count against zoom-16 cluster point_count sum. Warns on mismatch.
+`--stats` calls `getStats()` and runs an integrity check: compares `photos_on_map` (public, not soft-deleted, with a tile key) against the zoom-16 global cluster `point_count` sum (`team_id = 0`). Warns on mismatch. `getStats()` keeps `photos_verified` as a separate figure.
+
+`--explain` prints the query plan for the full per-tile statement and for the single-tile form (one existing `tile_key`), so the per-tile plan can be checked for `tile_key` index use.
 
 ### `clustering:process-dirty`
 
@@ -338,6 +344,30 @@ The old Node.js supercluster commands (`clusters:generate-all`, `clusters:genera
 
 ---
 
+## Caching
+
+Every public map response key carries a cache generation from `App\Services\Points\PublicMapCache::version()`:
+
+| Key | Contents |
+|-----|----------|
+| `pts:v2:g{version}:…` | `/api/points` (two minutes) |
+| `pts:stats:v1:g{version}:…` | `/api/points/stats` |
+| `clusters:v5:g{version}:…` | `/api/clusters` data and ETag |
+
+`PublicMapCache::invalidate()` stores the next generation after the database commit, so earlier cached responses are never read again. It runs when a photo is made private, is deleted, or loses verification (`PhotoObserver`), and on teacher revoke (`TeamPhotosController::revoke`). Uploads and approvals do not bump it; they appear when the cached responses expire. `clustering:update --all` also flushes `clusters:v5:*`.
+
+### How fresh is the map
+
+| Where | A new public upload appears |
+|-------|-----------------------------|
+| Uploader's own map link | At once (explicit photo lookup) |
+| A fresh `/api/points` request | At once, or when the two-minute cache expires |
+| A map that is already open | On its next move or reload |
+| Clusters at zoom 8-16 | Typically within ten minutes (`clustering:process-dirty` runs every five minutes) |
+| Clusters at zoom 0-6 | At the nightly rebuild |
+
+---
+
 ## Frontend Integration
 
 ### Pinia store (`resources/js/stores/maps/clusters/index.js`)
@@ -345,10 +375,19 @@ The old Node.js supercluster commands (`clusters:generate-all`, `clusters:genera
 - `GET_CLUSTERS({ zoom, year, bbox, signal })` — Fetches from `/api/clusters`, supports abort signals
 - `CLEAR_CLUSTERS()` — Resets state
 - `hasClustersForBounds(bounds, zoom)` — Checks cache validity (0.001° tolerance)
+- `worldLevel` — The cluster level (0-6) whose whole-world data is loaded, or null
 
 ### Cluster/points threshold
 
 Frontend switches from clusters to individual points at zoom >= 17 (`CLUSTER_ZOOM_THRESHOLD` in `constants.js`).
+
+### World-level loading and the readout
+
+- At zoom 2-6 (`WORLD_LEVEL_MAX_ZOOM = 6`) the map requests the whole world for the matching cluster level (no bbox) and reuses it while the level is unchanged. Above zoom 6 every settled move requests the visible box.
+- `clusterLevelForZoom(zoom)` returns the smallest cluster level at or above the rounded zoom.
+- `countInView(features, bounds)` counts the clusters whose centre is inside the map bounds and sums their `point_count`.
+- `describeView(...)` and `readoutLines(...)` build the readout above the map. Below zoom 17 it shows clusters and data points from `countInView`. At zoom 17+ it shows `total_matching` from `/api/points` (data points matching the viewport and filters, uncapped), plus a "Showing from-to" line, and "first 2,500 available" when the page cap applies (`POINTS_PAGE_CAP`). Active tag filters switch the label to "verified data points". The strings are in the nested `readout` object of `en.json`; the info text explains that each data point is a public geotagged upload and that photos and litter details appear after verification.
+- Unverified points are drawn amber (`pointColor` in `glifyHelpers.js`); their popup shows the date and contributor and a note that details follow verification, and requests no signed image URL.
 
 ### Map initialization (`mapLifecycleHelper.js`)
 
@@ -373,11 +412,11 @@ Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `userna
 
 1. **Generated columns** — `cell_x` and `cell_y` pre-computed in MySQL as `STORED` generated columns with 0.01° precision. Factor-based division at query time avoids floating-point math in PHP.
 
-2. **Covering index** — `idx_photos_fast_cluster(verified, tile_key, cell_x, cell_y, lat, lon)` + `USE INDEX` hints in queries. The `--explain` flag on `clustering:update` shows query plans.
+2. **Indexes** — `idx_photos_fast_cluster(verified, tile_key, cell_x, cell_y, lat, lon)` and `idx_photos_tile_key(tile_key)` exist; queries carry no `USE INDEX` hint, so the optimiser chooses. The `--explain` flag on `clustering:update` shows the query plans.
 
 3. **Single-query clustering** — Both global and per-tile clustering use one `INSERT...SELECT` per zoom level (no cursors or PHP loops over individual photos).
 
-4. **ETag caching** — API responses cached 300s. Clients get `304 Not Modified` when data unchanged. Cache key includes zoom + bbox (4 decimal places).
+4. **ETag caching** — API responses cached 300s. Clients get `304 Not Modified` when data unchanged. Cache key includes the cache generation, zoom and bbox (4 decimal places).
 
 5. **Batch backfill** — Tile key population uses pure SQL (`UPDATE ... SET tile_key = ... WHERE tile_key IS NULL`), chunked at 50k rows. No PHP loop over individual photos.
 
@@ -403,12 +442,12 @@ Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `userna
 
 ## Common Mistakes
 
-- **Using `verified = 2` instead of `verified >= 2`.** Photos at BBOX_APPLIED (3), BBOX_VERIFIED (4), AI_READY (5) must be included. All clustering queries use `>= 2`.
-- **Checking `verified === ADMIN_APPROVED` in observer.** Use `->value >= ADMIN_APPROVED->value` to cover all public-ready verification levels.
+- **Filtering global clusters by verification.** Global clusters count every public, non-deleted photo. Use `ClusteringService::ON_PUBLIC_MAP_SQL` in raw SQL and keep `deleted_at IS NULL` in every raw query that feeds the public map.
+- **Comparing verification to a literal.** Use `$photo->verified->isPublicReady()` (level 2 and above, including BBOX_APPLIED, BBOX_VERIFIED, AI_READY) wherever image, tags or summary are revealed.
 - **Running `clustering:update --all` without `--populate` first.** Photos without `tile_key` are excluded from per-tile clustering. Always populate first.
 - **Assuming `Cluster` model is used by the pipeline.** `ClusteringService` uses raw SQL. The model exists but has `$timestamps = false` and a composite key — Eloquent save/find operations are not compatible with the legacy `id` PK until migration completes.
 - **Forgetting `team_id = 0` in global queries.** All global cluster queries must include `WHERE team_id = 0` to exclude team-specific clusters. This is already done in `ClusterController` and `ClusteringService`.
-- **Not flushing cluster cache after regeneration.** `clustering:update --all` and `--all-teams` now automatically flush `clusters:v5:*` cache keys. If running `ClusteringService` methods directly (e.g., from tinker), manually flush via `Redis::connection('cache')->keys($prefix . 'clusters:v5:*')` and `->del()`.
+- **Not flushing cluster cache after regeneration.** `clustering:update --all` and `--all-teams` automatically flush `clusters:v5:*` cache keys. If running `ClusteringService` methods directly (e.g., from tinker), manually flush via `Redis::connection('cache')->keys($prefix . 'clusters:v5:*')` and `->del()`, or call `PublicMapCache::invalidate()`.
 - **Cache key prefix format.** Laravel's Redis cache uses `config('cache.prefix')` with NO separator colon before the key. Actual keys look like `openlittermap_cacheclusters:v5:z2:...` (not `openlittermap_cache:clusters:v5:...`).
 
 ---

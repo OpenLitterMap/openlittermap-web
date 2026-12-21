@@ -192,6 +192,8 @@ class UpdateClusters extends Command
     {
         $this->info('Query execution plan for deep zoom:');
 
+        $onMap = ClusteringService::ON_PUBLIC_MAP_SQL;
+
         $plan = DB::select("
             EXPLAIN FORMAT=JSON
             SELECT
@@ -199,8 +201,8 @@ class UpdateClusters extends Command
               FLOOR(cell_x / 20) AS cluster_x,
               FLOOR(cell_y / 20) AS cluster_y,
               COUNT(*)
-            FROM photos USE INDEX (idx_photos_fast_cluster)
-            WHERE verified >= 2
+            FROM photos
+            WHERE {$onMap}
               AND tile_key IS NOT NULL
             GROUP BY tile_key, cluster_x, cluster_y
             LIMIT 1
@@ -208,6 +210,30 @@ class UpdateClusters extends Command
 
         $json = json_decode($plan[0]->{'EXPLAIN'}, true);
         $this->line(json_encode($json, JSON_PRETTY_PRINT));
+
+        $tileKey = DB::table('photos')->whereNotNull('tile_key')->value('tile_key');
+
+        if ($tileKey !== null) {
+            $this->info('Query execution plan for a single tile:');
+
+            $tilePlan = DB::select("
+                EXPLAIN FORMAT=JSON
+                SELECT
+                  tile_key,
+                  FLOOR(cell_x / 20) AS cluster_x,
+                  FLOOR(cell_y / 20) AS cluster_y,
+                  COUNT(*)
+                FROM photos
+                WHERE {$onMap}
+                  AND tile_key = ?
+                GROUP BY tile_key, cluster_x, cluster_y
+                LIMIT 1
+            ", [$tileKey]);
+
+            $tileJson = json_decode($tilePlan[0]->{'EXPLAIN'}, true);
+            $this->line(json_encode($tileJson, JSON_PRETTY_PRINT));
+        }
+
         $this->newLine();
     }
 
@@ -315,15 +341,15 @@ class UpdateClusters extends Command
         // Verify data integrity
         $this->newLine();
         $this->info('Data Integrity Check:');
-        $verifiedPhotos = DB::table('photos')->where('verified', '>=', 2)->count();
-        $z16Points = DB::table('clusters')->where('zoom', 16)->sum('point_count');
+        $photosOnMap = $stats['photos_on_map'];
+        $z16Points = DB::table('clusters')->where('zoom', 16)->where('team_id', 0)->sum('point_count');
 
-        if ($verifiedPhotos == $z16Points) {
-            $this->line("✓ All verified photos accounted for in zoom 16 clusters");
+        if ($photosOnMap == $z16Points) {
+            $this->line("✓ All photos on the public map accounted for in zoom 16 clusters");
         } else {
             $this->warn(sprintf(
-                "⚠ Mismatch: %d verified photos vs %d in zoom 16 clusters",
-                $verifiedPhotos, $z16Points
+                "⚠ Mismatch: %d photos on the public map vs %d in zoom 16 clusters",
+                $photosOnMap, $z16Points
             ));
         }
     }

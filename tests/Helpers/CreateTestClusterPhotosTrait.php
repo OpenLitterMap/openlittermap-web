@@ -73,7 +73,7 @@ trait CreateTestClusterPhotosTrait
 
         DB::table('photos')->insert($data);
 
-        return Photo::where('filename', $data['filename'])->first();
+        return Photo::withTrashed()->where('filename', $data['filename'])->first();
     }
 
     /**

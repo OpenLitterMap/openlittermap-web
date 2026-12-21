@@ -18,12 +18,17 @@ class ContributorAggregator
 
         $results = DB::table('photos')
             ->join('users', 'photos.user_id', '=', 'users.id')
+            ->leftJoin('teams', 'photos.team_id', '=', 'teams.id')
             ->whereIn('photos.id', $photoIds)
             ->where('users.show_username_maps', true)
-            ->groupBy('users.id', 'users.username', 'users.name')
+            ->where(function ($q) {
+                $q->whereNull('teams.id')->orWhere('teams.safeguarding', false);
+            })
+            ->groupBy('users.id', 'users.username', 'users.name', 'users.show_name_maps')
             ->selectRaw('
                 users.username,
                 users.name,
+                users.show_name_maps,
                 COUNT(DISTINCT photos.id) as photo_count,
                 COALESCE(SUM(photos.total_tags), 0) as total_litter,
                 MIN(photos.datetime) as first_contribution,
@@ -36,7 +41,7 @@ class ContributorAggregator
         return $results->map(function($user) {
             return (object)[
                 'username' => $user->username,
-                'name' => $user->name,
+                'name' => $user->show_name_maps ? $user->name : null,
                 'photo_count' => (int)$user->photo_count,
                 'total_litter' => (int)$user->total_litter,
                 'first_contribution' => $user->first_contribution,

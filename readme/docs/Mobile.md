@@ -95,6 +95,8 @@ Response: `{ "message": "Photo deleted successfully!" }`
 
 Photos can be public (visible on the global map) or private (hidden from map but metrics still count).
 
+A public photo appears on the global map at once, whatever its verification. `GET /api/points` returns `summary: null` and `picked_up: null` (and no `social` key) for photos below verification level 2, so an app that reads those fields from the points response must handle null. The image address comes from `GET /api/photos/{id}/signed-url`, which returns the waiting placeholder until the photo is verified. `GET /api/tags-search` and `GET /api/city` return verified public photos only.
+
 ### User default setting
 
 `users.public_photos` (boolean, default `true`) — applies to all new uploads unless overridden.

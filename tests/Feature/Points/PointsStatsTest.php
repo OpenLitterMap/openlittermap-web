@@ -12,6 +12,7 @@ use App\Models\Users\User;
 use App\Models\Teams\Team;
 use App\Services\Points\PointsStatsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -26,6 +27,7 @@ class PointsStatsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Cache::flush();
 
         $this->service = app(PointsStatsService::class);
 
@@ -631,6 +633,63 @@ class PointsStatsTest extends TestCase
         $this->assertArrayHasKey('top_contributors', $stats);
         $this->assertNotEmpty($stats['top_contributors']);
         $this->assertEquals('test_contributor', $stats['top_contributors'][0]->username);
+    }
+
+    public function test_top_contributors_show_a_name_only_when_the_user_allows_it(): void
+    {
+        $nameHidden = User::factory()->create([
+            'name' => 'Hidden Name',
+            'username' => 'name_hidden',
+            'show_username_maps' => true,
+            'show_name_maps' => false,
+        ]);
+        $nameShown = User::factory()->create([
+            'name' => 'Shown Name',
+            'username' => 'name_shown',
+            'show_username_maps' => true,
+            'show_name_maps' => true,
+        ]);
+
+        $this->createPhotoWithLocation($nameHidden, 0.0, 51.5, ['total_tags' => 5]);
+        $this->createPhotoWithLocation($nameShown, 0.05, 51.5, ['total_tags' => 3]);
+
+        $response = $this->getJson('/api/points/stats?' . http_build_query(['zoom' => 16, 'bbox' => $this->testBbox]));
+        $response->assertOk();
+
+        $byUsername = collect($response->json('data.top_contributors'))->keyBy('username');
+        $this->assertCount(2, $byUsername);
+        $this->assertNull($byUsername['name_hidden']['name']);
+        $this->assertSame('Shown Name', $byUsername['name_shown']['name']);
+    }
+
+    public function test_safeguarded_team_photos_are_not_listed_as_contributors(): void
+    {
+        $student = User::factory()->create([
+            'username' => 'student_two',
+            'show_username_maps' => true,
+            'show_name_maps' => true,
+        ]);
+        $team = Team::factory()->create(['safeguarding' => true]);
+
+        $this->createPhotoWithLocation($student, 0.0, 51.5, [
+            'team_id' => $team->id,
+            'is_public' => true,
+            'total_tags' => 4,
+        ]);
+
+        $response = $this->getJson('/api/points/stats?' . http_build_query(['zoom' => 16, 'bbox' => $this->testBbox]));
+        $response->assertOk();
+
+        $this->assertSame(1, $response->json('data.counts.photos'));
+        $this->assertSame([], $response->json('data.top_contributors'));
+
+        $filtered = $this->getJson('/api/points/stats?' . http_build_query([
+            'zoom' => 16,
+            'bbox' => $this->testBbox,
+            'username' => 'student_two',
+        ]));
+        $filtered->assertOk();
+        $this->assertSame(0, $filtered->json('data.counts.photos'));
     }
 
     private function createPhotoWithTags($user, $lon, $lat, $categoryKey, $objectKey, $quantity, $attributes = [])

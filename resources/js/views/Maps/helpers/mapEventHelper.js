@@ -1,4 +1,5 @@
 import { clustersHelper } from './clustersHelper.js';
+import { WORLD_LEVEL_MAX_ZOOM } from './constants.js';
 import { pointsHelper } from './pointsHelper.js';
 import { urlHelper } from './urlHelper.js';
 
@@ -82,10 +83,10 @@ class MapRequestState {
         return JSON.stringify({
             z: Math.round(zoom * 10),
             b: [
-                Math.round(bbox.left * 1000),
-                Math.round(bbox.bottom * 1000),
-                Math.round(bbox.right * 1000),
-                Math.round(bbox.top * 1000),
+                Math.round(bbox.left * 1e5),
+                Math.round(bbox.bottom * 1e5),
+                Math.round(bbox.right * 1e5),
+                Math.round(bbox.top * 1e5),
             ],
             f: filters,
         });
@@ -159,7 +160,7 @@ export const mapEventHelper = {
         t,
         preservePage = false,
     }) {
-        if (!mapInstance) return { points, prevZoom };
+        if (!mapInstance) return { points, prevZoom, requested: false };
 
         // Update URL with current location
         urlHelper.updateLocationInURL(mapInstance);
@@ -182,13 +183,10 @@ export const mapEventHelper = {
         // Skip if this exact request was just made
         if (requestHash === requestState.state.lastRequestHash) {
             console.log('Skipping duplicate request');
-            return { points, prevZoom };
+            return { points, prevZoom, requested: false };
         }
 
-        // Check if we should skip the update (for low zoom panning)
-        if (!clustersHelper.shouldReloadClusters(zoom, prevZoom)) {
-            return { points, prevZoom };
-        }
+        const atWorldLevel = zoom <= WORLD_LEVEL_MAX_ZOOM;
 
         // Determine if we should reset pagination
         const shouldResetPage =
@@ -218,7 +216,25 @@ export const mapEventHelper = {
 
         // Update tracking state
         requestState.updateTrackingState(bbox, zoom, filters);
-        requestState.state.lastRequestHash = requestHash;
+
+        // The whole level is already loaded: redraw it if the layer was cleared, without a request
+        if (atWorldLevel && clustersStore.worldLevel === clustersHelper.clusterLevelForZoom(zoom)) {
+            if (clusters.getLayers().length === 0) {
+                clusters.addData(clustersStore.clustersGeojson);
+            }
+            requestState.state.lastRequestHash = requestHash;
+
+            return {
+                points,
+                prevZoom: zoom,
+                paginationData: null,
+                shouldResetPagination: false,
+                requested: false,
+            };
+        }
+
+        // The transition may have cleared the map: forget the last view until this request is applied
+        requestState.state.lastRequestHash = null;
 
         // Create abort controller for this request
         const controller = new AbortController();
@@ -231,18 +247,23 @@ export const mapEventHelper = {
                     clustersStore,
                     clusters,
                     zoom,
-                    bbox,
+                    bbox: atWorldLevel ? null : bbox,
                     year: filters.year,
                     points,
                     mapInstance,
                     abortSignal: controller.signal,
                 });
 
+                if (!controller.signal.aborted) {
+                    requestState.state.lastRequestHash = requestHash;
+                }
+
                 return {
                     points,
                     prevZoom: zoom,
                     paginationData: null,
                     shouldResetPagination: false,
+                    requested: true,
                 };
             } else {
                 // Determine page to load
@@ -267,19 +288,24 @@ export const mapEventHelper = {
 
                 const paginationData = pointsHelper.getPaginationData(pointsStore);
 
+                if (!controller.signal.aborted) {
+                    requestState.state.lastRequestHash = requestHash;
+                }
+
                 return {
                     points,
                     prevZoom: zoom,
                     paginationData,
                     shouldResetPagination: shouldResetPage,
                     currentPage: shouldResetPage ? 1 : pageToLoad,
+                    requested: true,
                 };
             }
         } catch (error) {
-            if (error.name !== 'AbortError') {
+            if (!controller.signal.aborted && error.name !== 'AbortError') {
                 console.error('Map update error:', error);
             }
-            return { points, prevZoom, error };
+            return { points, prevZoom, error, requested: true };
         } finally {
             if (requestState.state.pointsController === controller) {
                 requestState.state.pointsController = null;
@@ -318,6 +344,19 @@ export const mapEventHelper = {
      */
     getRequestState() {
         return requestState.state;
+    },
+
+    /**
+     * Forget every tracked request, for tests
+     */
+    resetRequestState() {
+        requestState.cancelAll();
+        Object.assign(requestState.state, {
+            lastRequestHash: null,
+            lastBbox: null,
+            lastZoom: null,
+            lastFilters: null,
+        });
     },
 
     /**

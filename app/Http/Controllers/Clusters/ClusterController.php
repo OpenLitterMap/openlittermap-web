@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Clusters;
 
+use App\Services\Points\PublicMapCache;
+
 use App\Http\Controllers\Controller;
 use App\Traits\GeoJson\CreateGeoJsonPoints;
 use Illuminate\Http\Request;
@@ -99,7 +101,8 @@ class ClusterController extends Controller
         $limit = (int) config('clustering.max_clusters_per_request', 5000);
 
         /* ── 6. ETag Computation (Data-based) ───────────────────────── */
-        $etagCacheKey = "clusters:v5:etag:$zoom:$bboxKey";
+        $version = PublicMapCache::version();
+        $etagCacheKey = "clusters:v5:g{$version}:etag:$zoom:$bboxKey";
         $etag = Cache::remember($etagCacheKey, $ttl, function () use ($zoom) {
             $stats = DB::table('clusters')
                 ->where('zoom', $zoom)
@@ -115,7 +118,7 @@ class ClusterController extends Controller
         }
 
         /* ── 7. Fetch Clusters (Cached) ─────────────────────────────── */
-        $dataKey = "clusters:v5:$zoom:$bboxKey";
+        $dataKey = "clusters:v5:g{$version}:$zoom:$bboxKey";
 
         $geojson = Cache::remember($dataKey, $ttl, function () use (
             $zoom,

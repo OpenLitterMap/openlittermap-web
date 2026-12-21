@@ -33,3 +33,18 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 ## Tagging layout
 
 - Remove the unsaved photo list and keep the photo, search field, tag list and save controls in place when adding the first tag (v5.18.1)
+
+## Map counts
+
+- Broadcast uploads and tweet new-city links only for public photos, so private and school photos send no event or location (v5.19.0)
+- Count every public, non-deleted photo in global clusters at any verification level, with one shared public-map rule for the cluster queries, stats and `--stats` check (v5.19.0)
+- Mark a tile when a public photo is created, deleted or moved or changes visibility, and skip tile marking when an admin approves an already-public photo (v5.19.0)
+- Return unverified public photos from the points API with summary, picked-up and social links left out, add `total_matching`, and match tag filters against verified photos only (v5.19.0)
+- Serve the waiting placeholder from the signed-url endpoint for unverified photos, and return verified public photos only from the tags-search and city endpoints (v5.19.0)
+- Add a public map cache generation to points, stats and cluster keys, started after a photo is made private, deleted, loses verification or is revoked by a teacher (v5.19.0)
+- Show contributor names only where the user allows it and leave safeguarded team members out of contributor lists and username filters (v5.19.0)
+- Add cluster-level helpers and the `worldLevel` store state, and count clusters and data points in the current view (v5.19.0)
+- Load whole-world clusters once per level at zoom 2 to 6, request every settled move above zoom 6, and let only the latest update apply (v5.19.0)
+- Show a clusters and data points readout above the map, with a verification note, capped-page line and filter note, and use the data point total in the drawer (v5.19.0)
+- Draw unverified points amber and show them with date, contributor and an awaiting-verification note, without image or tags (v5.19.0)
+- Document the public map rule, cache generation, freshness by view, API fields and cluster commands (v5.19.0)

@@ -268,6 +268,38 @@
 }
 
 /* ----------------------------------------
+   Pending point — recorded, awaiting verification
+   ---------------------------------------- */
+.popup-pending-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #92400e;
+    margin-bottom: 4px;
+}
+
+.popup-pending-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    background: #f59e0b;
+}
+
+.popup-body--pending > .popup-date {
+    font-size: 12px;
+    color: #9ca3af;
+    margin-bottom: 6px;
+}
+
+.popup-pending-note {
+    font-size: 12px;
+    color: #6b7280;
+    margin-top: 8px;
+}
+
+/* ----------------------------------------
    Attribution — user name, handle, team
    ---------------------------------------- */
 

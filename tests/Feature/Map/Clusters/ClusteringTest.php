@@ -4,6 +4,7 @@ namespace Tests\Feature\Map\Clusters;
 
 use App\Enums\VerificationStatus;
 use App\Models\Photo;
+use App\Observers\PhotoObserver;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -258,21 +259,92 @@ class ClusteringTest extends TestCase
         $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
     }
 
-    public function test_photo_moved_while_unapproved_gets_its_new_tile_on_approval(): void
+    public function test_a_new_public_upload_gets_a_tile_and_marks_it_dirty(): void
     {
         $photo = Photo::factory()->create([
-            'verified' => VerificationStatus::ADMIN_APPROVED,
-            'lat' => 51.5, 'lon' => -0.1,
+            'verified' => VerificationStatus::UNVERIFIED, 'is_public' => true, 'lat' => 51.5, 'lon' => -0.1,
+        ]);
+
+        $this->assertSame($this->service->computeTileKey(51.5, -0.1), $photo->tile_key);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
+    }
+
+    public function test_an_unverified_photo_takes_its_new_tile_when_moved_and_approval_marks_nothing(): void
+    {
+        $photo = Photo::factory()->create([
+            'verified' => VerificationStatus::UNVERIFIED, 'is_public' => true, 'lat' => 51.5, 'lon' => -0.1,
         ]);
         $oldTile = $photo->tile_key;
-        $photo->update(['verified' => VerificationStatus::UNVERIFIED]);
+        DB::table('dirty_tiles')->delete();
+
         $photo->update(['lat' => 52.5]);
-
-        $photo->update(['verified' => VerificationStatus::ADMIN_APPROVED]);
-
-        $this->assertEquals($this->service->computeTileKey(52.5, -0.1), $photo->tile_key);
-        $this->assertNotEquals($oldTile, $photo->tile_key);
+        $this->assertSame($this->service->computeTileKey(52.5, -0.1), $photo->tile_key);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $oldTile]);
         $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
+
+        DB::table('dirty_tiles')->delete();
+        $photo->update(['verified' => VerificationStatus::ADMIN_APPROVED]);
+        $this->assertDatabaseCount('dirty_tiles', 0);
+    }
+
+    public function test_a_private_upload_gets_a_tile_but_marks_nothing(): void
+    {
+        $photo = Photo::factory()->create(['is_public' => false, 'lat' => 51.5, 'lon' => -0.1]);
+
+        $this->assertNotNull($photo->tile_key);
+        $this->assertDatabaseCount('dirty_tiles', 0);
+    }
+
+    public function test_changing_visibility_marks_the_tile(): void
+    {
+        $photo = Photo::factory()->create(['is_public' => false, 'lat' => 51.5, 'lon' => -0.1]);
+        $photo->update(['is_public' => true]);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
+
+        DB::table('dirty_tiles')->delete();
+        $photo->update(['is_public' => false]);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
+    }
+
+    public function test_deleting_a_public_photo_marks_its_tile_and_deleting_a_private_one_does_not(): void
+    {
+        $public = Photo::factory()->create(['is_public' => true, 'lat' => 51.5, 'lon' => -0.1]);
+        $private = Photo::factory()->create(['is_public' => false, 'lat' => -33.9, 'lon' => 151.2]);
+        $this->assertNotEquals($public->tile_key, $private->tile_key);
+        DB::table('dirty_tiles')->delete();
+
+        $public->forceDelete();
+        $private->forceDelete();
+
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $public->tile_key]);
+        $this->assertDatabaseMissing('dirty_tiles', ['tile_key' => $private->tile_key]);
+    }
+
+    public function test_an_upload_with_out_of_range_coordinates_has_no_tile_and_marks_nothing(): void
+    {
+        $photo = Photo::factory()->make(['is_public' => true, 'lat' => 95.0, 'lon' => 10.0, 'tile_key' => null]);
+
+        $this->runObserverSavingAndCreated($photo);
+
+        $this->assertNull($photo->tile_key);
+        $this->assertDatabaseCount('dirty_tiles', 0);
+    }
+
+    public function test_an_upload_without_coordinates_has_no_tile_and_marks_nothing(): void
+    {
+        $photo = Photo::factory()->make(['is_public' => true, 'lat' => null, 'lon' => null, 'tile_key' => null]);
+
+        $this->runObserverSavingAndCreated($photo);
+
+        $this->assertNull($photo->tile_key);
+        $this->assertDatabaseCount('dirty_tiles', 0);
+    }
+
+    private function runObserverSavingAndCreated(Photo $photo): void
+    {
+        $observer = app(PhotoObserver::class);
+        $observer->saving($photo);
+        $observer->created($photo);
     }
 
     /** @test */
@@ -345,22 +417,53 @@ class ClusteringTest extends TestCase
     }
 
     /** @test */
-    public function it_ensures_all_verified_photos_are_clustered_at_zoom_16()
+    public function it_ensures_all_public_photos_are_clustered_at_zoom_16()
     {
-        // Create verified photos
         $this->createPhotosAt(51.5, -0.1, 60);
-        $this->createPhotosAt(52.5, -1.1, 40);
+        $this->createPhotosAt(52.5, -1.1, 30);
+        $this->createPhotosAt(52.5, -1.1, 10, ['verified' => 0]);
 
-        // Populate and cluster
         $this->service->backfillPhotoTileKeys();
         $this->service->clusterAllTilesForZoom(16);
 
-        $verifiedCount = DB::table('photos')->where('verified', 2)->count();
+        $publicCount = DB::table('photos')->where('is_public', 1)->count();
         $totalPoints = DB::table('clusters')
             ->where('zoom', 16)
             ->sum('point_count');
 
-        $this->assertEquals($verifiedCount, $totalPoints);
+        $this->assertEquals(100, $publicCount);
+        $this->assertEquals($publicCount, $totalPoints);
+    }
+
+    public function test_clusters_count_public_photos_whatever_their_verification(): void
+    {
+        $this->createPhoto(['lat' => 51.5, 'lon' => -0.1, 'verified' => 0]);
+        $this->createPhoto(['lat' => 51.5, 'lon' => -0.1, 'verified' => 2]);
+        $this->service->backfillPhotoTileKeys();
+
+        $this->service->clusterGlobal(2);
+        $this->service->clusterAllTilesForZoom(16);
+
+        $this->assertEquals(2, DB::table('clusters')->where('zoom', 2)->where('team_id', 0)->sum('point_count'));
+        $this->assertEquals(2, DB::table('clusters')->where('zoom', 16)->where('team_id', 0)->sum('point_count'));
+    }
+
+    public function test_clusters_leave_out_private_and_soft_deleted_photos(): void
+    {
+        $this->createPhoto(['lat' => 51.5, 'lon' => -0.1]);
+        $this->createPhoto(['lat' => 51.5, 'lon' => -0.1, 'is_public' => 0]);
+        $this->createPhoto(['lat' => 51.5, 'lon' => -0.1, 'deleted_at' => now()]);
+        $this->service->backfillPhotoTileKeys();
+
+        $this->service->clusterGlobal(2);
+        $this->service->clusterAllTilesForZoom(16);
+        $tile = $this->service->computeTileKey(51.5, -0.1);
+        $this->service->clusterTile($tile);
+
+        foreach ([2, 16] as $zoom) {
+            $this->assertEquals(1, DB::table('clusters')->where('zoom', $zoom)->where('team_id', 0)->sum('point_count'));
+        }
+        $this->assertSame(1, $this->service->getStats()['photos_on_map']);
     }
 
     /** @test */

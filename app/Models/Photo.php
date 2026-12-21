@@ -107,6 +107,14 @@ class Photo extends Model
     }
 
     /**
+     * Photos whose image and tags may be shown publicly (verified to the public-ready level).
+     */
+    public function scopePublicReady(Builder $query): Builder
+    {
+        return $query->where('verified', '>=', VerificationStatus::ADMIN_APPROVED->value);
+    }
+
+    /**
      * Photos the admin verification queue lists. Every "pending" count and bulk approval must use this.
      *
      * TODO: Delete all photos from user 5292 then remove this exclusion

@@ -159,9 +159,9 @@ class PointsTest extends TestCase
         $bottles = LitterObject::where('key', 'bottle')->first();
 
         // Create photos with tags
-        $photoSmoking = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
-        $photoAlcohol = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
-        $photoFood = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.422, 'datetime' => now()]);
+        $photoSmoking = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
+        $photoAlcohol = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
+        $photoFood = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.422, 'datetime' => now()]);
 
         // Create PhotoTags
         PhotoTag::create([
@@ -285,6 +285,41 @@ class PointsTest extends TestCase
     }
 
     /** @test */
+    public function test_the_username_filter_does_not_match_safeguarded_team_photos()
+    {
+        $student = User::factory()->create([
+            'username' => 'student_one',
+            'show_username_maps' => true,
+        ]);
+        $team = Team::factory()->create(['safeguarding' => true]);
+
+        $photo = Photo::factory()->create([
+            'user_id' => $student->id,
+            'team_id' => $team->id,
+            'lat' => 52.145,
+            'lon' => 4.420,
+            'verified' => 2,
+            'is_public' => true,
+            'datetime' => now(),
+        ]);
+
+        $query = [
+            'zoom' => 17,
+            'bbox' => ['left' => 4.41, 'bottom' => 52.14, 'right' => 4.43, 'top' => 52.15],
+        ];
+
+        $filtered = $this->getJson($this->endpoint . '?' . http_build_query($query + ['username' => 'student_one']));
+        $filtered->assertOk();
+        $this->assertCount(0, $filtered->json('features'));
+
+        $unfiltered = $this->getJson($this->endpoint . '?' . http_build_query($query));
+        $unfiltered->assertOk();
+        $this->assertCount(1, $unfiltered->json('features'));
+        $this->assertEquals($photo->id, $unfiltered->json('features.0.properties.id'));
+        $this->assertNull($unfiltered->json('features.0.properties.username'));
+    }
+
+    /** @test */
     public function it_respects_user_privacy_settings()
     {
         $userPublic = User::factory()->create([
@@ -362,6 +397,7 @@ class PointsTest extends TestCase
     {
         // picked_up is derived from the first tag (summary), not photos.remaining.
         $pickedUp = Photo::factory()->create([
+            'verified' => 2,
             'lat' => 52.145,
             'lon' => 4.420,
             'datetime' => now(),
@@ -369,6 +405,7 @@ class PointsTest extends TestCase
         ]);
 
         $notPickedUp = Photo::factory()->create([
+            'verified' => 2,
             'lat' => 52.145,
             'lon' => 4.421,
             'datetime' => now(),
@@ -398,6 +435,7 @@ class PointsTest extends TestCase
         // photo-level photos.remaining. Here the photo-level value says "not picked up"
         // (remaining=true) but the tag says picked up — the API must return true.
         $photo = Photo::factory()->create([
+            'verified' => 2,
             'lat' => 52.145,
             'lon' => 4.420,
             'datetime' => now(),
@@ -701,8 +739,8 @@ class PointsTest extends TestCase
         $bottles = LitterObject::where('key', 'bottle')->first();
 
         // Create photos
-        $photo1 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
-        $photo2 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
+        $photo1 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
+        $photo2 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
 
         // Create PhotoTags
         PhotoTag::create([
@@ -744,8 +782,8 @@ class PointsTest extends TestCase
         $bottle = LitterObject::where('key', 'bottle')->first();
 
         // Create photos
-        $photo1 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
-        $photo2 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
+        $photo1 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
+        $photo2 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
 
         // Create PhotoTag for photo1 with brand extra tag
         $photoTag1 = PhotoTag::create([
@@ -799,8 +837,8 @@ class PointsTest extends TestCase
         $tag2 = CustomTagNew::create(['key' => 'park-cleanup', 'approved' => true]);
 
         // Create photos
-        $photo1 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
-        $photo2 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
+        $photo1 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
+        $photo2 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
 
         // Create PhotoTag with custom tag via extra_tags
         $unclassifiedCloId = $this->getUnclassifiedOtherCloId();
@@ -854,8 +892,8 @@ class PointsTest extends TestCase
         $glass = Materials::where('key', 'glass')->first();
 
         // Create photos
-        $photo1 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
-        $photo2 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
+        $photo1 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
+        $photo2 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
 
         // Create PhotoTag for photo1
         $photoTag1 = PhotoTag::create([
@@ -913,7 +951,7 @@ class PointsTest extends TestCase
         $smoking = Category::where('key', CategoryKey::Smoking->value)->first();
         $butts = LitterObject::where('key', 'butts')->first();
 
-        $photo = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
+        $photo = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
 
         // Create a PhotoTag that matches both category and object
         PhotoTag::create([
@@ -965,8 +1003,8 @@ class PointsTest extends TestCase
         $approvedTag = CustomTagNew::create(['key' => 'approved-tag', 'approved' => true]);
 
         // Create photos with these tags
-        $photo1 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
-        $photo2 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
+        $photo1 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
+        $photo2 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
 
         $unclassifiedCloId = $this->getUnclassifiedOtherCloId();
         $photoTag1 = PhotoTag::create([
@@ -1129,7 +1167,7 @@ class PointsTest extends TestCase
         $plastic = Materials::where('key', 'plastic')->first();
 
         // Photo 1: smoking category + plastic material on same tag
-        $photo1 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
+        $photo1 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
         $tag1 = PhotoTag::create([
             'photo_id' => $photo1->id,
             'category_id' => $smoking->id,
@@ -1146,7 +1184,7 @@ class PointsTest extends TestCase
         ]);
 
         // Photo 2: smoking category but no plastic
-        $photo2 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
+        $photo2 = Photo::factory()->create(['verified' => 2, 'lat' => 52.145, 'lon' => 4.421, 'datetime' => now()]);
         PhotoTag::create([
             'photo_id' => $photo2->id,
             'category_id' => $smoking->id,
@@ -1392,12 +1430,14 @@ class PointsTest extends TestCase
     public function it_derives_picked_up_from_first_tag_and_hides_for_untagged()
     {
         $notPickedUp = Photo::factory()->create([
+            'verified' => 2,
             'lat' => 52.14,
             'lon' => 4.42,
             'summary' => ['tags' => [['picked_up' => false]]],
         ]);
 
         $pickedUp = Photo::factory()->create([
+            'verified' => 2,
             'lat' => 52.14,
             'lon' => 4.42,
             'summary' => ['tags' => [['picked_up' => true]]],
@@ -1405,6 +1445,7 @@ class PointsTest extends TestCase
 
         // Untagged photo (no summary) → picked_up is null so the popup hides the pill.
         $untagged = Photo::factory()->create([
+            'verified' => 2,
             'lat' => 52.14,
             'lon' => 4.42,
             'summary' => null,
@@ -1452,5 +1493,195 @@ class PointsTest extends TestCase
 
         // Outside point should not be included
         $this->assertNotContains($outside->id, $ids);
+    }
+
+    private function url(array $extra = [], ?array $bbox = null): string
+    {
+        return $this->endpoint . '?' . http_build_query(array_merge([
+            'zoom' => 17,
+            'bbox' => $bbox ?? ['left' => 4.41, 'bottom' => 52.14, 'right' => 4.43, 'top' => 52.15],
+        ], $extra));
+    }
+
+    private function tag(Photo $photo, string $categoryKey, string $objectKey): void
+    {
+        $category = Category::where('key', $categoryKey)->first();
+        $object = LitterObject::where('key', $objectKey)->first();
+
+        PhotoTag::create([
+            'photo_id' => $photo->id,
+            'category_id' => $category->id,
+            'litter_object_id' => $object->id,
+            'category_litter_object_id' => $this->getCloId($category->id, $object->id),
+            'quantity' => 1,
+            'picked_up' => false,
+        ]);
+    }
+
+    /** @test */
+    public function test_an_unverified_photo_is_listed_without_its_contents(): void
+    {
+        $user = User::factory()->create(['show_username_maps' => true]);
+        $photo = Photo::factory()->for($user)->create([
+            'lat' => 52.145,
+            'lon' => 4.42,
+            'verified' => 0,
+            'summary' => ['tags' => [['quantity' => 1, 'picked_up' => true]]],
+        ]);
+
+        $props = $this->getJson($this->url())->assertOk()->json('features.0.properties');
+
+        $this->assertSame($photo->id, $props['id']);
+        $this->assertSame(0, $props['verified']);
+        $this->assertNull($props['summary']);
+        $this->assertNull($props['picked_up']);
+        $this->assertArrayNotHasKey('social', $props);
+        $this->assertSame($user->username, $props['username']);
+    }
+
+    /** @test */
+    public function test_a_verified_photo_is_listed_with_its_contents(): void
+    {
+        $photo = Photo::factory()->create([
+            'lat' => 52.145,
+            'lon' => 4.42,
+            'verified' => 2,
+            'summary' => ['tags' => [['quantity' => 1, 'picked_up' => true]]],
+        ]);
+
+        $props = $this->getJson($this->url())->assertOk()->json('features.0.properties');
+
+        $this->assertSame($photo->id, $props['id']);
+        $this->assertSame(2, $props['verified']);
+        $this->assertNotNull($props['summary']);
+        $this->assertTrue($props['picked_up']);
+        $this->assertArrayHasKey('social', $props);
+    }
+
+    /** @test */
+    public function test_the_single_photo_lookup_hides_the_same_fields(): void
+    {
+        $user = User::factory()->create(['show_username_maps' => true]);
+        $photo = Photo::factory()->for($user)->create([
+            'lat' => 52.145,
+            'lon' => 4.42,
+            'verified' => 0,
+            'summary' => ['tags' => [['quantity' => 1]]],
+        ]);
+
+        $json = $this->getJson("/api/points/{$photo->id}")->assertOk()->json();
+
+        $this->assertNull($json['summary']);
+        $this->assertArrayHasKey('social', $json);
+        $this->assertNull($json['social']);
+        $this->assertSame(0, $json['verified']);
+        $this->assertEquals(52.145, $json['lat']);
+        $this->assertEquals(4.42, $json['lon']);
+        $this->assertNotNull($json['datetime']);
+    }
+
+    /** @test */
+    public function test_the_single_photo_lookup_returns_contents_for_a_verified_photo(): void
+    {
+        $photo = Photo::factory()->create([
+            'lat' => 52.145,
+            'lon' => 4.42,
+            'verified' => 2,
+            'summary' => ['tags' => [['quantity' => 1]]],
+        ]);
+
+        $json = $this->getJson("/api/points/{$photo->id}")->assertOk()->json();
+
+        $this->assertNotNull($json['summary']);
+        $this->assertSame(2, $json['verified']);
+    }
+
+    /** @test */
+    public function test_tag_filters_match_verified_photos_only(): void
+    {
+        $pending = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.42, 'verified' => 0]);
+        $verified = Photo::factory()->create(['lat' => 52.146, 'lon' => 4.42, 'verified' => 2]);
+        $this->tag($pending, 'smoking', 'butts');
+        $this->tag($verified, 'smoking', 'butts');
+
+        $ids = collect($this->getJson($this->url(['categories' => ['smoking']]))->json('features'))->pluck('properties.id');
+        $this->assertEquals([$verified->id], $ids->all());
+
+        $this->assertCount(2, $this->getJson($this->url())->json('features'));
+    }
+
+    /** @test */
+    public function test_date_and_username_filters_match_unverified_photos(): void
+    {
+        $user = User::factory()->create(['username' => 'dateuser', 'show_username_maps' => true]);
+        $photo = Photo::factory()->for($user)->create([
+            'lat' => 52.145,
+            'lon' => 4.42,
+            'verified' => 0,
+            'datetime' => '2024-06-15 10:00:00',
+        ]);
+
+        $range = $this->getJson($this->url(['from' => '2024-01-01', 'to' => '2024-12-31']))->json('features');
+        $this->assertSame([$photo->id], collect($range)->pluck('properties.id')->all());
+
+        $named = $this->getJson($this->url(['username' => 'dateuser']))->json('features');
+        $this->assertSame([$photo->id], collect($named)->pluck('properties.id')->all());
+    }
+
+    /** @test */
+    public function test_total_matching_is_exact_beyond_the_zoom_19_cap(): void
+    {
+        $template = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.42, 'verified' => 0]);
+        $row = collect($template->getAttributes())->except(['id', 'geom'])->all();
+        $row['created_at'] = $row['created_at'] ?? now();
+        $row['updated_at'] = $row['updated_at'] ?? now();
+
+        foreach (array_chunk(array_fill(0, 2500, $row), 250) as $chunk) {
+            DB::table('photos')->insert($chunk);
+        }
+
+        DB::statement("
+            UPDATE photos
+            SET geom = ST_SRID(POINT(lon, lat), 4326)
+            WHERE lon IS NOT NULL AND lat IS NOT NULL
+        ");
+
+        $json = $this->getJson($this->url(
+            ['zoom' => 19],
+            ['left' => 4.419, 'bottom' => 52.144, 'right' => 4.421, 'top' => 52.146]
+        ))->assertOk()->json();
+
+        $this->assertSame(2500, $json['total']);
+        $this->assertSame(2501, $json['total_matching']);
+        $this->assertSame(2501, $json['meta']['total_matching']);
+    }
+
+    /** @test */
+    public function test_total_matching_equals_total_below_the_cap(): void
+    {
+        Photo::factory()->create(['lat' => 52.145, 'lon' => 4.42, 'verified' => 0]);
+        Photo::factory()->create(['lat' => 52.146, 'lon' => 4.42, 'verified' => 2]);
+
+        $json = $this->getJson($this->url())->assertOk()->json();
+
+        $this->assertSame(2, $json['total']);
+        $this->assertSame(2, $json['total_matching']);
+        $this->assertSame(2, $json['meta']['total_matching']);
+    }
+
+    /** @test */
+    public function test_soft_deleted_photos_are_in_neither_points_nor_stats(): void
+    {
+        $photo = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.42, 'verified' => 2]);
+        $photo->delete();
+
+        $this->assertCount(0, $this->getJson($this->url())->json('features'));
+
+        $stats = $this->getJson('/api/points/stats?' . http_build_query([
+            'zoom' => 17,
+            'bbox' => ['left' => 4.41, 'bottom' => 52.14, 'right' => 4.43, 'top' => 52.15],
+        ]))->assertOk()->json('data');
+
+        $this->assertSame(0, $stats['counts']['photos']);
     }
 }

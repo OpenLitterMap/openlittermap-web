@@ -23,7 +23,7 @@ Keys are full English strings, values are the same string (identity mapping):
 }
 ```
 
-Plus a nested `litter` object for tag category/object display names.
+Plus nested objects: `litter` for tag category/object display names, `readout` for the global map count readout and drawer notes, and `popup` for the unverified-point popup.
 
 ### i18n configuration: `resources/js/i18n.js`
 

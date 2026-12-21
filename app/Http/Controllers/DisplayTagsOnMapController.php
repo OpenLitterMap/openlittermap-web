@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\VerificationStatus;
 use App\Models\Photo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -17,7 +16,7 @@ class DisplayTagsOnMapController extends Controller
      */
     public function show (Request $request)
     {
-        $photos = Photo::query()->where('is_public', true);
+        $photos = Photo::query()->public()->publicReady();
 
         if ($request->has('custom_tag'))
         {
@@ -59,8 +58,6 @@ class DisplayTagsOnMapController extends Controller
             $name = $photo->user->show_name_maps ? $photo->user->name : null;
             $username = $photo->user->show_username_maps ? $photo->user->username : null;
             $team = $photo->team ? $photo->team->name : null;
-            $filename = ($photo->user->is_trusted || $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value) ? $photo->filename : '/assets/images/waiting.png';
-            $summary = $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value ? $photo->summary : null;
 
             $features[] = [
                 'type' => 'Feature',
@@ -70,8 +67,8 @@ class DisplayTagsOnMapController extends Controller
                 ],
                 'properties' => [
                     'photo_id' => $photo->id,
-                    'summary' => $summary,
-                    'filename' => $filename,
+                    'summary' => $photo->summary,
+                    'filename' => $photo->filename,
                     'datetime' => $photo->datetime,
                     'time' => $photo->datetime,
                     'cluster' => false,

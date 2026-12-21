@@ -18,9 +18,9 @@ class MapController extends Controller
 
         $query = Photo::query()
             ->where('city_id', $cityModel->id)
-            ->where('is_public', true)
-            ->where('verified', '>', 0)
-            ->with(['user:id,name,username,show_name_maps,show_username_maps,social_links'])
+            ->public()
+            ->publicReady()
+            ->with(['user:id,name,username,show_name_maps,show_username_maps,settings'])
             ->orderBy('datetime', 'asc');
 
         // Optional date range filter

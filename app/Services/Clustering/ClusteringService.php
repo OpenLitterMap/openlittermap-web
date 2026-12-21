@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\Schema;
 class ClusteringService
 {
     /**
+     * Raw SQL for photos shown on the public map: public and not soft-deleted.
+     */
+    public const ON_PUBLIC_MAP_SQL = 'is_public = 1 AND deleted_at IS NULL';
+
+    /**
      * Compute tile key from coordinates
      * Handles boundary cases properly with clamping
      */
@@ -139,9 +144,8 @@ class ClusteringService
                 lat, lon,
                 FLOOR((lon + 180)/?) AS cell_x,
                 FLOOR((lat + 90)/?) AS cell_y
-                FROM photos USE INDEX (idx_photos_fast_cluster)
-              WHERE verified >= 2
-                AND is_public = 1
+                FROM photos
+              WHERE " . self::ON_PUBLIC_MAP_SQL . "
             ) AS grouped_photos
             GROUP BY cell_x, cell_y
             HAVING COUNT(*) >= ?
@@ -192,9 +196,8 @@ class ClusteringService
             tile_key, lat, lon,
             FLOOR(cell_x / ?) AS cluster_x,
             FLOOR(cell_y / ?) AS cluster_y
-          FROM photos USE INDEX (idx_photos_fast_cluster)
-          WHERE verified >= 2
-            AND is_public = 1
+          FROM photos
+          WHERE " . self::ON_PUBLIC_MAP_SQL . "
             AND tile_key IS NOT NULL
         ) AS grouped_photos
         GROUP BY tile_key, cluster_x, cluster_y
@@ -293,9 +296,13 @@ class ClusteringService
             'photos_total' => DB::table('photos')->count(),
             'photos_with_tiles' => DB::table('photos')->whereNotNull('tile_key')->count(),
             'photos_verified' => DB::table('photos')->where('verified', '>=', 2)->count(),
+            'photos_on_map' => DB::table('photos')
+                ->whereRaw(self::ON_PUBLIC_MAP_SQL)
+                ->whereNotNull('tile_key')
+                ->count(),
             'unique_tiles' => DB::table('photos')
                 ->whereNotNull('tile_key')
-                ->where('verified', '>=', 2)
+                ->whereRaw(self::ON_PUBLIC_MAP_SQL)
                 ->distinct('tile_key')
                 ->count('tile_key'),
             'clusters_total' => DB::table('clusters')->count(),
@@ -314,7 +321,7 @@ class ClusteringService
     {
         $photos = DB::table('photos')
             ->where('tile_key', $tileKey)
-            ->where('verified', '>=', 2)
+            ->whereRaw(self::ON_PUBLIC_MAP_SQL)
             ->count();
 
         $clusters = DB::table('clusters')
@@ -464,9 +471,8 @@ class ClusteringService
                 tile_key, lat, lon,
                 FLOOR(cell_x / ?) AS cluster_x,
                 FLOOR(cell_y / ?) AS cluster_y
-                FROM photos USE INDEX (idx_photos_fast_cluster)
-              WHERE verified >= 2
-                AND is_public = 1
+                FROM photos
+              WHERE " . self::ON_PUBLIC_MAP_SQL . "
                 AND tile_key = ?
             ) AS grouped_photos
             GROUP BY tile_key, cluster_x, cluster_y
