@@ -1654,6 +1654,11 @@ class PointsTest extends TestCase
         $this->assertSame(2500, $json['total']);
         $this->assertSame(2501, $json['total_matching']);
         $this->assertSame(2501, $json['meta']['total_matching']);
+
+        // Only the oldest photo, beyond the display cap, belongs to another contributor.
+        $template->update(['user_id' => User::factory()->create()->id, 'datetime' => '1971-01-01 01:00:00']);
+        $this->getJson(str_replace('/api/points?', '/api/map/summary?', $this->url(['zoom' => 19])))
+            ->assertOk()->assertJsonPath('people', 2);
     }
 
     /** @test */
@@ -1683,5 +1688,69 @@ class PointsTest extends TestCase
         ]))->assertOk()->json('data');
 
         $this->assertSame(0, $stats['counts']['photos']);
+    }
+
+    public function test_map_summary_counts_distinct_public_members_and_only_verified_brands(): void
+    {
+        $base = ['lat' => 52.145, 'lon' => 4.421, 'verified' => 2, 'datetime' => '2025-03-15 18:00:00'];
+        $first = Photo::factory()->create($base + ['team_id' => Team::factory()->create()->id]);
+        $other = Photo::factory()->create([
+            'lon' => 4.435, 'team_id' => $first->team_id,
+            'user_id' => $first->user_id,
+        ] + $base);
+        $pending = Photo::factory()->create(['verified' => 0, 'datetime' => '2026-03-15 12:00:00'] + $base);
+        $private = Photo::factory()->create(['is_public' => false] + $base);
+        $deleted = Photo::factory()->create(['deleted_at' => now()] + $base);
+        foreach ([$first, $other, $pending, $private, $deleted] as $photo) {
+            $this->tag($photo, CategoryKey::Softdrinks->value, 'bottle');
+            $brand = BrandList::firstOrCreate(['key' => $photo->is($first) || $photo->is($other) ? 'shared-brand' : 'excluded-brand']);
+            PhotoTagExtraTags::create([
+                'photo_tag_id' => $photo->photoTags()->firstOrFail()->id, 'tag_type' => 'brand',
+                'tag_type_id' => $brand->id, 'quantity' => 5,
+            ]);
+        }
+        $grid = app(\App\Services\Clustering\ClusteringService::class);
+        $grid->clusterGlobal(2);
+        $grid->clusterGlobal(6);
+        $grid->clusterAllTilesForZoom(16);
+        $url = fn ($z, $extra = []) => '/api/map/summary?'.http_build_query($extra + [
+            'zoom' => $z,
+            'bbox' => ['left' => 4.40, 'right' => 4.44, 'bottom' => 52.14, 'top' => 52.15],
+        ]);
+        $all = ['brands' => 1, 'people' => 2, 'teams' => 1];
+        foreach ([2, 5, 15, 16, 17, 19] as $zoom) {
+            $this->getJson($url($zoom))->assertOk()->assertExactJson($all);
+        }
+        $this->getJson($url(17, ['brands' => ['shared-brand']]))->assertOk()
+            ->assertExactJson(['brands' => 1, 'people' => 1, 'teams' => 1]);
+        $this->getJson($url(17, ['year' => 2026]))->assertOk()
+            ->assertExactJson(['brands' => 0, 'people' => 1, 'teams' => 0]);
+        $this->getJson($url(5, ['year' => 2026]))->assertOk()->assertExactJson($all);
+        $first->update(['verified' => 0]);
+        $other->update(['verified' => 0]);
+        foreach ([2, 16, 17] as $zoom) {
+            $this->getJson($url($zoom))->assertOk()->assertJsonPath('brands', 0);
+        }
+    }
+
+    public function test_map_summary_returns_only_the_three_totals_even_when_empty(): void
+    {
+        $bbox = ['left' => -86.92, 'right' => -86.88, 'bottom' => 35.33, 'top' => 35.36];
+        foreach ([6, 7, 17] as $zoom) {
+            $this->getJson('/api/map/summary?'.http_build_query(compact('zoom', 'bbox')))
+                ->assertOk()->assertExactJson(['brands' => 0, 'people' => 0, 'teams' => 0]);
+        }
+    }
+
+    public function test_map_summary_includes_the_whole_visible_cluster_across_the_viewport_edge(): void
+    {
+        foreach ([4.421, 4.427, 4.435] as $lon) {
+            Photo::factory()->create(['lat' => 52.145, 'lon' => $lon, 'verified' => 0]);
+        }
+        app(\App\Services\Clustering\ClusteringService::class)->clusterAllTilesForZoom(16);
+        $query = http_build_query(['bbox' => ['left' => 4.423, 'right' => 4.425, 'bottom' => 52.14, 'top' => 52.15]]);
+        $this->getJson('/api/map/summary?zoom=16&'.$query)->assertOk()->assertJsonPath('people', 2);
+        $this->getJson('/api/map/summary?zoom=17&'.$query)->assertOk()->assertJsonPath('people', 0);
+        $this->getJson('/api/map/summary?zoom=4')->assertUnprocessable();
     }
 }

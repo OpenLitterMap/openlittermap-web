@@ -233,3 +233,17 @@
         flex-basis: 100%;
     }
 }
+
+.map-controls--summary .map-readout {
+    position: relative;
+}
+
+@media (max-width: 768px) {
+    .map-controls--summary .map-readout {
+        position: fixed;
+        bottom: calc(var(--drawer-height) + 22px);
+        left: 10px;
+        max-width: calc(100vw - 24px);
+        transition: bottom 0.3s ease;
+    }
+}

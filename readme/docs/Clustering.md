@@ -400,8 +400,17 @@ Frontend switches from clusters to individual points at zoom >= 17 (`CLUSTER_ZOO
 - At zoom 2-6 (`WORLD_LEVEL_MAX_ZOOM = 6`) the map requests the whole world for the matching cluster level (no bbox) and reuses it while the level is unchanged. Above zoom 6 every settled move requests the visible box.
 - `clusterLevelForZoom(zoom)` returns the smallest cluster level at or above the rounded zoom.
 - `countInView(features, bounds)` counts the clusters whose centre is inside the map bounds and sums their `point_count`.
-- `describeView(...)` and `readoutLines(...)` build the readout above the map. Below zoom 17 it shows clusters and data points from `countInView`. At zoom 17+ it shows `total_matching` from `/api/points` (data points matching the viewport and filters, uncapped), plus a "Showing from-to" line, and "first 2,500 available" when the page cap applies at zoom 19 or higher (`POINTS_PAGE_CAP`). Active tag filters switch the label to "verified data points". The strings are in the nested `readout` object of `en.json`; the info text explains that each data point is a public geotagged upload and that photos and litter details appear after verification.
-- Unverified points are drawn amber (`pointColor` in `glifyHelpers.js`); their popup shows the date and contributor and a note that details follow verification, and requests no signed image URL.
+- `describeView(...)` and `readoutLines(...)` build the count at the bottom left on desktop and at the top on mobile. Below zoom 17 it shows clusters and data points from `countInView`. At zoom 17+ it shows the uncapped `total_matching` from `/api/points`, the page range and any display cap. Tag filters change the label to “verified data points”.
+- Each data point represents one public geotagged upload. Pending points are amber. Their popups show the date, any permitted contributor details and a verification note. They skip the signed image request.
+
+### Expandable summary (local experiment)
+
+In the local web app, `MapSummary.vue` opens upwards from the bottom left, above the mobile drawer. It remembers the open state. A collapsed panel makes no summary requests. An open panel requests `/api/map/summary` after the view settles, cancels stale requests and reuses the result across page changes. The standard readout works independently of this request.
+
+- At zoom 2–16, `MapSummary` selects whole public cells by centre, including members beyond the edge of the viewport. It unions distinct IDs across the selected cells so someone who contributed to several clusters counts once.
+- At zoom 17+, `PointsController::matchingPhotos()` applies the same filters as the points layer before pagination and the display cap.
+- People and teams count distinct contributors and teams on public uploads. Brands count distinct brand IDs on verified public uploads. Country labels are unreliable and excluded. The drawer separately reports quantities for its top 30 brands and contributors to verified photos.
+- The cluster index shares one-degree cells across global levels and restricts higher levels to selected tiles. It uses a 120-second cache keyed by the public map generation and `MapSummary::CACHE_VERSION`. Point summaries use the same versions and bypass caching for username filters. A cluster rebuild can lag behind the current photos used for the summary.
 
 ### Map initialization (`mapLifecycleHelper.js`)
 

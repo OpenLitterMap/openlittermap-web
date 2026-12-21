@@ -14,6 +14,8 @@ description: Writing and fixing tests, test factories, Event::fake patterns, aut
 - `tests/Feature/Admin/AdminQueueTest.php` — Queue filters, pagination, exclusions, permissions and revision conflicts
 - `tests/Feature/Admin/AdminReviewOverviewTest.php` — Compare dashboard totals with queue results, including UTC age boundaries, contributor rankings and unknown locations
 - `tests/js/reviewQueue.test.js` — Review shortcuts, drafts, filters, dashboard selections and bulk approval
+- `tests/Feature/Map/Points/PointsTest.php` — Check uncapped totals, verified-only tag matches and distinct summary counts for clusters and points, including empty views
+- `tests/browser/globalMap.mjs` — Run `npm run build` then `npm run test:map-browser`. The fixture enables the local summary panel and checks loading, cancellation, pagination, retries and mobile layout without an application database
 - `tests/browser/adminQueue.mjs` — Run against a Vite build with synthetic accounts to check only what needs a real browser: layout, focus, magnifier alignment, the map link, URL filters after a reload and redirects. Queue flows belong in `tests/js/reviewQueue.test.js`
 - `tests/Feature/UploadValidationTest.php` — 11 tests (EXIF datetime, GPS DMS conversion, zero denominator, 0,0 coords)
 - `tests/Feature/HasPhotoUploads.php` — Trait for old upload-based tests (deprecated)

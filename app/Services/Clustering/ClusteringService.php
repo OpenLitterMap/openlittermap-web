@@ -42,7 +42,7 @@ class ClusteringService
      * Get grid size for a given zoom level
      * Now uses configured grid sizes from config
      */
-    private function gridSizeForZoom(int $zoom): float
+    public function gridSizeForZoom(int $zoom): float
     {
         // First check if we have a configured grid size for this zoom
         $configuredSize = config("clustering.grid_sizes.$zoom");
@@ -71,7 +71,7 @@ class ClusteringService
      * Get cell division factor for a zoom level
      * This converts from smallest grid cells to zoom-specific cells
      */
-    private function getCellFactor(int $zoom): int
+    public function getCellFactor(int $zoom): int
     {
         $gridSize = $this->gridSizeForZoom($zoom);
         $smallestGrid = config('clustering.smallest_grid', 0.0025);

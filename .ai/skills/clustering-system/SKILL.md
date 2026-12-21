@@ -70,7 +70,7 @@ clustering:check-migration         # Verify columns, indexes, PK, data integrity
 
 ```
 Photo saved/deleted
-  → PhotoObserver marks affected tiles dirty for photos approved before or after a change
+  → PhotoObserver marks affected tiles dirty for photos on the public map before or after a change
     → clustering:process-dirty (scheduler, every 5 min)
       → ClusteringService::clusterTile()    — one tile across zooms 8-16
 
@@ -111,7 +111,11 @@ Uses upsert with backoff: after 3 attempts, `changed_at` advances by 5 minutes. 
 
 **Note:** `dirty_teams` table was dropped (2026-03-14). Team clustering is now on-demand only via `clustering:update --team=ID` or `--all-teams`.
 
-**`is_public` changes trigger dirty tile marking.** PhotoObserver fires dirty tile logic when a photo's `is_public` changes (e.g. via `PATCH /api/v3/photos/{id}/visibility`). When a private-by-choice photo is made public (and is verified), its tile is marked dirty so the cluster updates. When a photo is made private, the tile is similarly marked dirty to remove it from future cluster renders.
+## Global map readout
+
+- At zoom 2–6 reuse the loaded world level across pans. Recount visible cluster centres and sum their `point_count` on every settled move. Above zoom 6 load the new viewport. At zoom 17+ use `total_matching` from the points response, even when pagination is capped.
+- The expandable `MapSummary.vue` panel is a local experiment. Keep its requests separate from the main readout and skip them while collapsed. It counts distinct people, teams and verified brands. Omit countries because stored locations can disagree with coordinates.
+- `app/Services/Points/MapSummary.php` unions IDs across whole cells selected by centre. Preserve the clustering grid and tile boundaries. The global cache shares one-degree cells across levels. Point summaries reuse `matchingPhotos()` before pagination. Bump `MapSummary::CACHE_VERSION` when changing the response shape or index.
 
 ## API Endpoints
 

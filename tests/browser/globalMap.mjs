@@ -17,6 +17,9 @@ const feature = (properties) => ({
 const pending = feature({ id: 123, verified: 0, datetime: '2026-12-20T14:00:00Z', username: 'Example' });
 const clusters = { type: 'FeatureCollection', features: [feature({ cluster: true, point_count: 382541 })] };
 let holdPage;
+let holdSummary;
+let failSummary = false;
+const summaryRequests = [];
 let stale;
 let viewportTotal;
 let statsCacheControl;
@@ -29,7 +32,7 @@ const server = createServer(async (req, res) => {
         res.setHeader('Content-Security-Policy', "connect-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'");
         return res.end(`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/build/${entry.css[0]}">
             <div id="app"></div><script src="/js/session-sync.js"></script>
-            <script>window.initialProps={auth:false,user:null}</script><script type="module" src="/build/${entry.file}"></script>`);
+            <script>window.mapSummaryEnabled=true;window.initialProps={auth:false,user:null}</script><script type="module" src="/build/${entry.file}"></script>`);
     }
     const asset = pathname.split('/').pop();
     if (assets.has(asset) || pathname === '/js/session-sync.js') {
@@ -40,6 +43,16 @@ const server = createServer(async (req, res) => {
     if (pathname === '/api/clusters') {
         clusterRequests++;
         return res.end(JSON.stringify(clusters));
+    }
+    if (pathname === '/api/map/summary') {
+        summaryRequests.push(searchParams);
+        if (failSummary) {
+            res.statusCode = 503;
+            return res.end('{}');
+        }
+        const held = holdSummary;
+        if (held) await held.promise;
+        return res.end(JSON.stringify({ brands: 359, people: held ? 4 : 1599, teams: 127 }));
     }
     if (pathname === '/api/points/stats') {
         statsRequests++;
@@ -105,19 +118,29 @@ try {
     await separate('.leaflet-popup-content', '.map-drawer.open .drawer-content');
     assert.match(await page.$eval('.drawer-content', el => el.innerText), /3,821\s+Data points/);
 
-    assert.match(await page.$eval('.drawer-content', el => el.innerText), /Based on the first 1,000 photos/);
+    const overview = await page.$eval('.drawer-content', el => el.innerText);
+    assert.match(overview, /Based on the first 1,000 photos/);
+    assert.match(overview, /Brand mentions \(top 30\)/);
+    assert.match(overview, /Contributors to verified photos/);
 
     await visit(360, 'zoom=19&year=2026&open=true&photo=123', 'Showing 1–250');
     await separate('.map-readout', '.pagination-controls');
     await separate('.map-readout', '.leaflet-control-zoom');
     await separate('.pagination-controls', '.drawer-content');
     await page.waitForSelector('.leaflet-popup-content');
-    await page.waitForFunction(() => document.querySelector('.leaflet-popup-content').getBoundingClientRect().bottom
-        <= document.querySelector('.map-drawer.mobile').getBoundingClientRect().top);
+    // Both controls move as the bottom sheet collapses. Wait until their final positions before clicking.
+    await page.waitForFunction(() => {
+        const drawer = document.querySelector('.map-drawer.mobile').getBoundingClientRect();
+        const readout = document.querySelector('.map-readout').getBoundingClientRect();
+        const popup = document.querySelector('.leaflet-popup-content').getBoundingClientRect();
+        return drawer.height === 60 && Math.abs(drawer.top - readout.bottom - 22) < 0.1 && popup.bottom <= readout.top;
+    });
     await separate('.leaflet-popup-content', '.pagination-controls');
+    await separate('.leaflet-popup-content', '.map-readout');
     await page.click('.map-readout__info');
     await page.waitForSelector('.map-readout__note');
     await page.click('.map-readout__info');
+    await page.waitForSelector('.pagination-btn:last-child:enabled');
     await page.click('.pagination-btn:last-child');
     await ready('Showing 251–500');
     await page.waitForFunction(() => document.querySelector('.leaflet-popup-content')?.innerText.includes('Awaiting verification'));
@@ -203,10 +226,60 @@ try {
     });
     await ready('382,541');
     assert.equal(clusterRequests, before + 1);
+    assert.equal(summaryRequests.length, 0, 'collapsed summaries should not issue a request');
+    const toggle = '.summary-toggle';
+    const panel = '.summary-panel';
+    const visible = async () => page.waitForFunction(() =>
+        document.querySelector('.summary-panel')?.innerText.includes('1,599'));
+    await page.click(toggle);
+    await visible();
+    assert.deepEqual(await page.$$eval('.summary-panel dt', labels => labels.map(el => el.textContent.trim())),
+        ['Brands identified', 'People', 'Teams']);
+    assert.equal(summaryRequests[0].get('zoom'), '5');
+    await page.waitForFunction(() => {
+        const panel = document.querySelector('.summary-panel').getBoundingClientRect();
+        const readout = document.querySelector('.map-readout').getBoundingClientRect();
+        return panel.left < 20 && panel.bottom <= readout.top && readout.bottom > innerHeight - 60;
+    });
+    const first = summaryRequests.length;
+    await pan();
+    await page.waitForNetworkIdle();
+    assert.equal(summaryRequests.length, first + 1);
+    await visit(360, 'zoom=16&year=2026', 'zoom in to apply filters');
+    await visible();
+    assert.equal(summaryRequests.at(-1).has('year'), false);
+    await separate(panel, '.leaflet-control-zoom');
+    await visit(360, 'zoom=19&year=2026', '3,821');
+    await visible();
+    assert.equal(summaryRequests.at(-1).get('year'), '2026');
+    await separate(panel, '.pagination-controls');
+    await separate('.map-readout', '.map-drawer.mobile');
+    const beforePage = summaryRequests.length;
+    await page.click('.pagination-btn:last-child');
+    await ready('Showing 251–500');
+    await visible();
+    assert.equal(summaryRequests.length, beforePage);
+    await page.click(toggle);
+    failSummary = true;
+    await page.click(toggle);
+    await page.waitForSelector('.summary-panel .retry');
+    failSummary = false;
+    await page.click('.summary-panel .retry');
+    await visible();
+    await page.click(toggle);
+    holdSummary = Promise.withResolvers();
+    const waiting = page.waitForRequest(req => req.url().includes('/api/map/summary'));
+    await page.click(toggle);
+    await waiting;
+    await page.click(toggle);
+    holdSummary.resolve();
+    holdSummary = null;
+    await page.waitForSelector(panel, { hidden: true });
     assert.deepEqual(errors, []);
     console.log('Global map browser checks passed');
 } finally {
     holdPage?.resolve();
+    holdSummary?.resolve();
     await browser.close();
     server.close();
 }

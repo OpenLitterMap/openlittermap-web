@@ -62,8 +62,8 @@ All API routes live in `routes/api.php`. The API serves two clients: the Vue 3 S
 7. **v3 is the current API version.** New endpoints go in the v3 group. All legacy v1/v2 endpoints have been removed.
 8. **Location API uses `locations`/`location_type` keys.** Not `children`/`children_type`. The `{type}` parameter accepts `country`, `state`, or `city`.
 9. **Consistent API field naming convention.** All list/leaderboard endpoints (teams, locations, global stats) use: `total_tags`, `total_photos`, `total_members`, `created_at`, `updated_at`. Never use old names like `total_litter`, `total_images`, `tags`, `photos`, `contributors`.
-9. **Points API returns `page` (not `current_page`).** Frontend normalizes to `current_page` in `pointsHelper.getPaginationData()`.
-10. **Delete account is GDPR-compliant.** Photos are preserved as anonymous contributions (`user_id` set to NULL via DB CASCADE). Redis leaderboards and per-user metrics are cleaned up.
+10. **Points pagination.** The API returns `page`. The frontend normalizes it to `current_page` in `pointsHelper.getPaginationData()`. Use `total` for pagination and `total_matching` for the uncapped count.
+11. **Delete account is GDPR-compliant.** Photos are preserved as anonymous contributions (`user_id` set to NULL via DB CASCADE). Redis leaderboards and per-user metrics are cleaned up.
 
 ## Patterns
 
@@ -189,6 +189,12 @@ Each `new_tags` row includes `category_litter_object_id`, `litter_object_type_id
   ]
 }
 ```
+
+### Global map counts
+
+Public points and clusters include pending public uploads. Only verified points expose tag details and match tag filters. Apply contributor preferences and `Photo::hidesMapIdentity()` before returning identity fields. Drawer breakdowns from `/api/points/stats` cover up to 1,000 verified photos, with a full time histogram.
+
+`GET /api/map/summary` is registered only in local and testing environments. It returns exactly three distinct counts, `brands`, `people` and `teams`. Only verified public photos contribute brands. Below zoom 17 select whole visible clusters. At zoom 17+ reuse point filters before pagination. Keep the experiment out of the production API contract.
 
 ### ETag caching (clusters)
 

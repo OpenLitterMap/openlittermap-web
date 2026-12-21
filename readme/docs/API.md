@@ -1404,35 +1404,25 @@ For an unverified photo (`verified < 2`) `summary` and `social` are `null`. Iden
 
 **Auth:** None (public)
 
-Same query params as `/api/points`.
+Use the same viewport and filters as `/api/points`, without pagination. Only verified public photos contribute. The response includes the request metadata in `meta` and the breakdowns in `data`.
 
-**Response (200):**
+- `data.counts` and the category, object, brand, material, custom tag and contributor breakdowns cover up to 1,000 photos. Each entry in `data.brands` contains a brand key and its quantity across those photos. The list includes the top 30 by quantity.
+- `data.meta.truncated` indicates whether the limit applied. For nonempty results, `data.meta.total_count` gives the full verified count. The time histogram uses all matching verified photos.
+- For the full data point count displayed on the map, use `total_matching` from `/api/points`.
+
+---
+
+### GET /api/map/summary — Local experiment
+
+Laravel registers this route only in `local` and `testing`, with a limit of 60 requests per minute. The web panel is enabled only in `local`.
+
+Pass an integer `zoom` and `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[top]`. At zoom 2–16 the summary includes all members of public clusters whose centres are in view. Filters apply from zoom 17, using the same selection as `/api/points` before pagination or display limits.
+
 ```json
-{
-  "data": {
-    "photos": 150,
-    "tags": 500,
-    "categories": 8,
-    "objects": 25,
-    "brands": 12
-  },
-  "meta": {
-    "bbox": [-74.006, 40.713, -74.005, 40.714],
-    "zoom": 12,
-    "categories": null,
-    "litter_objects": null,
-    "materials": null,
-    "brands": null,
-    "custom_tags": null,
-    "from": null,
-    "to": null,
-    "username": null,
-    "year": null,
-    "generated_at": "2025-02-28T16:30:00Z",
-    "cached": false
-  }
-}
+{ "brands": 12, "people": 36, "teams": 4 }
 ```
+
+Each value is a distinct count across the selection. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs.
 
 ---
 

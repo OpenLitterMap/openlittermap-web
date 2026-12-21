@@ -25,7 +25,11 @@
 
         <div
             class="map-controls"
-            :class="{ 'map-controls--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD }"
+            :class="{
+                'map-controls--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD,
+                'map-controls--summary': summaryEnabled,
+            }"
+            :style="{ '--drawer-height': (drawer?.mobileHeight || 0) + 'px' }"
         >
             <!-- Clusters and data points in view -->
             <div
@@ -35,7 +39,15 @@
                 role="status"
                 aria-live="polite"
             >
-                <span class="map-readout__primary">{{ lines.primary.join(' · ') }}</span>
+                <MapSummary
+                    v-if="summaryEnabled"
+                    :query="summaryQuery"
+                    :empty="readout.dataPoints === 0"
+                    :failed="failed"
+                    :label="lines.primary.join(' · ')"
+                    @expand="drawer?.collapseForPopup()"
+                />
+                <span v-else class="map-readout__primary">{{ lines.primary.join(' · ') }}</span>
                 <button
                     type="button"
                     class="map-readout__info"
@@ -88,6 +100,8 @@ import { usePointsStore } from '../../stores/maps/points/index.js';
 
 // Components
 import LiveEvents from '../../components/Websockets/GlobalMap/LiveEvents.vue';
+import MapSummary from './components/MapSummary.vue';
+import { mapViewParams } from './helpers/pointsHelper.js';
 import MapDrawer from './components/MapDrawer.vue';
 import PaginationControls from './components/PaginationControls.vue';
 
@@ -169,6 +183,20 @@ const readout = computed(() =>
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
 
 const lines = computed(() => readoutLines(readout.value, t, (n) => numberFormat.value.format(n)));
+
+const summaryEnabled = window.mapSummaryEnabled === true;
+const summaryQuery = computed(() => {
+    if (!summaryEnabled || isLoadingData.value || failed.value || !mapInstance.value) return '';
+    const bounds = mapInstance.value.getBounds();
+    const zoom = currentZoom.value;
+    const filters = zoom >= CLUSTER_ZOOM_THRESHOLD ? viewFilters.value : undefined;
+    return mapViewParams(zoom, {
+        left: bounds.getWest(),
+        bottom: bounds.getSouth(),
+        right: bounds.getEast(),
+        top: bounds.getNorth(),
+    }, filters).toString();
+});
 
 // Recount the loaded clusters inside the current view
 const updateCounts = () => {

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Points;
 
 use App\Services\Points\PublicMapCache;
+use App\Services\Points\MapSummary;
+use App\Http\Requests\Points\MapSummaryRequest;
+use Illuminate\Database\Eloquent\Builder;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Points\PointsRequest;
@@ -141,27 +144,27 @@ class PointsController extends Controller
         }
     }
 
-    private function getPhotos(array $params): array
+    public function summary(MapSummaryRequest $request, MapSummary $summary): array
+    {
+        $validated = $request->validated();
+        if ($validated['zoom'] < 17) {
+            return $summary->clusters((int) $validated['zoom'], $validated['bbox']);
+        }
+
+        $params = $this->prepareParameters($validated, $request);
+        $load = fn () => $summary->points($this->matchingPhotos($params));
+        if (!empty($params['username'])) {
+            return $load();
+        }
+
+        return PublicMapCache::remember($request, 'summary:'.MapSummary::CACHE_VERSION.':'.$this->buildCacheKey($params), $load);
+    }
+
+    /** The summary uses precisely the same selection, before pagination and the high-zoom cap. */
+    private function matchingPhotos(array $params): Builder
     {
         $bbox = $params['bbox'];
-
-        $query = Photo::query()
-            ->select([
-                'photos.id',
-                'photos.verified',
-                'photos.user_id',
-                'photos.team_id',
-                'photos.map_identity_hidden',
-                'photos.lat',
-                'photos.lon',
-                'photos.datetime',
-                'photos.summary',
-            ])
-            ->with([
-                'user:id,name,username,show_username_maps,show_name_maps,settings,global_flag',
-                'team:id,name,safeguarding'
-            ])
-            ->public();
+        $query = Photo::query()->public();
 
         // Filter by bounding box using spatial index (photos_geom_sidx)
         // SRID 4326 axis order: latitude first, longitude second
@@ -197,6 +200,28 @@ class PointsController extends Controller
                 $q->where('safeguarding', true);
             });
         }
+
+        return $query;
+    }
+
+    private function getPhotos(array $params): array
+    {
+        $query = $this->matchingPhotos($params)
+            ->select([
+                'photos.id',
+                'photos.verified',
+                'photos.user_id',
+                'photos.team_id',
+                'photos.map_identity_hidden',
+                'photos.lat',
+                'photos.lon',
+                'photos.datetime',
+                'photos.summary',
+            ])
+            ->with([
+                'user:id,name,username,show_username_maps,show_name_maps,settings,global_flag',
+                'team:id,name,safeguarding'
+            ]);
 
         // Apply deterministic ordering for stable pagination
         $query->orderByDesc('datetime')->orderBy('id');

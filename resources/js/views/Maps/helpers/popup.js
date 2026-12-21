@@ -665,8 +665,10 @@ export const popupHelper = {
         if (container?.querySelector('.map-drawer.mobile')) {
             const controls = container.querySelector('.map-controls')?.offsetHeight ?? 0;
             options.autoPanPaddingTopLeft = [8, controls + 18];
-            options.autoPanPaddingBottomRight = [8, 68];
-            options.maxHeight = Math.max(130, mapInstance.getSize().y - controls - 130);
+            const bottomReadout = container.querySelector('.map-controls--summary .map-readout');
+            const bottom = bottomReadout ? bottomReadout.offsetHeight + 90 : 68;
+            options.autoPanPaddingBottomRight = [8, bottom];
+            options.maxHeight = Math.max(130, mapInstance.getSize().y - controls - bottom - 62);
         } else if (drawer?.offsetWidth) {
             options.autoPanPaddingTopLeft = [drawer.offsetWidth + 12, 12];
             options.maxWidth = Math.min(options.maxWidth, Math.max(220, mapInstance.getSize().x - drawer.offsetWidth - 60));

@@ -803,6 +803,16 @@
         "recorded": "Recorded {date}",
         "pending-note": "The photo and litter details will be available once verified."
     },
+    "map-summary": {
+        "toggle": "Map summary",
+        "brands": "Brands identified",
+        "people": "People",
+        "teams": "Teams",
+        "mentions": "Brand mentions (top 30)",
+        "contributors": "Contributors to verified photos",
+        "retry": "Retry summary",
+        "loading": "Loading summary…"
+    },
     "readout": {
         "points-label": "Data points",
         "clusters": "{n} cluster | {n} clusters",

@@ -9,6 +9,7 @@
 
     <script src="/js/session-sync.js?v=2" @if (session('logged_out') && !$auth) data-logged-out @endif></script>
     <script>
+        window.mapSummaryEnabled = @json(app()->isLocal());
         window.initialProps = {!! json_encode([
             'auth'           => $auth ?? false,
             'user'           => $user ?? null,

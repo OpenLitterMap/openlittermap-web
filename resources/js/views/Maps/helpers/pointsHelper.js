@@ -4,6 +4,40 @@ import { addGlifyPoints, removeGlifyPoints, clearGlifyReferences } from './glify
 import { popupHelper } from './popup.js';
 import { urlHelper } from './urlHelper.js';
 
+// The drawer and the summary use the same point filters, independently of pagination.
+export function mapViewParams(zoom, bbox, { year, fromDate, toDate, username, tagFilter } = {}) {
+    const params = new URLSearchParams({
+        zoom: zoom.toString(),
+        'bbox[left]': bbox.left.toString(),
+        'bbox[bottom]': bbox.bottom.toString(),
+        'bbox[right]': bbox.right.toString(),
+        'bbox[top]': bbox.top.toString(),
+    });
+
+    // Add optional filters
+    if (year) params.append('year', year.toString());
+    if (fromDate) params.append('from', fromDate);
+    if (toDate) params.append('to', toDate);
+    if (username) params.append('username', username);
+
+    // Apply tag filter
+    if (tagFilter) {
+        const filterMap = {
+            category: 'categories[0]',
+            object: 'litter_objects[0]',
+            brand: 'brands[0]',
+            material: 'materials[0]',
+            contributor: 'username',
+        };
+        const paramKey = filterMap[tagFilter.type];
+        if (paramKey) {
+            params.append(paramKey, tagFilter.id);
+        }
+    }
+
+    return params;
+}
+
 /**
  * Request deduplication and management
  */
@@ -184,35 +218,7 @@ export const pointsHelper = {
 
         requestManager.registerRequest(requestHash, controller);
 
-        // Build stats request parameters
-        const params = new URLSearchParams({
-            zoom: zoom.toString(),
-            'bbox[left]': bbox.left.toString(),
-            'bbox[bottom]': bbox.bottom.toString(),
-            'bbox[right]': bbox.right.toString(),
-            'bbox[top]': bbox.top.toString(),
-        });
-
-        // Add optional filters
-        if (year) params.append('year', year.toString());
-        if (fromDate) params.append('from', fromDate);
-        if (toDate) params.append('to', toDate);
-        if (username) params.append('username', username);
-
-        // Apply tag filter
-        if (tagFilter) {
-            const filterMap = {
-                category: 'categories[0]',
-                object: 'litter_objects[0]',
-                brand: 'brands[0]',
-                material: 'materials[0]',
-                contributor: 'username',
-            };
-            const paramKey = filterMap[tagFilter.type];
-            if (paramKey) {
-                params.append(paramKey, tagFilter.id);
-            }
-        }
+        const params = mapViewParams(zoom, bbox, { year, fromDate, toDate, username, tagFilter });
 
         try {
             const response = await fetch(`/api/points/stats?${params.toString()}`, {

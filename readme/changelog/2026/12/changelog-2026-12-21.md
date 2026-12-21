@@ -2,7 +2,7 @@
 
 ## Public
 
-In My uploads, see which photos are verified and how many still need tags. Use the arrows to browse, press M or Z to magnify details, and use your browser’s Back button to return to the previous view. Click a tag to edit it. Unsaved edits stay with each photo as you browse.
+The global map marks pending public uploads with amber dots and hides their images and tags until verification. See how many clusters and data points are in view as you zoom. In My uploads, check verification status, magnify photos with M or Z and keep unsaved edits as you browse.
 
 ## Web tagging
 
@@ -34,7 +34,7 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 
 - Remove the unsaved photo list and keep the photo, search field, tag list and save controls in place when adding the first tag (v5.18.1)
 
-## Map counts (unreleased)
+## Map counts
 
 - Broadcast uploads and tweet new-city links only for public photos, so private and school photos send no event or location (v5.19.0)
 - Count every public, non-deleted photo in global clusters at any verification level, with one shared public-map rule for the cluster queries, stats and `--stats` check (v5.19.0)
@@ -45,11 +45,11 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 - Show contributor names only where the user allows it and leave safeguarded team members out of contributor lists and username filters (v5.19.0)
 - Add cluster-level helpers and the `worldLevel` store state, and count clusters and data points in the current view (v5.19.0)
 - Load whole-world clusters once per level at zoom 2 to 6, request every settled move above zoom 6, and let only the latest update apply (v5.19.0)
-- Show a clusters and data points readout above the map, with a verification note, capped-page line and filter note, and use the data point total in the drawer (v5.19.0)
+- Show cluster and data point counts on the map with verification, pagination and filter notes, and use the data point total in the drawer (v5.19.0)
 - Draw unverified points amber and show them with date, contributor and an awaiting-verification note, without image or tags (v5.19.0)
 - Document the public map rule, cache generation, freshness by view, API fields and cluster commands (v5.19.0)
 
-## Global map review (unreleased)
+## Global map review
 
 - Apply contributor preferences across map views and preserve member access to team review popups (v5.19.0)
 - Refresh affected clusters on withdrawal, index public coordinates, revalidate cluster responses and refresh the current box for direct photo links (v5.19.0)
@@ -57,7 +57,7 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 - Share cancellation across pages, filters and movement, reset requests on remount and cover these interactions in browser tests (v5.19.0)
 - Report missing public tile keys and make the cluster query plan command read-only (v5.19.0)
 
-## Map reliability and team privacy (unreleased)
+## Map reliability and team privacy
 
 - Commit visibility changes and cluster replacements together and test rollback, moves and admin deletion (v5.19.0)
 - Apply team privacy settings to live activity, member maps and contributor filters, including after a team is removed (v5.19.0)
@@ -66,3 +66,8 @@ In My uploads, see which photos are verified and how many still need tags. Use t
 - Document the migration order and consolidate page loading in the global map update flow (v5.19.0)
 - Keep photo links in sync when switching markers and offer manual copying when clipboard access is unavailable (v5.19.0)
 - Recover page one when the visible area loses a page, clear markers in empty views and release loading indicators after cancellation (v5.19.0)
+
+## Local map experiment
+
+- Expand the readout upwards to show distinct brands, people and teams on demand, leaving out unreliable country counts and keeping the experiment local (v5.19.0)
+- Share point filters across the drawer and summary, distinguish verified brand mentions from distinct brands and test the three totals across zoom levels (v5.19.0)

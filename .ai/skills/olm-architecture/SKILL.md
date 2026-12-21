@@ -359,6 +359,8 @@ Grid-based, 9 zoom levels (0,2,4,6,8,10,12,14,16). Two tiers:
 
 Photos need `is_public = true` and no soft-delete to appear in clusters, at any verification level (`ClusteringService::ON_PUBLIC_MAP_SQL`). Verification (`isPublicReady()`, level 2+) unlocks image, tags and summary in the points, signed-url, tags-search and city responses. `PublicMapCache` holds the cache generation for public map keys.
 
+The global map counts visible clusters and sums their data points below zoom 17. At zoom 17+ it uses the uncapped `total_matching` from `/api/points`. The optional three-count panel is local only. Its `/api/map/summary` route exists in local and testing environments and shares the public map cache generation.
+
 `PhotoObserver` marks affected tiles dirty when public photos are created, deleted or moved or change `is_public`. Team dirty tracking was removed — team clustering is on-demand only.
 
 ## Testing Patterns

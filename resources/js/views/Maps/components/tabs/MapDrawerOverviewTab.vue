@@ -33,7 +33,9 @@
                     <div class="text-2xl font-bold">
                         {{ formatNumber(brandsCount) }}
                     </div>
-                    <div class="text-xs opacity-90">Total Brands</div>
+                    <div class="text-xs opacity-90">
+                        {{ summaryEnabled ? t('map-summary.mentions') : 'Total Brands' }}
+                    </div>
                 </div>
 
                 <!-- Total Users -->
@@ -43,7 +45,9 @@
                     <div class="text-2xl font-bold">
                         {{ formatNumber(counts.users) }}
                     </div>
-                    <div class="text-xs opacity-90">Total Users</div>
+                    <div class="text-xs opacity-90">
+                        {{ summaryEnabled ? t('map-summary.contributors') : 'Total Users' }}
+                    </div>
                 </div>
             </div>
 
@@ -190,6 +194,7 @@ const emit = defineEmits(['highlight-category', 'filter-apply']);
 const { t, locale } = useI18n();
 
 const highlightedCategory = ref(null);
+const summaryEnabled = window.mapSummaryEnabled === true;
 
 const breakdownCaption = computed(() => {
     const note = t('readout.breakdown-note');
