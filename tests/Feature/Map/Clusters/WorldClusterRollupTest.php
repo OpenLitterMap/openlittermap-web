@@ -27,7 +27,6 @@ class WorldClusterRollupTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['clustering.world_rollup' => true]);
         $this->grid = app(ClusteringService::class);
         $this->rollup = app(WorldClusterRollup::class);
     }
@@ -35,13 +34,13 @@ class WorldClusterRollupTest extends TestCase
     private function photo(float $lat = 52.1, float $lon = -8.1, array $extra = []): Photo
     {
         return Photo::factory()->create($extra + [
-            'is_public' => true, 'verified' => 0, 'lat' => $lat, 'lon' => $lon,
+            'is_public' => true, 'verified' => 0, 'datetime' => '2022-05-01', 'lat' => $lat, 'lon' => $lon,
         ]);
     }
 
     public function test_worker_recovers_an_empty_queue_and_agrees_with_direct_photos_at_every_level(): void
     {
-        config(['clustering.world_rollup' => false, 'clustering.max_clusters_per_request' => 1]);
+        config(['clustering.max_clusters_per_request' => 1]);
         $this->photo();
         $this->photo();
         $this->photo(52.4, -8.1);
@@ -51,16 +50,20 @@ class WorldClusterRollupTest extends TestCase
         $this->photo(0, 0, ['deleted_at' => now()]);
         $this->artisan('clustering:process-dirty')->assertSuccessful();
         $this->assertDatabaseCount('dirty_tiles', 0);
-        $this->assertDatabaseMissing('clusters', ['zoom' => 6]);
+        $this->assertSame('clean', $this->rollup->compare()['status']);
 
-        config(['clustering.world_rollup' => true]);
+        // Simulate an interrupted run with tiles committed and world levels still missing.
+        DB::table('clusters')->where('team_id', 0)->where('year', 0)->where('zoom', '<', 8)->delete();
+        $revision = PublicMapCache::clusterVersion();
+
         $this->artisan('clustering:process-dirty')->assertSuccessful();
+        $this->assertNotSame($revision, PublicMapCache::clusterVersion());
         $this->assertSame('clean', $this->rollup->compare()['status']);
         $this->artisan('clustering:update --compare-world')->assertSuccessful();
         foreach ([0, 2, 4, 6] as $zoom) {
-            $this->assertEquals(5, DB::table('clusters')->where('zoom', $zoom)->sum('point_count'));
+            $this->assertEquals(5, DB::table('clusters')->where('year', 0)->where('zoom', $zoom)->sum('point_count'));
         }
-        $this->assertEqualsWithDelta(52.2, DB::table('clusters')->where('zoom', 6)->where('point_count', 3)->value('lat'), 1e-7);
+        $this->assertEqualsWithDelta(52.2, DB::table('clusters')->where('year', 0)->where('zoom', 6)->where('point_count', 3)->value('lat'), 1e-7);
 
         $revision = PublicMapCache::clusterVersion();
         DB::enableQueryLog();
@@ -103,7 +106,7 @@ class WorldClusterRollupTest extends TestCase
         $neighbour = $this->photo($nearLat, $nearLon);
         $this->assertSame($edge->tile_key, $neighbour->tile_key);
         $this->grid->clusterTile($edge->tile_key);
-        $this->assertSame(2, DB::table('clusters')->where('zoom', 8)->count());
+        $this->assertSame(2, DB::table('clusters')->where('year', 0)->where('zoom', 8)->count());
         $this->assertEquals(1, $this->rollup->compare()['coverage'][$count]);
         $this->expectExceptionMessage('Exact north or east edge');
         $this->rollup->publish();
@@ -114,8 +117,8 @@ class WorldClusterRollupTest extends TestCase
         $this->photo();
         $this->photo(11, 12);
         $this->artisan('clustering:process-dirty')->assertSuccessful();
-        DB::table('clusters')->where('zoom', 6)->where('lat', '>', 50)->update(['cell_x' => 900]);
-        DB::table('clusters')->where('zoom', 4)->where('lat', '<', 50)->increment('lat', 0.1);
+        DB::table('clusters')->where('year', 0)->where('zoom', 6)->where('lat', '>', 50)->update(['cell_x' => 900]);
+        DB::table('clusters')->where('year', 0)->where('zoom', 4)->where('lat', '<', 50)->increment('lat', 0.1);
         $report = $this->rollup->compare();
         $this->assertSame('failed', $report['status']);
         $this->assertSame(1, $report['published'][6]['missing']);
@@ -130,7 +133,7 @@ class WorldClusterRollupTest extends TestCase
         $this->photo();
         $this->artisan('clustering:process-dirty')->assertSuccessful();
         foreach ([8, 6] as $level) {
-            $row = (array) DB::table('clusters')->where('zoom', $level)->first();
+            $row = (array) DB::table('clusters')->where('year', 0)->where('zoom', $level)->first();
             unset($row['location']);
             DB::table('clusters')->insert(['team_id' => 5] + $row);
             DB::table('clusters')->insert(['year' => 2021] + $row);
@@ -213,30 +216,27 @@ class WorldClusterRollupTest extends TestCase
         } catch (RuntimeException $error) {
             $this->assertStringContainsString('empty zoom 8', $error->getMessage());
         }
-        $this->assertDatabaseHas('clusters', ['zoom' => 6]);
+        $this->assertDatabaseHas('clusters', ['zoom' => 6, 'year' => 0]);
         config(['clustering.grid_sizes.6' => 2.1]);
         $this->expectExceptionMessage('does not align');
         $this->rollup->publish();
     }
 
-    public function test_comparison_is_scheduled_only_when_enabled_before_the_nightly_rebuild(): void
+    public function test_worker_runs_every_five_minutes_and_comparison_precedes_the_nightly_rebuild(): void
     {
-        foreach ([false, true] as $enabled) {
-            config(['clustering.world_rollup' => $enabled]);
-            $events = collect(app(Kernel::class)->resolveConsoleSchedule()->events())
-                ->filter(fn ($event) => str_contains($event->command ?? '', 'clustering:'))->values();
-            $this->assertCount($enabled ? 3 : 2, $events);
-            foreach ($events as $event) {
-                $this->assertFalse($event->runInBackground);
-            }
-            $this->assertStringContainsString('clustering:process-dirty', $events->first()->command);
-            if ($enabled) {
-                $this->assertStringContainsString('--compare-world', $events[1]->command);
-                $this->assertSame('10 0 * * *', $events[1]->expression);
-            }
-            $this->assertStringContainsString('--all --all-teams', $events->last()->command);
-            $this->assertSame('10 0 * * *', $events->last()->expression);
+        $events = collect(app(Kernel::class)->resolveConsoleSchedule()->events())
+            ->filter(fn ($event) => str_contains($event->command ?? '', 'clustering:'))
+            ->reject(fn ($event) => str_contains($event->command, 'clustering:year'))->values();
+        $this->assertCount(3, $events);
+        foreach ($events as $event) {
+            $this->assertFalse($event->runInBackground);
         }
+        $this->assertStringContainsString('clustering:process-dirty', $events[0]->command);
+        $this->assertSame('*/5 * * * *', $events[0]->expression);
+        $this->assertStringContainsString('clustering:update --compare-world', $events[1]->command);
+        $this->assertSame('10 0 * * *', $events[1]->expression);
+        $this->assertStringContainsString('clustering:update --all --all-teams', $events[2]->command);
+        $this->assertSame('10 0 * * *', $events[2]->expression);
     }
 
     public function test_default_batch_limit_retains_the_backlog_and_drains_on_the_next_run(): void
@@ -255,7 +255,7 @@ class WorldClusterRollupTest extends TestCase
         $this->grid->markTilesDirty(array_column($rows, 'tile_key'));
         $this->artisan('clustering:process-dirty')->assertSuccessful();
         $this->assertDatabaseCount('dirty_tiles', 1);
-        $this->assertEquals(100, DB::table('clusters')->where('zoom', 6)->sum('point_count'));
+        $this->assertEquals(100, DB::table('clusters')->where('zoom', 6)->where('year', 0)->sum('point_count'));
         $this->artisan('clustering:process-dirty')->assertSuccessful();
         $this->assertSame('clean', $this->rollup->compare()['status']);
     }
@@ -279,9 +279,8 @@ class WorldClusterRollupTest extends TestCase
         $this->assertSame('clean', $this->rollup->compare()['status']);
     }
 
-    public function test_disabled_rollup_still_reports_and_retains_failed_tiles_until_due(): void
+    public function test_failed_tiles_report_the_publication_pause_only_once_during_backoff(): void
     {
-        config(['clustering.world_rollup' => false]);
         Exceptions::fake();
         $photo = $this->photo();
         $this->partialMock(ClusteringService::class, function ($mock) {
@@ -289,8 +288,8 @@ class WorldClusterRollupTest extends TestCase
         });
 
         $this->artisan('clustering:process-dirty')->assertFailed();
-        $this->artisan('clustering:process-dirty')->assertSuccessful();
-        Exceptions::assertReportedCount(1);
+        $this->artisan('clustering:process-dirty')->assertFailed();
+        Exceptions::assertReportedCount(2);
         Exceptions::assertReported(fn (RuntimeException $error) => $error->getMessage() === 'tile failed');
         $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key, 'attempts' => 1]);
         $this->assertDatabaseCount('clusters', 0);

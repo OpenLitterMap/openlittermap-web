@@ -1,122 +1,55 @@
 <template>
     <div class="pagination-controls">
         <button
-            @click="$emit('previous')"
-            :disabled="!canLoadPrevious || isLoading"
-            class="pagination-btn"
-            :class="{ disabled: !canLoadPrevious || isLoading }"
+            class="pagination-btn" type="button" :aria-label="t('map-overview.previous')"
+            :disabled="isLoading || currentPage <= 1" @click="$emit('previous')"
         >
-            <i v-if="!isLoading" class="fas fa-chevron-left"></i>
-            <i v-else class="fas fa-spinner fa-spin"></i>
-            Previous
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
         </button>
-
-        <span class="pagination-info"> Page {{ currentPage }} of {{ totalPages }} </span>
-
+        <div class="pagination-info">
+            {{ t('map-overview.page', { page: currentPage, total: totalPages }) }}
+            <span v-if="range">{{ range }}</span>
+        </div>
         <button
-            @click="$emit('next')"
-            :disabled="!canLoadNext || isLoading"
-            class="pagination-btn"
-            :class="{ disabled: !canLoadNext || isLoading }"
+            class="pagination-btn" type="button" :aria-label="t('map-overview.next')"
+            :disabled="isLoading || currentPage >= totalPages" @click="$emit('next')"
         >
-            Next
-            <i v-if="!isLoading" class="fas fa-chevron-right"></i>
-            <i v-else class="fas fa-spinner fa-spin"></i>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
         </button>
     </div>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-const props = defineProps({
-    currentPage: {
-        type: Number,
-        required: true,
-    },
-    totalPages: {
-        type: Number,
-        required: true,
-    },
-    isLoading: {
-        type: Boolean,
-        default: false,
-    },
-});
-
-const emit = defineEmits(['previous', 'next']);
-
-const canLoadPrevious = computed(() => props.currentPage > 1);
-const canLoadNext = computed(() => props.currentPage < props.totalPages);
+defineProps({ currentPage: Number, totalPages: Number, isLoading: Boolean, range: String });
+defineEmits(['previous', 'next']);
+const { t } = useI18n();
 </script>
 
 <style scoped>
 .pagination-controls {
-    pointer-events: auto;
-    margin-left: auto;
-    max-width: 100%;
     display: flex;
     align-items: center;
-    gap: 15px;
-    background: rgba(255, 255, 255, 0.95);
-    padding: 10px 20px;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-    z-index: 1000;
-}
-
-.pagination-btn {
-    display: flex;
-    align-items: center;
+    justify-content: space-between;
     gap: 5px;
-    padding: 8px 16px;
-    background: #14d145;
-    color: white;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 14px;
-    font-weight: 500;
-    transition: all 0.3s ease;
+    border-top: var(--rule);
+    padding: 7px 10px;
 }
-
-.pagination-btn:hover:not(.disabled) {
-    background: #12b83d;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 8px rgba(20, 209, 69, 0.3);
+.pagination-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: #ffffff10;
+    color: var(--accent);
 }
-
-.pagination-btn.disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    background: #ccc;
-}
-
-.pagination-info {
-    font-size: 14px;
-    font-weight: 500;
-    color: #333;
-    min-width: 100px;
-    text-align: center;
-}
-
-/* Mobile responsiveness */
-@media (max-width: 768px) {
-    .pagination-controls {
-        margin: 0;
-
-        padding: 8px 12px;
-        gap: 10px;
-    }
-
-    .pagination-btn {
-        padding: 6px 12px;
-        font-size: 12px;
-    }
-
-    .pagination-info {
-        font-size: 12px;
-        min-width: 80px;
-    }
-}
+.pagination-btn:disabled { opacity: .35; cursor: default; }
+.pagination-btn:hover:enabled { background: #ffffff20; }
+.pagination-btn:focus-visible { outline: 2px solid var(--accent); }
+svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill: none; }
+.pagination-info { text-align: center; font-weight: 600; }
+.pagination-info span { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
 </style>

@@ -2,6 +2,7 @@
 
 namespace App\Services\Points;
 
+use App\Services\Clustering\MapYear;
 use App\Http\Requests\Points\MapSummaryRequest;
 use App\Models\Photo;
 use App\Services\Clustering\ClusteringService;
@@ -45,15 +46,16 @@ class MapSummary
         $level = $this->grid->clusterLevel($request->integer('zoom'));
         $global = in_array($level, config('clustering.zoom_levels.global'), true);
         $generation = PublicMapCache::clusterVersion();
-        $cells = $this->clusters->summaryCells($level, $request->validated('bbox'), $generation);
+        $year = (int) $request->validated('year', 0);
+        $cells = $this->clusters->summaryCells($level, $request->validated('bbox'), $generation, $year);
         if ($cells->isEmpty()) {
             return self::EMPTY;
         }
 
         $tiles = $global ? [] : $cells->pluck('tile_key')->unique()->sort()->values()->all();
         $grid = $this->grid->summaryGrid($level);
-        $scope = $grid['scope'].($tiles ? ':'.md5(implode(',', $tiles)) : '');
-        $index = PublicMapCache::summary($scope, fn () => $this->index($grid, $tiles), generation: $generation);
+        $scope = $grid['scope'].":year:$year".($tiles ? ':'.md5(implode(',', $tiles)) : '');
+        $index = PublicMapCache::summary($scope, fn () => $this->index($grid, $tiles, $year), generation: $generation);
 
         $selected = [];
         foreach ($cells as $cell) {
@@ -80,9 +82,12 @@ class MapSummary
     }
 
     /** Reuse one world level across pans. At higher zoom restrict work to the selected tiles. */
-    private function index(array $grid, array $tiles): array
+    private function index(array $grid, array $tiles, int $year): array
     {
         $photos = Photo::query()->public()->selectRaw($grid['sql'], $grid['bindings']);
+        if ($year) {
+            MapYear::filter($photos, $year);
+        }
         if ($tiles) {
             $photos->whereIntegerInRaw('photos.tile_key', $tiles);
         }

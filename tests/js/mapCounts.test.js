@@ -54,13 +54,13 @@ describe('describeView', () => {
             cap: null,
         });
     });
-    it('notes that filters do not apply to clusters', () => {
+    it('notes that date ranges do not apply to clusters', () => {
         expect(
             describeView({
                 zoom: 8,
                 counts: { clusters: 4, dataPoints: 9 },
                 pagination: null,
-                filters: { ...none, year: 2024 },
+                filters: { ...none, fromDate: '2024-01-01' },
             }).filterNote
         ).toBe(true);
     });
@@ -166,7 +166,7 @@ describe('readoutLines', () => {
             )
         ).toEqual({
             primary: ['readout.clusters:{"n":"4"}', 'readout.data-points:{"n":"382,541"}'],
-            secondary: 'readout.filter-note',
+            secondary: 'map-years.other-filters',
         });
         expect(
             readoutLines(

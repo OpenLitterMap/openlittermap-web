@@ -12,6 +12,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class WorldClusterConcurrencyTest extends TestCase
@@ -38,8 +39,8 @@ class WorldClusterConcurrencyTest extends TestCase
 
     private function seedSource(): Photo
     {
-        config(['clustering.world_rollup' => true, 'database.connections.competitor' => config('database.connections.mysql')]);
-        $photo = Photo::factory()->create(['lat' => 51.9, 'lon' => -8.4, 'is_public' => true]);
+        config(['database.connections.competitor' => config('database.connections.mysql')]);
+        $photo = Photo::factory()->create(['lat' => 51.9, 'lon' => -8.4, 'is_public' => true, 'datetime' => '2021-08-03']);
         app(ClusteringService::class)->clusterTile($photo->tile_key);
         DB::table('dirty_tiles')->delete();
         $this->assertSame(0, DB::transactionLevel());
@@ -50,7 +51,13 @@ class WorldClusterConcurrencyTest extends TestCase
         return $photo;
     }
 
-    public function test_withdrawal_after_preview_cannot_be_restored_by_the_publisher(): void
+    public static function partitions(): array
+    {
+        return ['all time' => [0], 'annual' => [2021]];
+    }
+
+    #[DataProvider('partitions')]
+    public function test_withdrawal_after_preview_cannot_be_restored_by_the_publisher(int $year): void
     {
         $photo = $this->seedSource();
         $withdrawn = false;
@@ -68,15 +75,16 @@ class WorldClusterConcurrencyTest extends TestCase
             }
         });
 
-        $this->assertFalse(app(WorldClusterRollup::class)->publish());
+        $this->assertFalse(app(WorldClusterRollup::class)->publish($year));
         $this->assertTrue($withdrawn);
         $this->assertDatabaseCount('clusters', 0);
     }
 
-    public function test_withdrawal_waiting_on_the_first_publication_removes_the_new_world_cells(): void
+    #[DataProvider('partitions')]
+    public function test_withdrawal_waiting_on_the_first_publication_removes_the_new_world_cells(int $year): void
     {
         $photo = $this->seedSource();
-        $row = (array) DB::table('clusters')->where('zoom', 8)->first();
+        $row = (array) DB::table('clusters')->where('zoom', 8)->where('year', 0)->first();
         unset($row['location']);
         DB::table('clusters')->insert(['team_id' => 42] + $row);
         $child = new Process([PHP_BINARY, '-r', <<<'CHILD'
@@ -100,7 +108,7 @@ class WorldClusterConcurrencyTest extends TestCase
         ]);
         $child->setTimeout(15);
         $locked = false;
-        DB::listen(function (QueryExecuted $event) use ($child, &$locked) {
+        DB::listen(function (QueryExecuted $event) use ($child, &$locked, $year) {
             if ($locked || ! str_starts_with($event->sql, 'select') || ! str_contains($event->sql, 'FOR SHARE')) {
                 return;
             }
@@ -109,10 +117,10 @@ class WorldClusterConcurrencyTest extends TestCase
             $other->statement('SET SESSION innodb_lock_wait_timeout = 1');
             foreach ([[42, 8], [0, 10]] as [$team, $level]) {
                 $this->assertSame(1, $other->table('clusters')->where('team_id', $team)
-                    ->where('zoom', $level)->increment('point_count'));
+                    ->where('zoom', $level)->where('year', 0)->increment('point_count'));
             }
             try {
-                $other->table('clusters')->where('team_id', 0)->where('zoom', 8)->increment('point_count');
+                $other->table('clusters')->where('team_id', 0)->where('zoom', 8)->where('year', $year)->increment('point_count');
                 $this->fail('Source rows were not locked.');
             } catch (QueryException $error) {
                 $this->assertEquals(1205, $error->errorInfo[1]);
@@ -122,11 +130,11 @@ class WorldClusterConcurrencyTest extends TestCase
         });
 
         try {
-            $this->assertTrue(app(WorldClusterRollup::class)->publish());
+            $this->assertTrue(app(WorldClusterRollup::class)->publish($year));
             $this->assertTrue($locked);
             $this->assertSame(0, $child->wait(), $child->getErrorOutput());
             $this->assertDatabaseMissing('clusters', ['team_id' => 0]);
-            $this->assertFalse(app(WorldClusterRollup::class)->publish());
+            $this->assertFalse(app(WorldClusterRollup::class)->publish($year));
         } finally {
             $child->stop(0);
         }

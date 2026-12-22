@@ -137,6 +137,7 @@ Route::prefix('locations/{type}/{id}/tags')->group(function () {
 
 Route::prefix('clusters')->group(function () {
     Route::get('/', [ClusterController::class, 'index']);
+    Route::get('/years', [ClusterController::class, 'years']);
     Route::get('/zoom-levels', [ClusterController::class, 'zoomLevels']);
 });
 

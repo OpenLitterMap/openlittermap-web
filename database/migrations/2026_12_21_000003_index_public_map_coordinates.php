@@ -9,8 +9,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('photos', function (Blueprint $table) {
-            // Cover the public map cell aggregates used when an upload is withdrawn.
-            $table->index(['is_public', 'deleted_at', 'lon', 'lat'], 'photos_public_coordinates_idx');
+            // Cover both all-time and capture-year cell repairs after a withdrawal.
+            $table->index(['is_public', 'deleted_at', 'lon', 'lat', 'datetime'], 'photos_public_coordinates_idx');
         });
     }
 

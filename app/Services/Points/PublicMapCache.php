@@ -64,9 +64,7 @@ class PublicMapCache
 
     public static function clusterVersion(): string
     {
-        $version = self::version();
-
-        return config('clustering.world_rollup') ? $version.':r'.self::generation(self::CLUSTER_KEY) : $version;
+        return self::version().':r'.self::generation(self::CLUSTER_KEY);
     }
 
     public static function refreshClusters(): void

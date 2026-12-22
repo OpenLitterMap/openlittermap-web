@@ -6,7 +6,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-/** Rebuild the public all-time world from every physical zoom 8 row, without an API cap. */
+/** Rebuild one public world (all time or a single year) from every physical zoom 8 row, without an API cap. */
 class WorldClusterRollup
 {
     private const SOURCE = 8;
@@ -14,23 +14,28 @@ class WorldClusterRollup
 
     public function __construct(private ClusteringService $grid) {}
 
-    private function source(): Builder
+    private function sourceIndex(int $year): string
     {
-        return DB::table('clusters')->forceIndex('idx_team_zoom')
-            ->where('team_id', 0)->where('zoom', self::SOURCE)->where('year', 0)
+        return $year ? 'clusters_year_zoom_index' : 'idx_team_zoom';
+    }
+
+    private function source(int $year = 0): Builder
+    {
+        return DB::table('clusters')->forceIndex($this->sourceIndex($year))
+            ->where('team_id', 0)->where('zoom', self::SOURCE)->where('year', $year)
             ->select(['tile_key', 'point_count', 'lat', 'lon', 'grid_size']);
     }
 
-    private function world(): Builder
+    private function world(int $year = 0): Builder
     {
-        return DB::table('clusters')->where('team_id', 0)->where('year', 0)
+        return DB::table('clusters')->where('team_id', 0)->where('year', $year)
             ->where('tile_key', config('clustering.global_tile_key'))
             ->whereIn('zoom', config('clustering.zoom_levels.global'));
     }
 
-    public function lockingPlan(): object
+    public function lockingPlan(int $year = 0): object
     {
-        $query = $this->source()->lock('FOR SHARE');
+        $query = $this->source($year)->lock('FOR SHARE');
 
         return DB::selectOne('EXPLAIN '.$query->toSql(), $query->getBindings());
     }
@@ -57,7 +62,7 @@ class WorldClusterRollup
         return $ratios;
     }
 
-    private function candidate(bool $lock = false, bool $audit = false): array
+    private function candidate(bool $lock = false, bool $audit = false, int $year = 0): array
     {
         $tile = (float) config('clustering.tile_size');
         $ratios = $this->ratios($tile);
@@ -65,7 +70,7 @@ class WorldClusterRollup
         $size = (float) config('clustering.grid_sizes.'.self::SOURCE);
         $sentinel = config('clustering.global_tile_key');
         $cells = [];
-        $query = $this->source();
+        $query = $this->source($year);
         if ($lock) {
             $query->lock('FOR SHARE');
         }
@@ -90,7 +95,7 @@ class WorldClusterRollup
                 $y = intdiv($ty, $ratio);
                 $id = "$zoom:$x:$y";
                 $cells[$id] ??= [
-                    'tile_key' => $sentinel, 'zoom' => $zoom, 'year' => 0, 'team_id' => 0,
+                    'tile_key' => $sentinel, 'zoom' => $zoom, 'year' => $year, 'team_id' => 0,
                     'cell_x' => $x, 'cell_y' => $y, 'grid_size' => $ratio * $tile,
                     'point_count' => 0, 'lat' => 0.0, 'lon' => 0.0,
                 ];
@@ -159,32 +164,38 @@ class WorldClusterRollup
     }
 
     /** Return true only if all four levels were replaced in a committed transaction. */
-    public function publish(): bool
+    public function publish(int $year = 0): bool
     {
-        $preview = $this->candidate();
-        if (! $this->differs($this->differences($preview, $this->keyed($this->world()->get())))) {
+        $preview = $this->candidate(year: $year);
+        if (! $this->differs($this->differences($preview, $this->keyed($this->world($year)->get())))) {
             return false;
         }
 
-        $plan = $this->lockingPlan();
-        if ($plan->key !== 'idx_team_zoom' || ! in_array($plan->type, ['ref', 'range'], true)) {
+        $plan = $this->lockingPlan($year);
+        if ($plan->key !== $this->sourceIndex($year) || ! in_array($plan->type, ['ref', 'range'], true)) {
             throw new RuntimeException('Unsafe zoom 8 locking plan. Inspect clustering:update --explain.');
         }
 
-        return DB::transaction(function () {
+        return DB::transaction(function () use ($year) {
             // The preview may already contain a withdrawn location. Never write it.
-            $cells = $this->candidate(true);
+            $cells = $this->candidate(true, year: $year);
             if (DB::table('dirty_tiles')->where('attempts', '>', 0)->exists()) {
                 throw new RuntimeException('Failed tiles prevent world publication.');
             }
-            if (! $cells && DB::table('photos')->whereRaw(ClusteringService::ON_PUBLIC_MAP_SQL)->exists()) {
-                throw new RuntimeException('Cannot replace the world with an empty zoom 8 source.');
+            if (! $cells) {
+                $photos = DB::table('photos')->whereRaw(ClusteringService::ON_PUBLIC_MAP_SQL);
+                if ($year) {
+                    MapYear::filter($photos, $year);
+                }
+                if ($photos->exists()) {
+                    throw new RuntimeException('Cannot replace the world with an empty zoom 8 source.');
+                }
             }
-            if (! $this->differs($this->differences($cells, $this->keyed($this->world()->get())))) {
+            if (! $this->differs($this->differences($cells, $this->keyed($this->world($year)->get())))) {
                 return false;
             }
 
-            $this->world()->delete();
+            $this->world($year)->delete();
             foreach (array_chunk($cells, 500) as $batch) {
                 DB::table('clusters')->insert($batch);
             }
@@ -194,9 +205,9 @@ class WorldClusterRollup
     }
 
     /** Expensive, read-only audit. The worker never runs the reference photo scans. */
-    public function compare(): array
+    public function compare(?\Closure $beforeZoom = null): array
     {
-        return DB::transaction(function () {
+        return DB::transaction(function () use ($beforeZoom) {
             $size = (float) config('clustering.tile_size');
             $this->ratios($size);
             $coverage = (array) DB::table('photos')->whereRaw(ClusteringService::ON_PUBLIC_MAP_SQL)
@@ -208,7 +219,8 @@ class WorldClusterRollup
             $coverage['source_points'] = (int) $this->source()->sum('point_count');
             $queue = DB::table('dirty_tiles')->selectRaw('COUNT(*) AS pending, COUNT(IF(attempts > 0, 1, NULL)) AS failed')->first();
             $reference = [];
-            foreach (config('clustering.zoom_levels.global') as $zoom) {
+            foreach (config('clustering.zoom_levels.global') as $done => $zoom) {
+                $beforeZoom?->__invoke($done, $zoom);
                 [$sql, $bindings] = $this->grid->globalQuery($zoom);
                 $reference += $this->keyed(DB::select($sql, $bindings));
             }

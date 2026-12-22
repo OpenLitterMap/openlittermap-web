@@ -329,6 +329,7 @@ class PublicMapCacheTest extends TestCase
         $photo = Photo::factory()->create([
             'user_id' => $student->id,
             'team_id' => $team->id,
+            'datetime' => '2019-08-03',
             'verified' => VerificationStatus::VERIFIED->value,
         ]);
         $photo->update([
@@ -342,6 +343,9 @@ class PublicMapCacheTest extends TestCase
         $service->clusterGlobal(2);
         $service->clusterAllTilesForZoom(16);
         $this->assertDatabaseCount('clusters', 2);
+        $this->artisan('clustering:process-dirty')->assertSuccessful();
+        $this->assertDatabaseHas('clusters', ['year' => 2019, 'zoom' => 6, 'point_count' => 1]);
+        $this->assertDatabaseHas('clusters', ['year' => 2019, 'zoom' => 16, 'point_count' => 1]);
         $before = PublicMapCache::version();
 
         $this->actingAs($teacher)

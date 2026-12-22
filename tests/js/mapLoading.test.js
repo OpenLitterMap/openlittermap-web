@@ -63,6 +63,7 @@ beforeEach(() => {
     };
     store = {
         worldLevel: null,
+        worldYear: null,
         clustersGeojson: { type: 'FeatureCollection', features: [] },
         GET_CLUSTERS: vi.fn(async ({ zoom, bbox }) => {
             store.worldLevel = bbox ? null : clusterLevelForZoom(zoom);
@@ -332,4 +333,34 @@ it('revalidates stats on photo links and retains the breakdown sample metadata',
     window.history.replaceState(null, '', '/global');
     await pointsHelper.loadPointsStats({ mapInstance, zoom: 19 });
     expect(fetchStats.mock.lastCall[1].headers['Cache-Control']).toBeUndefined();
+});
+
+it('reuses a complete level only for the same year, including after a late response', async () => {
+    setActivePinia(createPinia());
+    store = useClustersStore();
+    const box = [42, -14, 60, 30];
+    const pan = [42, 0, 60, 44];
+    const held = Promise.withResolvers();
+    const result = year => ({ data: { features: [{ year }] } });
+    const get = vi.spyOn(axios, 'get')
+        .mockResolvedValueOnce(result(2019))
+        .mockReturnValueOnce(held.promise)
+        .mockResolvedValueOnce(result(2021))
+        .mockResolvedValueOnce(result(null));
+    window.history.replaceState(null, '', '/global?year=2019');
+    await update({ zoom: 5, box });
+    await update({ zoom: 5, box: pan });
+    expect(get).toHaveBeenCalledTimes(1);
+    window.history.replaceState(null, '', '/global?year=2020');
+    const old = update({ zoom: 5, box });
+    window.history.replaceState(null, '', '/global?year=2021');
+    await update({ zoom: 5, box });
+    held.resolve(result(2020));
+    await old;
+    expect(store.worldYear).toBe(2021);
+    expect(layer.drawn).toEqual([{ year: 2021 }]);
+    window.history.replaceState(null, '', '/global');
+    await update({ zoom: 5, box });
+    expect(layer.drawn).toEqual([{ year: null }]);
+    expect(get.mock.calls.map(([, config]) => config.params.year)).toEqual([2019, 2020, 2021, undefined]);
 });
