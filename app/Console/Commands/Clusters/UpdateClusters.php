@@ -29,6 +29,11 @@ class UpdateClusters extends Command
 
     public function handle(): int
     {
+        if ($this->option('explain')) {
+            $this->showQueryPlan();
+            return self::SUCCESS;
+        }
+
         $hasOption = $this->option('stats')
             || $this->option('populate')
             || $this->option('all')
@@ -141,11 +146,6 @@ class UpdateClusters extends Command
         $globalZooms = config('clustering.zoom_levels.global', [0, 2, 4, 6]);
         $tileZooms = config('clustering.zoom_levels.tile', [8, 10, 12, 14, 16]);
 
-        // Show query plan if requested
-        if ($this->option('explain')) {
-            $this->showQueryPlan();
-        }
-
         // Global clustering for low zoom levels
         $this->info('Processing global zoom levels...');
         $globalStats = [];
@@ -190,25 +190,16 @@ class UpdateClusters extends Command
 
     private function showQueryPlan(): void
     {
-        $this->info('Query execution plan for deep zoom:');
+        $zoom = max(config('clustering.zoom_levels.tile'));
+        $this->info("Query execution plan for all tiles at zoom $zoom");
+        $this->line($this->service->explainTileQuery($zoom));
 
-        $plan = DB::select("
-            EXPLAIN FORMAT=JSON
-            SELECT
-              tile_key,
-              FLOOR(cell_x / 20) AS cluster_x,
-              FLOOR(cell_y / 20) AS cluster_y,
-              COUNT(*)
-            FROM photos USE INDEX (idx_photos_fast_cluster)
-            WHERE verified >= 2
-              AND tile_key IS NOT NULL
-            GROUP BY tile_key, cluster_x, cluster_y
-            LIMIT 1
-        ");
-
-        $json = json_decode($plan[0]->{'EXPLAIN'}, true);
-        $this->line(json_encode($json, JSON_PRETTY_PRINT));
-        $this->newLine();
+        $tile = DB::table('photos')->whereRaw(ClusteringService::ON_PUBLIC_MAP_SQL)
+            ->whereNotNull('tile_key')->value('tile_key');
+        if ($tile !== null) {
+            $this->info("Query execution plan for tile $tile at zoom $zoom");
+            $this->line($this->service->explainTileQuery($zoom, $tile));
+        }
     }
 
     private function showPerformanceSummary(array $globalStats, array $tileStats, float $totalTime): void
@@ -315,15 +306,19 @@ class UpdateClusters extends Command
         // Verify data integrity
         $this->newLine();
         $this->info('Data Integrity Check:');
-        $verifiedPhotos = DB::table('photos')->where('verified', '>=', 2)->count();
-        $z16Points = DB::table('clusters')->where('zoom', 16)->sum('point_count');
+        $photosOnMap = $stats['photos_on_map'];
+        $z16Points = DB::table('clusters')->where('zoom', 16)->where('team_id', 0)->sum('point_count');
 
-        if ($verifiedPhotos == $z16Points) {
-            $this->line("✓ All verified photos accounted for in zoom 16 clusters");
-        } else {
+        if ($stats['public_missing_tiles'] > 0) {
+            $this->warn(sprintf('Public photos missing tile keys: %d. Run --populate before --all.', $stats['public_missing_tiles']));
+        }
+
+        if ($photosOnMap == $z16Points && $stats['public_missing_tiles'] === 0) {
+            $this->line("✓ All photos on the public map accounted for in zoom 16 clusters");
+        } elseif ($photosOnMap != $z16Points) {
             $this->warn(sprintf(
-                "⚠ Mismatch: %d verified photos vs %d in zoom 16 clusters",
-                $verifiedPhotos, $z16Points
+                "⚠ Mismatch: %d photos on the public map vs %d in zoom 16 clusters",
+                $photosOnMap, $z16Points
             ));
         }
     }

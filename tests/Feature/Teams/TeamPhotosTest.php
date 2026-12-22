@@ -14,7 +14,9 @@ use App\Models\Litter\Tags\LitterObject;
 use App\Models\Teams\Team;
 use App\Models\Teams\TeamType;
 use App\Models\Users\User;
+use App\Services\Clustering\ClusteringService;
 use App\Services\Metrics\MetricsService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -329,6 +331,31 @@ class TeamPhotosTest extends TestCase
 
         // TagsVerifiedByAdmin fires for each approved photo (MetricsService)
         Event::assertDispatched(TagsVerifiedByAdmin::class, 2);
+    }
+
+    public function test_a_school_photo_reaches_the_clusters_when_a_teacher_approves_it(): void
+    {
+        Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);
+        $photo = Photo::factory()->create([
+            'user_id' => $this->student->id,
+            'team_id' => $this->schoolTeam->id,
+            'verified' => VerificationStatus::VERIFIED->value,
+            'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
+            'lat' => 51.5, 'lon' => -0.1,
+        ]);
+        $tile = $photo->tile_key;
+        $this->assertNotNull($tile);
+        $this->assertFalse((bool) $photo->is_public);
+        $this->assertDatabaseMissing('dirty_tiles', ['tile_key' => $tile]);
+
+        $this->actingAs($this->teacher)->postJson('/api/teams/photos/approve', [
+            'team_id' => $this->schoolTeam->id,
+            'photo_ids' => [$photo->id],
+        ])->assertOk()->assertJsonPath('approved_count', 1);
+
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tile]);
+        app(ClusteringService::class)->clusterTile($tile);
+        $this->assertEquals(1, DB::table('clusters')->where('zoom', 16)->where('team_id', 0)->sum('point_count'));
     }
 
     public function test_teacher_can_approve_all_pending()

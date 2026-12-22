@@ -2,6 +2,7 @@
 
 namespace App\Services\Points\Builders;
 
+use App\Enums\VerificationStatus;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -12,7 +13,7 @@ class QueryBuilder
      */
     public function build(array $params): Builder
     {
-        $query = DB::table('photos')->where('verified', '>=', 2)->where('is_public', true);
+        $query = DB::table('photos')->where('verified', '>=', VerificationStatus::ADMIN_APPROVED->value)->where('is_public', true)->whereNull('deleted_at');
 
         $this->applyDateFilters($query, $params);
         $this->applyUserFilter($query, $params);
@@ -41,12 +42,19 @@ class QueryBuilder
     private function applyUserFilter($query, array $params): void
     {
         if (!empty($params['username'])) {
+            $query->where('photos.map_identity_hidden', false);
             $query->whereExists(function($q) use ($params) {
                 $q->select(DB::raw(1))
                     ->from('users')
                     ->whereColumn('users.id', 'photos.user_id')
                     ->where('username', $params['username'])
                     ->where('show_username_maps', true);
+            });
+            $query->whereNotExists(function($q) {
+                $q->select(DB::raw(1))
+                    ->from('teams')
+                    ->whereColumn('teams.id', 'photos.team_id')
+                    ->where('teams.safeguarding', true);
             });
         }
     }

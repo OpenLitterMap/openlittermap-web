@@ -320,12 +320,12 @@ Accepts `{ team_id, photo_ids: [...] }` or `{ team_id, revoke_all: true }`.
 
 The server locks approved public photos in ID order, checks any supplied revision and reverses processed metrics. It then sets `is_public = false` and `verified = 1` and clears both approval fields. Already-private photos are skipped.
 
-### Safeguarding on Global Map
+### Safeguarding on the map
 
-When a school team has `safeguarding = true`, the `PointsController::formatFeatures()` method masks student identity in map popups:
-- Sets `name`, `username`, and `social` to `null`
-- Preserves `team` name for attribution: "Contributed by [Team Name]"
-- Implemented via `team:id,name,safeguarding` eager load in PointsController
+`Photo::hidesMapIdentity()` applies to photos from any team with safeguarding enabled. Global map points and the member-only team map omit personal names, usernames and social links. The team name remains available for attribution on the map. The live feed omits identifying team and user fields.
+
+When a leader deletes their account, photos from safeguarded teams retain `map_identity_hidden` after the team is removed. Members retain ownership. The map also respects this flag in username filters and contributor breakdowns.
+
 
 ---
 

@@ -85,6 +85,7 @@
                     :stats-data="statsData"
                     :processed-data="processedData"
                     :active-filter="activeFilter"
+                    :total-data-points="totalDataPoints"
                     @highlight-category="handleCategoryHighlight"
                     @filter-apply="handleFilterApply"
                 />
@@ -149,6 +150,10 @@ const props = defineProps({
     activeFilter: {
         type: Object,
         default: null,
+    },
+    totalDataPoints: {
+        type: Number,
+        default: 0,
     },
 });
 
@@ -220,6 +225,17 @@ const snapToState = (state) => {
         drawerHeight.value = snapFull.value;
     }
 };
+
+// A point popup needs the space occupied by the mobile bottom sheet.
+defineExpose({
+    mobileHeight: computed(() => isMobile.value && shouldShowDrawer.value ? drawerHeight.value : 0),
+    collapseForPopup() {
+        if (isMobile.value) {
+            drawerState.value = 'collapsed';
+            drawerHeight.value = SNAP_COLLAPSED;
+        }
+    },
+});
 
 const onTouchStart = (e) => {
     const touch = e.touches[0];

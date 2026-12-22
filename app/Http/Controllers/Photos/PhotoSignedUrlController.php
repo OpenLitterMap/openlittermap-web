@@ -16,7 +16,8 @@ class PhotoSignedUrlController extends Controller
     /**
      * GET /api/photos/{id}/signed-url
      *
-     * Returns a time-limited signed S3 URL for a public photo.
+     * Returns a time-limited signed S3 URL for a verified public photo, and the
+     * waiting placeholder for a public photo that is not verified yet.
      * Rate-limited and origin-restricted to openlittermap.com.
      */
     public function __invoke(int $id): JsonResponse
@@ -32,7 +33,7 @@ class PhotoSignedUrlController extends Controller
             return response()->json(['error' => 'Not found'], 404);
         }
 
-        if (! $photo->filename) {
+        if (! $photo->filename || ! $photo->verified->isPublicReady()) {
             return response()->json(['url' => self::WAITING_IMAGE, 'expires_in' => 0]);
         }
 

@@ -15,3 +15,12 @@ export function photoMapUrl(photo) {
     if (!coords || !photo.id) return null;
     return '/global?' + new URLSearchParams({ ...coords, zoom: 17, photo: photo.id, load: true });
 }
+
+export function mapBounds(bounds) {
+    return {
+        left: bounds.getWest(),
+        bottom: bounds.getSouth(),
+        right: bounds.getEast(),
+        top: bounds.getNorth(),
+    };
+}

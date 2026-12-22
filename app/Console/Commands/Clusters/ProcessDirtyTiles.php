@@ -53,11 +53,16 @@ class ProcessDirtyTiles extends Command
 
         foreach ($tiles as $tileKey) {
             try {
-                $service->clusterTile($tileKey);
+                // A concurrent upsert must survive if it arrives during the rebuild.
+                DB::transaction(function () use ($service, $tileKey) {
+                    $dirty = DB::table('dirty_tiles')->where('tile_key', $tileKey);
+                    if (! $dirty->lockForUpdate()->first()) {
+                        return;
+                    }
 
-                DB::table('dirty_tiles')
-                    ->where('tile_key', $tileKey)
-                    ->delete();
+                    $service->clusterTile($tileKey);
+                    $dirty->delete();
+                }, 3);
 
                 $processed++;
             } catch (\Exception $e) {

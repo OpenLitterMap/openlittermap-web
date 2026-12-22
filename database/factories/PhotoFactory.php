@@ -24,6 +24,7 @@ class PhotoFactory extends Factory
             'lon' => $this->faker->longitude,
             'country_id' => Country::factory(),
             'state_id' => State::factory(),
+            'is_public' => true,
             // geom is auto-synced from lat/lon by MySQL trigger (photos_bi_geom)
         ];
     }

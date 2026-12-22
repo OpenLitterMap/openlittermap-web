@@ -110,7 +110,7 @@ tests/
 ## CI (GitHub Actions)
 
 Runs on pushes and PRs targeting `master` or another branch.
-Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. Node 24.22.1 runs `npm ci` and `npm test`. Run the Vite build and browser check separately.
+Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. Node 24.22.1 runs `npm ci` and `npm test`. CI builds the app and runs `npm run test:map-browser`. Run `npm run test:queue-browser` separately.
 
 ## Current State (v5 — shipped to `master`)
 
@@ -128,11 +128,13 @@ Built by a single developer over 17 years.
 - `users.public_photos` boolean (default true) — user-level default for photo visibility. Precedence: school team override > request `is_public` param > `users.public_photos` > `true`
 - `PATCH /api/v3/photos/{id}/visibility` toggles per-photo visibility (owner only, school photos rejected with 403)
 - Private-by-choice photos (user sets `public_photos=false`) get immediate metrics (XP, leaderboard) — only hidden from map/clusters/points API. Metrics gate checks `team->isSchool()`, NOT `is_public`
-- PhotoObserver marks dirty tiles on `is_public` change (for verified photos)
+- PhotoObserver marks dirty tiles when a public photo is created, deleted or moved, and when `is_public` changes. Verification changes mark nothing; approval marks a tile only when it publishes the photo or moves its tile
 - Own-user profile queries (geojson, location counts) include private photos. Public profile `show()` excludes them
 - `UsersUploadsController::index()` returns `is_public` and `school_team` fields per photo
 - `TagsVerifiedByAdmin` fires for ALL non-school users at tag time (leaderboard credit is immediate). Only school students wait for teacher approval
 - All public/global queries MUST use `Photo::public()` scope or `where('is_public', true)`
+- On the global map = `is_public = 1` and not soft-deleted, at any verification level. Verified (`isPublicReady()`, level 2+) unlocks image, tags, summary, `picked_up` and social links; unverified points are amber, show date and contributor only, and public map endpoints omit their image address, summary and tag data. The member-only team map retains review access. Tag filters match verified photos only. Never compare verification to a literal in new code
+- `PublicMapCache::version()` is the cache generation in `pts:v2:g{v}:`, `pts:stats:v1:g{v}:` and `clusters:v5:g{v}:` keys. `PublicMapCache::invalidate()` runs after commit when a photo is made private, deleted or loses verification, and on teacher revoke. Rebuild affected public cells on withdrawal. Direct photo links refresh the cached box and stats. Apply the public coordinate index and `photos.map_identity_hidden` migrations before switching releases. Use `Photo::hidesMapIdentity()` on map responses
 - School teams must NOT be `is_trusted` (aggregate data would leak before teacher review)
 - `AddTagsToPhotoAction` generates summary + XP regardless of trust level (null summary = zero metrics)
 - `VerificationStatus` enum cast is on Photo model — use `->value` for `>=`/`<` comparisons, direct enum for `===`
@@ -144,7 +146,7 @@ Built by a single developer over 17 years.
 - `LitterObject::active()` delegates to `retired(false)`; `retired()` selects retired objects. Use `active()` explicitly for catalogue/search/top tags. No global scope: stale submissions, migration retries and historical reads need retired records. See `readme/docs/Tags.md#active-and-retired-objects`.
 - `TagsConfig` provides helper methods: `buildObjectMap()`, `buildObjectMaps()`, `allMaterialKeys()`, `allTypeKeys()` — use these instead of hardcoding lists
 - Legacy v1/v2 mobile endpoints removed (2026-03-01) — mobile uses v3 endpoints with CLO format only
-- `Photo` model has `SoftDeletes` trait but all delete endpoints use `forceDelete()` for hard deletion. Cascading FKs on `photo_tags` (→ `photo_tag_extras`) handle relationship cleanup
+- `Photo` model has `SoftDeletes`. Owner, teacher and participant deletes use `forceDelete()` (cascading FKs on `photo_tags` → `photo_tag_extras` handle cleanup); the admin delete soft-deletes. Every public map query excludes soft-deleted rows (`Photo::public()` in Eloquent, `ClusteringService::ON_PUBLIC_MAP_SQL` in raw SQL)
 - Locations API uses `locations`/`location_type` keys (not `children`/`children_type`)
 - `UsersUploadsController` returns tags under key `'new_tags'` (frontend reads `photo.new_tags`)
 - Untagged photo filter uses `whereNull('summary')` — summary is set by `GeneratePhotoSummaryService` when tags are added, regardless of verification status
@@ -179,9 +181,9 @@ XP-threshold based levels defined in `config/levels.php`. `LevelService::getUser
 - Frontend reads `user.next_level.title` and `user.next_level.xp_for_next` for display
 
 ## Verification Pipeline
-- 0 UNVERIFIED: uploaded, no tags. After tagging by non-trusted user: stays at 0 (not on map) but metrics ARE processed (user appears on leaderboard)
+- 0 UNVERIFIED: uploaded, no tags. After tagging by non-trusted user: stays at 0. A public photo at level 0 is on the global map as an amber point and counted in clusters, with image and tags hidden; metrics ARE processed (user appears on leaderboard)
 - 1 VERIFIED: tagged by school student (awaiting teacher approval). Metrics NOT processed yet
-- 2 ADMIN_APPROVED: verified by admin/trusted user OR teacher-approved. Photo visible on global map
+- 2 ADMIN_APPROVED: verified by admin/trusted user OR teacher-approved. Reveals image, tags and summary on the global map
 - 3 BBOX_APPLIED: bounding boxes drawn
 - 4 BBOX_VERIFIED: bounding boxes verified
 - 5 AI_READY: ready for OpenLitterAI training

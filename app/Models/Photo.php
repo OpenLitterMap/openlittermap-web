@@ -36,7 +36,7 @@ class Photo extends Model
 
     protected $appends = ['selected', 'picked_up'];
 
-    protected $hidden = ['geom', 'remaining', 'approved_at'];
+    protected $hidden = ['geom', 'remaining', 'approved_at', 'map_identity_hidden'];
 
     protected $casts = [
         'datetime' => 'datetime',
@@ -45,6 +45,7 @@ class Photo extends Model
         'xp' => 'integer',
         'verified' => VerificationStatus::class,
         'is_public' => 'boolean',
+        'map_identity_hidden' => 'boolean',
         'team_approved_at' => 'datetime',
         'approved_at' => 'datetime',
     ];
@@ -64,6 +65,12 @@ class Photo extends Model
     public function team(): BelongsTo
     {
         return $this->belongsTo(Team::class, 'team_id');
+    }
+
+    /** Preserve safeguarding when a team is deleted without changing photo ownership. */
+    public function hidesMapIdentity(): bool
+    {
+        return $this->map_identity_hidden || $this->team?->hasSafeguarding();
     }
 
     public function participant(): BelongsTo
@@ -104,6 +111,14 @@ class Photo extends Model
     public function scopePublic(Builder $query): Builder
     {
         return $query->where('is_public', true);
+    }
+
+    /**
+     * Photos whose image and tags may be shown publicly (verified to the public-ready level).
+     */
+    public function scopePublicReady(Builder $query): Builder
+    {
+        return $query->where('verified', '>=', VerificationStatus::ADMIN_APPROVED->value);
     }
 
     /**

@@ -5,12 +5,14 @@
 
         <!-- Map Drawer - Always render so it can respond to URL parameters -->
         <MapDrawer
+            ref="drawer"
             :stats-data="pointsStats"
             :current-zoom="currentZoom"
             :cluster-zoom-threshold="CLUSTER_ZOOM_THRESHOLD"
             :is-loading="isLoadingData"
             :is-open="isDrawerOpen"
             :active-filter="activeFilter"
+            :total-data-points="readout.dataPoints"
             @toggle="handleDrawerToggle"
             @highlight-category="handleCategoryHighlight"
             @highlight-object="handleObjectHighlight"
@@ -21,15 +23,56 @@
         <!-- Search Custom Tags -->
         <LiveEvents @fly-to-location="handleFlyToLocation" :mapInstance="mapInstance" />
 
-        <!-- Pagination Controls -->
-        <PaginationControls
-            v-if="showPaginationControls"
-            :current-page="currentPage"
-            :total-pages="totalPages"
-            :is-loading="isLoadingPage"
-            @previous="loadPreviousPage"
-            @next="loadNextPage"
-        />
+        <div
+            class="map-controls"
+            :class="{
+                'map-controls--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD,
+                'map-controls--summary': summaryEnabled,
+            }"
+            :style="{ '--drawer-height': (drawer?.mobileHeight || 0) + 'px' }"
+        >
+            <!-- Clusters and data points in view -->
+            <div
+                v-if="readout.state !== 'loading'"
+                class="map-readout"
+                :class="{ 'map-readout--dim': isLoadingData }"
+                role="status"
+                aria-live="polite"
+            >
+                <MapSummary
+                    v-if="summaryEnabled"
+                    :query="summaryQuery"
+                    :photo-count="readout.dataPoints"
+                    :failed="failed"
+                    :label="lines.primary.join(' · ')"
+                    @expand="drawer?.collapseForPopup()"
+                />
+                <span v-else class="map-readout__primary">{{ lines.primary.join(' · ') }}</span>
+                <button
+                    type="button"
+                    class="map-readout__info"
+                    :aria-label="t('readout.info')"
+                    :aria-expanded="showInfo"
+                    @click="showInfo = !showInfo"
+                    @keydown.esc="showInfo = false"
+                    @blur="showInfo = false"
+                >
+                    ⓘ
+                </button>
+                <span v-if="lines.secondary" class="map-readout__secondary">{{ lines.secondary }}</span>
+                <span v-if="showInfo" class="map-readout__note">{{ t('readout.info') }}</span>
+            </div>
+
+            <!-- Pagination Controls -->
+            <PaginationControls
+                v-if="showPaginationControls"
+                :current-page="currentPage"
+                :total-pages="totalPages"
+                :is-loading="isLoadingData"
+                @previous="changePage(-1)"
+                @next="changePage(1)"
+            />
+        </div>
     </div>
 </template>
 
@@ -41,13 +84,14 @@ import 'leaflet/dist/leaflet.css';
 import { useRoute, useRouter } from 'vue-router';
 
 // Constants
-import { CLUSTER_ZOOM_THRESHOLD, MIN_ZOOM } from './helpers/constants.js';
+import { CLUSTER_ZOOM_THRESHOLD, MIN_ZOOM, MAP_SUMMARY_ENABLED as summaryEnabled } from './helpers/constants.js';
 
 // Helpers
 import { urlHelper } from './helpers/urlHelper.js';
 import { mapLifecycleHelper } from './helpers/mapLifecycleHelper.js';
 import { mapEventHelper } from './helpers/mapEventHelper.js';
 import { paginationHelper } from './helpers/paginationHelper.js';
+import { countInView, describeView, readoutLines } from './helpers/clustersHelper.js';
 import { highlightPointsByCategory, highlightPointsByObject, initializeGlify } from './helpers/glifyHelpers.js';
 
 // Stores
@@ -56,11 +100,14 @@ import { usePointsStore } from '../../stores/maps/points/index.js';
 
 // Components
 import LiveEvents from '../../components/Websockets/GlobalMap/LiveEvents.vue';
+import MapSummary from './components/MapSummary.vue';
+import { mapBounds } from './helpers/mapCoordinates.js';
+import { mapViewParams } from './helpers/pointsHelper.js';
 import MapDrawer from './components/MapDrawer.vue';
 import PaginationControls from './components/PaginationControls.vue';
 
 const $loading = useLoading();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const route = useRoute();
 
@@ -71,15 +118,15 @@ const points = ref(null);
 const prevZoom = ref(MIN_ZOOM);
 
 // Drawer state
+const drawer = ref(null);
 const isDrawerOpen = ref(false);
 const userHasInteractedWithDrawer = ref(false);
 
 // Pagination state
 const currentPage = ref(1);
 const totalPages = ref(1);
-const isLoadingPage = ref(false);
 const currentZoom = ref(MIN_ZOOM);
-const isLoadingData = ref(false);
+const isLoadingData = ref(true);
 
 // Stats state
 const pointsStats = ref(null);
@@ -87,10 +134,13 @@ const pointsStats = ref(null);
 // Filter state
 const activeFilter = ref(null);
 
-// Request management
-const updateTimeout = ref(null);
-const currentPointsRequest = ref(null);
-const currentStatsRequest = ref(null);
+// Readout state: what the latest applied update showed
+const showInfo = ref(false);
+const counts = ref(null);
+const pagination = ref(null);
+const viewFilters = ref(null);
+const failed = ref(false);
+const lastShownReadout = ref(null);
 
 // Stores
 const clustersStore = useClustersStore();
@@ -102,25 +152,53 @@ const showPaginationControls = computed(() =>
         mapInstance: mapInstance.value,
         currentZoom: currentZoom.value,
         totalPages: totalPages.value,
-        isLoadingPage: isLoadingPage.value,
     })
 );
 
-// Helper function to normalize photo parameter in URL
-const normalizePhotoParam = () => {
-    const url = new URL(window.location.href);
-    const photoId = url.searchParams.get('photoId');
+const liveReadout = computed(() =>
+    describeView({
+        zoom: currentZoom.value,
+        counts: counts.value,
+        pagination: pagination.value,
+        filters: viewFilters.value,
+        loading: isLoadingData.value,
+        failed: failed.value,
+    })
+);
 
-    if (photoId) {
-        // Convert photoId to photo for consistency
-        url.searchParams.delete('photoId');
-        url.searchParams.set('photo', photoId);
-        window.history.replaceState(null, '', url);
-        return parseInt(photoId);
+watch(
+    liveReadout,
+    (current) => {
+        if (current.state !== 'loading') {
+            lastShownReadout.value = current;
+        }
+    },
+    { immediate: true }
+);
+
+// While loading, keep showing the last settled readout
+const readout = computed(() =>
+    liveReadout.value.state === 'loading' && lastShownReadout.value ? lastShownReadout.value : liveReadout.value
+);
+
+const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
+
+const lines = computed(() => readoutLines(readout.value, t, (n) => numberFormat.value.format(n)));
+
+const summaryQuery = computed(() => {
+    if (!summaryEnabled || isLoadingData.value || failed.value || !mapInstance.value) return '';
+    const bounds = mapInstance.value.getBounds();
+    const zoom = currentZoom.value;
+    const filters = zoom >= CLUSTER_ZOOM_THRESHOLD ? viewFilters.value : undefined;
+    return mapViewParams(zoom, mapBounds(bounds), filters).toString();
+});
+
+// Recount the loaded clusters inside the current view
+const updateCounts = () => {
+    if (!mapInstance.value || currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
+        return;
     }
-
-    const photo = url.searchParams.get('photo');
-    return photo ? parseInt(photo) : null;
+    counts.value = countInView(clustersStore.clustersGeojson?.features ?? [], mapInstance.value.getBounds());
 };
 
 // Initialize map on mount
@@ -128,15 +206,7 @@ onMounted(async () => {
     const loader = $loading.show({ container: null });
 
     try {
-        // Normalize photo parameter first
-        const photoId = normalizePhotoParam();
-
-        const initialData = await mapLifecycleHelper.initializeMap({
-            clustersStore,
-            $loading,
-            t,
-        });
-
+        const initialData = await mapLifecycleHelper.initializeMap({ clustersStore });
         mapInstance.value = initialData.mapInstance;
         clusters.value = initialData.clusters;
         currentZoom.value = initialData.currentZoom;
@@ -144,14 +214,6 @@ onMounted(async () => {
 
         // Initialize glify
         initializeGlify();
-
-        // Set up event handlers
-        mapEventHelper.setupMapEvents({
-            mapInstance: mapInstance.value,
-            onMoveEnd: mapUpdated,
-            onPopupClose: handlePopupClose,
-            onZoom: handleZoom,
-        });
 
         // Check URL for drawer state preference
         const urlParams = new URLSearchParams(window.location.search);
@@ -179,18 +241,18 @@ onMounted(async () => {
         // Fly to location if specified in URL
         urlHelper.flyToLocationFromURL(mapInstance.value);
 
-        // If there's a photoId and we should load data, trigger map update
-        if (photoId && hasLoad) {
-            // Wait a bit for the map to be ready after flying to location
-            setTimeout(async () => {
-                await performMapUpdate();
+        // Set up event handlers
+        mapEventHelper.setupMapEvents({
+            mapInstance: mapInstance.value,
+            onMoveEnd: mapUpdated,
+            onPopupClose: handlePopupClose,
+            onZoom: handleZoom,
+        });
 
-                // If we're in points view and stats should be loaded, load them
-                if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-                    await loadPointsStats();
-                }
-            }, 500);
-        }
+        mapInstance.value.on('popupopen', () => drawer.value?.collapseForPopup());
+
+        // Load the data for the starting view
+        await performMapUpdate(initialData.currentPage);
     } finally {
         loader.hide();
     }
@@ -198,13 +260,11 @@ onMounted(async () => {
 
 // Cleanup on unmount
 onBeforeUnmount(() => {
+    latestUpdate++;
     mapLifecycleHelper.cleanup({
         mapInstance: mapInstance.value,
         clusters: clusters.value,
         points: points.value,
-        updateTimeout: updateTimeout.value,
-        currentPointsRequest: currentPointsRequest.value,
-        currentStatsRequest: currentStatsRequest.value,
         router,
         route,
     });
@@ -242,6 +302,7 @@ watch([pointsStats, isLoadingData, currentZoom], ([stats, loading, zoom]) => {
         zoom >= CLUSTER_ZOOM_THRESHOLD &&
         stats &&
         !loading &&
+        !urlHelper.getPhotoIdFromURL() &&
         !userHasInteractedWithDrawer.value &&
         !isDrawerOpen.value
     ) {
@@ -250,11 +311,12 @@ watch([pointsStats, isLoadingData, currentZoom], ([stats, loading, zoom]) => {
     }
 });
 
-const updateState = ref({
-    updateTimeout: null,
-    currentPointsRequest: null,
-    currentStatsRequest: null,
-});
+// A move supersedes in-flight work immediately, including during the debounce.
+let latestUpdate = 0;
+const beginUpdate = () => {
+    isLoadingData.value = true;
+    return ++latestUpdate;
+};
 
 // Handle popup close
 const handlePopupClose = () => {
@@ -264,6 +326,10 @@ const handlePopupClose = () => {
 // Handle zoom changes
 const handleZoom = () => {
     const newZoom = Math.round(mapInstance.value.getZoom());
+    if (newZoom === currentZoom.value) return;
+    beginUpdate();
+    // Returning to the same zoom before the debounce expires still needs new layers.
+    mapEventHelper.resetRequestState();
     currentZoom.value = newZoom;
 
     // Clear points immediately when zooming
@@ -282,11 +348,9 @@ const handleZoom = () => {
 };
 
 // Map update handler (debounced)
-const mapUpdated = async () => {
-    mapEventHelper.debounceMapUpdate({
-        state: updateState.value,
-        callback: performMapUpdate,
-    });
+const mapUpdated = () => {
+    beginUpdate();
+    mapEventHelper.debounceMapUpdate({ callback: () => performMapUpdate() });
 };
 
 const handleCategoryHighlight = (category) => {
@@ -320,18 +384,7 @@ const handleFilterApply = async (filter) => {
         to: filter.to,
     });
 
-    // Reset pagination and re-fetch
-    paginationHelper.resetPagination({ currentPage, totalPages, pointsStats });
-    isLoadingData.value = true;
-
-    try {
-        await performMapUpdate();
-        if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-            await loadPointsStats();
-        }
-    } finally {
-        isLoadingData.value = false;
-    }
+    await performMapUpdate(1);
 };
 
 // Handle filter clear
@@ -339,33 +392,20 @@ const handleFilterClear = async () => {
     activeFilter.value = null;
     urlHelper.stateManager.clearTagFilter();
 
-    // Reset pagination and re-fetch
-    paginationHelper.resetPagination({ currentPage, totalPages, pointsStats });
-    isLoadingData.value = true;
-
-    try {
-        await performMapUpdate();
-        if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-            await loadPointsStats();
-        }
-    } finally {
-        isLoadingData.value = false;
-    }
+    await performMapUpdate(1);
 };
 
-const performMapUpdate = async () => {
+const changePage = (delta) => {
+    const page = currentPage.value + delta;
+    if (isLoadingData.value || page < 1 || page > totalPages.value) return;
+    paginationHelper.updatePageInURL(page);
+    return performMapUpdate(page);
+};
+
+// A page click, filter change and map move share one sequence and abort state.
+const performMapUpdate = async (page = null) => {
+    const update = beginUpdate();
     currentZoom.value = Math.round(mapInstance.value.getZoom());
-
-    // Handle pagination
-    const urlPage = paginationHelper.getPageFromURL();
-    if (urlPage !== currentPage.value) {
-        currentPage.value = urlPage;
-    } else {
-        currentPage.value = 1;
-        paginationHelper.updatePageInURL(1);
-    }
-
-    isLoadingData.value = true;
 
     try {
         const result = await mapEventHelper.performUpdate({
@@ -375,83 +415,55 @@ const performMapUpdate = async () => {
             clusters: clusters.value,
             points: points.value,
             prevZoom: prevZoom.value,
-            currentPage: currentPage.value,
+            currentPage: page ?? currentPage.value,
+            preservePage: page !== null,
             t,
         });
 
+        if (update !== latestUpdate) return;
         points.value = result.points;
         prevZoom.value = result.prevZoom;
+        failed.value = Boolean(result.error);
+        viewFilters.value = urlHelper.stateManager.getFiltersFromURL();
+        updateCounts();
 
-        // Update pagination info
+        if (result.error) {
+            pointsStats.value = null;
+            return;
+        }
+
+        if (currentZoom.value < CLUSTER_ZOOM_THRESHOLD) {
+            pagination.value = null;
+            paginationHelper.resetPagination({ currentPage, totalPages, pointsStats });
+            return;
+        }
+
         if (result.paginationData) {
+            pagination.value = result.paginationData;
             currentPage.value = result.paginationData.current_page;
             totalPages.value = result.paginationData.last_page;
-
-            // Load stats for points view
-            if (currentZoom.value >= CLUSTER_ZOOM_THRESHOLD) {
-                await loadPointsStats();
+            if (paginationHelper.getPageFromURL() !== currentPage.value) {
+                paginationHelper.updatePageInURL(currentPage.value, false);
             }
-        } else {
-            paginationHelper.resetPagination({
-                currentPage,
-                totalPages,
-                pointsStats,
+        }
+
+        if (result.requested || !pointsStats.value) {
+            pointsStats.value = null;
+            const stats = await paginationHelper.loadPointsStats({
+                mapInstance: mapInstance.value,
+                currentZoom: currentZoom.value,
+                requestState: mapEventHelper.getRequestState(),
             });
+            if (update === latestUpdate) pointsStats.value = stats;
         }
     } catch (error) {
-        if (error.name !== 'AbortError') {
+        if (update === latestUpdate && error.name !== 'AbortError') {
+            failed.value = true;
             console.error('Map update error:', error);
         }
     } finally {
-        isLoadingData.value = false;
+        if (update === latestUpdate) isLoadingData.value = false;
     }
-};
-
-// Load previous page
-const loadPreviousPage = async () => {
-    await paginationHelper.loadPreviousPage({
-        currentPage,
-        isLoadingPage,
-        loadPageData,
-        loadPointsStats,
-    });
-};
-
-// Load next page
-const loadNextPage = async () => {
-    await paginationHelper.loadNextPage({
-        currentPage,
-        totalPages,
-        isLoadingPage,
-        loadPageData,
-        loadPointsStats,
-    });
-};
-
-// Load page data
-const loadPageData = async () => {
-    const result = await paginationHelper.loadPageData({
-        mapInstance: mapInstance.value,
-        pointsStore,
-        points: points.value,
-        currentPage: currentPage.value,
-        currentPointsRequest,
-    });
-
-    points.value = result.points;
-    if (result.paginationData) {
-        currentPage.value = result.paginationData.current_page;
-        totalPages.value = result.paginationData.last_page;
-    }
-};
-
-// Load points statistics
-const loadPointsStats = async () => {
-    pointsStats.value = await paginationHelper.loadPointsStats({
-        mapInstance: mapInstance.value,
-        currentZoom: currentZoom.value,
-        currentStatsRequest,
-    });
 };
 
 // Handle fly to location from LiveEvents

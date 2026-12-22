@@ -7,7 +7,7 @@ description: ClusteringService, tile keys, dirty tiles/teams, clustering command
 
 Hierarchical grid-based clustering for map visualization. Photos are grouped into clusters at 9 zoom levels (0, 2, 4, 6, 8, 10, 12, 14, 16) using a two-tier strategy:
 
-- **Global (zoom 0-6):** Single query across all verified photos (`verified >= 2`)
+- **Global (zoom 0-6):** Single query across all photos on the public map (`ClusteringService::ON_PUBLIC_MAP_SQL`)
 - **Per-tile (zoom 8-16):** Uses pre-computed tile keys and generated columns for performance
 
 Team clustering is unified into the same `clusters` table via `team_id` column (0 = global, N = team-specific).
@@ -41,7 +41,7 @@ clustering:update --all            # Recluster all global + tile zoom levels
 clustering:update --team=5         # Cluster a specific team
 clustering:update --all-teams      # Cluster all teams with photos
 clustering:update --stats          # Show statistics + integrity check
-clustering:update --explain        # Show query execution plan (combine with --all)
+clustering:update --explain        # Show batch and single-tile plans and exit without writing
 
 # Interactive menu (no flags)
 clustering:update                  # Shows choice() menu: all, populate, both, team, all-teams, stats
@@ -58,8 +58,9 @@ clustering:check-migration         # Verify columns, indexes, PK, data integrity
 
 ## Invariants
 
-1. **Global clustering uses `verified >= 2`.** ADMIN_APPROVED and above. Team clustering uses `verified >= 1` (tagged, so school students see their uploads on the team map before teacher approval).
-2. **Track approval before and after each change.** Mark the previous tile when an approved photo moves or loses approval. Mark the current tile when approved. Bulk approvals and school revocations call `markTilesDirty()` directly.
+1. **Global clustering counts every photo on the public map.** `ClusteringService::ON_PUBLIC_MAP_SQL` (`is_public = 1 AND deleted_at IS NULL`), at any verification level. Keep `deleted_at IS NULL` in every raw query that feeds the public map. Team clustering uses `verified >= 1` (tagged, so school students see their uploads on the team map before teacher approval).
+2. **Track public-map membership before and after each change.** `PhotoObserver` marks a tile when a public photo is created, deleted or moved, and the previous and current tiles when `is_public` changes; verification changes mark nothing. `ApprovePhotosAction` marks a tile only when the call publishes the photo or moves its tile. School revocations call `markTilesDirty()` directly.
+2a. **Cache generation.** `PublicMapCache::version()` is embedded in `pts:v2:g{v}:`, `pts:stats:v1:g{v}:` and `clusters:v5:g{v}:` keys. `invalidate()` runs after commit when a photo is made private, deleted or loses verification, and on teacher revoke. Withdrawals refresh affected public cells before invalidation. Direct photo links revalidate points and stats.
 3. **ClusteringService uses raw SQL, not Eloquent.** All clustering queries use `DB::statement()` with `INSERT...SELECT`. The Cluster model exists but is not used by the pipeline.
 4. **Team clusters are in the same table as global clusters.** `team_id = 0` for global, `team_id = N` for team-specific. All global queries MUST filter `WHERE team_id = 0`.
 5. **`tile_key` must be populated before per-tile clustering works.** Always run `--populate` before `--all`.
@@ -69,7 +70,7 @@ clustering:check-migration         # Verify columns, indexes, PK, data integrity
 
 ```
 Photo saved/deleted
-  → PhotoObserver marks affected tiles dirty for photos approved before or after a change
+  → PhotoObserver marks affected tiles dirty for photos on the public map before or after a change
     → clustering:process-dirty (scheduler, every 5 min)
       → ClusteringService::clusterTile()    — one tile across zooms 8-16
 
@@ -110,7 +111,12 @@ Uses upsert with backoff: after 3 attempts, `changed_at` advances by 5 minutes. 
 
 **Note:** `dirty_teams` table was dropped (2026-03-14). Team clustering is now on-demand only via `clustering:update --team=ID` or `--all-teams`.
 
-**`is_public` changes trigger dirty tile marking.** PhotoObserver fires dirty tile logic when a photo's `is_public` changes (e.g. via `PATCH /api/v3/photos/{id}/visibility`). When a private-by-choice photo is made public (and is verified), its tile is marked dirty so the cluster updates. When a photo is made private, the tile is similarly marked dirty to remove it from future cluster renders.
+## Global map readout
+
+- At zoom 2–6 reuse the loaded world level across pans. Recount visible cluster centres and sum their `point_count` on every settled move. Above zoom 6 load the new viewport. At zoom 17+ use `total_matching` from the points response, even when pagination is capped.
+- The expandable `MapSummary.vue` panel is a local experiment. Keep its requests separate from the main readout and skip them while collapsed. It counts distinct people, teams and verified brands. Omit countries because stored locations can disagree with coordinates.
+- `app/Services/Points/MapSummary.php` unions IDs across whole cells selected by centre. Preserve the clustering grid and tile boundaries. Use `ClusteringService::visibleCells()` for shared selection and `summaryGrid()` for the cell SQL. `PublicClusters::snapshot()` caches encoded GeoJSON and its ETag. Only include cell rows when the experiment is enabled. Keep team results out of this cache. Filter the capped world rows locally at low zoom. Point summaries reuse `matchingPhotos()` before pagination.
+- Initialize the public version with a nonblocking, expiring cache add. `PublicMapCache::summary()` locks concurrent builds. Only point summaries honor direct-link refreshes. Keep the generation in the key and bump the summary namespace when the index format changes. Compare the JSON field `photos` against the displayed total to warn about refresh delays.
 
 ## API Endpoints
 
@@ -120,7 +126,7 @@ Uses upsert with backoff: after 3 attempts, `changed_at` advances by 5 minutes. 
 
 ## Common Mistakes
 
-- **Using `verified = 2` instead of `verified >= 2`.** Photos at BBOX_APPLIED (3), BBOX_VERIFIED (4), AI_READY (5) must be included.
+- **Filtering global clusters by verification.** Use `ON_PUBLIC_MAP_SQL`. Reveal image, tags and summary with `$photo->verified->isPublicReady()` (level 2 and above).
 - **Forgetting `team_id = 0` in global queries.** Without this, team clusters leak into public map data.
 - **Running `--all` without `--populate` first.** Photos without `tile_key` are excluded from per-tile clustering.
 - **Assuming the Cluster model is used by the pipeline.** ClusteringService uses raw SQL for performance.

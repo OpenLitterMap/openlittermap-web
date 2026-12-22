@@ -2,6 +2,9 @@
 
 namespace App\Models\Users;
 
+use App\Services\Points\PublicMapCache;
+use Illuminate\Support\Facades\DB;
+
 use App\Models\Achievements\Achievement;
 use App\Services\LevelService;
 use App\Services\Redis\RedisKeys;
@@ -49,6 +52,12 @@ class User extends Authenticatable
 
         static::creating(function($user) {
             $user->sub_token = Str::random(30);
+        });
+
+        static::updated(function (User $user) {
+            if ($user->wasChanged(['show_name_maps', 'show_username_maps'])) {
+                DB::afterCommit(fn () => PublicMapCache::invalidate());
+            }
         });
 
         static::addGlobalScope('photosCount', function($builder) {

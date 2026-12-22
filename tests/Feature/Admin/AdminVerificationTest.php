@@ -14,6 +14,7 @@ use App\Models\Photo;
 use App\Models\Teams\Team;
 use App\Models\Teams\TeamType;
 use App\Models\Users\User;
+use App\Services\Clustering\ClusteringService;
 use App\Services\Metrics\MetricsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
@@ -263,6 +264,11 @@ class AdminVerificationTest extends TestCase
             'processed_xp' => 5,
         ]);
 
+        $service = app(ClusteringService::class);
+        $service->clusterGlobal(2);
+        $service->clusterAllTilesForZoom(16);
+        $this->assertDatabaseCount('clusters', 2);
+
         $response = $this->actingAsAdmin($this->admin)
             ->postJson('/api/admin/destroy', ['photoId' => $photo->id]);
 
@@ -270,6 +276,7 @@ class AdminVerificationTest extends TestCase
             ->assertJsonPath('success', true);
 
         // Soft deleted — not hard deleted
+        $this->assertDatabaseCount('clusters', 0);
         $this->assertSoftDeleted('photos', ['id' => $photo->id]);
     }
 

@@ -53,7 +53,7 @@ TagsVerifiedByAdmin event (fires for ALL non-school users)
             └── Sets photo.processed_at, processed_fp, processed_tags, processed_xp
 ```
 
-**Key distinction:** `TagsVerifiedByAdmin` fires for ALL non-school users at tag time. Trusted users also get `verified = ADMIN_APPROVED` (photo visible on map). Non-trusted users stay at `verified = 0` (photo NOT on map, but user IS on leaderboard). Only school students' photos wait for teacher approval.
+**Key distinction:** `TagsVerifiedByAdmin` fires for ALL non-school users at tag time. Trusted users also get `verified = ADMIN_APPROVED` (image and tags revealed on the map). Non-trusted users stay at `verified = 0` (public photo on the map as an amber point with image and tags hidden; user IS on the leaderboard). Only school students' photos wait for teacher approval.
 
 ## VerificationStatus Enum
 
@@ -354,12 +354,14 @@ All list/leaderboard endpoints use: `total_tags`, `total_photos`, `total_members
 ## Clustering
 
 Grid-based, 9 zoom levels (0,2,4,6,8,10,12,14,16). Two tiers:
-- Global (zoom 0-6): single query across all verified photos
+- Global (zoom 0-6): single query across all photos on the public map
 - Per-tile (zoom 8-16): pre-computed tile keys, generated columns
 
-Photos need `verified >= ADMIN_APPROVED` and `is_public = true` to appear in clusters.
+Photos need `is_public = true` and no soft-delete to appear in clusters, at any verification level (`ClusteringService::ON_PUBLIC_MAP_SQL`). Verification (`isPublicReady()`, level 2+) unlocks image, tags and summary in the points, signed-url, tags-search and city responses. `PublicMapCache` holds the cache generation for public map keys.
 
-`PhotoObserver` marks affected tiles dirty when photos are verified/moved. Team dirty tracking was removed — team clustering is on-demand only.
+The global map counts visible clusters and sums their data points below zoom 17. At zoom 17+ it uses the uncapped `total_matching` from `/api/points`. The optional three-count panel is local only. Its `/api/map/summary` route exists in local and testing environments and shares the public map cache generation.
+
+`PhotoObserver` marks affected tiles dirty when public photos are created, deleted or moved or change `is_public`. Team dirty tracking was removed — team clustering is on-demand only.
 
 ## Testing Patterns
 

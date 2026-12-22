@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class UsersUploadsController extends Controller
 {
@@ -223,27 +224,31 @@ class UsersUploadsController extends Controller
             'is_public' => ['required', 'boolean'],
         ]);
 
-        if ((int) $photo->user_id !== (int) Auth::id()) {
-            return response()->json(['message' => 'Forbidden'], 403);
-        }
-
-        // School team photos are managed by the team leader
-        if ($photo->team_id) {
-            $team = \App\Models\Teams\Team::find($photo->team_id);
-            if ($team && $team->isSchool()) {
-                return response()->json([
-                    'message' => 'School team photos are managed by the team leader.',
-                ], 403);
+        // Retry with a fresh model so a rolled-back save cannot skip its observer.
+        return DB::transaction(function () use ($request, $photo) {
+            $photo = Photo::lockForUpdate()->findOrFail($photo->id);
+            if ((int) $photo->user_id !== (int) Auth::id()) {
+                return response()->json(['message' => 'Forbidden'], 403);
             }
-        }
 
-        $photo->is_public = $request->boolean('is_public');
-        $photo->save();
+            // School team photos are managed by the team leader
+            if ($photo->team_id) {
+                $team = $photo->team;
+                if ($team && $team->isSchool()) {
+                    return response()->json([
+                        'message' => 'School team photos are managed by the team leader.',
+                    ], 403);
+                }
+            }
 
-        return response()->json([
-            'success' => true,
-            'is_public' => (bool) $photo->is_public,
-        ]);
+            $photo->is_public = $request->boolean('is_public');
+            $photo->save();
+
+            return response()->json([
+                'success' => true,
+                'is_public' => (bool) $photo->is_public,
+            ]);
+        }, 3);
     }
 
     /**

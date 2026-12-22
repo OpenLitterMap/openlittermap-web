@@ -6,14 +6,14 @@
 
             <!-- 2x2 Grid -->
             <div class="grid grid-cols-2 gap-3 mb-5">
-                <!-- Total Photos -->
+                <!-- Data points -->
                 <div
                     class="bg-gradient-to-br from-green-500 to-green-600 rounded-lg p-3 text-center shadow-lg hover:-translate-y-0.5 transition-transform"
                 >
                     <div class="text-2xl font-bold">
-                        {{ formatNumber(counts.photos) }}
+                        {{ totalDataPoints.toLocaleString(locale) }}
                     </div>
-                    <div class="text-xs opacity-90">Total Photos</div>
+                    <div class="text-xs opacity-90">{{ $t('readout.points-label') }}</div>
                 </div>
 
                 <!-- Total Objects -->
@@ -33,7 +33,9 @@
                     <div class="text-2xl font-bold">
                         {{ formatNumber(brandsCount) }}
                     </div>
-                    <div class="text-xs opacity-90">Total Brands</div>
+                    <div class="text-xs opacity-90">
+                        {{ summaryEnabled ? t('map-summary.mentions') : 'Total Brands' }}
+                    </div>
                 </div>
 
                 <!-- Total Users -->
@@ -43,9 +45,13 @@
                     <div class="text-2xl font-bold">
                         {{ formatNumber(counts.users) }}
                     </div>
-                    <div class="text-xs opacity-90">Total Users</div>
+                    <div class="text-xs opacity-90">
+                        {{ summaryEnabled ? t('map-summary.contributors') : 'Total Users' }}
+                    </div>
                 </div>
             </div>
+
+            <p class="text-xs text-white/60 -mt-2 mb-4">{{ breakdownCaption }}</p>
 
             <!-- Pickup Stats -->
             <div class="mt-4">
@@ -161,6 +167,8 @@
 
 <script setup>
 import { ref, computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { MAP_SUMMARY_ENABLED as summaryEnabled } from '../../helpers/constants.js';
 import MapDrawerHelper from '../../helpers/mapDrawerHelper.js';
 
 const props = defineProps({
@@ -176,11 +184,27 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    totalDataPoints: {
+        type: Number,
+        default: 0,
+    },
 });
 
 const emit = defineEmits(['highlight-category', 'filter-apply']);
 
+const { t, locale } = useI18n();
+
 const highlightedCategory = ref(null);
+
+const breakdownCaption = computed(() => {
+    const note = t('readout.breakdown-note');
+    const meta = props.statsData?.meta;
+    if (!meta?.truncated) {
+        return note;
+    }
+    const sample = new Intl.NumberFormat(locale.value).format(meta.max_results);
+    return `${note} · ${t('readout.breakdown-sample', { n: sample }, meta.max_results)}`;
+});
 
 // Helper functions
 const formatNumber = (num) => MapDrawerHelper.formatNumber(num);

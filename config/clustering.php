@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // The experiment can be disabled locally, but never enabled on a public deployment.
+    'map_summary' => in_array(env('APP_ENV'), ['local', 'testing'], true) && env('MAP_SUMMARY_ENABLED', true),
+
     /*
     |--------------------------------------------------------------------------
     | Tile Configuration

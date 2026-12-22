@@ -83,22 +83,20 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     /** @test */
-    public function it_returns_signed_url_for_unverified_photo()
+    public function it_returns_the_placeholder_for_an_unverified_photo()
     {
         $photo = Photo::factory()->create([
             'is_public' => true,
             'verified' => 0,
-            'filename' => 'unverified-photo.jpg',
+            'filename' => 'https://bucket.example/photo.jpg',
         ]);
 
-        $response = $this->getJson(
+        $this->getJson(
             "{$this->endpoint}/{$photo->id}/signed-url",
             ['Origin' => 'https://openlittermap.com']
-        );
-
-        $response->assertOk();
-        $this->assertNotEquals('/assets/images/waiting.png', $response->json('url'));
-        $this->assertStringContainsString('unverified-photo.jpg', $response->json('url'));
+        )
+            ->assertOk()
+            ->assertExactJson(['url' => '/assets/images/waiting.png', 'expires_in' => 0]);
     }
 
     /** @test */

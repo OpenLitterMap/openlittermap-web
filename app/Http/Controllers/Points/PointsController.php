@@ -2,19 +2,22 @@
 
 namespace App\Http\Controllers\Points;
 
+use App\Services\Points\PublicMapCache;
+use App\Services\Points\MapSummary;
+use App\Http\Requests\Points\MapSummaryRequest;
+use Illuminate\Database\Eloquent\Builder;
+
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Points\PointsRequest;
 use App\Models\Photo;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class PointsController extends Controller
 {
     // Constants for configuration
-    private const CACHE_TTL = 120; // 2 minutes - shorter for fresher data
     private const MAX_PER_PAGE = 500; // Maximum allowed per page
     private const DEFAULT_PER_PAGE = 1000; // Default page size for gentler payloads
     private const HIGH_ZOOM_LIMIT = 2500; // Safety cap for high zoom
@@ -26,13 +29,14 @@ class PointsController extends Controller
      */
     public function show(int $id)
     {
-        $photo = Photo::where('is_public', true)
+        $photo = Photo::query()->public()
             ->with([
                 'user:id,name,username,show_username_maps,show_name_maps,settings,global_flag',
                 'team:id,name,safeguarding',
             ])->findOrFail($id);
 
-        $isSafeguarded = $photo->team && $photo->team->hasSafeguarding();
+        $isSafeguarded = $photo->hidesMapIdentity();
+        $isVerified = $photo->verified->isPublicReady();
 
         return [
             'id' => $photo->id,
@@ -42,10 +46,10 @@ class PointsController extends Controller
             'verified' => $photo->verified,
             'username' => $isSafeguarded ? null : ($photo->user && $photo->user->show_username_maps ? $photo->user->username : null),
             'name' => $isSafeguarded ? null : ($photo->user && $photo->user->show_name_maps ? $photo->user->name : null),
-            'social' => $isSafeguarded ? null : $photo->user?->social_links,
+            'social' => $isSafeguarded || ! $isVerified ? null : $photo->user?->social_links,
             'flag' => $isSafeguarded ? null : $photo->user?->global_flag,
             'team' => $photo->team?->name,
-            'summary' => $photo->summary,
+            'summary' => $isVerified ? $photo->summary : null,
         ];
     }
 
@@ -65,7 +69,7 @@ class PointsController extends Controller
         // Check cache for public requests (no username filter)
         if (empty($params['username'])) {
             $cacheKey = $this->buildCacheKey($params);
-            return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($params) {
+            return PublicMapCache::remember($request, $cacheKey, function () use ($params) {
                 return $this->getPhotos($params);
             });
         }
@@ -140,26 +144,30 @@ class PointsController extends Controller
         }
     }
 
-    private function getPhotos(array $params): array
+    public function summary(MapSummaryRequest $request, MapSummary $summary): array
+    {
+        if (! $request->usesPoints()) {
+            return $summary->clusters($request);
+        }
+
+        $params = $this->prepareParameters($request->validated(), $request);
+        $load = fn () => $summary->points($this->matchingPhotos($params));
+        if (! empty($params['username'])) {
+            return $load();
+        }
+
+        return PublicMapCache::summary(
+            'points:'.$this->viewHash($params),
+            $load,
+            refresh: $request->headers->hasCacheControlDirective('no-cache'),
+        );
+    }
+
+    /** The summary uses precisely the same selection, before pagination and the high-zoom cap. */
+    private function matchingPhotos(array $params): Builder
     {
         $bbox = $params['bbox'];
-
-        $query = Photo::query()
-            ->select([
-                'photos.id',
-                'photos.verified',
-                'photos.user_id',
-                'photos.team_id',
-                'photos.lat',
-                'photos.lon',
-                'photos.datetime',
-                'photos.summary',
-            ])
-            ->with([
-                'user:id,name,username,show_username_maps,show_name_maps,settings,global_flag',
-                'team:id,name,safeguarding'
-            ])
-            ->where('is_public', true);
+        $query = Photo::query()->public();
 
         // Filter by bounding box using spatial index (photos_geom_sidx)
         // SRID 4326 axis order: latitude first, longitude second
@@ -186,11 +194,37 @@ class PointsController extends Controller
 
         // Apply username filter
         if (!empty($params['username'])) {
+            $query->where('photos.map_identity_hidden', false);
             $query->whereHas('user', function ($q) use ($params) {
                 $q->where('show_username_maps', true)
                     ->where('username', $params['username']);
             });
+            $query->whereDoesntHave('team', function ($q) {
+                $q->where('safeguarding', true);
+            });
         }
+
+        return $query;
+    }
+
+    private function getPhotos(array $params): array
+    {
+        $query = $this->matchingPhotos($params)
+            ->select([
+                'photos.id',
+                'photos.verified',
+                'photos.user_id',
+                'photos.team_id',
+                'photos.map_identity_hidden',
+                'photos.lat',
+                'photos.lon',
+                'photos.datetime',
+                'photos.summary',
+            ])
+            ->with([
+                'user:id,name,username,show_username_maps,show_name_maps,settings,global_flag',
+                'team:id,name,safeguarding'
+            ]);
 
         // Apply deterministic ordering for stable pagination
         $query->orderByDesc('datetime')->orderBy('id');
@@ -216,14 +250,15 @@ class PointsController extends Controller
                     $perPage,
                     $page
                 );
-                return $this->formatPaginatedResponse($paginator, $params);
+                return $this->formatPaginatedResponse($paginator, $params, (clone $query)->reorder()->count());
             }
 
             $take = min($perPage, $cap - $offset);
             $items = (clone $query)->forPage($page, $take)->get();
 
             // Get actual count but cap at limit (strip ordering for faster count)
-            $total = min($cap, (clone $query)->reorder()->count());
+            $totalMatching = (clone $query)->reorder()->count();
+            $total = min($cap, $totalMatching);
 
             $paginator = new LengthAwarePaginator(
                 $items,
@@ -232,7 +267,7 @@ class PointsController extends Controller
                 $page
             );
 
-            return $this->formatPaginatedResponse($paginator, $params);
+            return $this->formatPaginatedResponse($paginator, $params, $totalMatching);
         }
 
         // Normal pagination path
@@ -257,7 +292,7 @@ class PointsController extends Controller
         $brandIds = $this->prefetchIds('brandslist', $params['brands'] ?? []);
 
         // Apply filters with proper grouping
-        $query->whereHas('photoTags', function ($pt) use ($params, $materialIds, $brandIds) {
+        $query->publicReady()->whereHas('photoTags', function ($pt) use ($params, $materialIds, $brandIds) {
             $pt->where(function ($row) use ($params, $materialIds, $brandIds) {
                 // Category/object pairing: both must match on same PhotoTag when both supplied
                 if (!empty($params['categories']) && !empty($params['litter_objects'])) {
@@ -326,8 +361,9 @@ class PointsController extends Controller
         }
     }
 
-    private function formatPaginatedResponse($photos, array $params): array
+    private function formatPaginatedResponse($photos, array $params, ?int $totalMatching = null): array
     {
+        $totalMatching ??= $photos->total();
         $features = $this->formatFeatures($photos);
 
         // Return pagination data at root level (backward compatibility)
@@ -339,6 +375,7 @@ class PointsController extends Controller
             'last_page' => $photos->lastPage(),
             'per_page' => $photos->perPage(),
             'total' => $photos->total(),
+            'total_matching' => $totalMatching,
             'from' => $photos->firstItem(),
             'to' => $photos->lastItem(),
             'has_more_pages' => $photos->hasMorePages(),
@@ -347,6 +384,7 @@ class PointsController extends Controller
                 'last_page' => $photos->lastPage(),
                 'per_page' => $photos->perPage(),
                 'total' => $photos->total(),
+                'total_matching' => $totalMatching,
                 'from' => $photos->firstItem(),
                 'to' => $photos->lastItem(),
                 'has_more_pages' => $photos->hasMorePages(),
@@ -362,14 +400,16 @@ class PointsController extends Controller
             : $photos;
 
         return $items->map(function ($photo) {
+            $isVerified = $photo->verified->isPublicReady();
+
             $properties = [
                 'id' => $photo->id,
                 'datetime' => $photo->datetime,
                 'verified' => $photo->verified,
                 // picked_up is derived from the first tag via Photo::getPickedUpAttribute
                 // (per-tag, NOT photos.remaining) so the popup reflects tag edits.
-                'picked_up' => $photo->picked_up,
-                'summary' => $photo->summary,
+                'picked_up' => $isVerified ? $photo->picked_up : null,
+                'summary' => $isVerified ? $photo->summary : null,
                 'username' => $photo->user && $photo->user->show_username_maps
                     ? $photo->user->username : null,
                 'name' => $photo->user && $photo->user->show_name_maps
@@ -379,12 +419,14 @@ class PointsController extends Controller
 
             // Add social links and flag if user exists
             if ($photo->user) {
-                $properties['social'] = $photo->user->social_links;
+                if ($isVerified) {
+                    $properties['social'] = $photo->user->social_links;
+                }
                 $properties['flag'] = $photo->user->global_flag;
             }
 
             // Safeguard school team photos — hide student identity on global map
-            if ($photo->team && $photo->team->hasSafeguarding()) {
+            if ($photo->hidesMapIdentity()) {
                 $properties['name'] = null;
                 $properties['username'] = null;
                 $properties['social'] = null;
@@ -427,6 +469,7 @@ class PointsController extends Controller
             'last_page' => $paginationData['last_page'],
             'per_page' => $paginationData['per_page'],
             'total' => $paginationData['total'],
+            'total_matching' => $paginationData['total_matching'],
             'from_item' => $paginationData['from'],  // Renamed to avoid collision
             'to_item' => $paginationData['to'],      // Renamed to avoid collision
             'has_more_pages' => $paginationData['has_more_pages'],
@@ -435,19 +478,13 @@ class PointsController extends Controller
 
     private function buildCacheKey(array $params): string
     {
-        // Clean internal params before building key
-        $cleanParams = $params;
-        unset($cleanParams['_from_carbon'], $cleanParams['_to_carbon']);
+        return 'pts:v2:g'.PublicMapCache::version().':z'.$params['zoom'].':'.$this->viewHash($params);
+    }
 
-        $key = 'pts:v1:';
-        $key .= 'z' . $params['zoom'];
+    private function viewHash(array $params): string
+    {
+        unset($params['_from_carbon'], $params['_to_carbon']);
 
-        // Sort parameters for consistent cache keys
-        $sortedParams = Arr::sortRecursive($cleanParams);
-
-        // Create a hash of all parameters including normalized bbox and dates
-        $key .= ':' . md5(json_encode($sortedParams));
-
-        return $key;
+        return md5(json_encode(Arr::sortRecursive($params)));
     }
 }

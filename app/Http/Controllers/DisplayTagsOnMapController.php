@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\VerificationStatus;
 use App\Models\Photo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -17,7 +16,7 @@ class DisplayTagsOnMapController extends Controller
      */
     public function show (Request $request)
     {
-        $photos = Photo::query()->where('is_public', true);
+        $photos = Photo::query()->public()->publicReady();
 
         if ($request->has('custom_tag'))
         {
@@ -44,8 +43,7 @@ class DisplayTagsOnMapController extends Controller
 
         $photos = $photos->with([
                 'user:id,name,username,show_username_maps,show_name_maps,settings',
-                'user.team:is_trusted',
-                'team:id,name',
+                'team:id,name,safeguarding',
                 'customTags:photo_id,tag',
             ])
             ->limit(5000)
@@ -56,11 +54,10 @@ class DisplayTagsOnMapController extends Controller
 
         foreach ($photos as $photo)
         {
-            $name = $photo->user->show_name_maps ? $photo->user->name : null;
-            $username = $photo->user->show_username_maps ? $photo->user->username : null;
+            $user = $photo->hidesMapIdentity() ? null : $photo->user;
+            $name = $user?->show_name_maps ? $user->name : null;
+            $username = $user?->show_username_maps ? $user->username : null;
             $team = $photo->team ? $photo->team->name : null;
-            $filename = ($photo->user->is_trusted || $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value) ? $photo->filename : '/assets/images/waiting.png';
-            $summary = $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value ? $photo->summary : null;
 
             $features[] = [
                 'type' => 'Feature',
@@ -70,8 +67,8 @@ class DisplayTagsOnMapController extends Controller
                 ],
                 'properties' => [
                     'photo_id' => $photo->id,
-                    'summary' => $summary,
-                    'filename' => $filename,
+                    'summary' => $photo->summary,
+                    'filename' => $photo->filename,
                     'datetime' => $photo->datetime,
                     'time' => $photo->datetime,
                     'cluster' => false,
@@ -80,7 +77,7 @@ class DisplayTagsOnMapController extends Controller
                     'username' => $username,
                     'team' => $team,
                     'picked_up' => $photo->picked_up,
-                    'social' => $photo->user->social_links,
+                    'social' => $user?->social_links,
                     'custom_tags' => $photo->customTags->pluck('tag')
                 ]
             ];

@@ -174,35 +174,37 @@ class UploadPhotoController extends Controller
                 'address_array' => $location->addressArray,
             ]);
 
-            // 7. Broadcast to real-time map
-            event(new ImageUploaded(
-                $user,
-                $photo,
-                $location->country,
-                $location->state,
-                $location->city,
-            ));
+            // 7. Broadcast to real-time map (public photos only)
+            if ($photo->is_public) {
+                event(new ImageUploaded(
+                    $user,
+                    $photo,
+                    $location->country,
+                    $location->state,
+                    $location->city,
+                ));
+            }
 
             // 8. Notify on new locations
-            if ($location->country->wasRecentlyCreated) {
+            if ($photo->is_public && $location->country->wasRecentlyCreated) {
                 event(new NewCountryAdded(
                     $location->country->country,
                     $location->country->shortcode,
                     now(),
-                    $user->id
+                    $photo->hidesMapIdentity() ? null : $user->id
                 ));
             }
 
-            if ($location->state?->wasRecentlyCreated) {
+            if ($photo->is_public && $location->state?->wasRecentlyCreated) {
                 event(new NewStateAdded(
                     $location->state->state,
                     $location->country->country,
                     now(),
-                    $user->id
+                    $photo->hidesMapIdentity() ? null : $user->id
                 ));
             }
 
-            if ($location->city?->wasRecentlyCreated) {
+            if ($photo->is_public && $location->city?->wasRecentlyCreated) {
                 event(new NewCityAdded(
                     $location->city->city,
                     $location->state->state,

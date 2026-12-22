@@ -14,6 +14,7 @@ use App\Models\Photo;
 use App\Models\Teams\Team;
 use App\Services\Clustering\ClusteringService;
 use App\Services\Metrics\MetricsService;
+use App\Services\Points\PublicMapCache;
 use App\Services\Tags\ReviewTags;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -516,8 +517,13 @@ class TeamPhotosController extends Controller
             // Bulk updates bypass PhotoObserver.
             $clustering->markTilesDirty($photos->pluck('tile_key')->whereNotNull()->all());
 
+            if ($count) {
+                $clustering->refreshWithdrawnLocations($photos);
+                DB::afterCommit(fn () => PublicMapCache::invalidate());
+            }
+
             return $count;
-        });
+        }, 3);
 
         if ($revokedCount) {
             Cache::forget("team:{$team->id}:photo_stats");
