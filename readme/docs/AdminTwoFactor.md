@@ -4,7 +4,7 @@
 
 Admin accounts can read every user's email, and superadmins can change trust and roles and view the site as another user. An admin therefore proves a second factor, a code from an authenticator app, before any admin data is returned or any admin action is accepted.
 
-It is a step-up check, not a change to login. An admin signs in as normal and is asked for a code the first time they open an admin page. Ordinary users and the mobile app never see it.
+With enforcement enabled, an admin signs in as normal and is asked for a code when an admin page first requests protected data. Ordinary users and the mobile app never see it.
 
 All of the logic is in one class, `App\Services\Auth\AdminTwoFactor`.
 
@@ -34,15 +34,13 @@ All of these must hold:
 
 ### Configuration
 
-```php
-// config/auth.php
-'admin_two_factor' => [
-    'enforced' => env('ADMIN_2FA_ENFORCED', false),
-    'ttl_minutes' => 720,
-],
-```
+| `APP_ENV` | Default | Effect of `ADMIN_2FA_ENFORCED` |
+|---|---|---|
+| `production` or unset | On | Always on, even if set to `false` |
+| `local` | Off | Set to `true` to test 2FA locally |
+| Other environments | On | Set to `false` to disable enforcement |
 
-With `enforced` off, admin routes need only the role. Turning it on is an environment change, not a release. Enrol every admin first.
+Roles are always checked. Enrol every admin before deploying to production. Build the configuration cache in the target environment and rebuild it after changing settings.
 
 The session driver must not be `cookie`, and the cache driver must not be `file` (the attempt limiter needs an atomic increment).
 
@@ -99,7 +97,7 @@ A correct code regenerates the session ID, so a session cookie copied earlier st
 | Where | Rule |
 |-------|------|
 | `IsAdmin` middleware (`/api/admin/*`, `/api/redis-data/*`) | Role, then proof. `admin:superadmin` restricts a route to superadmins |
-| Horizon and Pulse | `superadmin` and proof. Open an admin page first to enter the code |
+| Horizon and Pulse | `superadmin` in every environment, including local. When enforcement is on, open an admin page first to enter the code |
 | An admin changing their own email or password, or deleting their account | `AdminTwoFactor::protectAdminAccount()`: proof as well as the password |
 
 Because a token cannot hold a proof, an admin account makes those three changes on the web only. Accounts without an admin role are not affected.
@@ -118,9 +116,18 @@ Any new handler that returns admin data must sit behind `IsAdmin`.
 
 ## Frontend
 
-- `bootstrap.js` watches for `two_factor_required` and `two_factor_setup_required`, clears the admin store and opens the prompt (`Modal/Auth/TwoFactor.vue`).
-- After a correct code the page reloads. A write that was refused is repeated by the admin, not retried automatically.
-- The `/admin/*` route guard checks the role, so non-admins are redirected.
+- With enforcement off, even enrolled admins can open admin pages without a prompt.
+- With enforcement on, `bootstrap.js` watches for `two_factor_required` and `two_factor_setup_required`, clears the admin store and opens the prompt (`Modal/Auth/TwoFactor.vue`).
+- After a successful required challenge the review queue reloads the current page of photos and location options while retaining filters and drafts. Other admin pages reload in full. The reviewer must submit a refused action again.
+- Guests and non-admins opening `/admin` or an admin page go straight to `/` without a login prompt. Admins and superadmins can load the queue before completing the required challenge. The API checks their proof before returning protected data.
+
+### Logout and impersonation across tabs
+
+The app, Horizon and Pulse load `/js/session-sync.js`. When logout succeeds or impersonation starts or stops, other tabs on the same origin hide their contents and return home to load the current identity. The tab that stops impersonation returns to `/admin/users`. Only the initiating tab submits the request.
+
+Each app tab clears the previous user, admin stores and unsaved review drafts and unmounts its current view. The user store ignores late authentication and profile responses from a previous session, even when the same account signs back in.
+
+Logout and impersonation both trigger `olm:session-ended`. Only the initiating tab sends a signal over BroadcastChannel and writes a timestamp to local storage. Pages restored from the browser's back-forward cache check the timestamp for missed changes. The signal contains no account data or credentials. Laravel handles session changes independently of these browser notifications.
 
 ---
 

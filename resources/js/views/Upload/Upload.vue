@@ -136,7 +136,6 @@ import { useUserStore } from '../../stores/user/index.js';
 import StepIndicator from '@/components/onboarding/StepIndicator.vue';
 import GpsInstructions from '@/components/onboarding/GpsInstructions.vue';
 import { useTagsStore } from '@stores/tags/index.js';
-import { usePhotosStore } from '@stores/photos/index.js';
 
 const props = defineProps({
     onboarding: {
@@ -314,10 +313,6 @@ const handleFileProcessed = (error, file) => {
 
             // Auto-redirect in onboarding mode
             if (props.onboarding && successCount.value > 0) {
-                // Prime the photos cache so the tag page loads instantly
-                const photosStore = usePhotosStore();
-                photosStore.fetchUntaggedData(1, { tagged: false });
-
                 router.push('/onboarding/tag');
             }
         }

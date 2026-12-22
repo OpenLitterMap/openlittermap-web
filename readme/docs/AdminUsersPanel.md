@@ -8,7 +8,7 @@
 |-------|------|
 | Page | `resources/js/views/Admin/AdminUsers.vue` |
 | Row | `resources/js/views/Admin/components/UserRow.vue` |
-| Store | `resources/js/stores/admin.js` |
+| Store | `resources/js/stores/adminUsers.js` |
 | List and actions | `app/Http/Controllers/Admin/AdminUsersController.php` |
 | List validation | `app/Http/Requests/Admin/ListUsersRequest.php` |
 | Stat cards | `app/Http/Controllers/Admin/AdminStatsController.php` |
@@ -26,7 +26,7 @@ Access rules and the audit log are in `AdminTwoFactor.md`.
 - tagged (it has a summary), and
 - owned by a user who allows others to tag their photos (`scopeOnlyFromUsersThatAllowTagging()`), and not user 5292.
 
-Everything that counts or approves pending photos uses this scope: the queue list and its total, the country totals, the stat cards, each user's pending count, the `has_pending` filter, the pending sort, single approval and Approve All. Never write these conditions inline.
+Everything that counts or approves pending photos uses this scope: the queue list and its total, the pending review dashboard, country and state totals, the stat cards, each user's pending count, the `has_pending` filter, the pending sort, single approval and Approve All. Never write these conditions inline.
 
 ---
 
@@ -115,7 +115,7 @@ View only. See `AdminTwoFactor.md`.
 - Each row has its own busy state. After an action the current page is fetched again.
 - Actions are confirmed in one native `<dialog>`.
 - Active filters show as removable chips, and an empty result offers "Clear filters".
-- The pending count on a row opens the review queue filtered to that user (`/admin/queue?user_id=…`).
+- The pending count on a row opens the review queue filtered to that user (`/admin/queue?user_id=…`). If the contributor’s queue has already cleared, the reviewer sees a notice and the oldest pending photo overall, if one remains.
 - When admin access is lost, the store is cleared so no user data stays on screen.
 
 ---

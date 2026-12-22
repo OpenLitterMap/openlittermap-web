@@ -245,7 +245,7 @@ class MigrateTag extends Command
             $destinationType = $type?->id ?? $quick->type_id ?? 'none';
             $this->line("Quick tag {$quick->id}: CLO {$quick->clo_id} → {$destinationClo}, type {$destinationType}.");
         }
-        $this->line('Per-item object XP delta: '.(XpScore::getObjectXp($destination->key) - XpScore::getObjectXp($source->key)));
+        $this->line('Per-item object XP delta: '.(XpScore::getObjectXp($destination->key, $type?->key) - XpScore::getObjectXp($source->key)));
         $this->line('Whole-photo XP is recalculated using current rules; the per-item delta does not predict that total.');
         $this->line('Replacement type: '.($type?->key ?? 'none'));
         foreach ($plan as $entry) {

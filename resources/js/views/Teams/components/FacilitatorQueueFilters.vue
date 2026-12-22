@@ -1,28 +1,26 @@
 <template>
     <div class="space-y-4">
-        <h3 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">Filters</h3>
+        <h3 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">{{ $t('Filters') }}</h3>
 
         <!-- Status -->
         <div>
-            <label class="text-xs text-gray-300 block mb-1.5">Status</label>
+            <label class="text-xs text-gray-300 block mb-1.5">{{ $t('Status') }}</label>
             <div class="space-y-1">
                 <button
                     v-for="opt in statusOptions"
                     :key="opt.value"
                     @click="$emit('update-status', opt.value)"
                     class="w-full text-left px-3 py-1.5 text-sm rounded transition-colors"
-                    :class="status === opt.value
-                        ? 'bg-blue-600 text-white'
-                        : 'text-gray-300 hover:bg-gray-700'"
+                    :class="status === opt.value ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700'"
                 >
-                    {{ opt.label }}
+                    {{ $t(opt.label) }}
                 </button>
             </div>
         </div>
 
         <!-- Date range -->
         <div>
-            <label class="text-xs text-gray-300 block mb-1.5">Date From</label>
+            <label class="text-xs text-gray-300 block mb-1.5">{{ $t('Date From (UTC)') }}</label>
             <input
                 type="date"
                 :value="dateFrom"
@@ -32,7 +30,7 @@
         </div>
 
         <div>
-            <label class="text-xs text-gray-300 block mb-1.5">Date To</label>
+            <label class="text-xs text-gray-300 block mb-1.5">{{ $t('Date To (UTC)') }}</label>
             <input
                 type="date"
                 :value="dateTo"
@@ -46,7 +44,7 @@
             @click="$emit('reset')"
             class="w-full px-3 py-1.5 text-sm text-gray-300 hover:text-white border border-gray-600 rounded hover:border-gray-500 transition-colors"
         >
-            Reset Filters
+            {{ $t('Reset Filters') }}
         </button>
     </div>
 </template>

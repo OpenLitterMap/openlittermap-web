@@ -186,27 +186,41 @@ class EdgeCaseLifecycleTest extends TestCase
     }
 
     // =========================================================================
-    // Scenario 3: Replace tags validation rejects empty tag set
+    // Scenario 3: Clearing tags preserves only the upload credit
     // =========================================================================
 
-    /**
-     * PUT /api/v3/tags with an empty tags array must be rejected by validation
-     * (ReplacePhotoTagsRequest requires tags|min:1).
-     * Clearing all tags from a photo resets it to untagged state.
-     */
-    public function test_replace_tags_with_empty_array_clears_photo(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    public function test_replace_tags_with_empty_array_clears_photo(bool $public): void
     {
         $user = User::factory()->create([
             'xp' => 0,
+            'public_photos' => $public,
             'verification_required' => false,
             'picked_up' => null,
         ]);
 
         $photoId = $this->uploadPhoto($user);
-        $this->tagPhoto($user, $photoId, 3);
+        $this->assertSame($public, Photo::findOrFail($photoId)->is_public);
+        $this->assertEquals(5, $user->fresh()->xp);
+        $this->assertMetricsRow($user->id, 1, 5, 0);
+        $this->assertRedisLeaderboardXp($user->id, 5);
 
-        $user->refresh();
-        $this->assertEquals(8, $user->xp, 'Baseline: upload(5) + tag(3) = 8');
+        $this->postJson('/api/v3/tags', [
+            'photo_id' => $photoId,
+            'tags' => [
+                ['category_litter_object_id' => $this->buttsClo->id, 'quantity' => 2],
+                ['custom' => true, 'key' => 'example', 'quantity' => 1],
+            ],
+        ])->assertOk();
+        $this->assertEquals(8, $user->fresh()->xp);
+        $this->assertMetricsRow($user->id, 1, 8, 2, 3);
+        $this->assertRedisLeaderboardXp($user->id, 8);
+
+        // Simulate the map worker having processed the approval already.
+        $tile = Photo::findOrFail($photoId)->tile_key;
+        $this->assertNotNull($tile);
+        DB::table('dirty_tiles')->where('tile_key', $tile)->delete();
 
         // Clear all tags
         $response = $this->actingAs($user)
@@ -219,9 +233,24 @@ class EdgeCaseLifecycleTest extends TestCase
 
         // Photo is now untagged
         $photo = Photo::find($photoId);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tile]);
+        $this->assertSame(VerificationStatus::UNVERIFIED, $photo->verified);
+        $this->assertEquals(0, $photo->verification);
+        $this->assertSame(0, $photo->total_brands);
+        $this->assertSame('', $photo->result_string);
         $this->assertNull($photo->summary, 'Summary cleared');
         $this->assertEquals(0, $photo->xp, 'XP reset to 0');
         $this->assertEquals(0, $photo->total_tags, 'Total tags reset to 0');
+        $this->assertEquals(5, $photo->processed_xp);
+        $this->assertEquals(5, $user->fresh()->xp);
+        $this->assertMetricsRow($user->id, 1, 5, 0, 0);
+        $this->assertRedisUserXp($user->id, 5);
+        $this->assertRedisLeaderboardXp($user->id, 5);
+
+        $this->tagPhoto($user, $photoId, 2);
+        $this->assertEquals(7, $user->fresh()->xp);
+        $this->assertMetricsRow($user->id, 1, 7, 2);
+        $this->assertRedisLeaderboardXp($user->id, 7);
     }
 
     // =========================================================================
@@ -572,7 +601,7 @@ class EdgeCaseLifecycleTest extends TestCase
     // Assertion Helpers
     // =========================================================================
 
-    private function assertMetricsRow(int $userId, int $uploads, int $xp, int $litter): void
+    private function assertMetricsRow(int $userId, int $uploads, int $xp, int $litter, ?int $tags = null): void
     {
         $row = DB::table('metrics')
             ->where('timescale', 0)
@@ -587,6 +616,9 @@ class EdgeCaseLifecycleTest extends TestCase
         $this->assertEquals($uploads, (int) $row->uploads, 'Metrics uploads');
         $this->assertEquals($xp, (int) $row->xp, 'Metrics XP');
         $this->assertEquals($litter, (int) $row->litter, 'Metrics litter');
+        if ($tags !== null) {
+            $this->assertEquals($tags, (int) $row->tags, 'Metrics tags');
+        }
     }
 
     private function assertRedisUserXp(int $userId, int $expectedXp): void

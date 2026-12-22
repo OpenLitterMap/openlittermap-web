@@ -28,8 +28,6 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     /**
      * Register the Horizon gate.
      *
-     * This gate determines who can access Horizon in non-local environments.
-     *
      * @return void
      */
     protected function gate()
@@ -39,25 +37,15 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
         });
     }
 
-    /**
-     * Horizon allows everyone in the local environment. Keep that only while two-factor is not enforced.
-     * Role and proof are checked here directly, because a matching permission can answer a gate early.
-     *
-     * @return void
-     */
     protected function authorization()
     {
         $this->gate();
 
+        // Check directly in every environment. A matching permission can answer a gate early.
         Horizon::auth(function ($request) {
-            $twoFactor = app(AdminTwoFactor::class);
             $user = $request->user();
 
-            if (app()->environment('local') && ! $twoFactor->enforced()) {
-                return true;
-            }
-
-            return $user !== null && $user->hasRole('superadmin') && $twoFactor->passes($user);
+            return $user?->hasRole('superadmin') && app(AdminTwoFactor::class)->passes($user);
         });
     }
 }

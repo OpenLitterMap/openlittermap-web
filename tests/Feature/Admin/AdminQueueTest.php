@@ -117,6 +117,31 @@ class AdminQueueTest extends TestCase
         $this->assertArrayHasKey('country_relation', $photoData);
     }
 
+    public function test_map_coordinates_and_contributor_total_are_independent_of_queue_filters(): void
+    {
+        $point = $this->createPendingPhoto(['lat' => 0, 'lon' => -8.47]);
+        $this->createPendingPhoto(['country_id' => $this->countryB->id]);
+        $this->createPendingPhoto(['user_id' => User::factory()->create()->id]);
+        $private = $this->createPendingPhoto(['is_public' => false]);
+        $this->createPendingPhoto(['verified' => VerificationStatus::ADMIN_APPROVED]);
+        $this->createPendingPhoto(['summary' => null]);
+        $this->createPendingPhoto()->delete();
+
+        $row = $this->actingAsAdmin($this->admin)
+            ->getJson("/api/admin/photos?photo_id={$point->id}&user_id={$point->user_id}")
+            ->assertOk()
+            ->assertJsonPath('photos.total', 1)
+            ->assertJsonPath('stats.total_pending', 3)
+            ->assertJsonPath('photos.data.0.user_pending', 2)
+            ->json('photos.data.0');
+
+        $this->assertNotNull($row['lat']);
+        $this->assertSame(0.0, (float) $row['lat']);
+        $this->assertSame(-8.47, (float) $row['lon']);
+        $this->getJson("/api/points/{$point->id}")->assertOk()->assertJsonPath('id', $point->id);
+        $this->getJson("/api/points/{$private->id}")->assertNotFound();
+    }
+
     // ─── Exclusions ───────────────────────────────────────
 
     public function test_excludes_already_approved_photos(): void
@@ -182,6 +207,50 @@ class AdminQueueTest extends TestCase
     }
 
     // ─── Filters ──────────────────────────────────────────
+
+    public function test_state_and_user_filters_apply_before_pagination_and_keep_labels_after_review(): void
+    {
+        $other = State::factory()->create(['country_id' => $this->country->id]);
+        $matching = ['created_at' => '2026-03-01 23:59:59'];
+        $first = $this->createPendingPhoto($matching);
+        $second = $this->createPendingPhoto($matching);
+        $this->createPendingPhoto($matching + ['state_id' => $other->id]);
+        $this->createPendingPhoto($matching + ['user_id' => User::factory()->create()->id]);
+        $this->createPendingPhoto(['created_at' => '2026-03-02 00:00:00']);
+
+        $url = '/api/admin/photos?'.http_build_query([
+            'country_id' => $this->country->id, 'state_id' => $this->state->id,
+            'user_id' => $this->regularUser->id, 'per_page' => 1,
+            'date_from' => '2026-03-01', 'date_to' => '2026-03-01',
+        ]);
+        $this->actingAsAdmin($this->admin)->getJson($url.'&page=2')->assertOk()
+            ->assertJsonPath('photos.total', 2)
+            ->assertJsonPath('photos.data.0.id', $second->id)
+            ->assertJsonPath('photos.data.0.user_pending', 4)
+            ->assertJsonPath('stats.total_pending', 5);
+
+        $first->delete();
+        $second->delete();
+        $this->getJson($url)->assertOk()->assertJsonPath('photos.total', 0)
+            ->assertJsonPath('filter_context.country.country', 'Ireland')
+            ->assertJsonPath('filter_context.state.state', 'Cork')
+            ->assertJsonPath('filter_context.user.username', $this->regularUser->username)
+            ->assertJsonMissingPath('filter_context.user.email');
+    }
+
+    public function test_queue_refuses_invalid_or_incompatible_filters(): void
+    {
+        $this->actingAsAdmin($this->admin);
+        foreach ([
+            'state_id='.$this->state->id,
+            'country_id='.$this->countryB->id.'&state_id='.$this->state->id,
+            'country_id='.$this->country->id.'&state_id=999999',
+            'country_id=999999', 'user_id=0', 'photo_id=invalid',
+            'date_from=2026-04-02&date_to=2026-04-01',
+        ] as $query) {
+            $this->getJson('/api/admin/photos?'.$query)->assertUnprocessable();
+        }
+    }
 
     public function test_filter_by_country_id(): void
     {
@@ -251,5 +320,84 @@ class AdminQueueTest extends TestCase
         $this->actingAs($this->regularUser)
             ->getJson('/api/admin/photos')
             ->assertForbidden();
+    }
+
+    public function test_inclusive_utc_date_and_stable_order_across_page_boundaries(): void
+    {
+        $late = $this->createPendingPhoto(['created_at' => '2024-02-29 23:59:59']);
+        $this->createPendingPhoto(['created_at' => '2024-03-01 00:00:00']);
+        $this->createPendingPhoto(['created_at' => '2024-02-28 23:59:59']);
+        $ids = [];
+        for ($i = 0; $i < 5; $i++) {
+            $ids[] = $this->createPendingPhoto(['created_at' => '2024-02-29 00:00:00'])->id;
+        }
+        $ids[] = $late->id;
+
+        $this->actingAsAdmin($this->admin);
+        foreach (array_chunk($ids, 2) as $page => $expected) {
+            $rows = $this->getJson('/api/admin/photos?date_from=2024-02-29&date_to=2024-02-29&per_page=2&page='.($page + 1))
+                ->assertOk()->assertJsonPath('photos.total', 6)
+                ->assertJsonPath('reviewer_id', $this->admin->id)->json('photos.data');
+            $this->assertSame($expected, array_column($rows, 'id'));
+        }
+        $this->getJson('/api/admin/photos?date_to=2025-02-29')->assertUnprocessable();
+    }
+
+    public function test_revision_conflict_distinguishes_a_photo_that_left_the_queue_from_an_edit(): void
+    {
+        $photo = $this->createPendingPhoto();
+        $revision = $this->actingAsAdmin($this->admin)->getJson("/api/admin/photos?photo_id={$photo->id}")
+            ->json('photos.data.0.revision');
+        $payload = ['photoId' => $photo->id, 'revision' => $revision,
+            'tags' => [['custom' => true, 'key' => 'edited', 'quantity' => 1]]];
+        $photo->photoTags()->update(['quantity' => 7]);
+        $this->postJson('/api/admin/contentsupdatedelete', $payload)
+            ->assertConflict()->assertJsonMissingPath('code');
+
+        $photo->update(['verified' => VerificationStatus::ADMIN_APPROVED]);
+        $this->postJson('/api/admin/contentsupdatedelete', $payload)
+            ->assertConflict()->assertJsonPath('code', 'photo_left_queue');
+        $this->assertSame(7, $photo->photoTags()->sole()->quantity);
+        $photo->delete();
+        $this->postJson('/api/admin/contentsupdatedelete', $payload)
+            ->assertConflict()->assertJsonPath('code', 'photo_left_queue');
+    }
+
+    public function test_changed_observation_blocks_both_approval_and_replacement(): void
+    {
+        $photo = $this->createPendingPhoto();
+        $revision = $this->actingAsAdmin($this->admin)->getJson('/api/admin/photos')
+            ->assertOk()->json('photos.data.0.revision');
+        $photo->photoTags()->update(['quantity' => 9]);
+        foreach (['verify', 'contentsupdatedelete'] as $action) {
+            $this->postJson('/api/admin/'.$action, [
+                'photoId' => $photo->id, 'revision' => $revision,
+                'tags' => [['custom' => true, 'key' => 'update', 'quantity' => 1]],
+            ])->assertConflict();
+        }
+        $this->assertSame(9, $photo->photoTags()->sole()->quantity);
+        $this->assertSame(VerificationStatus::VERIFIED, $photo->fresh()->verified);
+    }
+
+    public function test_invalid_replacements_leave_original_tags_and_status_intact(): void
+    {
+        $photo = $this->createPendingPhoto();
+        $original = $photo->photoTags()->sole();
+        $this->actingAsAdmin($this->admin);
+        $valid = ['category_litter_object_id' => $original->category_litter_object_id, 'quantity' => 1];
+        foreach ([
+            [], ['brand_only' => true], ['material_only' => true, 'material' => ['id' => -1]],
+            ['custom' => true, 'key' => '<i></i>'], ['object' => 'unknown-object'],
+            ['quantity' => 0] + $valid, ['picked_up' => 'unknown'] + $valid,
+            ['brands' => [['id' => -1, 'quantity' => 3]]] + $valid,
+            ['materials' => [-1]] + $valid, ['custom_tags' => ['<br>']] + $valid,
+            ['custom' => true, 'key' => 'conflicting primary'] + $valid,
+        ] as $invalid) {
+            $this->postJson('/api/admin/contentsupdatedelete', [
+                'photoId' => $photo->id, 'tags' => [$valid, $invalid + ['quantity' => 1]],
+            ])->assertUnprocessable();
+            $this->assertSame($original->id, $photo->photoTags()->sole()->id);
+            $this->assertSame(VerificationStatus::VERIFIED, $photo->fresh()->verified);
+        }
     }
 }

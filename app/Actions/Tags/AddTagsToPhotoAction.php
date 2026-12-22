@@ -3,7 +3,6 @@
 namespace App\Actions\Tags;
 
 use App\Enums\VerificationStatus;
-use App\Enums\XpScore;
 use App\Events\TagsVerifiedByAdmin;
 use App\Models\Litter\Tags\BrandList;
 use App\Models\Litter\Tags\Category;
@@ -13,11 +12,10 @@ use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\Materials;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
-use App\Services\Tags\ResolveLitterObject;
-use App\Models\Teams\Team;
 use App\Models\Users\User;
+use App\Services\Metrics\MetricsService;
+use App\Services\Tags\ResolveLitterObject;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class AddTagsToPhotoAction
@@ -31,25 +29,30 @@ class AddTagsToPhotoAction
      * - photo_tags + extra_tags rows exist
      * - photo.summary JSON is populated
      * - photo.xp is set
-     * - If trusted user → TagsVerifiedByAdmin fires → MetricsService processes everything
+     * - Community tags trigger metrics. School submissions wait for teacher approval.
      *
      * @throws \Exception
      */
-    public function run(int $userId, int $photoId, array $tags, bool $skipVerification = false): array
-    {
-        return DB::transaction(function () use ($userId, $photoId, $tags, $skipVerification) {
+    public function run(
+        int $userId,
+        int $photoId,
+        array $tags,
+        bool $skipVerification = false,
+        bool $replacingObservations = false,
+    ): array {
+        return DB::transaction(function () use ($userId, $photoId, $tags, $skipVerification, $replacingObservations) {
             $photoTags = $this->addTagsToPhoto($userId, $photoId, $tags);
 
             // Generate summary JSON + XP — MetricsService reads from these
             $photo = Photo::find($photoId);
+            // Repairing a missing summary for existing observations is still an edit.
+            $wasUntagged = ! $replacingObservations && $photo->summary === null;
             $photo->generateSummary();
             $photo->refresh();
 
-            // Handle verification + dispatch TagsVerifiedByAdmin if trusted.
-            // Admin controllers pass skipVerification=true because they handle
-            // verification and metrics themselves (atomic approve + event/processPhoto).
+            // Admin controllers handle verification and metrics themselves.
             if (! $skipVerification) {
-                $this->updateVerification($userId, $photo);
+                $this->updateVerification($userId, $photo, $wasUntagged);
             }
 
             return $photoTags;
@@ -111,7 +114,11 @@ class AddTagsToPhotoAction
             if (! $brandModel) {
                 throw new \Exception("Brand {$tag['brand']['key']} not found.");
             }
-            $photoTag->attachExtraTags([['id' => $brandModel->id, 'quantity' => $quantity]], 'brand');
+            $brandQuantity = $tag['brand']['quantity'] ?? $quantity;
+            if (! is_numeric($brandQuantity) || (int) $brandQuantity < 1) {
+                throw ValidationException::withMessages(['tags' => 'Invalid brand quantity.']);
+            }
+            $photoTag->attachExtraTags([['id' => $brandModel->id, 'quantity' => (int) $brandQuantity]], 'brand');
         } elseif (! empty($tag['material_only']) && isset($tag['material'])) {
             $materialModel = Materials::find($tag['material']['id']);
             if (! $materialModel) {
@@ -405,85 +412,45 @@ class AddTagsToPhotoAction
         ];
     }
 
-    /**
-     * Calculate XP from PhotoTag records using XpScore enum multipliers.
-     *
-     * Upload=5, Object=1 (special objects override), Brand=3, Material=2, CustomTag=1.
-     * Materials and custom tags use the parent tag's quantity (set membership).
-     * Brands use their own independent quantity.
-     */
-    protected function calculateXp(array $photoTags): int
+    protected function updateVerification(int $userId, Photo $photo, bool $wasUntagged): void
     {
-        $xp = 0; // Tag XP only — upload XP is awarded separately by UploadPhotoController
+        // School review belongs to the photo's team, regardless of who tagged it.
+        if ($photo->team_id && $photo->team?->isSchool()) {
+            if ($photo->team_approved_at === null) {
+                $photo->is_public = false;
+                $photo->verification = 0.1;
+                $photo->verified = VerificationStatus::VERIFIED;
+            } else {
+                // Replacing tags preserves the teacher's decision and awards no new credit.
+                $photo->verified = VerificationStatus::ADMIN_APPROVED;
+            }
+            $photo->save();
 
-        foreach ($photoTags as $photoTag) {
-            // Object XP — only if there's an actual object
-            $objectKey = $photoTag->object?->key;
-            if ($objectKey) {
-                $typeKey = $photoTag->type?->key;
-                $objectXp = XpScore::getObjectXp($objectKey, $typeKey);
-                $xp += $photoTag->quantity * $objectXp;
+            if ($photo->team_approved_at && $photo->is_public && $photo->processed_at) {
+                app(MetricsService::class)->processPhoto($photo);
             }
 
-            // Reload extra tags if not already loaded
-            if (! $photoTag->relationLoaded('extraTags')) {
-                $photoTag->load('extraTags');
-            }
-
-            foreach ($photoTag->extraTags as $extraTag) {
-                $xp += match ($extraTag->tag_type) {
-                    'brand'      => $extraTag->quantity * XpScore::Brand->xp(),
-                    'material'   => $photoTag->quantity * XpScore::Material->xp(),
-                    'custom_tag' => $photoTag->quantity * XpScore::CustomTag->xp(),
-                    default      => $extraTag->quantity,
-                };
-            }
+            return;
         }
 
-        return $xp;
-    }
-
-    /**
-     * Set verification status and dispatch metrics event.
-     *
-     * All users get immediate leaderboard credit via TagsVerifiedByAdmin → ProcessPhotoMetrics.
-     * Only trusted users get ADMIN_APPROVED (photos visible on map).
-     * School students wait for teacher approval (safeguarding pipeline).
-     */
-    protected function updateVerification(int $userId, Photo $photo): void
-    {
-        $user = User::find($userId);
-        $isSchoolStudent = false;
-
-        if ($user->verification_required) {
+        if (User::findOrFail($userId)->verification_required) {
             $photo->verification = 0.1;
-
-            if ($photo->team_id) {
-                $team = Team::find($photo->team_id);
-
-                if ($team && $team->isSchool()) {
-                    $photo->verified = VerificationStatus::VERIFIED->value;
-                    $isSchoolStudent = true;
-                }
-            }
+            $photo->verified = VerificationStatus::UNVERIFIED;
         } else {
             $photo->verification = 1;
-            $photo->verified = VerificationStatus::ADMIN_APPROVED->value;
+            $photo->verified = VerificationStatus::ADMIN_APPROVED;
         }
-
         $photo->save();
 
-        // Process metrics for all users except school students (teacher must approve first).
-        // Non-trusted users' photos stay at verified=0 (not on map) but still get leaderboard XP.
-        if (! $isSchoolStudent) {
-            event(new TagsVerifiedByAdmin(
-                $photo->id,
-                $photo->user_id,
-                $photo->country_id,
-                $photo->state_id,
-                $photo->city_id,
-                $photo->team_id
-            ));
-        }
+        // Community contributions count towards the leaderboard even while awaiting review.
+        event(new TagsVerifiedByAdmin(
+            $photo->id,
+            $photo->user_id,
+            $photo->country_id,
+            $photo->state_id,
+            $photo->city_id,
+            $photo->team_id,
+            rewardEligible: $wasUntagged,
+        ));
     }
 }

@@ -2,29 +2,45 @@
 
 namespace App\Actions\Photos;
 
+use App\Jobs\DeletePhotoFiles;
 use App\Models\Photo;
+use App\Services\Metrics\MetricsService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
 
 class DeletePhotoAction
 {
-    /**
-     * Delete high-res and 500x500 photo
-     *
-     * If somehow a photo does not contain a filename
-     * we'll just assume the photo has already been deleted
-     * or has been partially uploaded, in which case there's nothing to delete.
-     * That's why we're not throwing an exception here
-     *
-     * @param Photo $photo
-     */
-    public function run (Photo $photo)
+    /** The caller locks the photo and checks permissions inside a transaction. */
+    public function deleteLocked(Photo $photo): void
     {
-        if ($photo->filename) {
-            $this->deletePhoto($photo->filename, 's3');
+        if ($photo->processed_at !== null) {
+            app(MetricsService::class)->deletePhoto($photo);
         }
 
-        if ($photo->five_hundred_square_filepath) {
-            $this->deletePhoto($photo->five_hundred_square_filepath, 'bbox');
+        abort_unless($photo->forceDelete(), 409, 'Photo could not be deleted.');
+
+        $filename = $photo->filename;
+        $preview = $photo->five_hundred_square_filepath;
+        DB::afterCommit(function () use ($filename, $preview) {
+            try {
+                $this->deleteFiles($filename, $preview);
+            } catch (Throwable $error) {
+                report($error);
+                DeletePhotoFiles::dispatch($filename, $preview);
+            }
+        });
+    }
+
+    public function deleteFiles(?string $filename, ?string $preview): void
+    {
+        if ($filename) {
+            $this->deletePhoto($filename, 's3');
+        }
+
+        if ($preview) {
+            $this->deletePhoto($preview, 'bbox');
         }
     }
 
@@ -51,8 +67,9 @@ class DeletePhotoAction
             return;
         }
 
-        if (Storage::disk($disk)->exists($path)) {
-            Storage::disk($disk)->delete($path);
+        $storage = Storage::disk($disk);
+        if ($storage->exists($path) && ! $storage->delete($path)) {
+            throw new RuntimeException("Could not remove photo from {$disk}.");
         }
     }
 }

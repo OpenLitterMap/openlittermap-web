@@ -36,7 +36,7 @@ class Photo extends Model
 
     protected $appends = ['selected', 'picked_up'];
 
-    protected $hidden = ['geom', 'remaining'];
+    protected $hidden = ['geom', 'remaining', 'approved_at'];
 
     protected $casts = [
         'datetime' => 'datetime',
@@ -46,6 +46,7 @@ class Photo extends Model
         'verified' => VerificationStatus::class,
         'is_public' => 'boolean',
         'team_approved_at' => 'datetime',
+        'approved_at' => 'datetime',
     ];
 
     // ─── Relationships ───
@@ -169,6 +170,19 @@ class Photo extends Model
         app(GeneratePhotoSummaryService::class)->run($this);
 
         return $this;
+    }
+
+    public function resetTagSummary(): void
+    {
+        $this->update([
+            'summary' => null,
+            'xp' => 0,
+            'total_tags' => 0,
+            'total_brands' => 0,
+            'result_string' => '',
+            'verified' => VerificationStatus::UNVERIFIED,
+            'verification' => 0,
+        ]);
     }
 
     public function calculateTotalTags(): int

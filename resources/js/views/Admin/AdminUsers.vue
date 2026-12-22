@@ -247,10 +247,10 @@
 <script setup>
 import { ref, reactive, computed, provide, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useAdminStore } from '@stores/admin.js';
+import { useAdminUsersStore } from '@stores/adminUsers.js';
 import UserRow from './components/UserRow.vue';
 
-const adminStore = useAdminStore();
+const adminStore = useAdminUsersStore();
 const route = useRoute();
 const router = useRouter();
 

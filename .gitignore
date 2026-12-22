@@ -23,3 +23,6 @@ readme/audit/TagCleanupReview-2026-09-12.csv
 
 # Local-only admin notes (known gaps, production specifics) — never commit
 readme/docs/AdminLocal.md
+
+# Working specs and plans — local only, never commit
+docs/superpowers/

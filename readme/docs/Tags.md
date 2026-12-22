@@ -151,7 +151,7 @@ How it works:
 
 ## Photo Summary JSON
 
-`GeneratePhotoSummaryService::run()` builds the photo `summary` column as a **flat array**, where each entry in `tags[]` maps **1:1 to a `photo_tags` row**. (An earlier v5.0 nested-dict format — `tags.{cat_id}.{obj_id}` — collided when the same category+object appeared with different types; it has been replaced.)
+Summary generation and both editors read observations and their extras in insertion order. Each `photo_tags` row has one entry in `summary.tags`, including repeated objects with different sizes. The first entry supplies the photo-level `picked_up` value.
 
 ```json
 {
@@ -186,7 +186,7 @@ How it works:
 
 ### Format rules
 
-- **`tags[]`** — one entry per `photo_tags` row (1:1). `clo_id` is the `category_litter_object_id` (null for extra-tag-only tags); `category_id`/`object_id` are the denormalised ids (`0` when absent); `type_id` is the optional `litter_object_type_id`; `picked_up` is cast to a strict boolean.
+- **`tags[]`** — one entry per `photo_tags` row (1:1). `clo_id` is the `category_litter_object_id` (null for extra-tag-only tags); `category_id`/`object_id` are the denormalised ids (`0` when absent); `type_id` is the optional `litter_object_type_id`; `picked_up` preserves true, false or null (unknown).
 - **`materials`** and **`custom_tags`** are **ID arrays** — set membership, no per-item quantity (the parent tag's `quantity` weights them in metrics).
 - **`brands`** is an **`{id: quantity}` map** — brands carry independent quantities. Serialised as a JSON object (empty = `{}`).
 - **`totals.litter`** = sum of object quantities across all tags (extra-tag-only tags excluded). `totals.materials`/`custom_tags` are weighted by parent tag quantity (2 glass beer bottles + 1 glass wine bottle = 3 glass items). `totals.brands` = sum of independent brand quantities.
@@ -219,15 +219,11 @@ XP is defined by the `XpScore` enum (`app/Enums/XpScore.php`) — never hardcode
 
 ### How XP is computed
 
-- **Tag XP** is calculated inside `GeneratePhotoSummaryService::run()` via `XpCalculator::calculateFromTags()`:
-  - **Object:** `quantity × objectXp`. Default object XP is 1; special objects override via `XpScore::getObjectXp()` (supports both legacy keys like `dumping_small` and v5 `dumping` + size-type keys).
-  - **Brand:** `brand.quantity × 3` (brands have independent quantities).
-  - **Material:** `parentTag.quantity × 2` (set membership — weighted by parent tag quantity).
-  - **Custom tag:** `parentTag.quantity × 1` (same set-membership weighting).
-- **Picked-up bonus** is then added per tag: `XpScore::PickedUp->xp() × quantity` for every PhotoTag with `picked_up = true` **and** a non-null `litter_object_id` (objects only — brand/material/custom-only loose tags get no picked-up bonus).
-- **Upload base (5 XP)** is awarded separately by `UploadPhotoController` at upload time, not inside the summary service. `XpCalculator::calculateFromTags()` intentionally returns tag XP only.
+`GeneratePhotoSummaryService::run()` scores each object with `XpScore::getObjectXp(objectKey, typeKey)` and multiplies by quantity. This keeps different dumping sizes on one photo separate. Two small, one medium and one large earn 95 tag XP before pickup and extras. An object with `picked_up = true` earns another 5 XP per item.
 
-> `LitterObjectType` selection earns 0 XP — it is optional enrichment data, not something to incentivise guessing on.
+The service uses the summary totals to score brands, materials and custom tags. Each brand has its own quantity. Materials and custom tags use the parent observation’s quantity. Extra-only observations receive no object or pickup XP. The upload controller awards the 5 XP upload bonus separately.
+
+Existing photos keep their saved XP until their summaries are regenerated. Edits and tag migrations can recalculate the entire photo. Metrics processing applies the difference against stored XP.
 
 ### Worked example
 
@@ -261,7 +257,7 @@ XP details and level thresholds: see `readme/docs/XP.md`.
    - `createExtraTagOnly()` when the tag is brand-only / material-only / custom-only (null CLO fields).
    - `createPhotoTagFromObject()` for an object/category payload, such as `{ object: {id, key}, category_id, quantity }` (preserves an explicit category and resolves retired objects before creating the PhotoTag).
 2. **Generate summary + XP** — `$photo->generateSummary()` calls `GeneratePhotoSummaryService`, populating `summary`, `xp`, `total_tags`, `total_brands`.
-3. **Verification** — unless `skipVerification` is true, `updateVerification()` runs. For trusted/non-school users it fires `TagsVerifiedByAdmin`, which drives `ProcessPhotoMetrics → MetricsService::processPhoto()`. Admin controllers pass `skipVerification = true` because they handle verification + metrics atomically themselves.
+3. **Verification** — unless `skipVerification` is true, `updateVerification()` runs. For trusted/non-school users it fires `TagsVerifiedByAdmin`, which drives `ProcessPhotoMetrics → MetricsService::processLockedPhoto()`. Admin controllers pass `skipVerification = true` because they handle verification + metrics atomically themselves.
 
 A null summary (zero tags) yields zero metrics. Summary + XP are generated regardless of trust level; metrics processing is what's gated by trust/school status (see `readme/docs/SchoolPipeline.md`).
 
@@ -351,7 +347,6 @@ Display names are resolved client-side from translation files (`lang/{locale}/ta
 |---------|----------------|
 | `AddTagsToPhotoAction` | Create PhotoTag + extras, generate summary, handle verification (see pipeline above) |
 | `GeneratePhotoSummaryService` | Build the flat-array `summary`, compute `xp` / `total_tags` / `total_brands` |
-| `XpCalculator` | Centralised XP math (`calculateFromTags`, `calculateFromSummary` — supports flat-array v5.1 and legacy nested-dict) |
 | `ClassifyTagsService` | Resolve raw tag/category keys to models; normalise deprecated v4 keys and category aliases |
 
 ### ClassifyTagsService — deprecated key mapping
@@ -438,40 +433,28 @@ The action also accepts the **legacy per-tag formats** the current Vue frontend 
 
 ### Replace / edit tags — `PUT /api/v3/tags`
 
-The `/tag?photo=<id>` URL loads a specific photo for editing. If it already has tags, `AddTags.vue` enters **edit mode** and uses `PUT /api/v3/tags` to replace all tags. An empty `tags: []` clears all tags from the photo.
+The `/tag?photo=<id>` URL loads a specific photo for editing. If it already has tags, `AddTags.vue` enters **edit mode** and uses `PUT /api/v3/tags` to replace all tags. An empty `tags: []` clears the tags and their XP while retaining any existing upload credit.
 
-`PhotoTagsController::update()` wraps the whole operation in `DB::transaction()` so a partial failure can't lose data:
+Both tag endpoints lock the photo and check school approval before writing. Owners can edit pending photos. Once a teacher approves a school photo, it opens in a read-only view and owner tag writes return HTTP 403. School reviewers can correct tags through the team photo endpoint.
 
-```php
-DB::transaction(function () use ($photo, $validatedData) {
-    // 1. Delete old tags + extras
-    $photo->photoTags()->each(function ($tag) {
-        $tag->extraTags()->delete();
-        $tag->delete();
-    });
+`PhotoTagsController::update()` replaces the observations, summary and XP in one transaction. The tagging action checks the previous summary to distinguish a new submission from an edit. A failed replacement leaves the original tags intact.
 
-    // 2. Reset summary, XP, verification
-    $photo->update(['summary' => null, 'xp' => 0, 'verified' => 0]);
+Owner clears and admin resets share `Photo::resetTagSummary()`. It clears the summary, tag XP, tag and brand counts, result string and both verification fields (`verified` and `verification`). An owner clear preserves existing upload credit. An admin reset reverses all processed credit, including the upload.
 
-    // 3. Re-add tags (regenerates summary + XP, fires TagsVerifiedByAdmin)
-    $this->addTagsToPhotoAction->run(Auth::id(), $photo->id, $validatedData['tags']);
-});
-```
+**Metrics delta handling:** when `TagsVerifiedByAdmin` fires, `ProcessPhotoMetrics → MetricsService::processLockedPhoto()` detects the photo was previously processed (has `processed_at`) and calls `doUpdate()`, which diffs old `processed_tags` against the new summary and applies positive/negative adjustments to all MySQL + Redis metrics.
 
-**Metrics delta handling:** when `TagsVerifiedByAdmin` fires, `ProcessPhotoMetrics → MetricsService::processPhoto()` detects the photo was previously processed (has `processed_at`) and calls `doUpdate()`, which diffs old `processed_tags` against the new summary and applies positive/negative adjustments to all MySQL + Redis metrics.
-
-**Security / ownership:** both `PhotoTagsRequest` (POST) and `ReplacePhotoTagsRequest` (PUT) enforce `$photo->user_id === $this->user()->id`, returning 403 for non-owners. `GET_SINGLE_PHOTO` loads via `/api/v3/user/photos?id=X&id_operator==&per_page=1`, which is filtered by `Auth::user()->id` server-side, so a user cannot load another user's photo.
+Both tag requests enforce ownership. The editor uses `GET /api/v3/user/photos?anchor=<id>` to load the containing page within the owner’s filters. It checks the ID before displaying a photo and sends the list revision when saving.
 
 Tests: `tests/Feature/Tags/ReplacePhotoTagsTest.php` (replace tags, already-tagged photos, ownership, auth, extra-tag cleanup).
 
-### Uploads serializer — `getNewTags()`
+### Uploads serializer
 
-`UsersUploadsController::index()` returns each photo's tags under the key `new_tags` (frontend reads `photo.new_tags`). `UsersUploadsController::getNewTags()` builds the array:
+`UsersUploadsController::index()` uses `ReviewTags::forPhoto($photo, upload: true)` for both `new_tags` and the owner revision. `UploadRevision` excludes `updated_at` and XP so that delayed metrics processing preserves the owner’s revision.
 
 - `category` and `object` keys are included only when **both** relations resolve (`category_id != null && litter_object_id != null`). Extra-tag-only PhotoTags omit them.
-- `extra_tags` is included only when the PhotoTag has at least one extra tag (empty arrays are not serialised).
+- `extra_tags` is omitted when empty. On objectless rows, the first saved detail supplies the card label. Additional details stay on the same card.
 - `litter_object_type_id` is **always** included — required for edit round-trips to restore the type dimension.
-- `quantity` is always ≥ 1.
+- `quantity` is always ≥ 1. Each observation keeps its own `picked_up` value, including `null` for unknown.
 
 ## MetricsService Impact
 
@@ -519,11 +502,11 @@ The Vue tagging page (`/tag` route → `AddTags.vue`) builds a search index, let
 7. PICKED UP?        →  Yes                  (optional)
 ```
 
-Steps 3–5 are optional chips/dropdowns on the tag card. If no types exist for a category+object pair (e.g. smoking + butts), step 3 is not shown.
+Use the main search for each additional object. A cup and lid have separate cards with their own category, quantity and pickup status. Add brands, materials and custom tags as details on a card. Type choices appear when the category and object have matching types.
 
 ### Search index (category disambiguation)
 
-`AddTags.vue` builds a `searchableTags` computed that generates **one entry per (object, category) pair** instead of one per object. This prevents corruption when the same object exists in multiple categories (e.g. "bottle" in alcohol, beverages, and food). Each entry has:
+The shared tag search builds a `searchableTags` computed that generates **one entry per (object, category) pair** instead of one per object. This prevents corruption when the same object exists in multiple categories (e.g. "bottle" in alcohol, beverages, and food). Each entry has:
 
 - `id`: composite `obj-{objectId}-cat-{categoryId}` for deduplication.
 - `cloId`: pre-resolved `category_litter_object_id` from the store's `getCloId(categoryId, objectId)`.
@@ -536,65 +519,38 @@ Steps 3–5 are optional chips/dropdowns on the tag card. If no types exist for 
 
 `formatKey(key)` converts `snake_case` to `Title Case`: `key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())`. Tag cards show `"Bottle · Alcohol"` (object + category). Type pills replace the old `<select>` — clicking an active pill deselects it.
 
-### Validation (frontend)
+### Browsing and editing uploads
 
-`hasUnresolvedTags` blocks submit when any object tag lacks a pre-resolved `cloId`. Unresolved tags show a red border, the `TaggingHeader` shows a warning, and the submit button is disabled.
+A bare `/tag` starts with **Not tagged yet** and ignores previous grid filters. A link such as `/tag?view=verified&page=2&photo=4831&per_page=50` restores the selection from the URL. The grid and editor use the same filter serializer. **Not tagged yet** always opens the entire backlog and preserves page size. The count describes the whole account. The position describes the current view.
 
-### Edit mode
+Browser Back and Forward step through views in both the uploads grid and the editor. Previous and Next wrap across pages and update the current history entry. Returning to a view restores its filters and last selected photo. **My uploads** goes directly to the original grid page and focuses the original card or its nearest remaining neighbour. Selecting another view keeps the current photo if it still matches. **Clear filters** in the editor preserves the current view and page size.
 
-- `GET_SINGLE_PHOTO(id)` loads the photo (ownership enforced server-side).
-- `convertExistingTags(photo)` transforms the `new_tags` API format back into the frontend tag format (handles object, brand-only, material-only, custom-only) and reads `litter_object_type_id` to restore `typeId` — so the type dimension survives edit round-trips.
-- Submit calls `REPLACE_TAGS({ photoId, tags })` → `PUT /api/v3/tags`.
+Click a tag name, summary or blank card area to toggle its details. Type, quantity, pickup and removal controls work independently. Opening one card closes another. **Undo removal** restores the last removed observation or cleared group.
 
-### Frontend guards
+### Saving and conflicts
 
-- **Double-submit prevention:** `isSubmitting` ref blocks `submitTags()` re-entry on rapid clicks / Ctrl+Enter.
-- **XP bar refresh:** after a successful POST/PUT, `REFRESH_USER()` updates the nav XP bar with server-side totals (non-blocking).
-- **Parallel store refresh:** `UPLOAD_TAGS` refreshes stats and photos via `Promise.all()` to avoid stale intermediate state.
-- **Nullish coalescing:** `TaggingHeader.vue` uses `??` (not `||`) for `untaggedCount` so `0` doesn't fall through to a stale `total`.
-- **imageLoading guard:** `handleNavigation` only sets `imageLoading = true` when `currentPhoto` exists, preventing a stuck skeleton on empty pages.
+- A first submission requires both an absent summary and no observations. If only one exists, **Repair tags** asks the owner to confirm a non-empty replacement via PUT. Teacher-approved photos remain read-only for owners.
+- The shared serializer preserves category, type, pickup, extras and independent brand quantities. Unresolved tags, missing images, unchanged drafts and active writes disable saving.
+- **Save changes** keeps the current photo. Select **Next after save** for batch editing. **Not tagged yet** advances automatically. When a photo leaves the selection, its successor takes its place. Clearing all saved tags and deleting a photo require confirmation.
+- Drafts stay in memory across pages and views. Return to a photo with the arrows or use browser Back to revisit a previous view. The editor restores your draft automatically. Leaving the editor or reloading warns about unsaved changes. A new session clears them.
+- After a conflicting write, compare the latest saved tags and the draft. Keeping the draft requires confirmation and a separate save. Retry after a successful save reloads the selection without replaying the write. A successful write refreshes user XP. Submitted cards remain visible until the refreshed selection arrives. A retried first save that already matches the saved tags clears the draft.
 
 ### Keyboard shortcuts
 
-| Key | Action | Works in input? |
-|-----|--------|----------------|
-| `/` | Focus search | No |
-| `Escape` | Blur input / close shortcuts panel | Yes |
-| `J` / `ArrowLeft` | Previous photo | No |
-| `K` / `ArrowRight` | Next photo | No |
-| `Enter` | Confirm tags (bare, not in input) | No |
-| `Ctrl+Enter` | Confirm tags | Yes |
-| `?` | Toggle shortcuts hint panel | No |
+| Key | Action |
+|---|---|
+| ← or J, → or K | Previous or next photo outside text fields and zoom |
+| / | Focus search |
+| Enter or Space on a card heading | Toggle details |
+| Enter outside controls, Ctrl/Cmd + Enter from a text field | Save when enabled |
+| 1–9 | Adjust the last tag quantity outside controls |
+| M or Z | Toggle magnifier |
+| Escape | Close details or reset zoom |
+| ? | Show shortcuts |
 
-All shortcuts except Escape and Ctrl+Enter early-return when the focused element is INPUT, SELECT, or TEXTAREA. `hasUnresolvedTags` blocks confirm shortcuts.
+### Implementation and tests
 
-### Search UX & level titles
-
-`UnifiedTagSearch.vue` uses a 100ms debounce. Results are grouped: `['object', 'type', 'material', 'brand', 'customTag']`, with category breadcrumbs for object results and parent object names for type results. `TaggingHeader.vue` displays user level titles matching `config/levels.php`.
-
-### Dark Glass UI
-
-The tagging frontend uses the dark-glass design system:
-- **Background:** `bg-gradient-to-br from-slate-900 via-blue-900 to-emerald-900`
-- **Glass panels:** `bg-white/5 border border-white/10 rounded-xl`
-- **Accent:** Emerald (`text-emerald-400`, `bg-emerald-500`, `focus:border-emerald-500/50`)
-- **Text hierarchy:** `text-white`, `text-white/60`, `text-white/40`, `text-white/30`
-- **Layout:** two-panel split — 55% photo (left) / 45% tags (right); on mobile, photo is `h-[40vh]` with tags scrolling below.
-- **Progress bar:** thin emerald bar showing `taggedCount / totalPhotos`.
-- **Auto-advance:** after a successful submission, a green flash overlay (400ms) appears, tags clear, and the next photo loads. When all photos are tagged, an empty-state celebratory checkmark links to Upload / My Photos.
-
-### Frontend files
-
-| File | Purpose |
-|------|---------|
-| `resources/js/views/General/Tagging/v2/AddTags.vue` | Main tagging page — search index, selection, submit, edit mode |
-| `resources/js/views/General/Tagging/v2/components/UnifiedTagSearch.vue` | Debounced search combobox with grouped results |
-| `resources/js/views/General/Tagging/v2/components/TagCard.vue` | Tag card with type pills, category display, `formatKey` |
-| `resources/js/views/General/Tagging/v2/components/ActiveTagsList.vue` | Container for active tags |
-| `resources/js/views/General/Tagging/v2/components/TaggingHeader.vue` | XP bar, level title, pagination, unresolved warning, edit badge |
-| `resources/js/views/General/Tagging/v2/components/PhotoViewer.vue` | Photo display with zoom |
-| `resources/js/stores/photos/requests.js` | `UPLOAD_TAGS()` (POST), `REPLACE_TAGS()` (PUT), `GET_SINGLE_PHOTO()` |
-| `resources/js/stores/tags/requests.js` | `GET_ALL_TAGS()` → `GET /api/tags/all` |
+`AddTags.vue` uses `useUploadNavigation` for selection and `useUploadDrafts` for per-photo edits. Both live under `resources/js/composables/tagging`. The owner flow shares tag serialization, snapshot comparison and the photo viewer with review screens. The photos store owns pagination and API calls. See [the v3 API](API.md#user-photos), `tests/js/uploadEditor.test.js`, `tests/js/tagging.test.js` and `tests/Feature/User/UploadNavigationTest.php`.
 
 ## Related Docs
 

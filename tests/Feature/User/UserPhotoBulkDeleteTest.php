@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\User;
 
+use App\Actions\Photos\DeletePhotoAction;
+use App\Jobs\DeletePhotoFiles;
 use App\Models\Photo;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -26,7 +29,42 @@ class UserPhotoBulkDeleteTest extends TestCase
         ]);
     }
 
-    public function test_bulk_delete_soft_deletes_user_photos(): void
+    public function test_failed_storage_cleanup_queues_a_retry_without_failing_deletion(): void
+    {
+        Queue::fake([DeletePhotoFiles::class]);
+        $this->partialMock(DeletePhotoAction::class)->shouldReceive('deleteFiles')->once()
+            ->andThrow(new \RuntimeException('Storage offline'));
+        $photo = Photo::factory()->for($this->user)->create([
+            'verified' => 0, 'verification' => 0, 'processed_at' => now(), 'processed_xp' => 3,
+        ]);
+
+        $this->actingAs($this->user)->postJson('/api/user/profile/photos/delete', [
+            'selectAll' => false, 'inclIds' => [$photo->id],
+        ])->assertOk()->assertJsonPath('success', true);
+        $this->assertEquals(7, $this->user->refresh()->xp);
+
+        $this->assertDatabaseMissing('photos', ['id' => $photo->id]);
+        Queue::assertPushed(DeletePhotoFiles::class, fn ($job) => $job->filename === $photo->filename);
+    }
+
+    public function test_bulk_delete_rolls_back_credit_when_row_deletion_is_cancelled(): void
+    {
+        $photo = Photo::factory()->for($this->user)->create([
+            'verified' => 0, 'verification' => 0, 'processed_at' => now(), 'processed_xp' => 3,
+        ]);
+        Storage::disk('s3')->put($photo->filename, 'original');
+        Photo::deleting(fn (Photo $deleting) => $deleting->is($photo) ? false : null);
+
+        $this->actingAs($this->user)->postJson('/api/user/profile/photos/delete', [
+            'selectAll' => false, 'inclIds' => [$photo->id],
+        ])->assertConflict();
+
+        $this->assertEquals(10, $this->user->refresh()->xp);
+        $this->assertNotNull($photo->refresh()->processed_at);
+        Storage::disk('s3')->assertExists($photo->filename);
+    }
+
+    public function test_bulk_delete_permanently_deletes_user_photos(): void
     {
         $photos = Photo::factory()->count(3)->create([
             'user_id' => $this->user->id,

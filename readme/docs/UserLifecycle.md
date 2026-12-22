@@ -248,10 +248,10 @@ Redis leaderboard scores and MySQL metrics rows are adjusted by the delta, not r
 
 ## Step 6: Delete Photo
 
-The user (or admin) deletes the photo.
+The single-photo owner endpoint locks the photo and checks ownership and any supplied revision. It reverses processed credit and permanently deletes the row in one transaction. Admin review uses soft deletion.
 
 ```
-MetricsService::deletePhoto($photo)   ← MUST run BEFORE soft delete
+MetricsService::deletePhoto($photo)   ← run before deleting the row
 ├── Lock row (SELECT FOR UPDATE)
 ├── Guard: if processed_at is null → return (no-op)
 ├── Read stored processed_tags + processed_xp
@@ -260,12 +260,11 @@ MetricsService::deletePhoto($photo)   ← MUST run BEFORE soft delete
 ├── Upsert negative deltas to MySQL (GREATEST prevents below 0)
 ├── Reverse users.xp: GREATEST(CAST(xp AS SIGNED) - processed_xp, 0)
 │   └── This reverses BOTH upload XP and tag XP in one operation
-├── Decrement Redis: stats, tags, rankings, user stats
-├── ZINCRBY leaderboard ZSETs by -xp, then ZREMRANGEBYSCORE prunes score ≤ 0
 ├── Clear photo: processed_at, processed_fp, processed_tags, processed_xp
-└── Done — ALL metrics reversed (upload + tags)
+└── Schedule Redis decrements and leaderboard pruning after commit
 
-$photo->delete()  ← soft delete (sets deleted_at)
+$photo->forceDelete()  ← single owner deletion
+$photo->delete()       ← admin review
 ```
 
 **Key:** Upload XP reversal is NOT separate from MetricsService. `processed_xp` always includes the upload base (set to 5 at upload, updated to 5+tagXP at tag time). `deletePhoto()` reverses the full `processed_xp` amount in a single operation.
@@ -274,13 +273,12 @@ $photo->delete()  ← soft delete (sets deleted_at)
 
 | Field | Value |
 |-------|-------|
-| `photo.deleted_at` | set (soft-deleted) |
-| `photo.processed_at` | null (cleared by deletePhoto) |
+| Photo row | Removed on single owner deletion. Admin review sets `deleted_at` and clears `processed_at`. |
 | `user.xp` | previous − (5 upload + tag XP) |
 | Redis leaderboard | score decreased (pruned if 0) |
 | `metrics` table | rows decremented (GREATEST prevents negative) |
 
-**Hard sequencing rule:** `MetricsService::deletePhoto()` runs BEFORE `$photo->delete()`. The metrics reversal reads `processed_tags` to calculate negative deltas. If the photo is soft-deleted first, the data is excluded from queries and metrics can't be reversed.
+The reversal needs the stored tag and XP values before deletion. After commit, owner deletion also removes the original and preview from storage. If cleanup fails, `DeletePhotoFiles` retries file removal independently.
 
 ---
 

@@ -2,8 +2,15 @@
 
 namespace Tests\Feature\Photos;
 
+use App\Actions\Photos\DeletePhotoAction;
+use App\Jobs\DeletePhotoFiles;
 use App\Models\Photo;
 use App\Models\Users\User;
+use App\Services\Metrics\MetricsService;
+use App\Services\Redis\RedisKeys;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -15,6 +22,73 @@ class WebDeletePhotoTest extends TestCase
 
         Storage::fake('s3');
         Storage::fake('bbox');
+    }
+
+    public function test_cleanup_retry_completes_after_partial_storage_failure_without_a_photo_row(): void
+    {
+        Storage::disk('bbox')->put('preview.jpg', 'preview');
+        $job = new DeletePhotoFiles('already-removed.jpg', 'preview.jpg');
+        $job->handle(app(DeletePhotoAction::class));
+        $job->handle(app(DeletePhotoAction::class));
+        Storage::disk('bbox')->assertMissing('preview.jpg');
+    }
+
+    public function test_delayed_metrics_do_not_invalidate_an_owner_deletion(): void
+    {
+        $owner = User::factory()->create();
+        $photo = Photo::factory()->for($owner)->awaitingAdminReview()->create(['xp' => 5]);
+        $revision = $this->actingAs($owner)->getJson('/api/v3/user/photos')->json('photos.0.revision');
+        $this->travel(3)->seconds();
+        app(MetricsService::class)->processPhoto($photo);
+        $this->postJson('/api/profile/photos/delete', ['photoid' => $photo->id, 'revision' => $revision])->assertOk();
+        $this->assertDatabaseMissing('photos', ['id' => $photo->id]);
+    }
+
+    public function test_row_failure_rolls_back_metrics_and_leaves_files_for_retry(): void
+    {
+        $user = User::factory()->create(['xp' => 0]);
+        $photo = Photo::factory()->for($user)->awaitingAdminReview()->create(['xp' => 10]);
+        app(MetricsService::class)->processPhoto($photo);
+        Storage::disk('s3')->put($photo->filename, 'original');
+        $xp = $user->refresh()->xp;
+        $stats = RedisKeys::stats(RedisKeys::user($user->id));
+        $this->assertGreaterThan(0, $xp);
+        $this->assertEquals($xp, Redis::hGet($stats, 'xp'));
+
+        $fail = true;
+        Photo::deleting(function (Photo $deleting) use ($photo, &$fail) {
+            if ($fail && $deleting->is($photo)) {
+                throw new \RuntimeException('Simulated row delete failure');
+            }
+        });
+        $this->actingAs($user)->postJson('/api/profile/photos/delete', ['photoid' => $photo->id])->assertStatus(500);
+        $this->assertEquals($xp, $user->refresh()->xp);
+        $this->assertEquals($xp, Redis::hGet($stats, 'xp'));
+        Storage::disk('s3')->assertExists($photo->filename);
+
+        $fail = false;
+        $this->postJson('/api/profile/photos/delete', ['photoid' => $photo->id])->assertOk();
+        $this->assertEquals(0, $user->refresh()->xp);
+        $this->assertEquals(0, (int) Redis::hGet($stats, 'xp'));
+    }
+
+    public function test_storage_failure_after_commit_only_retries_file_cleanup(): void
+    {
+        Queue::fake([DeletePhotoFiles::class]);
+        $owner = User::factory()->create(['xp' => 50]);
+        $photo = Photo::factory()->for($owner)->create(['processed_at' => now(), 'processed_xp' => 20]);
+        $level = DB::transactionLevel();
+        $cleanupLevel = null;
+        $this->partialMock(DeletePhotoAction::class)->shouldReceive('deleteFiles')->once()->andReturnUsing(function () use (&$cleanupLevel) {
+            $cleanupLevel = DB::transactionLevel();
+            throw new \RuntimeException('Storage offline');
+        });
+        $this->actingAs($owner)->postJson('/api/profile/photos/delete', ['photoid' => $photo->id])->assertOk();
+        $this->assertDatabaseMissing('photos', ['id' => $photo->id]);
+        $this->assertSame($level, $cleanupLevel);
+        Queue::assertPushed(DeletePhotoFiles::class, fn ($job) => $job->filename === $photo->filename);
+        $this->postJson('/api/profile/photos/delete', ['photoid' => $photo->id])->assertNotFound();
+        $this->assertEquals(30, $owner->refresh()->xp);
     }
 
     public function test_user_can_delete_own_photo_via_profile(): void

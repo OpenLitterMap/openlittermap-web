@@ -1,3 +1,4 @@
+import { byId, indexTypes } from '@/composables/tagging/catalogue';
 import { defineStore } from 'pinia';
 import { requests } from './requests.js';
 import { mutations } from './mutations.js';
@@ -19,26 +20,22 @@ export const useTagsStore = defineStore('tags', {
     }),
 
     getters: {
-        /**
-         * Look up CLO id from category + object ids.
-         */
-        getCloId: (state) => (categoryId, objectId) => {
-            const clo = state.categoryObjects.find(
-                (co) => co.category_id === categoryId && co.litter_object_id === objectId,
-            );
-            return clo?.id ?? null;
+        cloByCategoryAndObject: (state) =>
+            new Map(state.categoryObjects.map((row) => [row.category_id + '/' + row.litter_object_id, row.id])),
+        getCloId() {
+            const index = this.cloByCategoryAndObject;
+            return (categoryId, objectId) => index.get(categoryId + '/' + objectId) ?? null;
         },
-
-        /**
-         * Get valid types for a given CLO id.
-         */
-        getTypesForClo: (state) => (cloId) => {
-            if (!cloId) return [];
-            const typeIds = state.categoryObjectTypes
-                .filter((cot) => cot.category_litter_object_id === cloId)
-                .map((cot) => cot.litter_object_type_id);
-            return state.types.filter((t) => typeIds.includes(t.id));
+        typesById: (state) => byId(state.types),
+        typesByCloId() {
+            return indexTypes(this.categoryObjectTypes, this.typesById);
         },
+        getTypesForClo() {
+            const index = this.typesByCloId;
+            return (cloId) => index.get(cloId) ?? [];
+        },
+        objectsById: (state) => byId(state.objects),
+        materialsByKey: (state) => new Map(state.materials.map((m) => [m.key, m])),
     },
 
     actions: {

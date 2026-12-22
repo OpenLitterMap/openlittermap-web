@@ -44,7 +44,7 @@ Date accepts Unix timestamp (seconds) or ISO 8601 string. `(0, 0)` coordinates r
 
 ## User Photos: Configurable Pagination
 
-`GET /api/v3/user/photos?tagged=false&per_page=100` — fetches untagged photos. `per_page` default 8, max 100.
+`GET /api/v3/user/photos?tagged=false&per_page=100` — fetches untagged photos. `per_page` default 8, max 100. The v3 list also supplies account-wide `leftToTag` and `totalUploads`. Existing clients may omit `revision`. When sending the photo’s revision with tag writes or single deletion, reload on HTTP 409 and compare changes before resubmitting.
 
 ## Invariants
 
@@ -52,7 +52,7 @@ Date accepts Unix timestamp (seconds) or ISO 8601 string. `(0, 0)` coordinates r
 2. **Sanctum token auth.** `POST /api/auth/token` returns a Bearer token. All subsequent requests include `Authorization: Bearer <token>`.
 3. **`identifier` field for login.** `AuthTokenController` accepts `identifier`, `email`, or `username` for backward compatibility.
 4. **CLO tag format.** Tags use `category_litter_object_id` + optional `litter_object_type_id`, not category/object string pairs.
-5. **`picked_up` not `remaining`.** Photo responses include `picked_up` (boolean, never null) and `remaining` (deprecated, inverse). Per-tag `picked_up` in `new_tags[]` is nullable (true/false/null). The `remaining` column will be removed after the v5 migration script runs.
+5. **Pickup status.** The photo-level `picked_up` reflects the first summary row. Use each observation’s own nullable pickup status for edits.
 6. **Delete uses `photoid` (lowercase, no underscore).** `POST /api/profile/photos/delete` body: `{ "photoid": 123 }`. Response: `{ "message": "Photo deleted successfully!" }`.
 
 ## Tag Submission Format
@@ -104,9 +104,9 @@ See `MOBILE_API_CHANGES.md` at the project root for the full RN v7 change log.
 
 Key notes:
 - **`filename` field is a full URL** — usable directly as an image source (no base URL prefix needed)
-- **`new_tags` response** includes `category`, `object`, `type`, `extra_tags`, `picked_up` (bool). For loose tags (extra-tag-only), `category`, `object`, and `category_litter_object_id` may be null.
+- **`new_tags` response** includes quantity and pickup status, with category, object, type and extra tags when available.
 - **Tag editing via `PUT /api/v3/tags`** — same CLO format. Accepts empty `tags: []` to clear all tags.
-- **`picked_up` cast to `(bool)`** with fallback to photo-level `picked_up`
+- Preserve the three values of `new_tags[].picked_up` through edits, including `null` for unknown.
 
 ## Common Mistakes
 

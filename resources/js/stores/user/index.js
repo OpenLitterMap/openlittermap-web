@@ -1,8 +1,12 @@
 import { defineStore } from 'pinia';
 import { requests } from './requests.js';
 
+// Each reset creates a new version, even if the same account signs back in.
+let nextSession = 0;
+
 export const useUserStore = defineStore('user', {
     state: () => ({
+        sessionVersion: ++nextSession,
         auth: false,
         countries: {},
         emailConfirmed: false,
@@ -23,7 +27,7 @@ export const useUserStore = defineStore('user', {
         user: {},
     }),
 
-    persist: true,
+    persist: { omit: ['sessionVersion'] },
 
     getters: {
         onboardingCompleted: (state) => !!state.user?.onboarding_completed_at,
@@ -50,9 +54,18 @@ export const useUserStore = defineStore('user', {
             this.errors = {};
         },
 
+        beginSession() {
+            this.sessionVersion = ++nextSession;
+            return this.sessionVersion;
+        },
+
         initUser(user) {
-            this.user = user;
-            this.auth = true;
+            // Replace the entire identity and persist it together, even immediately after a reset.
+            this.$patch((state) => {
+                state.sessionVersion = ++nextSession;
+                state.user = user;
+                state.auth = true;
+            });
         },
 
         ...requests,

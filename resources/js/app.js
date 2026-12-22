@@ -11,6 +11,9 @@ import i18n from './i18n';
 import { createPinia } from 'pinia';
 const pinia = createPinia();
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate';
+import { useAdminQueueStore } from './stores/adminQueue';
+import { useUserStore } from './stores/user';
+import { useModalStore } from './stores/modal';
 pinia.use(piniaPluginPersistedstate);
 
 // Load libraries
@@ -48,3 +51,15 @@ app.use(LoadingPlugin);
 app.use(FloatingVue);
 app.use(installRecaptcha, { sitekey: window.signupCaptcha?.siteKey ?? '' });
 app.mount('#app');
+
+function clearSession() {
+    try {
+        // Clear mounted review drafts, then stop watchers before resetting the user.
+        useAdminQueueStore().clear('unauthenticated');
+        useModalStore().$reset();
+        app.unmount();
+    } finally {
+        useUserStore().$reset();
+    }
+}
+window.addEventListener('olm:session-ended', clearSession, { once: true });

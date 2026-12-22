@@ -37,13 +37,13 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { useToast } from 'vue-toastification';
 import { useModalStore } from '@/stores/modal';
+import { useAdminQueueStore } from '@/stores/adminQueue';
+import { useRoute } from 'vue-router';
 
+const route = useRoute();
 const modalStore = useModalStore();
-const toast = useToast();
 
-// 'required' reloads the page data, 'verify' only confirms the factor works
 const mode = computed(() => modalStore.action);
 
 const input = ref(null);
@@ -55,17 +55,15 @@ const submit = async () => {
     processing.value = true;
     error.value = '';
 
-    const submittedMode = mode.value;
-
     try {
         await axios.post('/api/admin/two-factor/challenge', { code: code.value });
 
         modalStore.hideModal();
 
-        if (submittedMode === 'required') {
-            window.location.reload();
+        if (route.name === 'AdminQueue') {
+            await useAdminQueueStore().resumeQueue();
         } else {
-            toast.success('Authenticator verified.');
+            window.location.reload();
         }
     } catch (e) {
         error.value = e.response?.data?.message || 'Something went wrong. Please try again.';

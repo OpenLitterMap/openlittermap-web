@@ -5,7 +5,7 @@ description: ProfileController, ApiSettingsController, DeleteAccountController, 
 
 # Profile System
 
-User profile dashboard, settings management, privacy controls, and account deletion. Stats aggregated from Redis with MySQL fallback for pre-v5 users. Fully audited for v5 — all controllers, stores, tests confirmed correct. 35 tests across 7 files. No user tag editing (admin-only). User photo delete flows call MetricsService::deletePhoto() before soft delete.
+User profile dashboard, settings management, privacy controls, and account deletion. Stats aggregated from Redis with MySQL fallback for pre-v5 users. Owners edit tags through the uploads editor. Single and bulk deletion use `DeletePhotoAction::deleteLocked` after checking ownership.
 
 ## Key Files
 
@@ -30,7 +30,7 @@ User profile dashboard, settings management, privacy controls, and account delet
 - `tests/Feature/User/ProfileGeojsonTest.php` — 1 test (geojson returns only admin-approved photos, uses `summary` JSON not `result_string`)
 - `tests/Feature/User/SettingsProfileTest.php` — 10 tests (whitelist, validation, legacy remapping, old routes)
 - `tests/Feature/User/DeleteAccountTest.php` — 4 tests (Redis cleanup, photo preservation, password validation)
-- `tests/Feature/User/UserPhotoBulkDeleteTest.php` — 5 tests (soft-delete, counters, ownership, metrics, selectAll)
+- `tests/Feature/User/UserPhotoBulkDeleteTest.php` — permanent deletion, counters, ownership, metrics, selection, rollback and storage retries
 - `tests/Feature/Photos/WebDeletePhotoTest.php` — 5 tests (single delete, ownership, counters, metrics reversal)
 
 ## Invariants
@@ -45,7 +45,7 @@ User profile dashboard, settings management, privacy controls, and account delet
 7. **Photos preserved on account deletion.** User hard-deleted, photos remain (public contribution to map).
 8. **Redis cleanup is comprehensive.** Removes user from XP and contributor rankings for every location scope (global, country, state, city), plus user stats hash, tags hash, and streak bitmap.
 9. **Privacy toggles are boolean columns.** `show_name_maps`, `show_username_maps`, `show_name_createdby`, `show_username_createdby` on User model. Controllers toggle and return new value.
-10. **Photo deletion reverses metrics.** `MetricsService::deletePhoto()` called for processed photos before soft-delete. Decrements `user.xp` and `user.total_images`.
+10. **Photo deletion reverses metrics.** The shared action reverses processed XP and permanently deletes the row in the same transaction. File cleanup runs after commit.
 11. **GeoJSON uses `summary` JSON, not `result_string`.** `ProfileController@geojson` returns `properties.summary` (v5 JSON array), not `properties.result_string` (deprecated v4 string). Frontend `popup.js` expects `summary`.
 
 ## Routes
@@ -95,20 +95,19 @@ POST   /api/settings/email/toggle                 → EmailSubController@toggleE
 GET    /api/settings/flags/countries              → SettingsController@getCountries
 POST   /api/settings/save-flag                    → SettingsController@saveFlag
 PATCH  /api/settings                              → SettingsController@update
-
-# Photo delete (mobile)
-DELETE /api/photos/delete                         → ApiPhotosController@deleteImage
 ```
 
-### v3 routes — `auth:api,web` (both guards)
+### v3 routes — `auth:sanctum`
 
 ```
 GET    /api/v3/user/photos                        → UsersUploadsController@index
 GET    /api/v3/user/photos/stats                  → UsersUploadsController@stats
-PATCH  /api/v3/photos/{id}/visibility             → PhotoVisibilityController (or inline)
+PATCH  /api/v3/photos/{id}/visibility             → UsersUploadsController@toggleVisibility
                                                      Owner only. Blocked for school team photos (403).
                                                      Toggles is_public per-photo. Triggers dirty tile marking via PhotoObserver.
 ```
+
+My uploads requests `include_stats=1` with the paginated list. Use `stats` for the active filters and top-level `leftToTag` for the whole account. Owner deletion uses `POST /api/profile/photos/delete` with `photoid` and an optional `revision`.
 
 ## Patterns
 
@@ -237,6 +236,6 @@ async UPDATE_SETTING(key, value) {
 - **Forgetting `ZREVRANK` returns `false` not `null`.** PHP Redis returns `false` for missing members. Check `$rank !== false`.
 - **Hard-deleting photos on account deletion.** Photos are public contributions and must be preserved. Only the User record is hard-deleted.
 - **Allowing mass assignment of protected fields.** `is_admin`, `verification_required`, etc. are NOT in `ALLOWED_SETTINGS`. The whitelist check prevents privilege escalation.
-- **Not reversing metrics on photo deletion.** `MetricsService::deletePhoto()` must run for processed photos (those with `processed_at`) before soft-delete.
+- **Not reversing metrics on photo deletion.** `MetricsService::deletePhoto()` must run for processed photos (those with `processed_at`) before deleting the row.
 - **Forgetting inverted boolean for `picked_up`.** Mobile sends `picked_up=false` meaning `items_remaining=true`. The controller inverts the value.
 - **Adding constructor middleware to controllers in `auth:sanctum` route groups.** Route group handles auth — constructor `$this->middleware('auth')` is redundant and can conflict. `PhotosController` had this bug (fixed).

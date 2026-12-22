@@ -120,6 +120,7 @@ return [
         'web',
         \App\Http\Middleware\IsAdmin::class.':superadmin',
         Authorize::class,
+        \App\Http\Middleware\DashboardSessionSync::class,
     ],
 
     /*

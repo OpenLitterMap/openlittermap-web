@@ -1,715 +1,509 @@
 <template>
-    <div class="h-[calc(100vh-80px)] bg-gray-900 flex flex-col overflow-hidden">
-        <!-- Header -->
+    <div v-if="adminStore.queueLock" class="flex-1 bg-gray-900 p-8 text-white text-center">
+        <button v-if="adminStore.queueLock === 'required'" class="underline" @click="reopenChallenge">
+            {{ $t('Verify your identity to resume review') }}
+        </button>
+        <span v-else>{{ $t('Admin access required.') }}</span>
+    </div>
+    <main v-else class="review-queue flex flex-col min-h-0 flex-1 bg-gray-900 text-white">
         <AdminQueueHeader
-            :photo="adminStore.loading ? null : currentPhoto"
+            v-model:panel="panel"
+            :photo="currentPhoto"
             :pending-count="adminStore.pendingCount"
-            :current-index="currentIndex"
-            :total-on-page="photos.length"
+            :position="position"
+            :total="adminStore.photos.total"
+            :current-page="adminStore.photos.current_page"
+            :last-page="adminStore.photos.last_page"
+            :user-id="adminStore.filters.user_id"
+            :username="appliedUsername"
+            :filter-count="Object.keys(adminStore.activeFilters).length"
             :can-go-prev="canGoPrev"
             :can-go-next="canGoNext"
-            :submitting="adminStore.submitting"
+            :busy="busy"
+            :overview-disabled="queueBusy"
             :has-edits="hasEdits"
-            @navigate="handleNavigation"
-            @approve="handleApprove"
-            @save-edits="handleSaveEdits"
+            :conflict="conflict"
+            :photo-ready="photoReady"
+            @remove-user="setUser(null)"
+            @navigate="navigate"
+            @jump="goToPage"
+            @submit="submitReview"
+            @discard="discardDraft()"
             @reset-tags="handleResetTags"
             @delete="handleDelete"
+        >
+            <AdminQueueFilters
+                :filters="filterForm"
+                :countries="adminStore.countries"
+                :countries-status="adminStore.countriesStatus"
+                :states="adminStore.states"
+                :states-status="adminStore.statesStatus"
+                :labels="filterLabels"
+                :busy="busy"
+                @retry-countries="adminStore.fetchCountries()"
+                @retry-states="adminStore.fetchStates()"
+                @update-filter="handleFilterUpdate"
+                @apply="applyFilters"
+                @reset="resetFilters"
+            />
+        </AdminQueueHeader>
+
+        <ReviewCatalogueNotice v-if="currentPhoto" :status="catalogueStatus" @retry="loadCatalogue" />
+        <ReviewShortcuts v-if="panel === 'shortcuts'" @close="panel = ''" />
+
+        <ReviewOverview
+            v-if="panel === 'dashboard'"
+            :filters="adminStore.activeFilters"
+            :read-only="busy"
+            :context="adminStore.filterContext"
+            @close="panel = ''"
+            @total="adminStore.stats.total_pending = $event"
+            @review="reviewSelection"
         />
 
-        <!-- Loading -->
-        <div v-if="adminStore.loading" class="flex-1 flex items-center justify-center">
-            <div class="text-gray-400">{{ $t('Loading photos...') }}</div>
-        </div>
+        <ContributorApproval
+            v-if="statusUser"
+            :key="statusUser + '-' + adminStore.reviewerId"
+            ref="approval"
+            :user-id="statusUser"
+            :photo-ready="photoReady"
+            :photo="currentPhoto"
+            :busy="busy"
+            :disabled="!!approvalBlock"
+            @busy="approvalBusy = $event"
+            @completed="continueReview"
+            @dismiss="adminStore.dismissRun()"
+            @clear="resetFilters"
+        />
 
-        <!-- Empty state -->
-        <div v-else-if="photos.length === 0" class="flex-1 flex flex-col items-center justify-center text-center px-4">
-            <svg class="w-20 h-20 text-green-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-            </svg>
-            <h2 class="text-white text-xl font-semibold mb-2">{{ $t('Queue is clear!') }}</h2>
-            <p class="text-gray-400">{{ $t('No pending photos match the current filters.') }}</p>
+        <div v-if="adminStore.loading" class="m-auto text-slate-400" role="status">{{ $t('Loading photos…') }}</div>
+        <div v-else-if="adminStore.filterError" class="m-auto p-4 text-center" role="alert">
+            {{ adminStore.filterError }}
+            <button class="underline ml-3" :disabled="busy" @click="resetFilters">{{ $t('Clear all filters') }}</button>
+        </div>
+        <div v-else-if="adminStore.photosError" class="m-auto" role="alert">
+            {{ $t('Could not load the review queue.') }}
+            <button class="underline ml-2" @click="retryPhoto">{{ $t('Retry') }}</button>
+            <button class="underline ml-3" :disabled="busy" @click="resetFilters">{{ $t('Clear all filters') }}</button>
+        </div>
+        <div v-else-if="missingPhotoId && photos.length" class="m-auto text-center" role="alert">
+            <p>{{ $t('Photo #{id} is no longer on this page.', { id: missingPhotoId }) }}</p>
+            <button class="underline text-sky-300" :disabled="busy" @click="missingPhotoId = null">
+                {{ $t('Continue review') }}
+            </button>
+        </div>
+        <div v-else-if="!currentPhoto" class="m-auto text-center" role="status">
+            <h2 class="text-xl font-semibold mb-2">
+                {{
+                    dashboardSelection || draftPhotoId ? $t('No photos match this selection') : $t('No pending photos')
+                }}
+            </h2>
             <button
-                v-if="Object.keys(adminStore.activeFilters).length > 0"
-                type="button"
-                class="mt-4 px-4 py-2 text-sm bg-gray-700 text-white rounded hover:bg-gray-600"
+                v-if="drafts.dirtyIds.value.includes(draftPhotoId ?? Number(adminStore.filters.photo_id))"
+                class="underline text-amber-200 mr-3"
+                @click="discardDraft(draftPhotoId ?? Number(adminStore.filters.photo_id))"
+            >
+                {{ $t('Discard unavailable draft') }}
+            </button>
+            <button
+                v-if="dashboardSelection && !draftPhotoId"
+                class="mr-3 text-sky-300 underline"
+                :disabled="queueBusy"
+                @click="panel = 'dashboard'"
+            >
+                {{ $t('Back to dashboard') }}
+            </button>
+            <button
+                v-if="Object.keys(adminStore.activeFilters).length && !activeRun"
+                class="text-sky-300 underline"
+                :disabled="busy"
                 @click="resetFilters"
             >
-                {{ $t('Clear filters') }}
+                {{ $t('Clear all filters') }}
             </button>
         </div>
-
-        <!-- Main content -->
-        <div v-else class="flex-1 overflow-hidden">
-            <div class="flex h-full">
-                <!-- Left: Filters sidebar -->
-                <div class="w-56 flex-shrink-0 p-4 overflow-y-auto border-r border-gray-700">
-                    <AdminQueueFilters
-                        :filters="adminStore.filters"
-                        :countries="adminStore.countries"
-                        @update-filter="handleFilterUpdate"
-                        @apply="applyFilters"
-                        @reset="resetFilters"
-                    />
-                </div>
-
-                <!-- Center: Photo viewer -->
-                <div class="flex-1 p-4 min-w-0">
-                    <PhotoViewer
-                        :photo-src="currentPhoto?.filename"
-                        :loading="imageLoading"
-                        @image-loaded="imageLoading = false"
-                    />
-                </div>
-
-                <!-- Right: Tags panel -->
-                <div class="w-[480px] flex-shrink-0 h-full flex flex-col overflow-hidden p-4">
-                    <!-- Search -->
-                    <div class="space-y-3 mb-4 flex-shrink-0">
-                        <UnifiedTagSearch
-                            v-model="searchQuery"
-                            :tags="searchableTags"
-                            :brands="brandsList"
-                            :materials="materialsList"
-                            @tag-selected="handleTagSelection"
-                            @custom-tag="handleCustomTag"
-                            placeholder="Search tags to add..."
-                        />
+        <div v-else class="panes grid min-h-0 flex-1" :class="{ collapsed: editorCollapsed }" :inert="busy">
+            <QueuePhotoViewer
+                :key="currentPhoto.id"
+                ref="viewer"
+                show-map
+                show-shortcuts
+                :can-skip="canGoNext"
+                @retry="retryPhoto"
+                @skip="navigate('next')"
+                v-model:magnifier="magnifier"
+                :photo="currentPhoto"
+                @shortcuts="panel = 'shortcuts'"
+            />
+            <aside class="flex min-h-0 min-w-0 flex-col border-l border-slate-700" :aria-label="$t('Tag review')">
+                <button
+                    class="editor-toggle bg-slate-800 px-3 py-2 text-sm text-sky-200"
+                    :aria-expanded="!editorCollapsed"
+                    @click="editorCollapsed = !editorCollapsed"
+                >
+                    {{ editorCollapsed ? $t('Show tags') : $t('Hide tags') }}
+                </button>
+                <div class="relative shrink-0" data-queue-popover>
+                    <button
+                        class="contributor flex w-full items-center gap-2 text-sm hover:bg-white/5"
+                        :aria-expanded="panel === 'contributor'"
+                        @click="panel = panel === 'contributor' ? '' : 'contributor'"
+                    >
+                        <UserCircleIcon class="size-6 shrink-0 text-slate-400" />
+                        <strong class="truncate">{{
+                            currentPhoto.user?.name || currentPhoto.user?.username || 'Contributor'
+                        }}</strong>
+                        <span class="text-slate-400">#{{ currentPhoto.user_id }}</span>
+                        <span class="ml-auto whitespace-nowrap text-xs text-slate-300"
+                            >{{ currentPhoto.user_pending?.toLocaleString() }} {{ $t('pending') }}</span
+                        >
+                        <ChevronDownIcon class="size-4 shrink-0 text-slate-400" />
+                    </button>
+                    <div
+                        v-if="panel === 'contributor'"
+                        class="absolute z-20 mx-3 inset-x-0 bg-slate-800 shadow-xl ring-1 ring-white/15 rounded-lg p-4 text-sm"
+                    >
+                        <p class="break-words">
+                            {{ currentPhoto.user?.username || 'No username' }} · #{{ currentPhoto.user_id }}
+                        </p>
+                        <p class="mt-1 text-slate-300">
+                            {{ currentPhoto.user_pending?.toLocaleString() }} {{ $t('pending overall') }}
+                        </p>
+                        <button
+                            class="mt-3 text-sky-300 hover:underline"
+                            :disabled="busy"
+                            @click="setUser(currentPhoto.user_id)"
+                        >
+                            {{ $t('Review this user') }}
+                        </button>
+                        <p v-if="hasOtherFilters" class="text-xs text-slate-400">
+                            {{ $t('Keeps your current filters') }}
+                        </p>
+                        <template
+                            v-if="
+                                approvalUser === currentPhoto.user_id &&
+                                !['running', 'paused'].includes(activeRun?.state)
+                            "
+                        >
+                            <button
+                                class="mt-3 block w-full rounded-md bg-emerald-700 px-3 py-2 font-semibold hover:bg-emerald-600 disabled:opacity-50"
+                                :disabled="busy || !!approvalBlock || !photoReady"
+                                @click="openApproval"
+                            >
+                                {{ currentPhoto.user?.is_trusted ? $t('Approve all') : $t('Trust & approve all') }}
+                            </button>
+                            <p class="mt-2 text-xs text-slate-300">
+                                {{
+                                    $t(
+                                        'Covers all pending photos for this contributor, even outside your filters. We’ll send one summary email if any are approved.'
+                                    )
+                                }}
+                            </p>
+                            <p v-if="approvalBlock || !photoReady" class="mt-2 text-xs text-amber-200">
+                                {{ approvalBlock || $t('Check the photo and its tags before starting a bulk review.') }}
+                            </p>
+                        </template>
                     </div>
-
-                    <!-- Active tags list -->
-                    <div class="flex-1 min-h-0">
-                        <ActiveTagsList
-                            :tags="activeTags"
-                            :searchable-tags="searchableTags"
-                            :brands="brandsList"
-                            :materials="materialsList"
-                            @update-quantity="updateTagQuantity"
-                            @set-picked-up="setPickedUp"
-                            @set-type="setTagType"
-                            @add-detail="addTagDetail"
-                            @remove-tag="removeTag"
-                            @remove-detail="removeTagDetail"
-                        />
-                    </div>
                 </div>
-            </div>
+                <DraftConflict v-if="conflict" :drafts="drafts" class="review-conflict" />
+                <TagEditor
+                    v-else
+                    compact
+                    class="flex-1"
+                    :key="currentPhoto.id"
+                    :inert="catalogueStatus === 'loading' || catalogueStatus === 'error'"
+                    :search-key="searchKey"
+                    :editor="drafts"
+                />
+            </aside>
         </div>
-
-        <!-- Pagination -->
-        <div
-            v-if="adminStore.photos.last_page > 1"
-            class="bg-gray-800 border-t border-gray-700 px-6 py-2 flex items-center justify-center gap-2 flex-shrink-0"
+        <ReviewProgress
+            :ids="drafts.dirtyIds.value"
+            :current-id="currentPhoto?.id"
+            :counts="counts"
+            :busy="busy"
+            @jump="jumpDraft"
+            :draft-photo-id="draftPhotoId"
+            @clear-draft-filter="clearDraftFilter"
         >
             <button
-                @click="goToPage(adminStore.photos.current_page - 1)"
-                :disabled="adminStore.photos.current_page <= 1"
-                class="px-3 py-1 text-sm bg-gray-700 text-white rounded hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                v-for="chip in filterChips"
+                :key="chip.key"
+                :disabled="busy"
+                class="rounded-full bg-sky-900 px-2 py-1 text-sky-100"
+                @click="removeFilter(chip.key)"
             >
-                {{ $t('Prev Page') }}
+                {{ chip.label }} ×
             </button>
-            <span class="text-gray-400 text-sm">
-                Page {{ adminStore.photos.current_page }} / {{ adminStore.photos.last_page }}
-            </span>
-            <button
-                @click="goToPage(adminStore.photos.current_page + 1)"
-                :disabled="adminStore.photos.current_page >= adminStore.photos.last_page"
-                class="px-3 py-1 text-sm bg-gray-700 text-white rounded hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            >
-                {{ $t('Next Page') }}
-            </button>
-        </div>
-    </div>
+        </ReviewProgress>
+    </main>
 </template>
 
 <script setup>
+import { useI18n } from 'vue-i18n';
+import ReviewProgress from '@/components/Review/ReviewProgress.vue';
+import DraftConflict from '@/components/Review/DraftConflict.vue';
+import { useReviewProgress } from '@/composables/useReviewProgress';
+import { useReviewCatalogue, useReviewDrafts, useReviewSubmission } from '@/composables/useReviewDrafts.js';
+import { useQueueNavigation } from '@/composables/useQueueNavigation';
+import { useReviewShortcuts } from '@/composables/useReviewShortcuts';
+import { useAdminQueueFilters } from '@/composables/useAdminQueueFilters';
+import { useQueueSession } from '@/composables/useQueueSession';
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { useAdminStore } from '@stores/admin.js';
+import { useUserStore } from '@stores/user/index.js';
+import { useToast } from 'vue-toastification';
+import { useAdminQueueStore } from '@stores/adminQueue.js';
 import { useTagsStore } from '@stores/tags/index.js';
 
+import ReviewShortcuts from './components/ReviewShortcuts.vue';
+import ReviewOverview from './components/ReviewOverview.vue';
+import ContributorApproval from './components/ContributorApproval.vue';
 import AdminQueueHeader from './components/AdminQueueHeader.vue';
 import AdminQueueFilters from './components/AdminQueueFilters.vue';
-import PhotoViewer from '@/views/General/Tagging/v2/components/PhotoViewer.vue';
-import UnifiedTagSearch from '@/views/General/Tagging/v2/components/UnifiedTagSearch.vue';
-import ActiveTagsList from '@/views/General/Tagging/v2/components/ActiveTagsList.vue';
+import ReviewCatalogueNotice from '@/components/Review/ReviewCatalogueNotice.vue';
+import QueuePhotoViewer from '@/components/Review/QueuePhotoViewer.vue';
+import { ChevronDownIcon, UserCircleIcon } from '@heroicons/vue/24/outline';
+import TagEditor from '@/components/Tagging/TagEditor.vue';
 
-const route = useRoute();
-const router = useRouter();
-const adminStore = useAdminStore();
+const { t } = useI18n();
+const toast = useToast();
+const userStore = useUserStore();
+
+const adminStore = useAdminQueueStore();
 const tagsStore = useTagsStore();
 
-const currentIndex = ref(0);
-const searchQuery = ref('');
-const tagsByPhoto = ref({}); // { [photoId]: Tag[] }
-const imageLoading = ref(true);
-const originalTagsJson = ref({}); // Track original tags per photo for edit detection
+const approval = ref(null);
+const approvalBusy = ref(false);
+const approvalUser = computed(() =>
+    adminStore.reviewerId && userStore.hasRole?.('superadmin') ? Number(adminStore.filters.user_id) || null : null
+);
+const activeRun = computed(() =>
+    approvalUser.value && adminStore.approvalRun?.user_id === approvalUser.value ? adminStore.approvalRun : null
+);
+// A finished run can still report mail status after moving to the next contributor.
+const statusUser = computed(() => {
+    if (approvalUser.value) return approvalUser.value;
+    const run = adminStore.approvalRun;
+    return adminStore.reviewerId && userStore.hasRole?.('superadmin') && run?.state === 'completed'
+        ? run.user_id
+        : null;
+});
+const queueBusy = computed(
+    () => !!adminStore.queueLock || adminStore.loading || adminStore.submitting || approvalBusy.value
+);
+const busy = computed(() => queueBusy.value || activeRun.value?.state === 'running');
+const searchKey = ref(0);
+const viewer = ref(null);
+const editorCollapsed = ref(false);
+const magnifier = ref({ enabled: false, size: 180, zoom: 2 });
+const panel = ref('');
+const dialogOpen = computed(() => panel.value === 'dashboard' || panel.value === 'shortcuts');
+
+function closeOutside(event) {
+    if (dialogOpen.value) return;
+    if (!event.target.closest?.('[data-queue-popover]')) panel.value = '';
+}
 
 // ─── Computed ──────────────────────────────────────────
 
-const photos = computed(() => adminStore.photos.data || []);
-const currentPhoto = computed(() => photos.value[currentIndex.value]);
+const {
+    currentIndex,
+    photos,
+    currentPhoto,
+    missingPhotoId,
+    position,
+    canGoPrev,
+    canGoNext,
+    handleNavigation,
+    goToPage,
+    retryPhoto,
+    draftPhotoId,
+    jumpDraft,
+    clearDraftFilter,
+} = useQueueNavigation(adminStore, busy, (page, options) => fetchSelection(page, options), { stayAtEnd: true });
+const {
+    dashboardSelection,
+    filterForm,
+    appliedUsername,
+    hasOtherFilters,
+    draftLabels,
+    filterLabels,
+    hasFilterEdits,
+    fetchSelection,
+    continueReview,
+    setUser,
+    reviewSelection,
+    applyFilters,
+    resetFilters,
+    handleFilterUpdate,
+    filterChips,
+    removeFilter,
+} = useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, activeRun });
 
-const canGoPrev = computed(() => currentIndex.value > 0 || adminStore.photos.current_page > 1);
-const canGoNext = computed(
-    () => currentIndex.value < photos.value.length - 1 || adminStore.photos.current_page < adminStore.photos.last_page
-);
-
-const activeTags = computed(() => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId) return [];
-    return tagsByPhoto.value[photoId] || [];
+const drafts = useReviewDrafts(currentPhoto, tagsStore);
+const { catalogueStatus, loadCatalogue } = useReviewCatalogue(tagsStore, drafts);
+const photoReady = computed(() => !!viewer.value?.ready && catalogueStatus.value === 'ready');
+const { counts, submitted, navigate } = useReviewProgress({
+    drafts,
+    photos,
+    currentIndex,
+    busy,
+    handleNavigation,
+    counters: { Reset: 0 },
 });
 
-const hasEdits = computed(() => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId) return false;
-    const current = JSON.stringify(tagsByPhoto.value[photoId] || []);
-    return current !== (originalTagsJson.value[photoId] || '[]');
+const { hasEdits, conflict, cleanupPhotoState, discardDraft } = drafts;
+
+const approvalBlock = computed(() => {
+    if (draftPhotoId.value) return t('Clear the photo filter before starting a bulk review.');
+    if (adminStore.loading || adminStore.submitting) return t('Wait for the queue to finish updating.');
+    if (hasFilterEdits.value) return t('Apply or reset your filter changes first.');
+    if (drafts.hasContributorEdits(approvalUser.value)) return t('Save or discard this contributor’s drafts first.');
+    return '';
 });
 
-const searchableTags = computed(() => {
-    const tags = [];
-
-    // Objects: one entry per (object, category) pair for CLO disambiguation
-    tagsStore.objects.forEach((obj) => {
-        if (obj.categories?.length) {
-            obj.categories.forEach((cat) => {
-                const cloId = tagsStore.getCloId(cat.id, obj.id);
-                tags.push({
-                    id: `obj-${obj.id}-cat-${cat.id}`,
-                    key: obj.key,
-                    lowerKey: obj.key.toLowerCase(),
-                    text: obj.key,
-                    type: 'object',
-                    categoryId: cat.id,
-                    categoryKey: cat.key,
-                    cloId: cloId,
-                    raw: obj,
-                });
-            });
-        } else {
-            tags.push({
-                id: `obj-${obj.id}`,
-                key: obj.key,
-                lowerKey: obj.key.toLowerCase(),
-                text: obj.key,
-                type: 'object',
-                categoryId: null,
-                categoryKey: null,
-                cloId: null,
-                raw: obj,
-            });
-        }
-    });
-
-    // Types
-    tagsStore.categoryObjectTypes.forEach((cot) => {
-        const typeObj = tagsStore.types.find((t) => t.id === cot.litter_object_type_id);
-        if (!typeObj) return;
-
-        const clo = tagsStore.categoryObjects.find((co) => co.id === cot.category_litter_object_id);
-        if (!clo) return;
-
-        const obj = tagsStore.objects.find((o) => o.id === clo.litter_object_id);
-        const cat = tagsStore.categories.find((c) => c.id === clo.category_id);
-        if (!obj || !cat) return;
-
-        tags.push({
-            id: `type-${cot.category_litter_object_id}-${cot.litter_object_type_id}`,
-            key: typeObj.key,
-            lowerKey: typeObj.key.toLowerCase(),
-            text: typeObj.key,
-            type: 'type',
-            cloId: clo.id,
-            typeId: typeObj.id,
-            objectKey: obj.key,
-            categoryKey: cat.key,
-            raw: { type: typeObj, object: obj, category: cat, clo: clo },
-        });
-    });
-
-    tagsStore.brands.forEach((brand) => {
-        tags.push({
-            id: `brand-${brand.id}`,
-            key: brand.key,
-            lowerKey: brand.key.toLowerCase(),
-            text: brand.key,
-            type: 'brand',
-            raw: brand,
-        });
-    });
-    tagsStore.materials.forEach((material) => {
-        tags.push({
-            id: `mat-${material.id}`,
-            key: material.key,
-            lowerKey: material.key.toLowerCase(),
-            text: material.key,
-            type: 'material',
-            raw: material,
-        });
-    });
-    return tags;
-});
-
-const brandsList = computed(() => tagsStore.brands || []);
-const materialsList = computed(() => tagsStore.materials || []);
-
-// ─── Tag Hydration ─────────────────────────────────────
-
-/**
- * Convert API new_tags format to TagCard format.
- *
- * API:     { id, object: {id, key}, category: {id, key}, quantity, picked_up, extra_tags: [{type, tag: {id, key}}] }
- * TagCard: { id, object: {id, key}, quantity, pickedUp, brands: [{id, key}], materials: [{id, key}], customTags: [] }
- */
-const hydrateTagsForPhoto = (photo) => {
-    if (!photo?.new_tags?.length) return [];
-
-    return photo.new_tags.map((apiTag) => {
-        const tag = {
-            id: `existing-${apiTag.id}`,
-            quantity: apiTag.quantity || 1,
-            pickedUp: apiTag.picked_up === true ? true : apiTag.picked_up === false ? false : null,
-            cloId: apiTag.category_litter_object_id || null,
-            categoryId: apiTag.category?.id || null,
-            categoryKey: apiTag.category?.key || null,
-            typeId: apiTag.litter_object_type_id || null,
-            brands: [],
-            materials: [],
-            customTags: [],
-        };
-
-        // Primary tag type
-        if (apiTag.object) {
-            tag.object = { id: apiTag.object.id, key: apiTag.object.key };
-
-            // Resolve cloId from tagsStore if not in API response
-            if (!tag.cloId && tag.categoryId) {
-                tag.cloId = tagsStore.getCloId(tag.categoryId, apiTag.object.id);
-            }
-        } else if (apiTag.primary_custom_tag) {
-            tag.custom = true;
-            tag.key = apiTag.primary_custom_tag.key;
-        }
-
-        // Extra tags → brands, materials, custom
-        if (apiTag.extra_tags) {
-            apiTag.extra_tags.forEach((extra) => {
-                if (extra.type === 'brand' && extra.tag) {
-                    tag.brands.push({ id: extra.tag.id, key: extra.tag.key });
-                } else if (extra.type === 'material' && extra.tag) {
-                    tag.materials.push({ id: extra.tag.id, key: extra.tag.key });
-                } else if (extra.type === 'custom_tag' && extra.tag) {
-                    tag.customTags.push(extra.tag.key);
-                }
-            });
-        }
-
-        return tag;
-    });
-};
+function openApproval() {
+    if (busy.value || approvalBlock.value || !photoReady.value || approvalUser.value !== currentPhoto.value?.user_id)
+        return;
+    panel.value = '';
+    approval.value?.open();
+}
 
 // ─── Init ──────────────────────────────────────────────
 
-onMounted(async () => {
-    // The user filter lives in the URL so it survives a reload (the two-factor prompt reloads the page).
-    if (Number(route.query.user_id) > 0) {
-        adminStore.showQueueForUser(Number(route.query.user_id));
-    }
-
-    await Promise.all([adminStore.fetchPhotos(), adminStore.fetchCountries()]);
-
-    if (tagsStore.objects.length === 0) {
-        await tagsStore.GET_ALL_TAGS();
-    }
-
-    hydrateCurrentPhoto();
+const { reopenChallenge } = useQueueSession({
+    currentIndex,
+    missingPhotoId,
+    drafts,
+    draftLabels,
+    approvalBusy,
+    panel,
+    searchKey,
 });
 
-// Watch for photo changes to hydrate tags
+// Close transient controls on navigation, keeping each photo’s draft.
 watch(currentPhoto, () => {
-    imageLoading.value = true;
-    hydrateCurrentPhoto();
+    if (!dialogOpen.value) panel.value = '';
+    searchKey.value++;
 });
-
-const hydrateCurrentPhoto = () => {
-    const photo = currentPhoto.value;
-    if (!photo) return;
-
-    // Only hydrate if not already present (user edits preserved)
-    if (!tagsByPhoto.value[photo.id]) {
-        const hydrated = hydrateTagsForPhoto(photo);
-        tagsByPhoto.value[photo.id] = hydrated;
-        originalTagsJson.value[photo.id] = JSON.stringify(hydrated);
-    }
-};
-
-// ─── Navigation ────────────────────────────────────────
-
-const handleNavigation = async (direction) => {
-    if (direction === 'next') {
-        if (currentIndex.value < photos.value.length - 1) {
-            currentIndex.value++;
-        } else if (adminStore.photos.current_page < adminStore.photos.last_page) {
-            await adminStore.fetchPhotos(adminStore.photos.current_page + 1);
-            currentIndex.value = 0;
-        }
-    } else {
-        if (currentIndex.value > 0) {
-            currentIndex.value--;
-        } else if (adminStore.photos.current_page > 1) {
-            await adminStore.fetchPhotos(adminStore.photos.current_page - 1);
-            currentIndex.value = photos.value.length - 1;
-        }
-    }
-};
-
-const goToPage = async (page) => {
-    await adminStore.fetchPhotos(page);
-    currentIndex.value = 0;
-};
 
 // ─── Actions ───────────────────────────────────────────
 
-const handleApprove = async () => {
-    if (adminStore.loading || !currentPhoto.value) return;
-    const photoId = currentPhoto.value.id;
+const submitReview = useReviewSubmission({
+    photoReady,
+    currentPhoto,
+    busy,
+    drafts,
+    toast,
+    onSuccess(result, editing) {
+        submitted(result, editing);
+        continueReview();
+    },
+    approve: (photo) => adminStore.approvePhoto(photo.id, photo.revision),
+    save: (photo, tags) => adminStore.updateTagsAndApprove(photo.id, tags, photo.revision),
+});
 
-    const success = await adminStore.approvePhoto(photoId);
-    if (success) {
-        cleanupPhotoState(photoId);
-        clampIndex();
+async function confirmPhotoAction(message, action, counter) {
+    const photo = currentPhoto.value;
+    if (busy.value || conflict.value || !photo) return;
+    panel.value = '';
+    if (!window.confirm(message)) return;
+    const result = await action(photo.id, photo.revision);
+    if (result) {
+        if (!result.leftQueue) counts[counter]++;
+        cleanupPhotoState(photo.id);
+        continueReview();
     }
-};
+}
 
-const handleSaveEdits = async () => {
-    if (adminStore.loading || !currentPhoto.value || !hasEdits.value) return;
-    const photoId = currentPhoto.value.id;
+const handleResetTags = () =>
+    confirmPhotoAction(t('Reset all tags and return this photo to the untagged queue?'), adminStore.resetTags, 'Reset');
+const handleDelete = () =>
+    confirmPhotoAction(t('Delete this photo? This cannot be undone.'), adminStore.deletePhoto, 'Deleted');
 
-    const tagsForUpload = buildTagsPayload();
-
-    const success = await adminStore.updateTagsAndApprove(photoId, tagsForUpload);
-    if (success) {
-        cleanupPhotoState(photoId);
-        clampIndex();
-        // A photo that was saved but not approved is still selected, so show its saved tags.
-        hydrateCurrentPhoto();
-    }
-};
-
-const handleResetTags = async () => {
-    if (adminStore.loading || !currentPhoto.value) return;
-    const photoId = currentPhoto.value.id;
-
-    const success = await adminStore.resetTags(photoId);
-    if (success) {
-        cleanupPhotoState(photoId);
-        clampIndex();
-    }
-};
-
-const handleDelete = async () => {
-    if (adminStore.loading || !currentPhoto.value) return;
-    const photoId = currentPhoto.value.id;
-
-    const success = await adminStore.deletePhoto(photoId);
-    if (success) {
-        cleanupPhotoState(photoId);
-        clampIndex();
-    }
-};
-
-const cleanupPhotoState = (photoId) => {
-    delete tagsByPhoto.value[photoId];
-    delete originalTagsJson.value[photoId];
-};
-
-const clampIndex = () => {
-    const len = photos.value.length;
-    if (len === 0) {
-        currentIndex.value = 0;
-    } else if (currentIndex.value >= len) {
-        currentIndex.value = len - 1;
-    }
-};
-
-// ─── Tag Handling (same pattern as AddTags.vue) ────────
-
-const ensurePhotoTags = () => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId) return null;
-    if (!tagsByPhoto.value[photoId]) {
-        tagsByPhoto.value[photoId] = [];
-    }
-    return photoId;
-};
-
-const handleTagSelection = (selected) => {
-    if (!selected || !selected.raw) return;
-    const photoId = ensurePhotoTags();
-    if (!photoId) return;
-
-    const tagId = Math.random().toString(16).slice(2);
-
-    if (selected.type === 'object') {
-        tagsByPhoto.value[photoId].push({
-            id: tagId,
-            object: selected.raw,
-            cloId: selected.cloId || null,
-            categoryId: selected.categoryId || null,
-            categoryKey: selected.categoryKey || null,
-            typeId: null,
-            quantity: 1,
-            pickedUp: true,
-            brands: [],
-            materials: [],
-            customTags: [],
-        });
-    } else if (selected.type === 'type') {
-        const parentObject = selected.raw?.object;
-        tagsByPhoto.value[photoId].push({
-            id: tagId,
-            object: parentObject,
-            cloId: selected.cloId,
-            categoryId: selected.raw?.category?.id || null,
-            categoryKey: selected.raw?.category?.key || null,
-            typeId: selected.typeId,
-            quantity: 1,
-            pickedUp: true,
-            brands: [],
-            materials: [],
-            customTags: [],
-        });
-    } else if (selected.type === 'brand') {
-        tagsByPhoto.value[photoId].push({
-            id: tagId,
-            brand: selected.raw,
-            quantity: 1,
-            pickedUp: null,
-            type: 'brand-only',
-        });
-    } else if (selected.type === 'material') {
-        tagsByPhoto.value[photoId].push({
-            id: tagId,
-            material: selected.raw,
-            quantity: 1,
-            pickedUp: null,
-            type: 'material-only',
-        });
-    }
-};
-
-const handleCustomTag = (customTag) => {
-    const photoId = ensurePhotoTags();
-    if (!photoId) return;
-
-    const tagId = Math.random().toString(16).slice(2);
-    tagsByPhoto.value[photoId].push({
-        id: tagId,
-        custom: true,
-        key: customTag.key,
-        quantity: 1,
-        pickedUp: null,
-    });
-};
-
-const updateTagQuantity = (tagId, quantity) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (tag) tag.quantity = Math.max(1, Math.min(100, quantity));
-};
-
-const setPickedUp = (tagId, value) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (tag) tag.pickedUp = value;
-};
-
-const setTagType = (tagId, typeId) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (tag) tag.typeId = typeId;
-};
-
-const addTagDetail = (tagId, detail) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (!tag) return;
-
-    if (detail.type === 'brand') {
-        if (!tag.brands) tag.brands = [];
-        if (!tag.brands.some((b) => b.id === detail.value.id)) {
-            tag.brands.push(detail.value);
-        }
-    } else if (detail.type === 'material') {
-        if (!tag.materials) tag.materials = [];
-        if (!tag.materials.some((m) => m.id === detail.value.id)) {
-            tag.materials.push(detail.value);
-        }
-    } else if (detail.type === 'custom') {
-        if (!tag.customTags) tag.customTags = [];
-        if (!tag.customTags.includes(detail.value)) {
-            tag.customTags.push(detail.value);
-        }
-    }
-};
-
-const removeTagDetail = (tagId, detail) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (!tag) return;
-
-    if (detail.type === 'brand') {
-        tag.brands = tag.brands?.filter((b) => b.id !== detail.value.id) || [];
-    } else if (detail.type === 'material') {
-        tag.materials = tag.materials?.filter((m) => m.id !== detail.value.id) || [];
-    } else if (detail.type === 'custom') {
-        tag.customTags = tag.customTags?.filter((c) => c !== detail.value) || [];
-    }
-};
-
-const removeTag = (tagId) => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId || !tagsByPhoto.value[photoId]) return;
-    tagsByPhoto.value[photoId] = tagsByPhoto.value[photoId].filter((t) => t.id !== tagId);
-};
-
-// ─── Filters ───────────────────────────────────────────
-
-const handleFilterUpdate = (key, value) => {
-    adminStore.setFilter(key, value);
-};
-
-const applyFilters = async () => {
-    currentIndex.value = 0;
-    router.replace({ query: adminStore.filters.user_id ? { user_id: adminStore.filters.user_id } : {} });
-    await adminStore.fetchPhotos(1);
-};
-
-const resetFilters = async () => {
-    adminStore.resetFilters();
-    await applyFilters();
-};
-
-// ─── Keyboard Shortcuts ───────────────────────────────
-
-const isInputFocused = () => {
-    const el = document.activeElement;
-    if (!el) return false;
-    const tag = el.tagName.toLowerCase();
-    return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
-};
-
-const handleKeydown = (e) => {
-    if (isInputFocused()) return;
-    // While a new list loads, the photo still held belongs to the previous filters.
-    if (adminStore.submitting || adminStore.loading) return;
-    if (!currentPhoto.value) return;
-
-    switch (e.key) {
-        case 'a':
-        case 'A':
-            e.preventDefault();
-            handleApprove();
-            break;
-
-        case 'd':
-        case 'D':
-            e.preventDefault();
-            if (window.confirm('Delete this photo?')) {
-                handleDelete();
-            }
-            break;
-
-        case 'e':
-        case 'E':
-            if (hasEdits.value) {
-                e.preventDefault();
-                handleSaveEdits();
-            }
-            break;
-
-        case 's':
-        case 'S':
-        case 'ArrowRight':
-        case 'k':
-        case 'K':
-            e.preventDefault();
-            handleNavigation('next');
-            break;
-
-        case 'ArrowLeft':
-        case 'j':
-        case 'J':
-            e.preventDefault();
-            handleNavigation('prev');
-            break;
-
-        case 'Escape':
-            e.preventDefault();
-            searchQuery.value = '';
-            break;
-    }
-};
+useReviewShortcuts({
+    currentPhoto,
+    busy,
+    conflict,
+    panel,
+    dialogOpen,
+    viewer,
+    searchKey,
+    submitReview,
+    handleNavigation: navigate,
+    handleDelete,
+    resetOrRevoke: handleResetTags,
+});
 
 onMounted(() => {
-    window.addEventListener('keydown', handleKeydown);
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
 });
 
 onUnmounted(() => {
-    window.removeEventListener('keydown', handleKeydown);
+    document.removeEventListener('pointerdown', closeOutside);
+    document.removeEventListener('focusin', closeOutside);
 });
-
-// ─── Build upload payload ──────────────────────────────
-
-const buildTagsPayload = () => {
-    return activeTags.value.map((tag) => {
-        // Use CLO-based payload when we have a CLO id (matches AddTags.vue)
-        if (tag.cloId) {
-            return {
-                category_litter_object_id: tag.cloId,
-                litter_object_type_id: tag.typeId || null,
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-                materials: tag.materials?.map((m) => m.id) || [],
-                brands: tag.brands?.map((b) => ({ id: b.id, quantity: b.quantity || 1 })) || [],
-                custom_tags: tag.customTags || [],
-            };
-        }
-
-        // Legacy format fallback for brand-only, material-only, custom-only
-        if (tag.custom) {
-            return {
-                custom: true,
-                key: tag.key,
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-            };
-        } else if (tag.type === 'brand-only') {
-            return {
-                brand_only: true,
-                brand: { id: tag.brand.id, key: tag.brand.key },
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-            };
-        } else if (tag.type === 'material-only') {
-            return {
-                material_only: true,
-                material: { id: tag.material.id, key: tag.material.key },
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-            };
-        } else {
-            return {
-                object: { id: tag.object.id, key: tag.object.key },
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-                materials: tag.materials?.map((m) => ({ id: m.id, key: m.key })) || [],
-                brands: tag.brands?.map((b) => ({ id: b.id, key: b.key })) || [],
-                custom_tags: tag.customTags || [],
-            };
-        }
-    });
-};
 </script>
+
+<style scoped>
+.panes {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 460px);
+}
+.contributor {
+    padding: 14px 12px;
+}
+:deep(.queue-search input) {
+    height: 40px;
+    padding-block: 0;
+}
+:deep(.queue-search [role='listbox']) {
+    max-height: min(45dvh, 360px);
+}
+@media (max-height: 660px) {
+    .contributor {
+        padding-block: 5px;
+    }
+    :deep(.queue-search input) {
+        height: 34px;
+    }
+    :deep(.review-tags h3) {
+        padding-block: 2px;
+    }
+    :deep(.review-list) {
+        padding-bottom: 0;
+    }
+    :deep(.review-list > * + *) {
+        margin-top: 4px;
+    }
+}
+.editor-toggle {
+    display: none;
+}
+@media (max-width: 767px) {
+    .panes {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .panes.collapsed {
+        grid-template-rows: minmax(0, 1fr) auto;
+    }
+    .collapsed aside > :not(.editor-toggle) {
+        display: none;
+    }
+    .editor-toggle {
+        display: block;
+    }
+    .contributor {
+        padding-block: 6px;
+    }
+    :deep(.queue-search [role='listbox']) {
+        max-height: 20dvh;
+    }
+    aside [data-queue-popover] > div {
+        max-height: 26dvh;
+        overflow-y: auto;
+    }
+}
+</style>

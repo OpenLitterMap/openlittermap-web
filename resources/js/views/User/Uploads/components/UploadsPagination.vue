@@ -1,18 +1,15 @@
 <script setup>
 import { computed } from 'vue';
 import { usePhotosStore } from '@/stores/photos';
+const emit = defineEmits(['page']);
 const store = usePhotosStore();
 const currentPage = computed(() => store.currentPage);
 const lastPage = computed(() => store.lastPage);
 
 const changePage = (page) => {
     if (page >= 1 && page <= lastPage.value) {
-        loadPhotos(page);
+        emit('page', page);
     }
-};
-
-const loadPhotos = async (page = 1) => {
-    await store.fetchPhotosOnly(page);
 };
 
 const paginationRange = computed(() => {
@@ -20,40 +17,19 @@ const paginationRange = computed(() => {
     const last = lastPage.value;
     const range = [];
 
-    if (last <= 7) {
-        for (let i = 1; i <= last; i++) {
-            range.push(i);
-        }
-    } else {
-        // Always show first 3 pages
-        range.push(1, 2, 3);
-
-        // Add ellipsis if needed
-        if (current > 5) {
-            range.push('...');
-        }
-
-        // Add current page and neighbors if in middle
-        if (current > 4 && current < last - 3) {
-            range.push(current - 1, current, current + 1);
-        }
-
-        // Add ellipsis if needed
-        if (current < last - 4) {
-            range.push('...');
-        }
-
-        // Always show last 3 pages
-        range.push(last - 2, last - 1, last);
+    if (last <= 7) return Array.from({ length: last }, (_, i) => i + 1);
+    const pages = [...new Set([1, current - 1, current, current + 1, last])].sort((a, b) => a - b);
+    for (const page of pages) {
+        if (page < 1 || page > last) continue;
+        if (page > range.at(-1) + 1) range.push('...');
+        range.push(page);
     }
-
-    // Remove duplicates and sort
-    return [...new Set(range.filter((p) => p === '...' || (p >= 1 && p <= last)))];
+    return range;
 });
 </script>
 
 <template>
-    <div v-if="lastPage > 1" class="flex justify-center items-center gap-2 my-6">
+    <div v-if="lastPage > 1" class="flex flex-wrap justify-center items-center gap-2 my-6">
         <button
             @click="changePage(1)"
             :disabled="currentPage === 1"
@@ -70,11 +46,12 @@ const paginationRange = computed(() => {
             {{ $t('Previous') }}
         </button>
 
-        <template v-for="page in paginationRange" :key="page">
+        <template v-for="(page, index) in paginationRange" :key="index">
             <span v-if="page === '...'" class="px-2 text-gray-500">...</span>
             <button
                 v-else
                 @click="changePage(page)"
+                :aria-current="page === currentPage ? 'page' : undefined"
                 class="px-3 py-2 border rounded text-sm min-w-[40px] transition-colors"
                 :class="
                     page === currentPage

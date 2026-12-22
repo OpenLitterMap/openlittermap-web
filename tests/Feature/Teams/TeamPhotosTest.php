@@ -5,6 +5,8 @@ namespace Tests\Feature\Teams;
 use App\Enums\VerificationStatus;
 use App\Events\SchoolDataApproved;
 use App\Events\TagsVerifiedByAdmin;
+use App\Actions\Photos\DeletePhotoAction;
+use App\Jobs\DeletePhotoFiles;
 use App\Models\Photo;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\CategoryObject;
@@ -15,6 +17,7 @@ use App\Models\Users\User;
 use App\Services\Metrics\MetricsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -200,6 +203,91 @@ class TeamPhotosTest extends TestCase
     }
 
     // ─── Approval Flow ────────────────────────────────
+
+    public function test_school_review_requires_authority_on_that_school(): void
+    {
+        $community = Team::factory()->create(['leader' => $this->teacher->id, 'type_name' => 'community']);
+        $community->users()->attach($this->teacher->id);
+        $otherSchool = Team::factory()->create(['leader' => $this->student->id, 'type_name' => 'school']);
+
+        $this->actingAs($this->teacher);
+        foreach ([$community, $otherSchool] as $team) {
+            $photo = Photo::factory()->create([
+                'user_id' => $this->student->id, 'team_id' => $team->id,
+                'summary' => ['tags' => [['quantity' => 1]]],
+            ]);
+            $photo->update(['is_public' => false]);
+            $payload = ['team_id' => $team->id, 'photo_ids' => [$photo->id]];
+            $this->postJson('/api/teams/photos/approve', $payload)->assertForbidden();
+            $this->postJson('/api/teams/photos/revoke', $payload)->assertForbidden();
+            $this->patchJson("/api/teams/photos/{$photo->id}/tags", [])->assertForbidden();
+            $this->deleteJson("/api/teams/photos/{$photo->id}", $payload)->assertForbidden();
+            $this->assertFalse($photo->refresh()->is_public);
+        }
+    }
+
+    public function test_photo_list_includes_review_permission_for_this_team(): void
+    {
+        $manager = User::factory()->create();
+        $manager->givePermissionTo('manage school team');
+        $this->schoolTeam->users()->attach($manager->id);
+        $url = '/api/teams/photos?team_id='.$this->schoolTeam->id;
+        $this->actingAs($manager)->getJson($url)->assertOk()->assertJsonPath('can_manage_school', true);
+        $this->actingAs($this->teacher)->getJson($url)->assertOk()->assertJsonPath('can_manage_school', true);
+        $this->actingAs($this->student)->getJson($url)->assertOk()->assertJsonPath('can_manage_school', false);
+    }
+
+    public function test_member_manager_can_review_without_seeing_student_names(): void
+    {
+        $manager = User::factory()->create();
+        $manager->givePermissionTo('manage school team');
+        $this->schoolTeam->users()->attach($manager->id);
+        $photo = Photo::factory()->create(['user_id' => $this->student->id, 'team_id' => $this->schoolTeam->id]);
+
+        $this->actingAs($manager);
+        $url = "/api/teams/photos/{$photo->id}";
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('photo.user.name', 'Student 1')->assertJsonPath('photo.user.username', null);
+        $this->patchJson("$url/tags", [
+            'tags' => [['category_litter_object_id' => CategoryObject::firstOrFail()->id, 'quantity' => 1]],
+        ])->assertOk()->assertJsonPath('photo.user.name', 'Student 1')->assertJsonPath('photo.user.username', null);
+    }
+
+    public function test_untagged_photos_stay_pending_for_individual_and_bulk_approval(): void
+    {
+        Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);
+        $photo = Photo::factory()->create([
+            'user_id' => $this->student->id, 'team_id' => $this->schoolTeam->id,
+            'verified' => VerificationStatus::VERIFIED, 'summary' => null,
+        ]);
+
+        foreach ([['photo_ids' => [$photo->id]], ['approve_all' => true]] as $selection) {
+            $this->actingAs($this->teacher)->postJson('/api/teams/photos/approve', [
+                'team_id' => $this->schoolTeam->id,
+            ] + $selection)->assertOk()->assertJsonPath('approved_count', 0);
+        }
+
+        $this->assertFalse($photo->refresh()->is_public);
+        $this->assertNull($photo->team_approved_at);
+        Event::assertNotDispatched(TagsVerifiedByAdmin::class);
+        Event::assertNotDispatched(SchoolDataApproved::class);
+    }
+
+    public function test_student_sees_teacher_approval_in_verified_uploads(): void
+    {
+        Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);
+        $photo = Photo::factory()->for($this->student)->awaitingAdminReview()->create([
+            'team_id' => $this->schoolTeam->id,
+            'verified' => VerificationStatus::VERIFIED,
+        ]);
+        $this->actingAs($this->teacher)->postJson('/api/teams/photos/approve', [
+            'team_id' => $this->schoolTeam->id,
+            'photo_ids' => [$photo->id],
+        ])->assertOk();
+        $this->actingAs($this->student)->getJson('/api/v3/user/photos?view=verified')
+            ->assertOk()->assertJsonPath('photos.0.status', 'teacher_approved')
+            ->assertJsonPath('photos.0.team_approved_at', $photo->fresh()->team_approved_at->toJSON());
+    }
 
     public function test_teacher_can_approve_specific_photos()
     {
@@ -800,6 +888,21 @@ class TeamPhotosTest extends TestCase
 
     // ─── Delete ──────────────────────────────────────
 
+    public function test_failed_storage_cleanup_queues_a_retry_without_failing_deletion(): void
+    {
+        Queue::fake([DeletePhotoFiles::class]);
+        $this->partialMock(DeletePhotoAction::class)->shouldReceive('deleteFiles')->once()
+            ->andThrow(new \RuntimeException('Storage offline'));
+        $photo = Photo::factory()->for($this->student)->create(['team_id' => $this->schoolTeam->id]);
+
+        $this->actingAs($this->teacher)->deleteJson("/api/teams/photos/{$photo->id}", [
+            'team_id' => $this->schoolTeam->id,
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $this->assertDatabaseMissing('photos', ['id' => $photo->id]);
+        Queue::assertPushed(DeletePhotoFiles::class, fn ($job) => $job->filename === $photo->filename);
+    }
+
     public function test_teacher_can_delete_team_photo()
     {
         Storage::fake('s3');
@@ -904,6 +1007,8 @@ class TeamPhotosTest extends TestCase
 
         $this->assertTrue((bool) $photo->fresh()->is_public);
 
+        $this->assertNotNull($photo->fresh()->approved_at);
+
         // Revoke
         $response = $this->actingAs($this->teacher)
             ->postJson('/api/teams/photos/revoke', [
@@ -918,6 +1023,7 @@ class TeamPhotosTest extends TestCase
         $photo->refresh();
         $this->assertFalse((bool) $photo->is_public);
         $this->assertNull($photo->team_approved_at);
+        $this->assertNull($photo->approved_at);
         $this->assertNull($photo->team_approved_by);
         $this->assertEquals(VerificationStatus::VERIFIED->value, $photo->verified->value ?? $photo->verified);
     }

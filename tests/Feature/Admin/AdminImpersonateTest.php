@@ -231,7 +231,7 @@ class AdminImpersonateTest extends TestCase
 
         $this->superadmin->removeRole('superadmin');
 
-        $this->postJson('/api/impersonate/stop')->assertForbidden();
+        $this->postJson('/api/impersonate/stop')->assertForbidden()->assertJsonPath('code', 'session_ended');
 
         $this->assertGuest('web');
         $this->assertNull(session('impersonating_from'));

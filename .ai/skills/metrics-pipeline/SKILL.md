@@ -24,34 +24,16 @@ MetricsService is the **single writer** for all metrics — MySQL time-series an
 4. **Summary must exist before metrics fire.** `GeneratePhotoSummaryService::run()` MUST be called before `TagsVerifiedByAdmin` dispatches. MetricsService reads from `photo.summary`.
 5. **Redis is a derived cache.** Rebuildable from the `metrics` table. `RedisKeys::*` is single source of truth for key naming.
 6. **`processed_xp` must be INT UNSIGNED**, not TINYINT. Overflow bug documented in migration `2026_02_23_182605`.
-7. **Tags count excludes categories** to avoid double-counting: `tags_count = objects + materials + brands + custom_tags`.
+7. `MetricsService::tagCounts()` sums objects, materials, brands and custom tags for creates, edits and deletes. Only objects count as litter. Categories and types are excluded from both totals.
 8. **`ProcessPhotoMetrics` logs a warning when photo not found.** If a photo is soft-deleted before the queued listener runs, `ProcessPhotoMetrics::handle()` logs a warning and returns gracefully. It does NOT throw or retry.
 
 ## Patterns
 
 ### How MetricsService processes a photo
 
-```php
-// MetricsService::processPhoto() — called by ProcessPhotoMetrics listener
-DB::transaction(function () use ($photo) {
-    $photo = Photo::whereKey($photo->id)->lockForUpdate()->first();
-    $metrics = $this->extractMetricsFromPhoto($photo);  // reads photo.summary
-    $fingerprint = $this->computeFingerprint($metrics['tags']);
+`MetricsService::processPhoto()` acquires a row lock. Callers that already hold it use `processLockedPhoto()`. The queued listener locks the photo itself so it can skip private school photos before applying metrics or dispatching achievement checks.
 
-    // Skip if nothing changed (fingerprint + XP both match)
-    if ($photo->processed_fp === $fingerprint &&
-        (int)$photo->processed_xp === (int)$metrics['xp']) {
-        return;
-    }
-
-    // Route to create (first time) or update (re-tag)
-    if ($photo->processed_at !== null) {
-        $this->doUpdate($photo, $metrics, $fingerprint);
-    } else {
-        $this->doCreate($photo, $metrics, $fingerprint);
-    }
-});
-```
+The service skips unchanged fingerprints and XP, applies `doUpdate()` to previously processed photos and uses `doCreate()` for first-time credit.
 
 ### MySQL upsert across timescales and locations
 
@@ -103,10 +85,12 @@ RedisKeys::userBitmap($userId)        // {u:$userId}:bitmap (activity bitmap)
 1. **Non-school users tag a photo:** `AddTagsToPhotoAction::updateVerification()` — dispatches immediately after summary + XP (both web and mobile use this path).
 2. **Teacher approves school photos:** `TeamPhotosController::approve()` — dispatches per photo after atomic `is_public = true` update.
 
+When an owner clears tags, `PhotoTagsController` uses `processLockedPhoto()` only for previously processed photos. Keep the upload bonus and remove tag credit. Pending school photos stay unprocessed.
+
 ### Delete flow (metrics reversal)
 
 ```php
-// MetricsService::deletePhoto() — called synchronously in controllers before soft-delete
+// MetricsService::deletePhoto() runs before the photo is removed.
 // Reads processed_tags JSON, applies negative deltas, clears processed_* columns
 $photo->update([
     'processed_at' => null,
@@ -115,6 +99,8 @@ $photo->update([
     'processed_xp' => null,
 ]);
 ```
+
+For single and bulk owner, teacher and participant deletions, lock and authorize the photo before calling `DeletePhotoAction::deleteLocked()`. It reverses processed credit before `forceDelete()` within the caller’s transaction. Redis and image cleanup run after commit. A storage retry must only remove files.
 
 In Redis, the delete operation also prunes zero-XP members from leaderboard ZSETs:
 ```php

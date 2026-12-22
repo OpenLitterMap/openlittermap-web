@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\User\Photos;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\User\ListUploadsRequest;
 use App\Models\Photo;
-use App\Services\Redis\RedisMetricsCollector;
+use App\Services\Photos\UploadRevision;
+use App\Services\Photos\UploadView;
+use App\Services\Tags\ReviewTags;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,34 +19,61 @@ class UsersUploadsController extends Controller
     /**
      * Get user photos with filters
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListUploadsRequest $request): JsonResponse
     {
         $user = Auth::user();
 
-        $perPage = min($request->integer('per_page', 8), 100);
-
-        $query = Photo::where('user_id', $user->id)
-            ->where('filename', '!=', '/assets/verified.jpg');
-
+        $perPage = max(1, min($request->integer('per_page', 8), 100));
+        $base = UploadView::owned($user->id);
+        $query = clone $base;
         $this->applyFilters($query, $request);
+
+        // Reuse the aggregate for pagination and the grid. A bare view only
+        // needs one account scan, including when opening the tagging backlog.
+        $grid = $request->boolean('include_stats');
+        $view = $request->input('view', 'all');
+        $viewOnly = ! $request->except(['view', 'anchor', 'page', 'per_page', 'include_stats']);
+        $all = $viewOnly && $view === 'all';
+        $account = $this->counts($base, $grid && $all);
+        $stats = $grid ? ($all ? $account : $this->counts($query, true)) : null;
+        $total = $stats['totalPhotos'] ?? ($viewOnly ? match ($view) {
+            'all' => $account['totalPhotos'],
+            'untagged' => $account['leftToTag'],
+            'tagged' => $account['totalPhotos'] - $account['leftToTag'],
+            default => null,
+        } : null);
+
+        $page = max(1, $request->integer('page', 1));
+        if ($request->filled('anchor')) {
+            $page = UploadView::page($query, $request->integer('anchor'), $perPage, $page);
+        }
 
         $photos = $query
             ->with([
-                'team',
+                'team.teamType',
                 'countryRelation',
                 'stateRelation',
                 'cityRelation',
-                'photoTags.category',
-                'photoTags.object',
-                'photoTags.type',
-                'photoTags.extraTags.extraTag',
+                ...ReviewTags::UPLOAD_RELATIONS,
             ])
             ->orderBy('created_at', 'desc')
-            ->paginate($perPage);
+            ->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'page', $page, $total);
+
+        $pending = Photo::awaitingAdminReview()->whereKey($photos->getCollection()->modelKeys())
+            ->pluck('id')->flip();
 
         // Transform the data
-        $photos->through(function ($photo) {
+        $photos->through(function ($photo) use ($pending, $user) {
+            $tags = ReviewTags::forPhoto($photo, upload: true);
+            $status = UploadView::status($photo, $pending->has($photo->id));
+            $photo->team?->makeHidden('teamType');
+
             return [
+                'status' => $status,
+                'approved_at' => $photo->approved_at,
+                'review_on_edit' => $status === 'verified' && (bool) $user->verification_required,
+                'revision' => UploadRevision::forPhoto($photo, $tags),
                 'id' => $photo->id,
                 'filename' => $photo->filename,
                 'datetime' => $photo->datetime,
@@ -58,10 +89,11 @@ class UsersUploadsController extends Controller
                 'team_id' => $photo->team_id,
                 'team' => $photo->team,
                 'is_public' => (bool) $photo->is_public,
+                'team_approved_at' => $photo->team_approved_at,
                 'school_team' => $photo->team && $photo->team->isSchool(),
                 'created_at' => $photo->created_at,
 
-                'new_tags' => $this->getNewTags($photo),
+                'new_tags' => $tags,
                 'summary' => $photo->summary,
                 'xp' => $photo->xp,
                 'total_tags' => $photo->total_tags,
@@ -70,6 +102,9 @@ class UsersUploadsController extends Controller
 
         return response()->json([
             'photos' => $photos->items(),
+            'totalUploads' => $account['totalPhotos'],
+            'leftToTag' => $account['leftToTag'],
+            ...($grid ? ['stats' => $stats] : []),
             'pagination' => [
                 'current_page' => $photos->currentPage(),
                 'last_page' => $photos->lastPage(),
@@ -84,117 +119,29 @@ class UsersUploadsController extends Controller
         ]);
     }
 
-    /**
-     * Get single photo details
-     */
-    public function show($photoId): JsonResponse
+    public function stats(ListUploadsRequest $request): JsonResponse
     {
-        $user = Auth::user();
-
-        $photo = Photo::where('user_id', $user->id)
-            ->where('id', $photoId)
-            ->with([
-                'team',
-                'photoTags.category',
-                'photoTags.object',
-                'photoTags.type',
-                'photoTags.extraTags.extraTag',
-            ])
-            ->firstOrFail();
-
-        return response()->json([
-            'photo' => [
-                'id' => $photo->id,
-                'filename' => $photo->filename,
-                'datetime' => $photo->datetime,
-                'lat' => $photo->lat,
-                'lon' => $photo->lon,
-                'model' => $photo->model,
-                'picked_up' => $photo->picked_up,
-                'display_name' => $photo->display_name,
-                'team_id' => $photo->team_id,
-                'team' => $photo->team,
-                'new_tags' => $this->getNewTags($photo),
-                'summary' => $photo->summary,
-                'xp' => $photo->xp,
-                'total_tags' => $photo->total_tags,
-            ],
-        ]);
+        $query = UploadView::owned($request->user()->id);
+        $this->applyFilters($query, $request);
+        return response()->json($this->counts($query, true));
     }
 
-    /**
-     * Get stats separately (can be cached)
-     */
-    public function stats(Request $request): JsonResponse
+    private function counts(Builder $query, bool $includeTags): array
     {
-        $user = $request->user();
-        $userId = $user->id;
+        $columns = 'COUNT(*) AS total, COUNT(summary) AS tagged';
+        $counts = (clone $query)->selectRaw($columns.($includeTags ? ', SUM(total_tags) AS tags' : ''))
+            ->toBase()->first();
 
-        $hasFilters = $request->hasAny(['tagged', 'id', 'tag', 'custom_tag', 'picked_up', 'country', 'state', 'city', 'verified', 'date_from', 'date_to']);
-
-        if ($hasFilters) {
-            return $this->filteredStats($request, $userId);
+        $totals = [
+            'totalPhotos' => (int) $counts->total,
+            'leftToTag' => $counts->total - $counts->tagged,
+        ];
+        if ($includeTags) {
+            $totals['totalTags'] = (int) $counts->tags;
+            $totals['taggedPercentage'] = $counts->total ? (int) round($counts->tagged / $counts->total * 100) : 0;
         }
 
-        // Unfiltered: use cached global stats
-        $baseQuery = Photo::where('user_id', $userId)
-            ->where('filename', '!=', '/assets/verified.jpg');
-        $totalPhotos = $baseQuery->count();
-
-        $data = Cache::remember("uploads:{$userId}:stats:{$totalPhotos}", 120, function () use ($userId, $totalPhotos) {
-            $baseQuery = Photo::where('user_id', $userId)
-                ->where('filename', '!=', '/assets/verified.jpg');
-
-            $leftToTag = (clone $baseQuery)->whereNull('summary')->count();
-
-            $userMetrics = RedisMetricsCollector::getUserMetrics($userId);
-            $totalTags = array_sum($userMetrics['objects'] ?? [])
-                + array_sum($userMetrics['materials'] ?? [])
-                + array_sum($userMetrics['brands'] ?? [])
-                + array_sum($userMetrics['custom_tags'] ?? []);
-
-            if ($totalTags === 0) {
-                $totalTags = (int) (clone $baseQuery)->sum('total_tags');
-            }
-
-            $taggedPhotos = max(0, $totalPhotos - $leftToTag);
-            $taggedPercentage = $totalPhotos > 0
-                ? (int)round(($taggedPhotos / $totalPhotos) * 100)
-                : 0;
-
-            return [
-                'totalPhotos' => $totalPhotos,
-                'totalTags' => $totalTags,
-                'leftToTag' => $leftToTag,
-                'taggedPercentage' => $taggedPercentage,
-            ];
-        });
-
-        return response()->json($data);
-    }
-
-    private function filteredStats(Request $request, int $userId): JsonResponse
-    {
-        $query = Photo::where('user_id', $userId)
-            ->where('filename', '!=', '/assets/verified.jpg');
-
-        $this->applyFilters($query, $request);
-
-        $totalPhotos = (clone $query)->count();
-        $leftToTag = (clone $query)->whereNull('summary')->count();
-        $totalTags = (int) (clone $query)->sum('total_tags');
-
-        $taggedPhotos = max(0, $totalPhotos - $leftToTag);
-        $taggedPercentage = $totalPhotos > 0
-            ? (int) round(($taggedPhotos / $totalPhotos) * 100)
-            : 0;
-
-        return response()->json([
-            'totalPhotos' => $totalPhotos,
-            'totalTags' => $totalTags,
-            'leftToTag' => $leftToTag,
-            'taggedPercentage' => $taggedPercentage,
-        ]);
+        return $totals;
     }
 
     /**
@@ -300,80 +247,12 @@ class UsersUploadsController extends Controller
     }
 
     /**
-     * Transform new tags structure
-     */
-    private function getNewTags($photo): array
-    {
-        if (!$photo->photoTags || $photo->photoTags->count() === 0) {
-            return [];
-        }
-
-        $newTags = [];
-
-        foreach ($photo->photoTags as $photoTag) {
-            $hasObject = $photoTag->category && $photoTag->object;
-
-            $tag = [
-                'id' => $photoTag->id,
-                'category_litter_object_id' => $hasObject ? $photoTag->category_litter_object_id : null,
-                'litter_object_type_id' => $photoTag->litter_object_type_id,
-                'quantity' => $photoTag->quantity,
-                'picked_up' => (bool) ($photoTag->picked_up ?? $photo->picked_up),
-            ];
-
-            // Add category + object only when both resolve (skip orphaned CLO references)
-            if ($hasObject) {
-                $tag['category'] = [
-                    'id' => $photoTag->category->id,
-                    'key' => $photoTag->category->key,
-                ];
-                $tag['object'] = [
-                    'id' => $photoTag->object->id,
-                    'key' => $photoTag->object->key,
-                ];
-            }
-
-            // Add type
-            if ($photoTag->type) {
-                $tag['type'] = [
-                    'id' => $photoTag->type->id,
-                    'key' => $photoTag->type->key,
-                ];
-            }
-
-            // Add extra tags
-            $extraTags = [];
-            foreach ($photoTag->extraTags as $extra) {
-                $extraTag = [
-                    'type' => $extra->tag_type,
-                    'quantity' => $extra->quantity,
-                ];
-
-                if ($extra->extraTag) {
-                    $extraTag['tag'] = [
-                        'id' => $extra->extraTag->id,
-                        'key' => $extra->extraTag->key,
-                    ];
-                }
-
-                $extraTags[] = $extraTag;
-            }
-
-            if (!empty($extraTags)) {
-                $tag['extra_tags'] = $extraTags;
-            }
-
-            $newTags[] = $tag;
-        }
-
-        return $newTags;
-    }
-
-    /**
      * Apply shared filters to a user photos query.
      */
-    private function applyFilters($query, Request $request): void
+    private function applyFilters(Builder $query, ListUploadsRequest $request): void
     {
+        UploadView::apply($query, $request->input('view'));
+
         if ($request->has('tagged')) {
             $request->boolean('tagged')
                 ? $query->whereNotNull('summary')
@@ -436,7 +315,12 @@ class UsersUploadsController extends Controller
         }
 
         if ($request->filled('date_to')) {
-            $query->where('datetime', '<=', $request->input('date_to'));
+            $end = $request->input('date_to');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) {
+                $query->where('datetime', '<', $request->date('date_to')->addDay());
+            } else {
+                $query->where('datetime', '<=', $end);
+            }
         }
     }
 }

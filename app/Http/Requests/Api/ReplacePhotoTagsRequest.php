@@ -23,6 +23,7 @@ class ReplacePhotoTagsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'revision' => 'sometimes|string|size:64',
             'photo_id' => ['required', 'integer', Rule::exists('photos', 'id')->whereNull('deleted_at')],
             'tags' => 'present|array',
 

@@ -1,1106 +1,584 @@
 <template>
-    <div class="h-[calc(100vh-73px)] bg-gradient-to-br from-slate-900 via-blue-900 to-emerald-900 flex flex-col overflow-hidden">
-        <!-- Success flash overlay -->
-        <transition name="flash">
-            <div v-if="showSuccessFlash" class="absolute inset-0 z-40 pointer-events-none border-2 border-emerald-400/60 rounded-xl" />
-        </transition>
+    <main class="upload-editor flex flex-col bg-slate-900 text-white">
+        <StepIndicator v-if="onboarding" :current-step="3" />
+        <TaggingHeader
+            :current-photo="store.error ? null : current"
+            :total="store.pagination.total"
+            :position="position"
+            :tags="tags"
+            :xp-preview="xp"
+            :is-edit-mode="tagged"
+            :busy="busy"
+            :onboarding="onboarding"
+            @back="back"
+            @navigate="navigate"
+        >
+            <UploadViews
+                v-if="!onboarding"
+                class="w-full lg:w-auto"
+                :view="store.currentFilters.view"
+                :count="store.leftToTag"
+                :disabled="busy"
+                @change="changeView"
+            />
+        </TaggingHeader>
 
-        <!-- Onboarding step indicator -->
-        <div v-if="onboarding" class="px-4">
-            <StepIndicator :current-step="3" />
+        <div
+            v-if="filtered"
+            class="flex gap-2 items-center px-4 py-1.5 overflow-x-auto whitespace-nowrap text-xs bg-slate-800"
+        >
+            <span class="max-w-[44vw] shrink-0 truncate" :title="filtered">{{ filtered }}</span>
+            <button class="underline" :disabled="busy" @click="navigation.clearFilters()">
+                {{ $t('Clear filters') }}
+            </button>
         </div>
 
-        <!-- Enhanced Header with integrated actions and XP display -->
-        <TaggingHeader
-            :current-photo="currentPhoto"
-            :photos="paginatedPhotos"
-            :current-index="currentPhotoIndex"
-            :tags="activeTags"
-            :xp-preview="calculateXP"
-            :submitting="isSubmitting"
-            :has-unresolved-tags="hasUnresolvedTags"
-            :is-edit-mode="isEditMode"
-            @navigate="handleNavigation"
-            @skip="skipPhoto"
-            @clear="clearAllTags"
-            @submit="submitTags"
-        />
+        <div v-if="store.error || missing || !current" class="flex-1 grid place-content-center text-center gap-4 p-6">
+            <p v-if="store.loading" role="status">{{ $t('Loading photos…') }}</p>
+            <template v-else-if="store.error || missing">
+                <p role="alert">
+                    {{ store.error ? $t('Could not load photos.') : $t('Photo unavailable in this view.') }}
+                </p>
+                <button class="underline" @click="retry">{{ $t('Retry') }}</button>
+                <button v-if="dirtyIds.includes(missing)" class="underline" @click="discard(missing)">
+                    {{ $t('Discard draft') }}
+                </button>
+                <button v-if="!onboarding" class="underline" @click="navigation.clearFilters('all')">
+                    {{ $t('All uploads') }}
+                </button>
+            </template>
+            <template v-else>
+                <h2 class="text-xl font-semibold">{{ emptyMessage }}</h2>
+                <button
+                    v-if="!onboarding && store.currentFilters.view !== 'all'"
+                    class="underline"
+                    @click="navigation.clearFilters('all')"
+                >
+                    {{ $t('All uploads') }}
+                </button>
+                <router-link :to="onboarding ? '/onboarding/upload' : '/upload'" class="text-emerald-300 underline">
+                    {{ $t('Upload Photos') }}
+                </router-link>
+            </template>
+        </div>
 
-        <!-- Main Content Area -->
-        <div class="flex-1 overflow-hidden relative">
-            <!-- Empty state (no untagged photos) -->
-            <div v-if="!hasPhotos && !imageLoading" class="flex items-center justify-center h-full">
-                <div class="text-center max-w-md px-6">
-                    <div class="w-16 h-16 mx-auto mb-6 bg-emerald-500/20 border border-emerald-500/30 rounded-2xl flex items-center justify-center">
-                        <svg class="w-8 h-8 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                        </svg>
-                    </div>
-                    <h2 class="text-xl font-semibold text-white mb-2">{{ $t('All photos tagged!') }}</h2>
-                    <p class="text-white/50 text-sm mb-6">{{ $t('Upload more photos or review your tagged photos.') }}</p>
-                    <div class="flex items-center justify-center gap-3">
-                        <router-link to="/upload" class="px-4 py-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-lg text-sm font-medium hover:bg-emerald-500/30 transition-colors">
-                            {{ $t('Upload Photos') }}
-                        </router-link>
-                        <router-link to="/uploads" class="px-4 py-2 bg-white/5 text-white/60 border border-white/10 rounded-lg text-sm font-medium hover:bg-white/10 transition-colors">
-                            {{ $t('My Photos') }}
-                        </router-link>
-                    </div>
+        <div v-else class="workspace" :aria-busy="busy">
+            <div class="flex min-w-0 flex-col bg-[#0b111c]">
+                <div
+                    ref="heading"
+                    tabindex="-1"
+                    class="flex items-center flex-wrap justify-between px-4 pt-3 gap-2 text-slate-200 focus:outline-none"
+                >
+                    <PhotoStatus :photo="current" detail aria-live="polite" />
+                    <button
+                        v-if="!locked"
+                        type="button"
+                        class="flex gap-1 text-xs items-center text-red-300 hover:underline"
+                        :disabled="busy || conflict"
+                        @click="deletePhoto"
+                    >
+                        <TrashIcon class="size-4" />{{ $t('Delete photo') }}
+                    </button>
+                </div>
+                <QueuePhotoViewer
+                    ref="viewer"
+                    :key="current.id + '-' + imageAttempt"
+                    v-model:magnifier="magnifier"
+                    :photo="current"
+                    class="flex-1"
+                    show-map
+                    show-shortcuts
+                    :can-skip="store.pagination.total > 1 && !busy"
+                    @skip="navigate(1)"
+                    @shortcuts="help.showModal()"
+                    @retry="retryImage"
+                />
+                <div class="px-4 pb-3 flex flex-wrap gap-x-4 text-slate-300 text-xs">
+                    <span v-if="current.datetime">{{ $t('Taken') }} {{ date(current.datetime) }}</span>
+                    <span v-if="current.created_at">{{ $t('Uploaded') }} {{ date(current.created_at) }}</span>
                 </div>
             </div>
 
-            <!-- Two-panel layout -->
-            <div v-else class="flex flex-col lg:flex-row p-4 lg:p-6 gap-4 lg:gap-6 h-full overflow-hidden">
-                <!-- Left Panel: Photo Viewer (50-60%) -->
-                <div class="lg:w-[55%] h-[35vh] lg:h-full flex-shrink-0">
-                    <PhotoViewer
-                        :photo-src="currentPhotoSrc"
-                        :loading="imageLoading"
-                        :deleting="isDeleting"
-                        @image-loaded="imageLoading = false"
-                        @delete="deletePhoto"
-                    />
+            <section class="tag-panel flex flex-col min-w-0 gap-3 p-3 lg:p-5">
+                <div v-if="catalogueError" class="text-amber-200" role="alert">
+                    {{ $t('Could not load tags.') }}
+                    <button class="underline" @click="loadCatalogue">{{ $t('Retry') }}</button>
                 </div>
-
-                <!-- Right Panel: Tag Panel (40-50%) -->
-                <div class="lg:w-[45%] flex-1 min-h-0 flex flex-col overflow-hidden">
-                    <!-- Search Section -->
-                    <div class="space-y-3 mb-4 flex-shrink-0">
-                        <!-- Learn about tagging prompt -->
-                        <div
-                            v-if="showTaggingHelp"
-                            class="bg-blue-500/10 border border-blue-500/20 rounded-lg px-4 py-2 flex items-center justify-between"
-                        >
-                            <a
-                                href="/faq/tagging"
-                                target="_blank"
-                                class="flex items-center gap-2 text-blue-400 hover:text-blue-300 text-sm"
-                            >
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                                    />
-                                </svg>
-                                {{ $t('Learn about tagging') }}
-                            </a>
-                            <button @click="hideTaggingHelp" class="text-white/30 hover:text-white/60 transition-colors">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                            </button>
-                        </div>
-
-                        <!-- Onboarding quick-select chips -->
-                        <OnboardingChips
-                            v-if="onboarding && hasPhotos"
-                            @add-tag="handleTagSelection"
-                        />
-
-                        <!-- Reassurance copy during onboarding -->
-                        <p v-if="onboarding && activeTags.length > 0" class="mb-2 text-xs text-emerald-400/70">
-                            One tag is enough to get started. You can always edit later.
+                <p v-else-if="!draft" role="status">{{ $t('Loading tags…') }}</p>
+                <div v-else-if="locked || conflict" class="space-y-3 overflow-y-auto">
+                    <p v-if="locked" class="text-amber-200">
+                        {{ $t('Only a school reviewer can edit an approved photo.') }}
+                    </p>
+                    <p v-if="conflict" role="alert">
+                        {{ $t('This photo changed. Compare the latest tags with your draft before continuing.') }}
+                    </p>
+                    <template v-for="group in comparison" :key="group.label">
+                        <h3 class="font-semibold">{{ group.label }}</h3>
+                        <p v-if="!group.rows.length">{{ $t('No tags') }}</p>
+                        <p v-for="tag in group.rows" :key="tag.id" class="bg-white/5 rounded p-2 break-words">
+                            {{ describe(tag) }}
                         </p>
-
-                        <!-- Main Search Bar -->
-                        <UnifiedTagSearch
-                            ref="searchRef"
-                            v-model="searchQuery"
-                            :tags="searchableTags"
-                            :brands="brandsList"
-                            :materials="materialsList"
-                            input-id="unified-tag-search-input"
-                            @tag-selected="handleTagSelection"
-                            @custom-tag="handleCustomTag"
-                            placeholder="Search All Tags or Create Your Own!"
-                        />
-
-                        <!-- Quick suggestions -->
-                        <div v-if="recentTags.length > 0 && hasPhotos">
-                            <span class="text-xs text-white/40 mr-2">{{ $t('Recent:') }}</span>
-                            <div class="flex flex-wrap gap-2 mt-1">
-                                <button
-                                    v-for="tag in recentTags"
-                                    :key="tag.id"
-                                    @click="quickAddTag(tag)"
-                                    class="text-xs px-2 py-1 bg-white/5 text-white/60 border border-white/10 rounded hover:bg-white/10 transition-colors"
-                                >
-                                    {{ tag.label || formatKey(tag.key) }}
-                                    <span v-if="tag.categoryKey" class="text-white/30">· {{ tag.categoryLabel || formatKey(tag.categoryKey) }}</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="flex-1 min-h-0">
-                        <ActiveTagsList
-                            :has-photos="hasPhotos"
-                            :tags="activeTags"
-                            :searchable-tags="searchableTags"
-                            :brands="brandsList"
-                            :materials="materialsList"
-                            @update-quantity="updateTagQuantity"
-                            @set-picked-up="setPickedUp"
-                            @set-type="setTagType"
-                            @add-detail="addTagDetail"
-                            @remove-tag="removeTag"
-                            @remove-detail="removeTagDetail"
-                        />
-                    </div>
-
-                    <!-- Confirm button (sticky bottom of tag panel) -->
-                    <div class="flex-shrink-0 pt-3 mt-auto">
-                        <button
-                            @click="submitTags"
-                            :disabled="!canSubmit"
-                            class="w-full py-3 bg-emerald-500 hover:bg-emerald-600 disabled:bg-white/5 disabled:text-white/20 disabled:border-white/10 text-white font-semibold rounded-xl transition-all flex items-center justify-center gap-2 text-sm"
-                        >
-                            <template v-if="!isSubmitting">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                                </svg>
-                                {{ isEditMode ? (activeTags.length === 0 ? $t('Clear All Tags') : $t('Update Tags')) : $t('Confirm Tags') }}
-                                <span v-if="activeTags.length > 0" class="text-emerald-200/80 text-xs">({{ activeTags.length }})</span>
-                            </template>
-                            <template v-else>
-                                <svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                                </svg>
-                                {{ $t('Saving...') }}
-                            </template>
+                    </template>
+                    <div v-if="dirty" class="flex flex-wrap gap-3">
+                        <button class="underline" @click="discard(current.id)">{{ $t('Discard draft') }}</button>
+                        <button v-if="!locked" class="underline" @click="keep">
+                            {{ $t('Keep my draft') }}
                         </button>
                     </div>
                 </div>
-            </div>
+                <template v-else>
+                    <p v-if="inconsistent" role="alert" class="text-amber-200 text-sm">
+                        {{
+                            tags.length
+                                ? $t(
+                                      'The saved tags and summary disagree. Review the cards before replacing the saved data.'
+                                  )
+                                : $t(
+                                      'This photo has a summary but no saved tag cards. Add the tags again to repair it.'
+                                  )
+                        }}
+                    </p>
+                    <TagEditor
+                        :key="current.id"
+                        upload
+                        :editor="editor"
+                        :search-key="searchKey"
+                        :inert="busy"
+                        class="flex-1"
+                    >
+                        <OnboardingChips v-if="onboarding" @add-tag="editor.handleTagSelection" />
+                        <div class="flex h-8 shrink-0 items-center gap-3 whitespace-nowrap text-xs">
+                            <div
+                                v-if="!onboarding && recent.length"
+                                class="flex min-w-0 items-center overflow-x-auto gap-2 text-slate-200"
+                            >
+                                <span>{{ $t('Recent') }}</span>
+                                <button
+                                    v-for="item in recent"
+                                    :key="item.id"
+                                    class="bg-white/10 hover:bg-white/20 rounded-lg py-2 px-3"
+                                    @click="editor.handleTagSelection(item)"
+                                >
+                                    {{
+                                        item.type === 'type'
+                                            ? item.label + ' ' + item.objectLabel
+                                            : item.label || formatKey(item.key)
+                                    }}
+                                    <span v-if="item.categoryKey">
+                                        · {{ item.categoryLabel || formatKey(item.categoryKey) }}</span
+                                    >
+                                </button>
+                            </div>
+                            <div class="ml-auto flex shrink-0 gap-3">
+                                <button v-if="draft.undo" class="underline" :disabled="busy" @click="undo">
+                                    {{ $t('Undo removal') }}
+                                </button>
+                                <button
+                                    class="text-red-300 disabled:opacity-50"
+                                    :disabled="busy || !tags.length"
+                                    @click="clear"
+                                >
+                                    {{ $t('Clear') }}
+                                </button>
+                            </div>
+                        </div>
+                    </TagEditor>
+                    <div class="actions space-y-2 bg-slate-900">
+                        <p v-if="unresolved" class="text-amber-300 text-sm">
+                            {{ $t('Correct or remove the highlighted tags before saving.') }}
+                        </p>
+                        <p
+                            v-else-if="(dirty || inconsistent) && current.review_on_edit && tags.length"
+                            class="text-amber-200 text-sm"
+                        >
+                            {{ $t('Saving these edits removes the current verification.') }}
+                        </p>
+                        <p v-else-if="onboarding && tags.length" class="text-emerald-300 text-sm">
+                            {{ $t('One tag is enough to get started. You can always edit later.') }}
+                        </p>
+                        <div class="flex items-center gap-3">
+                            <label
+                                v-if="!batch && store.pagination.total > 1 && (!tagged || tags.length)"
+                                class="flex items-center gap-2 text-sm"
+                            >
+                                <input
+                                    v-model="advance"
+                                    type="checkbox"
+                                    class="size-4 accent-emerald-500"
+                                    :disabled="busy"
+                                />
+                                {{ $t('Next after save') }}
+                            </label>
+                            <button
+                                class="save flex-1 p-3 rounded-xl text-sm font-semibold disabled:opacity-50"
+                                :class="tags.length ? 'bg-emerald-700 enabled:hover:bg-emerald-600' : 'bg-red-700'"
+                                :disabled="!canSave"
+                                @click="submit"
+                            >
+                                {{ saveLabel }}
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </section>
         </div>
 
-        <!-- Keyboard shortcuts hint -->
-        <div class="absolute bottom-4 left-4 z-30">
-            <button
-                @click="showShortcuts = !showShortcuts"
-                class="w-7 h-7 bg-white/5 border border-white/10 rounded-lg flex items-center justify-center text-white/30 hover:text-white/60 hover:bg-white/10 transition-colors text-xs font-mono"
-                :title="$t('Keyboard shortcuts')"
-            >?</button>
-            <div
-                v-if="showShortcuts"
-                class="absolute bottom-9 left-0 bg-slate-800/95 backdrop-blur border border-white/10 rounded-xl p-4 text-xs space-y-1.5 w-56 max-w-[calc(100vw-2rem)] shadow-xl"
-            >
-                <p class="text-white/50 text-[10px] font-semibold uppercase tracking-widest mb-2">{{ $t('Keyboard shortcuts') }}</p>
-                <div class="flex justify-between"><span class="text-white/60">{{ $t('Confirm tags') }}</span><kbd class="text-white/40 bg-white/5 px-1.5 py-0.5 rounded font-mono">Enter</kbd></div>
-                <div class="flex justify-between"><span class="text-white/60">{{ $t('Focus search') }}</span><kbd class="text-white/40 bg-white/5 px-1.5 py-0.5 rounded font-mono">/</kbd></div>
-                <div class="flex justify-between"><span class="text-white/60">{{ $t('Clear search') }}</span><kbd class="text-white/40 bg-white/5 px-1.5 py-0.5 rounded font-mono">Esc</kbd></div>
-                <div class="flex justify-between"><span class="text-white/60">{{ $t('Previous photo') }}</span><kbd class="text-white/40 bg-white/5 px-1.5 py-0.5 rounded font-mono">J / ←</kbd></div>
-                <div class="flex justify-between"><span class="text-white/60">{{ $t('Next photo') }}</span><kbd class="text-white/40 bg-white/5 px-1.5 py-0.5 rounded font-mono">K / →</kbd></div>
-                <div class="flex justify-between"><span class="text-white/60">{{ $t('Set quantity') }}</span><kbd class="text-white/40 bg-white/5 px-1.5 py-0.5 rounded font-mono">1–9</kbd></div>
-            </div>
-        </div>
-    </div>
+        <dialog ref="help" class="m-auto p-6 rounded-xl bg-slate-800 text-white backdrop:bg-black/50">
+            <form method="dialog" class="flex justify-between gap-6 mb-3">
+                <strong>{{ $t('Keyboard shortcuts') }}</strong>
+                <button>{{ $t('Close') }}</button>
+            </form>
+            <p v-for="[key, text] in shortcuts" :key="key" class="flex justify-between gap-6 text-sm py-1">
+                {{ $t(text) }}<kbd>{{ key }}</kbd>
+            </p>
+        </dialog>
+    </main>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
-import { usePhotosStore } from '@stores/photos/index.js';
-import { useTagsStore } from '@stores/tags/index.js';
-import { useUserStore } from '@stores/user/index.js';
-
+import { TrashIcon } from '@heroicons/vue/24/outline';
+import { usePhotosStore } from '@/stores/photos';
+import { useTagsStore } from '@/stores/tags';
+import { useUserStore } from '@/stores/user';
+import { useModalStore } from '@/stores/modal';
+import { buildReviewPayload } from '@/composables/tagging/tagSerializer';
+import { useTagEditor } from '@/composables/tagging/useTagEditor';
+import { formatKey } from '@/composables/tagging/useTagSearch';
+import { isUnresolvedTag } from '@/composables/tagging/catalogue';
+import { calculateTotalXp, getToastSummary } from '@/composables/tagging/xpCalculator';
+import { useUploadNavigation } from '@/composables/tagging/useUploadNavigation';
+import { useUploadDrafts } from '@/composables/tagging/useUploadDrafts';
 import TaggingHeader from './components/TaggingHeader.vue';
-import UnifiedTagSearch from './components/UnifiedTagSearch.vue';
-import PhotoViewer from './components/PhotoViewer.vue';
-import ActiveTagsList from './components/ActiveTagsList.vue';
+import TagEditor from '@/components/Tagging/TagEditor.vue';
+import PhotoStatus from '@/components/Tagging/PhotoStatus.vue';
+import UploadViews from '@/components/Tagging/UploadViews.vue';
+import QueuePhotoViewer from '@/components/Review/QueuePhotoViewer.vue';
 import StepIndicator from '@/components/onboarding/StepIndicator.vue';
 import OnboardingChips from '@/components/onboarding/OnboardingChips.vue';
-import { calculateTotalXp, getToastSummary } from './useXpCalculator.js';
 
-const props = defineProps({
-    onboarding: {
-        type: Boolean,
-        default: false,
-    },
-});
-
+const props = defineProps({ onboarding: Boolean });
 const { t } = useI18n();
 const toast = useToast();
-const route = useRoute();
 const router = useRouter();
-
-// Stores
-const photosStore = usePhotosStore();
-const tagsStore = useTagsStore();
-const userStore = useUserStore();
-
-// User's default picked_up preference (items_remaining=false means picked_up=true)
-const defaultPickedUp = computed(() => {
-    const val = userStore.user?.picked_up;
-    if (val === true || val === 1) return true;
-    if (val === false || val === 0) return false;
-    return null;
+const store = usePhotosStore();
+const catalogue = useTagsStore();
+const user = useUserStore();
+const modal = useModalStore();
+const saving = ref(false);
+const busy = computed(() => saving.value || store.loading);
+const navigation = useUploadNavigation(props.onboarding, saving);
+const { current, missing, position, navigate, changeView, jump, back, retry } = navigation;
+const drafts = useUploadDrafts(current, catalogue, saving);
+const { tags, draft, dirty, dirtyIds, conflict, discard, keep, clear, undo } = drafts;
+const viewer = ref(null);
+const heading = ref(null);
+const help = ref(null);
+const searchKey = ref(0);
+const imageAttempt = ref(0);
+const magnifier = ref({ enabled: false, size: 180, zoom: 2 });
+const advance = ref(false);
+const catalogueError = ref(false);
+const recent = ref([]);
+const recentKey = 'recentTags:' + user.user.id;
+const date = (value) => new Date(value).toLocaleDateString();
+const tagged = computed(() => current.value?.summary != null);
+const locked = computed(() => !!current.value?.team_approved_at);
+const inconsistent = computed(() => tagged.value !== !!current.value?.new_tags?.length);
+const batch = computed(() => props.onboarding || store.currentFilters.view === 'untagged');
+const filtered = computed(() => {
+    const f = store.currentFilters;
+    return [
+        f.id && '# ' + f.idOperator + ' ' + f.id,
+        f.tag && t('Tag') + ' · ' + f.tag,
+        f.customTag && t('Custom Tag') + ' · ' + f.customTag,
+        f.pickedUp !== 'all' && (f.pickedUp === 'true' ? t('Picked up') : t('Still there')),
+        f.dateFrom && t('From Date') + ' ' + f.dateFrom,
+        f.dateTo && t('To Date') + ' ' + f.dateTo,
+    ]
+        .filter(Boolean)
+        .join(' · ');
 });
-
-// Helpers
-const formatKey = (key) => {
-    if (!key) return '';
-    return key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-};
-
-// State
-const currentPhotoIndex = ref(0);
-const searchQuery = ref('');
-const tagsByPhoto = ref({}); // { [photoId]: Tag[] }
-const recentTags = ref([]);
-const imageLoading = ref(true);
-const isSubmitting = ref(false);
-const showTaggingHelp = ref(true);
-const isEditMode = ref(false);
-const editPhotoId = ref(null);
-const showShortcuts = ref(false);
-const showSuccessFlash = ref(false);
-const isDeleting = ref(false);
-const searchRef = ref(null);
-
-// Computed
-const paginatedPhotos = computed(() => photosStore.paginated);
-const currentPhoto = computed(() => paginatedPhotos.value?.data?.[currentPhotoIndex.value]);
-const currentPhotoSrc = computed(() => currentPhoto.value?.filename);
-const hasPhotos = computed(() => !!currentPhoto.value);
-
-// Get current photo's tags
-const activeTags = computed(() => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId) return [];
-    return tagsByPhoto.value[photoId] || [];
+const emptyMessage = computed(() => {
+    if (store.totalUploads === 0) return t("You haven't uploaded any photos yet.");
+    if (filtered.value) return t('No matching uploads');
+    if (batch.value && store.leftToTag === 0) return t('All photos tagged!');
+    return store.currentFilters.view === 'all' ? t("You haven't uploaded any photos yet.") : t('No matching uploads');
 });
+const xp = computed(() => calculateTotalXp(tags.value));
+const unresolved = computed(() => tags.value.some(isUnresolvedTag));
+const canEdit = computed(() => !!draft.value && !busy.value && !locked.value && !conflict.value && !store.error);
+const canSave = computed(
+    () =>
+        canEdit.value &&
+        viewer.value?.ready &&
+        !unresolved.value &&
+        (inconsistent.value ? tags.value.length > 0 : dirty.value && (tagged.value || tags.value.length > 0))
+);
+const moveAfterSave = computed(
+    () => batch.value || (advance.value && store.pagination.total > 1 && !!tags.value.length)
+);
+const saveLabel = computed(() => {
+    if (saving.value) return t('Saving...');
+    if (inconsistent.value) return t('Repair tags');
+    if (tagged.value && !tags.value.length) return t('Clear All Tags');
+    if (props.onboarding || (!tagged.value && !moveAfterSave.value)) return t('Confirm Tags');
+    return moveAfterSave.value ? t('Save & next') : t('Save changes');
+});
+const comparison = computed(() => {
+    const groups = [{ label: t('Saved tags'), rows: drafts.saved.value }];
+    if (dirty.value) groups.push({ label: t('Your draft'), rows: tags.value });
+    return groups;
+});
+function describe(tag) {
+    return [
+        tag.quantity +
+            ' × ' +
+            formatKey(tag.object?.key || tag.key || tag.material?.key || tag.brand?.key || 'unknown'),
+        tag.categoryKey,
+        tag.typeKey || tag.typeId,
+        ...tag.brands.map((b) => b.key + ' × ' + (b.quantity ?? 1)),
+        ...tag.materials.map((m) => m.key),
+        ...tag.customTags,
+        tag.pickedUp == null ? t('Unknown') : tag.pickedUp ? t('Picked up') : t('Still there'),
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
 
-/**
- * Translate a tag key using i18n. Returns the translated label if different from the key path,
- * otherwise falls back to formatKey (title-casing the raw key).
- */
-const translateTag = (key, i18nPrefix) => {
-    const path = `litter.${i18nPrefix}.${key}`;
-    const translated = t(path);
-    // vue-i18n returns the key path if no translation exists
-    return translated !== path ? translated : formatKey(key);
-};
-
-// Create searchable tags index combining all tag types
-// One entry per (object, category) pair to disambiguate objects that appear in multiple categories
-const searchableTags = computed(() => {
-    const tags = [];
-    const seenCompound = new Set();
-
-    // Build set of all base object keys so compound entries don't duplicate them
-    const baseObjectKeys = new Set(tagsStore.objects.map((o) => o.key));
-
-    // Objects: one entry per (object, category) pair + compound entries for types
-    tagsStore.objects.forEach((obj) => {
-        if (obj.categories?.length) {
-            obj.categories.forEach((cat) => {
-                const cloId = tagsStore.getCloId(cat.id, obj.id);
-                const label = translateTag(obj.key, cat.key);
-                const catLabel = translateTag(cat.key, 'categories');
-
-                // Base object entry (always present)
-                tags.push({
-                    id: `obj-${obj.id}-cat-${cat.id}`,
-                    key: obj.key,
-                    label,
-                    categoryLabel: catLabel,
-                    lowerKey: `${obj.key} ${label}`.toLowerCase(),
-                    text: obj.key,
-                    type: 'object',
-                    categoryId: cat.id,
-                    categoryKey: cat.key,
-                    cloId: cloId,
-                    raw: obj,
-                });
-
-                // Compound entries: one per type valid for this CLO (skip 'unknown')
-                if (cloId) {
-                    const cloTypes = tagsStore.getTypesForClo(cloId);
-                    cloTypes.forEach((typeObj) => {
-                        if (typeObj.key === 'unknown') return;
-                        if (obj.key.includes(typeObj.key)) return;
-                        const compoundKey = `${typeObj.key}_${obj.key}`;
-                        if (seenCompound.has(compoundKey)) return;
-                        if (baseObjectKeys.has(compoundKey)) return; // skip if old object with same key exists
-                        seenCompound.add(compoundKey);
-                        const compoundLabel = `${formatKey(typeObj.key)} ${label}`;
-                        tags.push({
-                            id: `obj-${obj.id}-cat-${cat.id}-type-${typeObj.key}`,
-                            key: `${typeObj.key}_${obj.key}`,
-                            label: compoundLabel,
-                            categoryLabel: catLabel,
-                            lowerKey: `${typeObj.key} ${obj.key} ${typeObj.key}_${obj.key} ${cat.key} ${compoundLabel} ${label}`.toLowerCase(),
-                            text: `${typeObj.key}_${obj.key}`,
-                            type: 'object',
-                            objectId: obj.id,
-                            objectKey: obj.key,
-                            preselectedType: typeObj.key,
-                            categoryId: cat.id,
-                            categoryKey: cat.key,
-                            cloId: cloId,
-                            raw: obj,
-                        });
-                    });
-                }
-            });
-        } else {
-            const label = formatKey(obj.key);
-            tags.push({
-                id: `obj-${obj.id}`,
-                key: obj.key,
-                label,
-                lowerKey: `${obj.key} ${label}`.toLowerCase(),
-                text: obj.key,
-                type: 'object',
-                categoryId: null,
-                categoryKey: null,
-                cloId: null,
-                raw: obj,
-            });
+const editor = useTagEditor(tags, catalogue, {
+    canEdit: () => canEdit.value,
+    upload: true,
+    pickedUp: () => (user.user.picked_up == null ? null : !!user.user.picked_up),
+    onSelected(item) {
+        recent.value = [item, ...recent.value.filter((t) => t.id !== item.id)].slice(0, 5);
+        try {
+            localStorage.setItem(recentKey, JSON.stringify(recent.value));
+        } catch {
+            /* Optional preferences */
         }
-    });
-
-    tagsStore.brands.forEach((brand) => {
-        const label = translateTag(brand.key, 'brands');
-        tags.push({
-            id: `brand-${brand.id}`,
-            key: brand.key,
-            label,
-            lowerKey: `${brand.key} ${label} ${formatKey(brand.key)}`.toLowerCase(),
-            text: brand.key,
-            type: 'brand',
-            raw: brand,
-        });
-    });
-
-    tagsStore.materials.forEach((material) => {
-        const label = translateTag(material.key, 'material');
-        tags.push({
-            id: `mat-${material.id}`,
-            key: material.key,
-            label,
-            lowerKey: `${material.key} ${label}`.toLowerCase(),
-            text: material.key,
-            type: 'material',
-            raw: material,
-        });
-    });
-
-    return tags;
+    },
 });
+editor.removeTag = drafts.remove;
 
-const brandsList = computed(() => tagsStore.brands || []);
-const materialsList = computed(() => tagsStore.materials || []);
+async function loadCatalogue() {
+    catalogueError.value = false;
+    if (!catalogue.objects.length) catalogueError.value = !(await catalogue.GET_ALL_TAGS());
+}
+function retryImage() {
+    if (busy.value) return;
+    imageAttempt.value++;
+    navigation.refresh();
+}
 
-// Progress tracking
-const untaggedTotal = computed(() => photosStore.untaggedStats.leftToTag ?? paginatedPhotos.value?.total ?? 0);
-const taggedCount = computed(() => {
-    const initial = photosStore.untaggedStats.totalPhotos ?? 0;
-    return Math.max(0, initial - untaggedTotal.value);
-});
-const progressPercent = computed(() => {
-    const total = photosStore.untaggedStats.totalPhotos ?? 0;
-    if (total === 0) return 0;
-    return Math.min(100, (taggedCount.value / total) * 100);
-});
-
-// XP Calculation — delegates to shared composable (useXpCalculator.js)
-const calculateXP = computed(() => {
-    if (!hasPhotos.value) return 0;
-    return calculateTotalXp(activeTags.value);
-});
-
-// Validation: check if any object tag is missing its CLO id
-const hasUnresolvedTags = computed(() => {
-    return activeTags.value.some((tag) => tag.object && !tag.cloId);
-});
-
-const canSubmit = computed(() => {
-    if (isSubmitting.value || hasUnresolvedTags.value) return false;
-    if (activeTags.value.length === 0 && !isEditMode.value) return false;
-    return true;
-});
-
-
-// Helper to ensure photo has an array in tagsByPhoto
-const ensurePhotoTags = () => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId) return null;
-    if (!tagsByPhoto.value[photoId]) {
-        tagsByPhoto.value[photoId] = [];
-    }
-    return photoId;
-};
-
-// Convert API new_tags format to frontend tag format
-const convertExistingTags = (photo) => {
-    if (!photo.new_tags?.length) return [];
-
-    return photo.new_tags.map((apiTag) => {
-        const tagId = Math.random().toString(16).slice(2);
-
-        // Extra-tag-only (no object) — classify by primary extra type
-        if (!apiTag.object && apiTag.extra_tags?.length) {
-            const brands = [];
-            const materials = [];
-            const customTags = [];
-
-            apiTag.extra_tags.forEach((extra) => {
-                if (extra.type === 'brand' && extra.tag) {
-                    brands.push({ id: extra.tag.id, key: extra.tag.key, quantity: extra.quantity || 1 });
-                } else if (extra.type === 'material' && extra.tag) {
-                    materials.push({ id: extra.tag.id, key: extra.tag.key });
-                } else if (extra.type === 'custom_tag' && extra.tag) {
-                    customTags.push(extra.tag.key);
-                }
-            });
-
-            // Single brand with no other extras → brand-only card
-            if (brands.length === 1 && !materials.length && !customTags.length) {
-                return {
-                    id: tagId,
-                    brand: brands[0],
-                    quantity: apiTag.quantity || 1,
-                    pickedUp: apiTag.picked_up,
-                    type: 'brand-only',
-                };
-            }
-            // Single material with no other extras → material-only card
-            if (materials.length === 1 && !brands.length && !customTags.length) {
-                return {
-                    id: tagId,
-                    material: materials[0],
-                    quantity: apiTag.quantity || 1,
-                    pickedUp: apiTag.picked_up,
-                    type: 'material-only',
-                };
-            }
-            // Single custom tag with no other extras → custom tag card
-            if (customTags.length === 1 && !brands.length && !materials.length) {
-                return {
-                    id: tagId,
-                    custom: true,
-                    key: customTags[0],
-                    quantity: apiTag.quantity || 1,
-                    pickedUp: apiTag.picked_up,
-                };
-            }
-            // Mixed extras or multiple of same type → custom card with all details
-            return {
-                id: tagId,
-                custom: true,
-                key: customTags[0] || brands[0]?.key || materials[0]?.key || 'custom tag',
-                quantity: apiTag.quantity || 1,
-                pickedUp: apiTag.picked_up,
-                brands,
-                materials,
-                customTags: customTags.slice(1),
-            };
-        }
-
-        // Standard object tag
-        const cloId = apiTag.category_litter_object_id || tagsStore.getCloId(apiTag.category?.id, apiTag.object?.id);
-
-        const brands = [];
-        const materials = [];
-        const customTags = [];
-
-        apiTag.extra_tags?.forEach((extra) => {
-            if (extra.type === 'brand' && extra.tag) {
-                brands.push({ id: extra.tag.id, key: extra.tag.key, quantity: extra.quantity || 1 });
-            } else if (extra.type === 'material' && extra.tag) {
-                materials.push({ id: extra.tag.id, key: extra.tag.key });
-            } else if (extra.type === 'custom_tag' && extra.tag) {
-                customTags.push(extra.tag.key);
-            }
-        });
-
-        return {
-            id: tagId,
-            object: apiTag.object,
-            cloId: cloId,
-            categoryId: apiTag.category?.id || null,
-            categoryKey: apiTag.category?.key || null,
-            typeId: apiTag.litter_object_type_id || null,
-            typeKey: apiTag.litter_object_type_id
-                ? tagsStore.types.find((t) => t.id === apiTag.litter_object_type_id)?.key || null
-                : null,
-            quantity: apiTag.quantity || 1,
-            pickedUp: apiTag.picked_up ?? true,
-            brands,
-            materials,
-            customTags,
-        };
-    });
-};
-
-// Initialize
-onMounted(async () => {
-    const tagsPromise = tagsStore.objects.length === 0
-        ? tagsStore.GET_ALL_TAGS()
-        : Promise.resolve();
-
-    // Check for specific photo (photo query param)
-    const photoIdParam = route.query.photo;
-    if (photoIdParam) {
-        // Edit mode needs tags for CLO lookups — await tags first
-        await tagsPromise;
-
-        editPhotoId.value = parseInt(photoIdParam);
-
-        const photo = await photosStore.GET_SINGLE_PHOTO(editPhotoId.value);
-        if (photo) {
-            // Set up the store with just this photo
-            photosStore.paginated = {
-                data: [photo],
-                current_page: 1,
-                last_page: 1,
-                per_page: 1,
-                total: 1,
-            };
-            photosStore.photos = [photo];
-
-            // Only enter edit mode if photo already has tags (replace vs add)
-            if (photo.new_tags?.length > 0) {
-                isEditMode.value = true;
-                tagsByPhoto.value[photo.id] = convertExistingTags(photo);
-            }
-        }
-    } else {
-        // Normal mode: load tags and photos in parallel
-        await Promise.all([
-            tagsPromise,
-            photosStore.fetchUntaggedData(1, { tagged: false }),
-        ]);
-    }
-
-    // If no photos available after fetch, stop showing loading state
-    if (!currentPhoto.value) {
-        imageLoading.value = false;
-    }
-
-    const stored = localStorage.getItem('recentTags');
-    if (stored) {
-        // Filter out stale entries from before category disambiguation was added
-        const parsed = JSON.parse(stored).filter((t) => t.type !== 'object' || t.cloId);
-        recentTags.value = parsed.slice(0, 5);
-        localStorage.setItem('recentTags', JSON.stringify(recentTags.value));
-    }
-
-    const hideHelp = localStorage.getItem('hideTaggingHelp');
-    if (hideHelp === 'true') {
-        showTaggingHelp.value = false;
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-});
-
-onUnmounted(() => {
-    document.removeEventListener('keydown', handleKeyDown);
-});
-
-// Keyboard shortcuts
-const handleKeyDown = (event) => {
-    // Ctrl/Cmd+Enter or bare Enter (when not in input): confirm tags
-    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-        event.preventDefault();
-        if (activeTags.value.length > 0 && !hasUnresolvedTags.value) {
-            submitTags();
-        }
+async function submit() {
+    if (!canSave.value) return;
+    const photo = current.value;
+    const version = user.sessionVersion;
+    const rows = tags.value;
+    if (!rows.length && !window.confirm(t('Remove all saved tags and return this photo to Not tagged yet?'))) return;
+    if (inconsistent.value && !window.confirm(t('Replace the saved data with these tags and rebuild the summary?')))
         return;
+    const next = moveAfterSave.value;
+    saving.value = true;
+    try {
+        const payload = rows.length ? buildReviewPayload(rows) : [];
+        const result = await store.saveTags(photo, payload);
+        if (version !== user.sessionVersion) return;
+        if (result.already_tagged) {
+            toast.info(t('This photo was already tagged. No new tags were saved.'));
+            await jump(photo.id, true);
+            return;
+        }
+        if (!result.success) throw new Error(result.message || t('Could not save tags.'));
+        drafts.markSaved();
+        user.REFRESH_USER();
+        if (props.onboarding) {
+            user.user.onboarding_completed_at = new Date().toISOString();
+            saving.value = false;
+            await router.push({
+                path: '/onboarding/complete',
+                query: { photo: photo.id, lat: photo.lat, lon: photo.lon },
+            });
+            return;
+        }
+        if (photo.school_team) toast.success(t('Tags saved. XP will be awarded after teacher approval.'));
+        else if (photo.summary == null && !inconsistent.value)
+            toast.success('+' + calculateTotalXp(rows) + ' XP earned · ' + getToastSummary(rows));
+        else toast.success(t('Changes saved'));
+        if (!(await navigation.refresh(next))) toast.warning(t('Saved, but photos could not be refreshed.'));
+    } catch (error) {
+        if (version === user.sessionVersion) await writeError(error, photo);
+    } finally {
+        saving.value = false;
     }
+}
 
-    // All other shortcuts: skip if user is typing in a form field
+async function writeError(error, photo) {
+    toast.error(error.response?.data?.message || error.message || t('Changes could not be saved.'));
+    if ([403, 404, 409].includes(error.response?.status)) await jump(photo.id, true);
+}
+async function deletePhoto() {
+    if (!current.value || busy.value || locked.value || conflict.value) return;
+    if (!window.confirm(t('Delete this photo and any draft? This will reverse XP and metrics and cannot be undone.')))
+        return;
+    const photo = current.value;
+    const version = user.sessionVersion;
+    saving.value = true;
+    try {
+        await store.deletePhoto(photo);
+        if (version !== user.sessionVersion) return;
+        drafts.forget(photo.id);
+        user.REFRESH_USER();
+        toast.success(t('Photo deleted'));
+        if (!(await navigation.refresh(false, true))) toast.warning(t('Deleted, but photos could not be refreshed.'));
+    } catch (error) {
+        if (version === user.sessionVersion) await writeError(error, photo);
+    } finally {
+        saving.value = false;
+    }
+}
+
+const shortcuts = [
+    ['← / J', 'Previous photo'],
+    ['→ / K', 'Next photo'],
+    ['/', 'Focus search'],
+    ['M / Z', 'Magnifier'],
+    ['1–9', 'Set quantity'],
+    ['Enter', 'Save tags'],
+    ['Esc', 'Close or reset zoom'],
+];
+function keydown(event) {
+    if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.altKey ||
+        modal.show ||
+        busy.value ||
+        help.value?.open ||
+        !current.value ||
+        store.error
+    )
+        return;
+    const key = event.key.toLowerCase();
     const target = event.target;
-    const isInput = target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA';
-
-    // Escape: clear search or close shortcuts panel
-    if (event.key === 'Escape') {
-        if (showShortcuts.value) {
-            showShortcuts.value = false;
-            return;
+    const typing = target.matches?.('input,textarea,select') || target.isContentEditable;
+    if (event.ctrlKey || event.metaKey) {
+        if (key === 'enter' && !target.closest?.('button,a') && !target.matches?.('[aria-expanded=true]')) {
+            event.preventDefault();
+            submit();
         }
-        if (isInput) {
-            target.blur();
-            return;
-        }
+        return;
     }
-
-    if (isInput) return;
-
-    // Enter (bare, not in input): confirm tags
-    if (event.key === 'Enter') {
+    if (key === 'escape') {
+        if (target.matches?.('[aria-expanded=true]')) return;
+        if (viewer.value?.resetZoom()) return;
+        const open = document.querySelector('.upload-card .disclosure[aria-expanded=true]');
+        if (open) {
+            open.click();
+            open.focus();
+        } else {
+            searchKey.value++;
+            heading.value?.focus();
+        }
+        return;
+    }
+    if (typing) return;
+    if (key === 'm' || key === 'z') return viewer.value?.toggleMagnifier();
+    if (key === '?') return help.value.showModal();
+    if (viewer.value?.zoom > 1) return;
+    if (key === 'arrowleft' || key === 'j') return navigate(-1);
+    if (key === 'arrowright' || key === 'k') return navigate(1);
+    if (!canEdit.value) return;
+    if (key === '/') {
         event.preventDefault();
-        if (activeTags.value.length > 0 && !hasUnresolvedTags.value) {
-            submitTags();
-        }
-        return;
+        document.getElementById('unified-tag-search-input')?.focus();
     }
+    if (target.closest?.('button,a,[role=button],summary')) return;
+    if (key === 'enter') submit();
+    if (/^[1-9]$/.test(key) && tags.value.length) tags.value.at(-1).quantity = Number(key);
+}
 
-    // / : focus search
-    if (event.key === '/') {
-        event.preventDefault();
-        const input = searchRef.value?.$el?.querySelector('input') || document.getElementById('unified-tag-search-input');
-        input?.focus();
-        return;
+watch(
+    () => current.value?.id,
+    async () => {
+        await nextTick();
+        heading.value?.focus({ preventScroll: true });
     }
-
-    // J or ArrowLeft: previous photo
-    if (event.key === 'j' || event.key === 'J' || event.key === 'ArrowLeft') {
-        handleNavigation('prev');
-        return;
-    }
-
-    // K or ArrowRight: next photo
-    if (event.key === 'k' || event.key === 'K' || event.key === 'ArrowRight') {
-        handleNavigation('next');
-        return;
-    }
-
-    // 1-9: set quantity on last tag
-    if (event.key >= '1' && event.key <= '9' && !event.ctrlKey && !event.metaKey) {
-        if (activeTags.value.length > 0) {
-            const photoId = currentPhoto.value?.id;
-            if (photoId && tagsByPhoto.value[photoId]?.length > 0) {
-                tagsByPhoto.value[photoId][tagsByPhoto.value[photoId].length - 1].quantity = parseInt(event.key);
-            }
-        }
-    }
-};
-
-// Navigation
-const handleNavigation = async (direction) => {
-    if (direction === 'next') {
-        if (currentPhotoIndex.value < paginatedPhotos.value.data.length - 1) {
-            currentPhotoIndex.value++;
-        } else if (paginatedPhotos.value.current_page < paginatedPhotos.value.last_page) {
-            await photosStore.GET_USERS_PHOTOS(paginatedPhotos.value.current_page + 1, { tagged: false });
-            currentPhotoIndex.value = 0;
-        }
-    } else {
-        if (currentPhotoIndex.value > 0) {
-            currentPhotoIndex.value--;
-        } else if (paginatedPhotos.value.current_page > 1) {
-            await photosStore.GET_USERS_PHOTOS(paginatedPhotos.value.current_page - 1, { tagged: false });
-            currentPhotoIndex.value = paginatedPhotos.value.data.length - 1;
-        }
-    }
-    // Only show loading skeleton if there's actually a photo to load
-    imageLoading.value = !!currentPhoto.value;
-};
-
-const skipPhoto = () => {
-    handleNavigation('next');
-};
-
-const deletePhoto = async () => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId || isDeleting.value) return;
-
-    isDeleting.value = true;
-    try {
-        // Clear any pending tags for this photo
-        delete tagsByPhoto.value[photoId];
-
-        // DELETE_PHOTO handles metrics reversal, S3 cleanup, soft delete, toast, and refreshes photos
-        await photosStore.DELETE_PHOTO(photoId);
-
-        // Refresh user XP/level (non-blocking)
-        userStore.REFRESH_USER();
-
-        // Clamp index after the photo list is refreshed
-        const newLength = paginatedPhotos.value?.data?.length || 0;
-        if (newLength === 0) {
-            currentPhotoIndex.value = 0;
-        } else if (currentPhotoIndex.value >= newLength) {
-            currentPhotoIndex.value = newLength - 1;
-        }
-        imageLoading.value = true;
-    } catch (error) {
-        // DELETE_PHOTO already shows error toast
-        console.error('Failed to delete photo:', error);
-    } finally {
-        isDeleting.value = false;
-    }
-};
-
-const hideTaggingHelp = () => {
-    showTaggingHelp.value = false;
-    localStorage.setItem('hideTaggingHelp', 'true');
-};
-
-// Tag handling — increments quantity if an identical tag already exists
-const handleTagSelection = (selected) => {
-    if (!selected || !selected.raw) return;
-    const photoId = ensurePhotoTags();
-    if (!photoId) return;
-
-    const tags = tagsByPhoto.value[photoId];
-
-    // Resolve preselectedType name to a type ID
-    let resolvedTypeId = null;
-    if (selected.preselectedType && selected.cloId) {
-        const availableTypes = tagsStore.getTypesForClo(selected.cloId);
-        const matched = availableTypes.find((t) => t.key === selected.preselectedType);
-        resolvedTypeId = matched?.id || null;
-    }
-
-    // Check for existing duplicate and increment quantity instead of adding a new entry
-    let existing = null;
-    if (selected.type === 'object') {
-        if (resolvedTypeId) {
-            existing = tags.find((t) => t.cloId === selected.cloId && t.typeId === resolvedTypeId);
-        } else {
-            existing = tags.find((t) => t.cloId && t.cloId === selected.cloId && !t.typeId);
-        }
-    } else if (selected.type === 'brand') {
-        existing = tags.find((t) => t.type === 'brand-only' && t.brand?.id === selected.raw.id);
-    } else if (selected.type === 'material') {
-        existing = tags.find((t) => t.type === 'material-only' && t.material?.id === selected.raw.id);
-    }
-
-    if (existing) {
-        existing.quantity = Math.min(100, existing.quantity + 1);
-        updateRecentTags(selected);
-        return;
-    }
-
-    const tagId = Math.random().toString(16).slice(2);
-
-    if (selected.type === 'object') {
-        // Use pre-resolved cloId and categoryKey from the search index entry
-        tags.push({
-            id: tagId,
-            object: selected.raw,
-            cloId: selected.cloId || null,
-            categoryId: selected.categoryId || null,
-            categoryKey: selected.categoryKey || null,
-            typeId: resolvedTypeId,
-            typeKey: resolvedTypeId ? tagsStore.types.find((t) => t.id === resolvedTypeId)?.key || null : null,
-            quantity: 1,
-            pickedUp: defaultPickedUp.value,
-            brands: [],
-            materials: [],
-            customTags: [],
-        });
-    } else if (selected.type === 'brand') {
-        tags.push({
-            id: tagId,
-            brand: selected.raw,
-            quantity: 1,
-            pickedUp: defaultPickedUp.value,
-            type: 'brand-only',
-        });
-    } else if (selected.type === 'material') {
-        tags.push({
-            id: tagId,
-            material: selected.raw,
-            quantity: 1,
-            pickedUp: defaultPickedUp.value,
-            type: 'material-only',
-        });
-    }
-
-    updateRecentTags(selected);
-};
-
-const handleCustomTag = (customTag) => {
-    const photoId = ensurePhotoTags();
-    if (!photoId) return;
-
-    const tags = tagsByPhoto.value[photoId];
-    const existing = tags.find((t) => t.custom && t.key === customTag.key);
-    if (existing) {
-        existing.quantity = Math.min(100, existing.quantity + 1);
-        return;
-    }
-
-    const tagId = Math.random().toString(16).slice(2);
-    tags.push({
-        id: tagId,
-        custom: true,
-        key: customTag.key,
-        quantity: 1,
-        pickedUp: defaultPickedUp.value,
-    });
-};
-
-const quickAddTag = (tag) => {
-    handleTagSelection(tag);
-};
-
-const updateRecentTags = (tag) => {
-    const filtered = recentTags.value.filter((t) => t.id !== tag.id);
-    recentTags.value = [tag, ...filtered].slice(0, 5);
-    localStorage.setItem('recentTags', JSON.stringify(recentTags.value));
-};
-
-// Tag modifications
-const updateTagQuantity = (tagId, quantity) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (tag) tag.quantity = Math.max(1, Math.min(100, quantity));
-};
-
-const setPickedUp = (tagId, value) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (tag) tag.pickedUp = value;
-};
-
-const setTagType = (tagId, typeId) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (!tag) return;
-    tag.typeId = typeId;
-    tag.typeKey = typeId ? tagsStore.types.find((t) => t.id === typeId)?.key || null : null;
-};
-
-const addTagDetail = (tagId, detail) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (!tag) return;
-
-    if (detail.type === 'brand') {
-        if (!tag.brands) tag.brands = [];
-        if (!tag.brands.some((b) => b.id === detail.value.id)) {
-            tag.brands.push(detail.value);
-        }
-    } else if (detail.type === 'material') {
-        if (!tag.materials) tag.materials = [];
-        if (!tag.materials.some((m) => m.id === detail.value.id)) {
-            tag.materials.push(detail.value);
-        }
-    } else if (detail.type === 'object') {
-        if (!tag.objects) tag.objects = [];
-        if (!tag.objects.some((o) => o.id === detail.value.id)) {
-            tag.objects.push(detail.value);
-        }
-    } else if (detail.type === 'custom') {
-        if (!tag.customTags) tag.customTags = [];
-        if (!tag.customTags.includes(detail.value)) {
-            tag.customTags.push(detail.value);
-        }
-    }
-};
-
-const removeTagDetail = (tagId, detail) => {
-    const tag = activeTags.value.find((t) => t.id === tagId);
-    if (!tag) return;
-
-    if (detail.type === 'brand') {
-        tag.brands = tag.brands?.filter((b) => b.id !== detail.value.id) || [];
-    } else if (detail.type === 'material') {
-        tag.materials = tag.materials?.filter((m) => m.id !== detail.value.id) || [];
-    } else if (detail.type === 'object') {
-        tag.objects = tag.objects?.filter((o) => o.id !== detail.value.id) || [];
-    } else if (detail.type === 'custom') {
-        tag.customTags = tag.customTags?.filter((c) => c !== detail.value) || [];
-    }
-};
-
-const removeTag = (tagId) => {
-    const photoId = currentPhoto.value?.id;
-    if (!photoId || !tagsByPhoto.value[photoId]) return;
-    tagsByPhoto.value[photoId] = tagsByPhoto.value[photoId].filter((t) => t.id !== tagId);
-};
-
-const clearAllTags = () => {
-    const photoId = currentPhoto.value?.id;
-    if (photoId) {
-        tagsByPhoto.value[photoId] = [];
-    }
-};
-
-// Submit tags
-const submitTags = async () => {
-    if (isSubmitting.value) return;
-    if (!canSubmit.value) return;
-
-    isSubmitting.value = true;
-    const photoId = currentPhoto.value.id;
-    const photoLat = currentPhoto.value.lat;
-    const photoLon = currentPhoto.value.lon;
-
-    // Snapshot XP before tags are cleared
-    const submittedXp = calculateXP.value;
-    const submittedTags = [...activeTags.value];
-
-    // Consolidate standalone custom tags into a single payload
-    const rawTags = activeTags.value;
-    const standaloneCustom = rawTags.filter((t) => t.custom && !t.cloId);
-    const nonCustom = rawTags.filter((t) => !t.custom || t.cloId);
-
-    const consolidated = [...nonCustom];
-    if (standaloneCustom.length > 0) {
-        // Merge all standalone custom tags into one entry
-        const allKeys = [];
-        const allBrands = [];
-        const allMaterials = [];
-        standaloneCustom.forEach((t) => {
-            allKeys.push(t.key);
-            if (t.brands?.length) allBrands.push(...t.brands);
-            if (t.materials?.length) allMaterials.push(...t.materials);
-            if (t.customTags?.length) allKeys.push(...t.customTags);
-        });
-        consolidated.push({
-            custom: true,
-            key: allKeys[0],
-            customTags: allKeys.slice(1),
-            brands: allBrands,
-            materials: allMaterials,
-            quantity: standaloneCustom[0].quantity,
-            pickedUp: standaloneCustom[0].pickedUp,
-        });
-    }
-
-    const tagsForUpload = consolidated.map((tag) => {
-        // Use CLO-based payload when we have a CLO id
-        if (tag.cloId) {
-            return {
-                category_litter_object_id: tag.cloId,
-                litter_object_type_id: tag.typeId || null,
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-                materials: tag.materials?.map((m) => m.id) || [],
-                brands: tag.brands?.map((b) => ({ id: b.id, quantity: b.quantity || 1 })) || [],
-                custom_tags: tag.customTags || [],
-            };
-        }
-
-        // Legacy format fallback for brand-only, material-only, custom-only
-        if (tag.custom) {
-            const payload = {
-                custom: true,
-                key: tag.key,
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-            };
-            // Include extras if the custom card has detail tags
-            if (tag.brands?.length) payload.brands = tag.brands.map((b) => ({ id: b.id, quantity: b.quantity || 1 }));
-            if (tag.materials?.length) payload.materials = tag.materials.map((m) => m.id);
-            if (tag.customTags?.length) payload.custom_tags = tag.customTags;
-            return payload;
-        } else if (tag.type === 'brand-only') {
-            return {
-                brand_only: true,
-                brand: { id: tag.brand.id, key: tag.brand.key },
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-            };
-        } else if (tag.type === 'material-only') {
-            return {
-                material_only: true,
-                material: { id: tag.material.id, key: tag.material.key },
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-            };
-        } else {
-            return {
-                object: { id: tag.object.id, key: tag.object.key },
-                quantity: tag.quantity,
-                picked_up: tag.pickedUp,
-                materials: tag.materials?.map((m) => ({ id: m.id, key: m.key })) || [],
-                brands: tag.brands?.map((b) => ({ id: b.id, key: b.key })) || [],
-                custom_tags: tag.customTags || [],
-            };
-        }
-    });
-
-    try {
-        if (isEditMode.value) {
-            await photosStore.REPLACE_TAGS({
-                photoId: photoId,
-                tags: tagsForUpload,
-            });
-
-            userStore.REFRESH_USER();
-            router.push('/uploads');
-        } else {
-            const result = await photosStore.UPLOAD_TAGS({
-                photoId: photoId,
-                tags: tagsForUpload,
-            });
-
-            if (result && !result.success) {
-                throw new Error(result.message || 'Failed to save tags');
-            }
-
-            // Refresh user XP/level (non-blocking)
-            userStore.REFRESH_USER();
-
-            // Show XP toast
-            toast.success(`+${submittedXp} XP earned\n${getToastSummary(submittedTags)}`, { timeout: 3000 });
-
-            // Clear only this photo's tags after successful submit
-            delete tagsByPhoto.value[photoId];
-
-            // Onboarding: set completion optimistically (avoids redirect loop
-            // if REFRESH_USER hasn't returned before Celebration CTAs are clicked)
-            if (props.onboarding) {
-                if (userStore.user) {
-                    userStore.user.onboarding_completed_at = new Date().toISOString();
-                }
-                router.push({ path: '/onboarding/complete', query: { photo: photoId, lat: photoLat, lon: photoLon } });
-                return;
-            }
-
-            // If we came from a specific photo link, go back to uploads
-            if (editPhotoId.value) {
-                router.push('/uploads');
-            } else {
-                // Show success flash then auto-advance
-                showSuccessFlash.value = true;
-                setTimeout(() => { showSuccessFlash.value = false; }, 400);
-
-                // UPLOAD_TAGS already reloaded photos — the tagged photo is removed
-                // from the untagged list, so currentPhotoIndex now points to the next
-                // photo. Just clamp if we were at the end.
-                const newLength = paginatedPhotos.value?.data?.length || 0;
-                if (newLength === 0) {
-                    currentPhotoIndex.value = 0;
-                } else if (currentPhotoIndex.value >= newLength) {
-                    currentPhotoIndex.value = newLength - 1;
-                }
-                imageLoading.value = true;
-            }
-        }
-    } catch (error) {
-        console.error('Failed to submit tags:', error);
-        const msg = error?.response?.data?.message || error?.response?.data?.errors?.tags?.[0] || 'Failed to save tags. Please try again.';
-        toast.error(msg);
-    } finally {
-        isSubmitting.value = false;
-    }
-};
-
-// Watch for photo changes
-watch(currentPhotoSrc, () => {
-    imageLoading.value = true;
+);
+watch([() => user.sessionVersion, () => user.user?.id], () => {
+    drafts.reset();
+    current.value = null;
+    store.clearData();
+    recent.value = [];
 });
+onMounted(() => {
+    try {
+        recent.value = JSON.parse(localStorage.getItem(recentKey) || '[]')
+            .filter((item) => item.raw)
+            .slice(0, 5);
+    } catch {
+        /* Ignore malformed preferences. */
+    }
+    window.scrollTo(0, 0);
+    loadCatalogue();
+    navigation.start();
+    window.addEventListener('keydown', keydown);
+});
+onUnmounted(() => window.removeEventListener('keydown', keydown));
 </script>
 
 <style scoped>
-.flash-enter-active {
-    animation: flash-in 0.4s ease-out;
+.upload-editor {
+    min-height: calc(100dvh - 73px);
 }
-.flash-leave-active {
-    animation: flash-out 0.3s ease-in;
+.workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max(320px, 42dvh) minmax(440px, auto);
+    flex: 1;
 }
-@keyframes flash-in {
-    0% { opacity: 0; }
-    30% { opacity: 1; }
-    100% { opacity: 0; }
+.tag-panel {
+    max-height: max(520px, 78dvh);
 }
-@keyframes flash-out {
-    from { opacity: 0; }
-    to { opacity: 0; }
+.actions {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+.tag-panel :deep([role='listbox']) {
+    max-height: min(36dvh, 18rem);
+}
+.workspace :deep(.photo-viewport) {
+    margin: 4px 12px 12px;
+}
+@media (max-width: 480px) {
+    .workspace :deep(.basis-36) {
+        flex-basis: 110px;
+    }
+    .workspace :deep(.viewer-tools) {
+        gap: 4px;
+    }
+    .workspace :deep(.viewer-tools button) {
+        padding-inline: 4px;
+    }
+}
+@media (min-width: 1024px) and (min-height: 600px) {
+    .upload-editor {
+        height: calc(100dvh - 73px);
+    }
+    .workspace {
+        grid-template-columns: minmax(0, 1fr) clamp(400px, 42%, 640px);
+        grid-template-rows: minmax(0, 1fr);
+        min-height: 0;
+    }
+    .tag-panel {
+        min-height: 0;
+        max-height: none;
+    }
 }
 </style>

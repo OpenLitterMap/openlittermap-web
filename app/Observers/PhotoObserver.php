@@ -2,7 +2,6 @@
 
 namespace App\Observers;
 
-use App\Enums\VerificationStatus;
 use App\Models\Photo;
 use App\Models\Teams\Team;
 use App\Services\Clustering\ClusteringService;
@@ -33,54 +32,43 @@ class PhotoObserver
         }
     }
 
-    /**
-     * Handle the Photo "saving" event.
-     * Update tile_key BEFORE save if coordinates changed or photo becomes verified
-     */
     public function saving(Photo $photo): void
     {
-        // Skip photos below ADMIN_APPROVED (unverified, null, pending teacher approval)
-        if (! $this->isPublicReady($photo)) {
+        if ($photo->isDirty('verified')) {
+            $approved = $photo->verified?->isPublicReady() ?? false;
+            if (! $approved) {
+                $photo->approved_at = null;
+            } elseif (! $photo->getOriginal('verified')?->isPublicReady()) {
+                $photo->approved_at = now();
+            }
+        }
+
+        if (! $photo->verified?->isPublicReady()) {
             return;
         }
 
-        // Check if coordinates are changing
-        if ($photo->isDirty(['lat', 'lon'])) {
-            // Compute new tile key
-            $newTileKey = $this->clustering->computeTileKey(
-                $photo->lat,
-                $photo->lon
-            );
-
-            // Get old tile key before it changes
-            $oldTileKey = $photo->getOriginal('tile_key');
-
-            // Mark old tile as dirty if it exists and is different
-            if ($oldTileKey && $oldTileKey != $newTileKey) {
-                $this->clustering->markTileDirty($oldTileKey);
-            }
-
-            // Update the tile key
-            $photo->tile_key = $newTileKey;
-        }
-
-        // Handle case where photo becomes verified but coordinates haven't changed
-        if ($photo->isDirty('verified') && $this->isPublicReady($photo) && !$photo->tile_key) {
+        if ($photo->isDirty(['lat', 'lon', 'verified'])) {
             $photo->tile_key = $this->clustering->computeTileKey($photo->lat, $photo->lon);
         }
     }
 
-    /**
-     * Handle the Photo "saved" event.
-     * Mark new tile as dirty after save
-     */
     public function saved(Photo $photo): void
     {
-        if ($this->isPublicReady($photo) && $photo->tile_key) {
-            if ($photo->wasChanged(['lat', 'lon', 'verified', 'tile_key', 'is_public'])) {
-                $this->clustering->markTileDirty($photo->tile_key);
-            }
+        if (! $photo->wasChanged(['lat', 'lon', 'verified', 'tile_key', 'is_public'])) {
+            return;
         }
+
+        // A move or loss of approval also changes the previous tile.
+        $tiles = [];
+        $previousTile = $photo->getOriginal('tile_key');
+        if ($previousTile !== null && $photo->getOriginal('verified')?->isPublicReady()) {
+            $tiles[] = $previousTile;
+        }
+        if ($photo->verified?->isPublicReady() && $photo->tile_key !== null) {
+            $tiles[] = $photo->tile_key;
+        }
+
+        $this->clustering->markTilesDirty($tiles);
     }
 
     /**
@@ -89,18 +77,8 @@ class PhotoObserver
      */
     public function deleting(Photo $photo): void
     {
-        if ($this->isPublicReady($photo) && $photo->tile_key) {
+        if ($photo->verified?->isPublicReady() && $photo->tile_key !== null) {
             $this->clustering->markTileDirty($photo->tile_key);
         }
     }
-
-    /**
-     * Check if photo's verification status is ADMIN_APPROVED or higher.
-     */
-    private function isPublicReady(Photo $photo): bool
-    {
-        return $photo->verified !== null
-            && $photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value;
-    }
-
 }

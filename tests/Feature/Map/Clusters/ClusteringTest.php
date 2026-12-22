@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Map\Clusters;
 
+use App\Enums\VerificationStatus;
+use App\Models\Photo;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -240,6 +242,39 @@ class ClusteringTest extends TestCase
         $this->assertEquals($expectedCellY, $rawPhoto->cell_y);
     }
 
+    public function test_moving_an_approved_photo_marks_both_tiles_dirty(): void
+    {
+        $photo = Photo::factory()->create([
+            'verified' => VerificationStatus::ADMIN_APPROVED,
+            'lat' => 51.5, 'lon' => -0.1,
+        ]);
+        $oldTile = $photo->tile_key;
+        DB::table('dirty_tiles')->where('tile_key', $oldTile)->delete();
+
+        $photo->update(['lat' => 52.5]);
+
+        $this->assertNotEquals($oldTile, $photo->tile_key);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $oldTile]);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
+    }
+
+    public function test_photo_moved_while_unapproved_gets_its_new_tile_on_approval(): void
+    {
+        $photo = Photo::factory()->create([
+            'verified' => VerificationStatus::ADMIN_APPROVED,
+            'lat' => 51.5, 'lon' => -0.1,
+        ]);
+        $oldTile = $photo->tile_key;
+        $photo->update(['verified' => VerificationStatus::UNVERIFIED]);
+        $photo->update(['lat' => 52.5]);
+
+        $photo->update(['verified' => VerificationStatus::ADMIN_APPROVED]);
+
+        $this->assertEquals($this->service->computeTileKey(52.5, -0.1), $photo->tile_key);
+        $this->assertNotEquals($oldTile, $photo->tile_key);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
+    }
+
     /** @test */
     public function it_handles_dirty_tiles_with_backoff()
     {
@@ -251,6 +286,9 @@ class ClusteringTest extends TestCase
         $dirty = DB::table('dirty_tiles')->where('tile_key', $tileKey)->first();
         $this->assertNotNull($dirty);
         $this->assertEquals(0, $dirty->attempts);
+
+        $this->service->markTileDirty($tileKey);
+        $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tileKey, 'attempts' => 0]);
 
         // Mark with backoff
         $this->service->markTileDirty($tileKey, true);

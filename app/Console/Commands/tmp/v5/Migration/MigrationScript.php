@@ -516,7 +516,7 @@ class MigrationScript extends Command
             ->where('verified', '>=', 2)
             ->where('total_tags', 0)
             ->whereNull('summary')
-            ->update(['verified' => 0]);
+            ->update(['verified' => 0, 'approved_at' => null]);
 
         $this->info("✓ Reset {$affected} photos to UNVERIFIED");
     }

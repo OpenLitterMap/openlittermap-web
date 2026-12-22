@@ -78,7 +78,7 @@
                         {{ $t('First photo approved') }}
                     </span>
                     <button
-                        v-if="hasPhotos && !hasApproved"
+                        v-if="photosStore.canManageSchool && hasPhotos && !hasApproved"
                         class="ml-auto text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
                         @click="$emit('switch-tab', 'approval')"
                     >

@@ -1,5 +1,5 @@
 <template>
-    <div class="h-full">
+    <div :class="routeName === 'AdminQueue' ? 'queue-shell' : 'h-full'">
         <!-- Impersonation banner -->
         <div
             v-if="impersonating"
@@ -46,8 +46,9 @@ const impersonating = ref(window.initialProps?.impersonating ?? false);
 const stopImpersonating = async () => {
     try {
         await axios.post('/api/impersonate/stop');
-        window.location.href = '/admin/users';
+        userStore.endSession('/admin/users');
     } catch (e) {
+        if (e.response?.data?.code === 'session_ended') return userStore.endSession();
         toast.error('Failed to stop impersonating');
     }
 };
@@ -65,11 +66,11 @@ const props = defineProps({
     },
 });
 
-onMounted(() => {
-    if (props.auth) {
-        userStore.initUser(props.user);
-    }
+// Establish the server-rendered identity before the first auth check or route guard.
+if (props.auth && props.user) userStore.initUser(props.user);
+else userStore.$reset();
 
+onMounted(() => {
     // Handle email confirmation and unsubscribe via query params (redirected from backend)
     const params = new URLSearchParams(window.location.search);
 
@@ -103,3 +104,15 @@ const isUploading = computed(() => uploadingStore.isUploading);
 //     }
 // });
 </script>
+
+<style scoped>
+.queue-shell {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.queue-shell > :not(.review-queue) {
+    flex-shrink: 0;
+}
+</style>

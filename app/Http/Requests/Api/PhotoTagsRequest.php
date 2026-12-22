@@ -30,8 +30,10 @@ class PhotoTagsRequest extends FormRequest
             }
         }
 
-        // Already verified check (403)
-        if ($photo->verified->value >= VerificationStatus::VERIFIED->value) {
+        // A revisioned retry can only read the existing result. The controller
+        // checks approval and the saved summary again under the write lock.
+        if ($photo->verified->value >= VerificationStatus::VERIFIED->value
+            && (! $this->has('revision') || $photo->summary === null)) {
             return false;
         }
 
@@ -41,6 +43,7 @@ class PhotoTagsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'revision' => 'sometimes|string|size:64',
             'photo_id' => ['required', 'integer', Rule::exists('photos', 'id')->whereNull('deleted_at')],
             'tags' => 'required|array|min:1',
 

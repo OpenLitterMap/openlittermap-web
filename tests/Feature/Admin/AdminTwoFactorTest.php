@@ -59,6 +59,31 @@ class AdminTwoFactorTest extends TestCase
 
     // ─── Proof rule ──────────────────────────────────────
 
+    public function test_admin_pages_redirect_guests_and_non_admins_home(): void
+    {
+        $paths = ['/admin', '/admin/', '/admin/queue?user_id=42', '/admin/users', '/admin/redis/42'];
+        $helper = User::factory()->create();
+        $helper->assignRole(Role::firstOrCreate(['name' => 'helper', 'guard_name' => 'web']));
+
+        foreach ([null, $this->regularUser, $helper] as $visitor) {
+            if ($visitor) {
+                $this->actingAs($visitor);
+            }
+            foreach ($paths as $path) {
+                $this->get($path)->assertRedirect('/')->assertSessionMissing('url.intended');
+            }
+        }
+    }
+
+    public function test_both_admin_roles_can_load_the_page_before_the_two_factor_challenge(): void
+    {
+        $this->withoutVite();
+        foreach ([$this->admin, $this->superadmin] as $admin) {
+            $this->actingAs($admin)->get('/admin')->assertOk()->assertViewIs('app');
+            $this->get('/admin/queue')->assertOk()->assertViewIs('app');
+        }
+    }
+
     public function test_guest_is_unauthenticated(): void
     {
         $this->getJson('/api/admin/users')
@@ -158,6 +183,34 @@ class AdminTwoFactorTest extends TestCase
         $this->actingAs($this->admin)
             ->getJson('/api/admin/users')
             ->assertOk();
+    }
+
+    public function test_missing_runtime_configuration_still_requires_proof(): void
+    {
+        config(['auth.admin_two_factor' => []]);
+
+        $this->actingAs($this->enrolTwoFactor($this->admin))
+            ->getJson('/api/admin/users')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'two_factor_required');
+    }
+
+    public function test_production_requires_proof_even_with_a_cached_false_setting(): void
+    {
+        $environment = $this->app['env'];
+        $this->app['env'] = 'production';
+        config(['auth.admin_two_factor.enforced' => false]);
+
+        try {
+            $this->actingAs($this->enrolTwoFactor($this->admin))
+                ->getJson('/api/admin/two-factor/status')->assertJsonPath('required', true);
+            $this->getJson('/api/admin/users')
+                ->assertForbidden()
+                ->assertJsonPath('code', 'two_factor_required');
+            $this->actingAs($this->enrolTwoFactor($this->superadmin))->get('/horizon')->assertForbidden();
+        } finally {
+            $this->app['env'] = $environment;
+        }
     }
 
     // ─── Bearer tokens ───────────────────────────────────
@@ -437,11 +490,14 @@ class AdminTwoFactorTest extends TestCase
 
     public function test_web_logout_clears_the_proof(): void
     {
+        $this->withoutVite();
         $this->actingAsAdmin($this->admin);
 
-        $this->get('/logout')->assertRedirect('/');
+        $this->get('/logout')->assertRedirect('/')->assertSessionHas('logged_out', true);
 
         $this->assertNull(session(AdminTwoFactor::SESSION_KEY));
+        $this->get('/')->assertOk()->assertSee('data-logged-out');
+        $this->get('/')->assertOk()->assertDontSee('data-logged-out');
     }
 
     public function test_password_reset_revokes_admin_tokens(): void
@@ -490,8 +546,8 @@ class AdminTwoFactorTest extends TestCase
 
         $this->actingAsAdmin($this->superadmin);
 
-        $this->get('/horizon')->assertOk();
-        $this->get('/pulse')->assertOk();
+        $this->get('/horizon')->assertOk()->assertSee('/js/session-sync.js');
+        $this->get('/pulse')->assertOk()->assertSee('/js/session-sync.js');
     }
 
     public function test_dashboards_stay_superadmin_only_whatever_permissions_say(): void
@@ -548,6 +604,28 @@ class AdminTwoFactorTest extends TestCase
         $this->actingAs($this->enrolTwoFactor($this->superadmin))->get('/horizon')->assertForbidden();
 
         $this->actingAsAdmin($this->superadmin)->get('/horizon')->assertOk();
+    }
+
+    public function test_local_horizon_still_requires_superadmin_with_enforcement_off(): void
+    {
+        $environment = $this->app['env'];
+        $this->app['env'] = 'local';
+        config(['auth.admin_two_factor.enforced' => false]);
+
+        try {
+            foreach ([null, $this->regularUser, $this->admin] as $user) {
+                if ($user) {
+                    $this->actingAs($user);
+                }
+                $this->get('/horizon')->assertForbidden();
+                $this->getJson('/horizon/api/stats')->assertForbidden();
+            }
+
+            $this->actingAs($this->superadmin)->get('/horizon')->assertOk();
+            $this->getJson('/horizon/api/stats')->assertOk()->assertDontSee('/js/session-sync.js');
+        } finally {
+            $this->app['env'] = $environment;
+        }
     }
 
     // ─── Console enrolment ───────────────────────────────

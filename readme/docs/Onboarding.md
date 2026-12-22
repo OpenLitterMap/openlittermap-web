@@ -81,7 +81,7 @@ The skip endpoint is an inline closure in `routes/api.php` inside the `auth:sanc
 
 **Guarded routes:** `/tag`, `/upload`, `/uploads`, `/teams`, `/teams/create`, `/profile`
 
-**Not guarded:** `/admin/redis`, `/admin/queue`, `/admin/users` (auth only)
+The admin pages bypass onboarding and require the admin or superadmin role. Opening `/admin` takes these users to `/admin/queue`. Guests and other users go straight to `/` without a login prompt or a saved admin destination.
 
 ### Pinia Store
 

@@ -110,7 +110,7 @@ tests/
 ## CI (GitHub Actions)
 
 Runs on pushes and PRs targeting `master` or another branch.
-Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. No Node or frontend build step.
+Pipeline: PHP 8.5, MySQL 8.0, Redis 7 — composer install, migrations and PHPUnit. Node 24.22.1 runs `npm ci` and `npm test`. Run the Vite build and browser check separately.
 
 ## Current State (v5 — shipped to `master`)
 
@@ -236,6 +236,12 @@ This is an open-source repo. The admin docs are tracked; one file of sensitive n
 - Admin features and how they work may be described normally everywhere else
 - `AdminLocal.md` is not backed up by git and does not exist in a fresh clone. If it is missing, ask the user rather than recreating it from memory
 - Once a gap is fixed, its description can move to the tracked docs
+
+## Specs and Plans
+Design specs and implementation plans are working files, not part of the repo.
+- Write them under `docs/superpowers/` (`specs/`, `plans/`), which is gitignored. Never commit, force-add (`git add -f`) or un-ignore them
+- Do not cite a spec or plan path in tracked files, changelog entries, commit messages or PR descriptions
+- Anything from a spec that should last goes in the relevant `readme/docs/*.md` file once the work ships
 
 ## Daily Changelog
 After every change in a session, append a one-line entry to `readme/changelog/YYYY/MM/changelog-YYYY-MM-DD.md` (create the file, and its year/month folders, if they don't exist for today's date). Group entries by session. This is the running record of all work done each day.

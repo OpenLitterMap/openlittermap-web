@@ -105,7 +105,7 @@ PUT   /api/v3/tags                →  Replace all tags on tagged photo (edit mo
 PATCH /api/v3/photos/{id}/visibility →  Toggle is_public for a single photo (owner only, auth:sanctum).
                                       Returns { is_public: bool }. Blocked for school team photos (403).
                                       PhotoObserver marks dirty tiles on change.
-POST  /api/profile/photos/delete  →  Delete single photo { "photoid": 123 } (soft delete)
+POST  /api/profile/photos/delete  →  Permanently delete owned photo { "photoid": 123 }
 ```
 
 ### Leaderboard query parameters
@@ -159,19 +159,21 @@ GET /api/user/profile/{id}
 ### User photos filtering
 
 ```
-GET /api/v3/user/photos?tagged=false&per_page=100&page=1&picked_up=true
-// tagged: true | false (omit for all)
-// picked_up: true | false (omit for all) — filters by photo-level picked_up status
-// per_page: 1-100 (default 8)
-// Untagged = WHERE summary IS NULL (NOT doesntHave('photoTags'))
-// Returns: { photos: [...], pagination: { current_page, last_page, per_page, total }, user }
+GET /api/v3/user/photos?view=verified&per_page=50&anchor=123&include_stats=1
+// view: all | tagged | untagged | pending | verified
+// Legacy tagged, numeric verified and picked_up filters remain available.
+// per_page: 1–100 (default 8). Order by created_at DESC, id DESC.
+// Untagged = summary IS NULL.
+// Returns photos, pagination, user, totalUploads and leftToTag.
 ```
 
-Response includes `picked_up` (boolean, never null) and `remaining` (deprecated inverse). Use `picked_up`. Also includes `is_public` (boolean) and `school_team` (boolean) — use these to show visibility state and to gate the per-photo toggle (`PATCH /api/v3/photos/{id}/visibility` is blocked for `school_team = true`).
+`ListUploadsRequest` validates the selection. `UploadView` locates the filtered page for `anchor`. Verify the ID in the result because missing anchors fall back to the requested page. Top-level counts cover the account. `include_stats=1` adds the same filtered counts as the live stats endpoint.
 
-**`new_tags` response shape:** Each tag includes `category_litter_object_id`, `litter_object_type_id`, `quantity`, `picked_up` (bool, cast with fallback to photo-level), `category` (object or null), `object` (object or null), `extra_tags` (array). For loose/extra-tag-only tags, `category`, `object`, and `category_litter_object_id` are null. `filename` field on photo is a full URL, usable directly as image source.
+Each photo includes `status`, nullable `approved_at`, `review_on_edit` and `revision` alongside visibility, pickup and school fields. Tag POST, PUT and single deletion accept the owner revision. On HTTP 409 reload and compare. A repeated first POST with a saved summary can return `already_tagged` before the revision check.
 
-**PUT /api/v3/tags accepts empty tags.** `ReplacePhotoTagsRequest` validates `tags` as `present|array` (not `required|array|min:1`). Sending `tags: []` clears all tags from a photo (resets summary, XP, verified to untagged state).
+Each `new_tags` row includes `category_litter_object_id`, `litter_object_type_id`, `quantity` and its own nullable `picked_up`. Objectless rows omit `category` and `object`. The API omits `extra_tags` when empty. The photo’s `filename` is a full URL.
+
+**PUT /api/v3/tags accepts empty tags.** `ReplacePhotoTagsRequest` validates `tags` as `present|array` (not `required|array|min:1`). Sending `tags: []` clears all tags from a photo and preserves existing upload credit.
 
 ### GeoJSON response format (points/clusters)
 
@@ -201,8 +203,8 @@ GET /api/clusters?zoom=5&bbox=-180,-90,180,90
 
 - **Not reading `readme/docs/API.md` before modifying an endpoint.** The full request/response contract is documented there. Changing a response shape without updating the docs breaks the mobile agent.
 - **Using `auth:api` instead of `auth:sanctum`.** Passport guards (`auth:api`) are legacy. New routes use `auth:sanctum` which supports both session and token auth.
-- **Returning `'tags'` instead of `'new_tags'` from UsersUploadsController.** The frontend reads `photo.new_tags` for tag counts. Wrong key = broken UI.
-- **Omitting `litter_object_type_id` from `new_tags` response.** `UsersUploadsController::getNewTags()` must include it so the frontend can preserve the type dimension on edit round-trips.
+- **Returning `'tags'` instead of `'new_tags'` from UsersUploadsController.** The editor hydrates observations from `photo.new_tags`.
+- **Omitting `litter_object_type_id` from `new_tags` response.** `ReviewTags::forPhoto($photo, upload: true)` must include it so the frontend can preserve the type dimension on edit round-trips.
 - **Forgetting to update `readme/docs/API.md` when changing an endpoint.** The API docs must stay in sync with actual controller behavior.
 - **Adding public endpoints without `is_public` filtering.** Any query that returns photo data to unauthenticated users MUST use `Photo::public()` scope.
 - **Comparing VerificationStatus enum to int in controllers.** Use `->value` for comparisons: `$photo->verified->value >= VerificationStatus::ADMIN_APPROVED->value`.
@@ -214,6 +216,6 @@ GET /api/clusters?zoom=5&bbox=-180,-90,180,90
 - **Using removed legacy endpoints.** All v1/v2 endpoints (`/api/photos/submit`, `/api/add-tags`, `/api/v2/*`) were removed 2026-03-01. Mobile uses v3 endpoints only.
 - **Using old category/object strings in team tag edits.** `PATCH /api/teams/photos/{photo}/tags` uses CLO format (`category_litter_object_id`), same as `POST /api/v3/tags`. Not the old `{ category, object }` string format.
 - **Forgetting `new_tags` in team photo responses.** Both `index()` and `show()` return `new_tags` with CLO IDs + extra_tags for the facilitator queue tag editor.
-- **Reading `remaining` instead of `picked_up`.** `remaining` is deprecated (inverse boolean). Use `picked_up` (boolean, never null at photo level). Per-tag `new_tags[].picked_up` is separate and nullable (true/false/null).
+- Use the nullable per-tag `new_tags[].picked_up` for edits. The photo-level field reflects the first summary row.
 - **Sending Unix milliseconds for upload `date` field.** Backend expects **seconds**: `Carbon::createFromTimestamp((int) $dateInput)`. JS `Date.now()` returns milliseconds — divide by 1000.
 - **Wrong delete param name.** `POST /api/profile/photos/delete` expects `photoid` (all lowercase, no underscore). Not `photoId` or `photo_id`.

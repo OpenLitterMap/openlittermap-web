@@ -11,6 +11,7 @@ class Kernel extends ConsoleKernel
     {
 //        $schedule->command('sitemap:generate')->daily();
         $schedule->command('twitter:daily-report')->dailyAt('00:00');
+        $schedule->command('photos:recover-approvals')->everyMinute()->withoutOverlapping(5);
         $schedule->command('clustering:process-dirty')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('clustering:update --all --all-teams')->dailyAt('00:10');
 

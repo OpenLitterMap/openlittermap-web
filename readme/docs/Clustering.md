@@ -36,7 +36,7 @@ The new clustering infrastructure requires 4 migrations that have **not yet been
 
 ```
 Photo saved/deleted
-  → PhotoObserver marks tile dirty (if verified >= ADMIN_APPROVED)
+  → PhotoObserver marks affected tiles dirty if the photo met the approval threshold before or after the change
     → clustering:process-dirty (scheduler or manual)
       → ClusteringService::clusterTile()   — Reclusters one tile across tile zooms (8-16)
 
@@ -84,7 +84,7 @@ Full rebuild / team clustering (on-demand):
 ## Invariants
 
 1. **Global clustering includes all public-ready photos.** Global queries use `WHERE verified >= 2` (ADMIN_APPROVED+). Team queries use `WHERE verified >= 1` (tagged+, so school students see their uploads on the team map before teacher approval).
-2. **PhotoObserver marks photo tiles dirty at `>= ADMIN_APPROVED`.** Global/per-tile clusters update incrementally only after a photo reaches ADMIN_APPROVED. There is no team dirty-tile tracking — team clusters are rebuilt on-demand (`clustering:update --team` / `--all-teams`), not incrementally.
+2. **PhotoObserver marks affected tiles dirty when approval changes.** Reaching `ADMIN_APPROVED` marks the current tile. Dropping below that threshold marks the previous tile. Team clusters are rebuilt separately with `clustering:update --team` or `--all-teams`.
 3. **`ClusteringService` uses raw SQL, not Eloquent.** All clustering queries use `DB::statement()` with `INSERT...SELECT` for performance. The Cluster model exists but is not used by the clustering pipeline.
 4. **Team clusters are in the same table as global clusters.** The `clusters` table has `team_id` (0 = global, N = team-specific). All existing global queries filter by `WHERE team_id = 0`. The old `team_clusters` table has been dropped.
 
@@ -213,12 +213,11 @@ Key differences from global clustering:
 
 | Event | Condition | Action |
 |-------|-----------|--------|
-| `saving` | `verified >= ADMIN_APPROVED` + coords changed | Mark old tile dirty, compute new `tile_key` |
-| `saving` | Becomes verified (`isDirty('verified')`) + no tile_key | Compute and set `tile_key` |
-| `saved` | `verified >= ADMIN_APPROVED` + coords/status/tile/`is_public` changed | Mark tile dirty |
+| `saving` | Approved with changed coordinates, or newly approved | Compute and set `tile_key` |
+| `saved` | Coordinates, approval, tile or visibility changed | Mark the previous tile if previously approved and the current tile if still or newly approved |
 | `deleting` | `verified >= ADMIN_APPROVED` + has tile_key | Mark tile dirty |
 
-`is_public` is included in the `wasChanged` check so that toggling per-photo visibility on a verified photo immediately marks its tile dirty, ensuring the cluster counts stay accurate after the photo appears or disappears from the public map.
+The clustering service deduplicates tile keys before writing them. Bulk approvals and school revocations mark affected tiles directly because bulk updates bypass model observers.
 
 The observer does not mark teams dirty — team clusters are not tracked incrementally.
 

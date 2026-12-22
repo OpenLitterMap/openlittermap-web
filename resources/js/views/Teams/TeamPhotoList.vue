@@ -16,6 +16,11 @@
         <!-- Loading -->
         <div v-if="loading" class="text-center py-12 text-white/40">Loading photos...</div>
 
+        <div v-else-if="store.photosError" role="alert" class="py-12 text-center text-white">
+            {{ $t('Could not load photos.') }}
+            <button class="underline" @click="store.refresh(teamId)">{{ $t('Retry') }}</button>
+        </div>
+
         <!-- Empty state -->
         <div v-else-if="photos.data.length === 0" class="text-center py-12">
             <p class="text-white/40">No photos found.</p>
@@ -72,9 +77,9 @@
                         by {{ photo.user.name }}
                     </p>
                     <button
-                        v-if="isLeader && photo.is_public && photo.team_approved_at"
+                        v-if="store.canManageSchool && photo.is_public && photo.team_approved_at"
                         class="mt-2 w-full px-2 py-1 text-xs font-medium rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 transition-colors"
-                        @click.stop="revokePhoto(photo.id)"
+                        @click.stop="revokePhoto(photo)"
                     >
                         Revoke
                     </button>
@@ -108,8 +113,7 @@
             v-if="selectedPhoto"
             :photo="selectedPhoto"
             :team-id="teamId"
-            :is-leader="isLeader"
-            :is-school-team="isSchoolTeam"
+            :can-manage-school="store.canManageSchool"
             @close="selectedPhoto = null"
             @saved="onPhotoSaved"
             @deleted="onPhotoDeleted"
@@ -209,16 +213,16 @@ const openPhoto = (photo) => {
 
 const onPhotoSaved = () => {
     selectedPhoto.value = null;
-    store.fetchPhotos(props.teamId, photos.value.current_page, currentFilters.value);
+    store.refresh(props.teamId);
 };
 
 const onPhotoDeleted = () => {
     selectedPhoto.value = null;
 };
 
-const revokePhoto = async (photoId) => {
+const revokePhoto = async (photo) => {
     if (!confirm('Revoke approval? This photo will become private and metrics will be reversed.')) return;
-    await store.revokePhotos(props.teamId, [photoId]);
+    await store.revokePhotos(props.teamId, [photo.id], photo.revision);
 };
 
 const formatDate = (date) => {
@@ -232,6 +236,11 @@ const verificationLabel = (v) => VERIFICATION_LABELS[v] ?? 'Unknown';
 const verificationClass = (v) => VERIFICATION_CLASSES[v] ?? VERIFICATION_CLASSES[0];
 
 onMounted(() => {
+    // The approval tab shares this store but has its own filters.
+    if (store.teamId === props.teamId && (store.filter !== 'all' || Object.keys(store.appliedParams).length)) {
+        store.setFilter('all');
+        store.fetchPhotos(props.teamId);
+    }
     // Load member stats for the member filter dropdown
     if (store.memberStats.length === 0) {
         store.fetchMemberStats(props.teamId);
