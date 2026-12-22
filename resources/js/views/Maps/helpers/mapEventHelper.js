@@ -211,7 +211,8 @@ export const mapEventHelper = {
         requestState.updateTrackingState(bbox, zoom, filters);
 
         // The whole level is already loaded: redraw it if the layer was cleared, without a request
-        if (atWorldLevel && clustersStore.worldLevel === clustersHelper.clusterLevelForZoom(zoom)) {
+        if (atWorldLevel && clustersStore.worldLevel === clustersHelper.clusterLevelForZoom(zoom)
+            && clustersStore.worldYear === filters.year) {
             if (clusters.getLayers().length === 0) {
                 clusters.addData(clustersStore.clustersGeojson);
             }

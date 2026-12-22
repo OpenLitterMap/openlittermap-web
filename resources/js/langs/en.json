@@ -803,6 +803,28 @@
         "recorded": "Recorded {date}",
         "pending-note": "The photo and litter details will be available once verified."
     },
+    "map-overview": {
+        "label": "Map overview",
+        "details": "Map details",
+        "page": "Page {page} of {total}",
+        "previous": "Previous page",
+        "next": "Next page"
+    },
+    "map-years": {
+        "label": "Year taken",
+        "all": "All time",
+        "pick": "Year",
+        "previous": "Previous year",
+        "next": "Next year",
+        "timeline": "Timeline",
+        "world": "Global uploads by year",
+        "loading": "Loading…",
+        "retry": "Retry",
+        "empty": "No data points in {year}",
+        "failed": "Couldn’t load {year}",
+        "invalid": "This year is unavailable. Showing all time.",
+        "other-filters": "Zoom in to apply point filters"
+    },
     "map-summary": {
         "toggle": "Map summary",
         "brands": "Brands identified",
@@ -810,7 +832,6 @@
         "teams": "Teams",
         "mentions": "Brand mentions (top 30)",
         "contributors": "Contributors to verified photos",
-        "out-of-sync": "The map and summary cover different numbers of uploads. They refresh at different times.",
         "retry": "Retry summary",
         "loading": "Loading summary…"
     },
@@ -821,11 +842,9 @@
         "verified-data-points": "{n} verified data point | {n} verified data points",
         "showing": "Showing {from}–{to}",
         "showing-capped": "Showing {from}–{to} · first {cap} available",
-        "filter-note": "All data shown · zoom in to apply filters",
         "empty": "No data points here yet",
         "empty-filtered": "No matching data points",
         "failed": "Counts unavailable",
-        "info": "Each data point is a public geotagged upload. Photos and litter details appear after verification. Cluster totals include uploads awaiting verification and can include a few just outside the frame.",
         "breakdown-note": "Breakdowns cover verified photos",
         "breakdown-sample": "Based on the first {n} photos"
     },

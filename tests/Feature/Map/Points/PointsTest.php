@@ -1732,14 +1732,63 @@ class PointsTest extends TestCase
         }
         $this->getJson($this->summaryUrl(17, $box, ['brands' => ['shared-brand']]))->assertOk()
             ->assertExactJson(['photos' => 2, 'brands' => 1, 'people' => 1, 'teams' => 1]);
-        $this->getJson($this->summaryUrl(17, $box, ['year' => 2026]))->assertOk()
-            ->assertExactJson(['photos' => 1, 'brands' => 0, 'people' => 1, 'teams' => 0]);
-        $this->getJson($this->summaryUrl(5, $box, ['year' => 2026]))->assertOk()->assertHeaderMissing('X-Map-Photo-Count')->assertExactJson($all);
+        $this->artisan('clustering:process-dirty')->assertSuccessful();
+        foreach ([5, 16, 17] as $zoom) {
+            $this->getJson($this->summaryUrl($zoom, $box, ['year' => 2026]))->assertOk()
+                ->assertExactJson(['photos' => 1, 'brands' => 0, 'people' => 1, 'teams' => 0]);
+        }
         $first->update(['verified' => 0]);
         $other->update(['verified' => 0]);
         foreach ([2, 16, 17] as $zoom) {
             $this->getJson($this->summaryUrl($zoom, $box))->assertOk()->assertJsonPath('brands', 0);
         }
+    }
+
+    public function test_empty_year_preserves_point_and_stats_filters_but_invalid_years_are_rejected(): void
+    {
+        $photo = ['lat' => 52.145, 'lon' => 4.421, 'verified' => 2, 'is_public' => true];
+        Photo::factory()->create(['datetime' => '2020-12-31 12:00:00'] + $photo);
+        Photo::factory()->create(['datetime' => '2021-01-01 12:00:00'] + $photo);
+
+        foreach (['/api/points' => 'total_matching', '/api/points/stats' => 'data.counts.photos'] as $endpoint => $count) {
+            foreach ([[], ['year' => '']] as $params) {
+                $this->getJson($this->url($params, endpoint: $endpoint))->assertOk()->assertJsonPath($count, 2);
+                $range = ['from' => '2021-01-01', 'to' => '2021-01-02'];
+                $this->getJson($this->url($params + $range, endpoint: $endpoint))->assertOk()->assertJsonPath($count, 1);
+            }
+            foreach (['0', '2016', '202x', now('UTC')->year + 1] as $year) {
+                $this->getJson($this->url(['year' => $year], endpoint: $endpoint))
+                    ->assertUnprocessable()->assertJsonValidationErrors('year');
+            }
+        }
+    }
+
+    public function test_capture_year_follows_clusters_points_summary_and_verified_stats(): void
+    {
+        $this->get('/global')->assertOk()->assertSee('window.mapYears');
+        $this->getJson('/api/clusters/years')->assertOk();
+        $base = ['lat' => 52.145, 'lon' => 4.421, 'verified' => 2];
+        $first = Photo::factory()->create(['datetime' => '2020-12-31 23:59:59'] + $base);
+        $pending = Photo::factory()->create(['verified' => 0, 'datetime' => '2021-01-01 00:00:00'] + $base);
+        $this->brand($first, 'verified-brand');
+        $this->brand($pending, 'hidden-brand');
+        $this->artisan('clustering:process-dirty')->assertSuccessful();
+
+        foreach ([5, 16, 17] as $zoom) {
+            $this->getJson($this->summaryUrl($zoom, null, ['year' => 2020]))->assertOk()
+                ->assertExactJson(['photos' => 1, 'brands' => 1, 'people' => 1, 'teams' => 0]);
+            $this->getJson($this->summaryUrl($zoom, null, ['year' => 2021]))->assertOk()
+                ->assertExactJson(['photos' => 1, 'brands' => 0, 'people' => 1, 'teams' => 0]);
+            $this->getJson($this->summaryUrl($zoom, null, ['year' => 2018]))->assertOk()
+                ->assertExactJson(['photos' => 0, 'brands' => 0, 'people' => 0, 'teams' => 0]);
+            $this->getJson($this->summaryUrl($zoom, null, ['year' => 2016]))->assertUnprocessable();
+        }
+        $this->getJson($this->url(['year' => 2021]))->assertOk()->assertJsonCount(1, 'features')
+            ->assertJsonPath('features.0.properties.id', $pending->id);
+        $this->getJson($this->url(['year' => 2021], null, '/api/points/stats'))->assertOk()
+            ->assertJsonPath('data.counts.photos', 0);
+        $this->getJson($this->url(['year' => 2020], null, '/api/points/stats'))->assertOk()
+            ->assertJsonPath('data.counts.photos', 1);
     }
 
     public function test_empty_map_summary_includes_the_photo_count_and_three_metrics(): void

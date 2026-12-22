@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { afterEach, expect, it, vi } from 'vitest';
 import { urlHelper } from '@/views/Maps/helpers/urlHelper';
 import { popupHelper } from '@/views/Maps/helpers/popup';
-import { pointColor, addGlifyPoints, glifyManager, highlightPointsByCategory } from '@/views/Maps/helpers/glifyHelpers';
+import { pointColor, addGlifyPoints, glifyManager, highlightPointsByCategory, removeGlifyPoints } from '@/views/Maps/helpers/glifyHelpers';
 
 const glifyMock = vi.hoisted(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
@@ -105,6 +105,20 @@ it('keeps pending images and tags available only in the team review popup', () =
     expect(publicHtml).not.toContain('leaflet-litter-img');
 });
 
+it('cancels queued redraws when a zoom or year change detaches point layers before the next frame', async () => {
+    const redraw = vi.fn();
+    const points = { layer: { _frame: L.Util.requestAnimFrame(redraw) }, remove: vi.fn() };
+    const highlight = { layer: { _frame: L.Util.requestAnimFrame(redraw) }, remove: vi.fn() };
+    glifyManager.currentInstance = highlight;
+
+    removeGlifyPoints(points);
+    await new Promise(resolve => L.Util.requestAnimFrame(resolve));
+
+    expect(points.remove).toHaveBeenCalledOnce();
+    expect(highlight.remove).toHaveBeenCalledOnce();
+    expect(redraw).not.toHaveBeenCalled();
+});
+
 it('removes the previous layer and highlight data on an empty page', () => {
     const remove = vi.fn();
     glifyMock.points.mockReturnValueOnce({ remove });
@@ -146,6 +160,27 @@ function openPopupMap() {
     map.on('popupclose', urlHelper.removePhotoFromURL);
     return map;
 }
+
+it('keeps the mobile popup above fixed controls when the header wraps', () => {
+    const map = openPopupMap();
+    const container = map.getContainer();
+    container.insertAdjacentHTML('afterend', '<div class="map-drawer mobile"></div><div class="map-readout"></div>');
+    vi.spyOn(map, 'getSize').mockReturnValue(L.point(320, 727));
+    vi.spyOn(map, 'panBy').mockReturnValue(map);
+    const bounds = vi.spyOn(container, 'getBoundingClientRect');
+    const show = overflow => {
+        bounds.mockReturnValue({ bottom: window.innerHeight + overflow });
+        return popupHelper.renderLeafletPopup({ properties: base }, [51, -8], t, map).options;
+    };
+    try {
+        const normal = show(0);
+        const wrapped = show(32);
+        expect(wrapped.autoPanPaddingBottomRight[1]).toBe(normal.autoPanPaddingBottomRight[1] + 32);
+        expect(wrapped.maxHeight).toBe(normal.maxHeight - 32);
+    } finally {
+        map.remove();
+    }
+});
 
 it.each([0, 2])('copies a link as plain text with verification level %i', async (verified) => {
     const writeText = vi.fn().mockResolvedValue(undefined);

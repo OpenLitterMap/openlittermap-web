@@ -23,56 +23,23 @@
         <!-- Search Custom Tags -->
         <LiveEvents @fly-to-location="handleFlyToLocation" :mapInstance="mapInstance" />
 
-        <div
-            class="map-controls"
-            :class="{
-                'map-controls--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD,
-                'map-controls--summary': summaryEnabled,
-            }"
+        <MapOverview
+            :class="{ 'map-controls--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD }"
             :style="{ '--drawer-height': (drawer?.mobileHeight || 0) + 'px' }"
-        >
-            <!-- Clusters and data points in view -->
-            <div
-                v-if="readout.state !== 'loading'"
-                class="map-readout"
-                :class="{ 'map-readout--dim': isLoadingData }"
-                role="status"
-                aria-live="polite"
-            >
-                <MapSummary
-                    v-if="summaryEnabled"
-                    :query="summaryQuery"
-                    :photo-count="readout.dataPoints"
-                    :failed="failed"
-                    :label="lines.primary.join(' · ')"
-                    @expand="drawer?.collapseForPopup()"
-                />
-                <span v-else class="map-readout__primary">{{ lines.primary.join(' · ') }}</span>
-                <button
-                    type="button"
-                    class="map-readout__info"
-                    :aria-label="t('readout.info')"
-                    :aria-expanded="showInfo"
-                    @click="showInfo = !showInfo"
-                    @keydown.esc="showInfo = false"
-                    @blur="showInfo = false"
-                >
-                    ⓘ
-                </button>
-                <span v-if="lines.secondary" class="map-readout__secondary">{{ lines.secondary }}</span>
-                <span v-if="showInfo" class="map-readout__note">{{ t('readout.info') }}</span>
-            </div>
-
-            <!-- Pagination Controls -->
-            <PaginationControls
-                v-if="showPaginationControls"
-                :current-page="currentPage"
-                :total-pages="totalPages"
-                :is-loading="isLoadingData"
-                @previous="changePage(-1)"
-                @next="changePage(1)"
-            />
-        </div>
+            :readout="readout"
+            :year="selectedYear"
+            :has-date-range="Boolean(viewFilters?.fromDate || viewFilters?.toDate)"
+            :invalid-year="invalidYear"
+            :query="summaryQuery"
+            :loading="isLoadingData"
+            :at-points="currentZoom >= CLUSTER_ZOOM_THRESHOLD"
+            :current-page="currentPage"
+            :total-pages="totalPages"
+            @year="changeYear"
+            @page="changePage"
+            @retry="performMapUpdate(1)"
+            @expand="drawer?.collapseForPopup()"
+        />
     </div>
 </template>
 
@@ -91,7 +58,7 @@ import { urlHelper } from './helpers/urlHelper.js';
 import { mapLifecycleHelper } from './helpers/mapLifecycleHelper.js';
 import { mapEventHelper } from './helpers/mapEventHelper.js';
 import { paginationHelper } from './helpers/paginationHelper.js';
-import { countInView, describeView, readoutLines } from './helpers/clustersHelper.js';
+import { countInView, describeView } from './helpers/clustersHelper.js';
 import { highlightPointsByCategory, highlightPointsByObject, initializeGlify } from './helpers/glifyHelpers.js';
 
 // Stores
@@ -100,14 +67,13 @@ import { usePointsStore } from '../../stores/maps/points/index.js';
 
 // Components
 import LiveEvents from '../../components/Websockets/GlobalMap/LiveEvents.vue';
-import MapSummary from './components/MapSummary.vue';
+import MapOverview from './components/MapOverview.vue';
 import { mapBounds } from './helpers/mapCoordinates.js';
 import { mapViewParams } from './helpers/pointsHelper.js';
 import MapDrawer from './components/MapDrawer.vue';
-import PaginationControls from './components/PaginationControls.vue';
 
 const $loading = useLoading();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 
@@ -133,9 +99,10 @@ const pointsStats = ref(null);
 
 // Filter state
 const activeFilter = ref(null);
+const selectedYear = ref(null);
+const invalidYear = ref(false);
 
 // Readout state: what the latest applied update showed
-const showInfo = ref(false);
 const counts = ref(null);
 const pagination = ref(null);
 const viewFilters = ref(null);
@@ -147,14 +114,6 @@ const clustersStore = useClustersStore();
 const pointsStore = usePointsStore();
 
 // Computed properties
-const showPaginationControls = computed(() =>
-    paginationHelper.shouldShowPaginationControls({
-        mapInstance: mapInstance.value,
-        currentZoom: currentZoom.value,
-        totalPages: totalPages.value,
-    })
-);
-
 const liveReadout = computed(() =>
     describeView({
         zoom: currentZoom.value,
@@ -181,15 +140,11 @@ const readout = computed(() =>
     liveReadout.value.state === 'loading' && lastShownReadout.value ? lastShownReadout.value : liveReadout.value
 );
 
-const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
-
-const lines = computed(() => readoutLines(readout.value, t, (n) => numberFormat.value.format(n)));
-
 const summaryQuery = computed(() => {
     if (!summaryEnabled || isLoadingData.value || failed.value || !mapInstance.value) return '';
     const bounds = mapInstance.value.getBounds();
     const zoom = currentZoom.value;
-    const filters = zoom >= CLUSTER_ZOOM_THRESHOLD ? viewFilters.value : undefined;
+    const filters = zoom >= CLUSTER_ZOOM_THRESHOLD ? viewFilters.value : { year: selectedYear.value };
     return mapViewParams(zoom, mapBounds(bounds), filters).toString();
 });
 
@@ -206,6 +161,9 @@ onMounted(async () => {
     const loader = $loading.show({ container: null });
 
     try {
+        invalidYear.value = !urlHelper.stateManager.normalizeYear();
+        selectedYear.value = urlHelper.stateManager.getFiltersFromURL().year;
+        window.addEventListener('popstate', restoreYear);
         const initialData = await mapLifecycleHelper.initializeMap({ clustersStore });
         mapInstance.value = initialData.mapInstance;
         clusters.value = initialData.clusters;
@@ -261,6 +219,7 @@ onMounted(async () => {
 // Cleanup on unmount
 onBeforeUnmount(() => {
     latestUpdate++;
+    window.removeEventListener('popstate', restoreYear);
     mapLifecycleHelper.cleanup({
         mapInstance: mapInstance.value,
         clusters: clusters.value,
@@ -367,6 +326,40 @@ const handleObjectHighlight = (objectData) => {
     }
 };
 
+// A previous year's layers, popup, totals and selected page must disappear together.
+function resetYearView(year) {
+    selectedYear.value = year;
+    mapEventHelper.resetRequestState();
+    mapInstance.value.closePopup();
+    clusters.value.clearLayers();
+    clustersStore.CLEAR_CLUSTERS();
+    points.value = mapEventHelper.clearPoints(points.value, mapInstance.value);
+    pointsStore.CLEAR_POINTS();
+    currentPage.value = totalPages.value = 1;
+    pointsStats.value = pagination.value = counts.value = lastShownReadout.value = null;
+    failed.value = false;
+}
+
+function changeYear(year) {
+    if (year === selectedYear.value && !viewFilters.value?.fromDate && !viewFilters.value?.toDate && !invalidYear.value) return;
+    invalidYear.value = false;
+    urlHelper.stateManager.setYear(year);
+    activeFilter.value = urlHelper.stateManager.getFiltersFromURL().tagFilter;
+    resetYearView(year);
+    return performMapUpdate(1);
+}
+
+function restoreYear() {
+    if (!mapInstance.value || window.location.pathname !== route.path) return;
+    invalidYear.value = !urlHelper.stateManager.normalizeYear();
+    const filters = urlHelper.stateManager.getFiltersFromURL();
+    if (filters.year === selectedYear.value && filters.fromDate === viewFilters.value?.fromDate
+        && filters.toDate === viewFilters.value?.toDate) return;
+    activeFilter.value = filters.tagFilter;
+    resetYearView(filters.year);
+    performMapUpdate(filters.page);
+}
+
 // Handle filter apply from drawer — toggle behavior
 const handleFilterApply = async (filter) => {
     // Toggle off if same filter is already active
@@ -383,6 +376,7 @@ const handleFilterApply = async (filter) => {
         from: filter.from,
         to: filter.to,
     });
+    if (selectedYear.value && !urlHelper.stateManager.getFiltersFromURL().year) resetYearView(null);
 
     await performMapUpdate(1);
 };

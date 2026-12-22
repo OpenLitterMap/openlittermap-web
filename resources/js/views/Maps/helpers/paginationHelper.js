@@ -4,13 +4,6 @@ import { urlHelper } from './urlHelper.js';
 
 export const paginationHelper = {
     /**
-     * Check if pagination controls should be shown
-     */
-    shouldShowPaginationControls({ mapInstance, currentZoom, totalPages }) {
-        return mapInstance && currentZoom >= CLUSTER_ZOOM_THRESHOLD && totalPages > 1;
-    },
-
-    /**
      * Get page number from URL
      */
     getPageFromURL() {

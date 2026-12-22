@@ -41,7 +41,7 @@ php artisan horizon
 
 - **Backend:** PHP 8.5, Laravel 13
 - **Frontend:** Vue 3 (Composition API + `<script setup>`), Pinia, Vue Router 4, Tailwind CSS 3.4, Vite 6
-- **Database:** MySQL 5.7+, Redis 7+
+- **Database:** MySQL 8.0+, Redis 7+
 - **Auth:** Laravel Passport (OAuth2) + Sanctum
 - **Storage:** AWS S3 (prod), MinIO (dev)
 - **Real-time:** Laravel Reverb / Pusher + Echo
@@ -150,7 +150,7 @@ Built by a single developer over 17 years.
 - Locations API uses `locations`/`location_type` keys (not `children`/`children_type`)
 - `UsersUploadsController` returns tags under key `'new_tags'` (frontend reads `photo.new_tags`)
 - Untagged photo filter uses `whereNull('summary')` — summary is set by `GeneratePhotoSummaryService` when tags are added, regardless of verification status
-- `clustering:update --all` flushes `clusters:v5:*` cache keys after regeneration
+- Public clusters use `team_id = 0` and `year = 0` for all dates or a supported capture year. Year filtering is always available. Backfill tile keys and historical clusters as described in `readme/docs/Clustering.md`. Public rebuilds, committed tile work and world updates rotate the cluster cache revision.
 - Map cluster layer MUST be added to Leaflet map unconditionally (not gated on initial feature count)
 - Teacher delete/revoke MUST call `MetricsService::deletePhoto()` before state change to reverse metrics
 - PointsController masks student identity on global map when `team.hasSafeguarding()` (name/username/social = null)

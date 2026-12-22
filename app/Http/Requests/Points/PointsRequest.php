@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Points;
 
+use App\Services\Clustering\MapYear;
 use Illuminate\Foundation\Http\FormRequest;
 
 class PointsRequest extends FormRequest
@@ -40,7 +41,8 @@ class PointsRequest extends FormRequest
             'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
             'username' => 'string',
-            'year' => 'nullable|integer|min:2017|max:' . date('Y')
+            // Older clients can send year= when clearing the filter.
+            'year' => MapYear::rule(nullable: true),
         ];
     }
 
@@ -178,8 +180,7 @@ class PointsRequest extends FormRequest
             'to.after_or_equal' => 'To date must be after or equal to from date',
 
             'year.integer' => 'Year must be an integer',
-            'year.min' => 'Year must be 2017 or later',
-            'year.max' => 'Year cannot be in the future',
+            'year.between' => 'Year must be between :min and :max',
         ];
     }
 

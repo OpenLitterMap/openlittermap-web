@@ -1,3 +1,4 @@
+import L from 'leaflet';
 import glifyModule from 'leaflet.glify';
 import { popupHelper } from './popup.js';
 
@@ -17,6 +18,16 @@ const PENDING_COLOR = { r: 0.96, g: 0.62, b: 0.04, a: 1 };
  */
 export function pointColor(properties) {
     return popupHelper.isVerified(properties) ? VERIFIED_COLOR : PENDING_COLOR;
+}
+
+function removePointLayer(instance) {
+    // Glify's queued redraw calls _map.getSize() even after Leaflet has detached the overlay.
+    const layer = instance.layer;
+    if (layer?._frame != null) {
+        L.Util.cancelAnimFrame(layer._frame);
+        layer._frame = null;
+    }
+    if (typeof instance.remove === 'function') instance.remove();
 }
 
 /**
@@ -79,10 +90,7 @@ class GlifyPointsManager {
             // Get canvas before removal for cleanup
             const canvas = this.currentInstance.canvas;
 
-            // Remove from map
-            if (typeof this.currentInstance.remove === 'function') {
-                this.currentInstance.remove();
-            }
+            removePointLayer(this.currentInstance);
 
             // Clean WebGL context
             if (canvas) {
@@ -341,9 +349,7 @@ export function removeGlifyPoints(points, mapInstance) {
     // If called with specific instance, try to remove it
     if (points && points !== glifyManager.currentInstance) {
         try {
-            if (typeof points.remove === 'function') {
-                points.remove();
-            }
+            removePointLayer(points);
         } catch (error) {
             console.error('Error removing glify points:', error);
         }

@@ -69,7 +69,9 @@ class PhotoObserver
     {
         $moved = $photo->wasChanged(['lat', 'lon']);
         $removed = $photo->wasChanged('is_public') && ! $photo->is_public;
-        $withdrawn = $removed || ($moved && $photo->getOriginal('is_public'));
+        $changedYear = $photo->wasChanged('datetime')
+            && substr((string) $photo->getRawOriginal('datetime'), 0, 4) !== substr((string) $photo->getAttributes()['datetime'], 0, 4);
+        $withdrawn = $removed || (($moved || $changedYear) && $photo->getOriginal('is_public'));
         $previous = $photo->getOriginal('verified');
         if (is_int($previous) || is_string($previous)) {
             $previous = VerificationStatus::tryFrom((int) $previous);
@@ -79,7 +81,7 @@ class PhotoObserver
             && ! ($photo->verified?->isPublicReady() ?? false);
 
         try {
-            if ($photo->wasChanged(['lat', 'lon', 'tile_key', 'is_public'])) {
+            if ($changedYear || $photo->wasChanged(['lat', 'lon', 'tile_key', 'is_public'])) {
                 $tiles = [];
                 if ($photo->getOriginal('is_public') && $photo->getOriginal('tile_key') !== null) {
                     $tiles[] = $photo->getOriginal('tile_key');
@@ -91,7 +93,7 @@ class PhotoObserver
             }
 
             if ($withdrawn) {
-                $this->clustering->refreshWithdrawnLocations([$photo->getRawOriginal()]);
+                $this->repairWithdrawal($photo->getRawOriginal());
             }
         } finally {
             // An autocommit save is durable even if the derived cluster write failed.
@@ -120,10 +122,24 @@ class PhotoObserver
     {
         if ($photo->is_public) {
             try {
-                $this->clustering->refreshWithdrawnLocations([$photo->getAttributes()]);
+                $this->repairWithdrawal($photo->getAttributes());
             } finally {
                 DB::afterCommit(fn () => PublicMapCache::invalidate());
             }
+        }
+    }
+
+    private function repairWithdrawal(array $location): void
+    {
+        try {
+            $this->clustering->refreshWithdrawnLocations([$location]);
+        } catch (\Throwable $error) {
+            // A rolled-back withdrawal must not poison the queue. An autocommit
+            // withdrawal must stop the worker from publishing the suspect tile.
+            if (isset($location['tile_key'])) {
+                DB::afterCommit(fn () => $this->clustering->markTileDirty($location['tile_key'], true));
+            }
+            throw $error;
         }
     }
 }

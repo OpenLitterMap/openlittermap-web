@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Points\ClusterRequest;
 use App\Services\Clustering\ClusteringService;
 use App\Services\Clustering\PublicClusters;
+use App\Services\Clustering\MapYear;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
 
 class ClusterController extends Controller
@@ -22,7 +24,7 @@ class ClusterController extends Controller
             ];
         }
 
-        $snapshot = $clusters->snapshot($zoom, $box);
+        $snapshot = $clusters->snapshot($zoom, $box, year: (int) $request->validated('year', 0));
         $response = JsonResponse::fromJsonString($snapshot['json'])
             ->header('Cache-Control', 'public, no-cache')
             ->header('X-Cluster-Zoom', $zoom);
@@ -30,6 +32,21 @@ class ClusterController extends Controller
         $response->isNotModified($request);
 
         return $response;
+    }
+
+    /** Worldwide totals at one uncapped level. Empty years are selectable. */
+    public function years(): JsonResponse
+    {
+        $totals = DB::table('clusters')->where('team_id', 0)->where('zoom', 0)
+            ->where('tile_key', config('clustering.global_tile_key'))
+            ->whereBetween('year', [MapYear::FIRST, MapYear::current()])
+            ->selectRaw('year, SUM(point_count) AS photos')->groupBy('year')->pluck('photos', 'year');
+        $years = [];
+        foreach (range(MapYear::FIRST, MapYear::current()) as $year) {
+            $years[] = ['year' => $year, 'photos' => (int) ($totals[$year] ?? 0)];
+        }
+
+        return response()->json($years)->header('Cache-Control', 'no-store');
     }
 
     public function zoomLevels()

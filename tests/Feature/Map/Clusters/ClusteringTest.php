@@ -484,7 +484,7 @@ class ClusteringTest extends TestCase
         $this->service->clusterTile($tile);
 
         foreach ([2, 16] as $zoom) {
-            $this->assertEquals(1, DB::table('clusters')->where('zoom', $zoom)->where('team_id', 0)->sum('point_count'));
+            $this->assertEquals(1, DB::table('clusters')->where('zoom', $zoom)->where('team_id', 0)->where('year', 0)->sum('point_count'));
         }
         $this->assertSame(1, $this->service->getStats()['photos_on_map']);
     }

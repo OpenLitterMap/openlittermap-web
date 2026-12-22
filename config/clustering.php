@@ -105,9 +105,6 @@ return [
     |--------------------------------------------------------------------------
     */
 
-    // How long to keep dirty tiles before automatic cleanup (hours)
-    'dirty_tile_ttl' => env('CLUSTERING_DIRTY_TTL', 24),
-
     // Cache TTL for API responses (seconds)
     'cache_ttl' => env('CLUSTERING_CACHE_TTL', 300),
 

@@ -7,7 +7,7 @@ description: ClusteringService, tile keys, dirty tiles/teams, clustering command
 
 Hierarchical grid-based clustering for map visualization. Photos are grouped into clusters at 9 zoom levels (0, 2, 4, 6, 8, 10, 12, 14, 16) using a two-tier strategy:
 
-- **Global (zoom 0-6):** Single query across all photos on the public map (`ClusteringService::ON_PUBLIC_MAP_SQL`)
+- **Global (zoom 0-6):** Direct rebuild from public photos or incremental rollup from weighted zoom 8 cells
 - **Per-tile (zoom 8-16):** Uses pre-computed tile keys and generated columns for performance
 
 Team clustering is unified into the same `clusters` table via `team_id` column (0 = global, N = team-specific).
@@ -56,10 +56,18 @@ clustering:check-migration         # Verify columns, indexes, PK, data integrity
 
 **Scheduler** (`Kernel.php`): `clustering:process-dirty` runs every 5 minutes. `clustering:update --all --all-teams` runs nightly at 00:10.
 
+## Public capture years
+
+Scope public reads and writes to both `team_id = 0` and the selected `year`. Year 0 covers all dates. Team rows stay in year 0. `MapYear` filters `photos.datetime` from January 1 inclusive to the next January 1 exclusive, from 2017 through the current UTC year. Keep undated and out-of-range photos in all-time totals.
+
+- Annual maintenance and public year filtering are always active. Run `clustering:update --populate --all` before the first annual backfill. See `readme/docs/Clustering.md` for locking checks.
+- `clustering:year --all` rebuilds all supported years. Drain dirty tiles and require a clean `clustering:year --all --compare` before serving traffic. Repair one year with `--year=2021`. The scheduler runs `--current` each January 1 at 00:01 UTC.
+- The worker rebuilds all years for each dirty tile, including late uploads. It checks All time and every annual world level every five minutes, even with an empty queue. Keep the nightly `--compare-world` check before the direct rebuild. Repair old cells immediately on withdrawals, moves and capture year changes.
+
 ## Invariants
 
 1. **Global clustering counts every photo on the public map.** `ClusteringService::ON_PUBLIC_MAP_SQL` (`is_public = 1 AND deleted_at IS NULL`), at any verification level. Keep `deleted_at IS NULL` in every raw query that feeds the public map. Team clustering uses `verified >= 1` (tagged, so school students see their uploads on the team map before teacher approval).
-2. **Track public-map membership before and after each change.** `PhotoObserver` marks a tile when a public photo is created, deleted or moved, and the previous and current tiles when `is_public` changes; verification changes mark nothing. `ApprovePhotosAction` marks a tile only when the call publishes the photo or moves its tile. School revocations call `markTilesDirty()` directly.
+2. **Track public-map membership before and after each change.** `PhotoObserver` marks a tile when a public photo is created, deleted, moved or changes capture year, and the previous and current tiles when `is_public` changes; verification changes mark nothing. `ApprovePhotosAction` marks a tile only when the call publishes the photo or moves its tile. School revocations call `markTilesDirty()` directly.
 2a. **Cache generation.** `PublicMapCache::version()` is embedded in `pts:v2:g{v}:`, `pts:stats:v1:g{v}:` and `clusters:v5:g{v}:` keys. `invalidate()` runs after commit when a photo is made private, deleted or loses verification, and on teacher revoke. Withdrawals refresh affected public cells before invalidation. Direct photo links revalidate points and stats.
 3. **ClusteringService uses raw SQL, not Eloquent.** All clustering queries use `DB::statement()` with `INSERT...SELECT`. The Cluster model exists but is not used by the pipeline.
 4. **Team clusters are in the same table as global clusters.** `team_id = 0` for global, `team_id = N` for team-specific. All global queries MUST filter `WHERE team_id = 0`.
@@ -107,20 +115,22 @@ grid_size     DECIMAL(6,3)
 dirty_tiles: tile_key (PK), changed_at, attempts
 ```
 
-Uses upsert with backoff: after 3 attempts, `changed_at` advances by 5 minutes. Auto-cleaned after 24 hours.
+Process only due markers. Failures retry after 1 to 30 minutes and remain queued until repaired. New uploads can bring a retry forward while preserving the failure count. Any failed tile pauses incremental world publication across all years.
 
 **Note:** `dirty_teams` table was dropped (2026-03-14). Team clustering is now on-demand only via `clustering:update --team=ID` or `--all-teams`.
 
 ## Global map readout
 
-- At zoom 2–6 reuse the loaded world level across pans. Recount visible cluster centres and sum their `point_count` on every settled move. Above zoom 6 load the new viewport. At zoom 17+ use `total_matching` from the points response, even when pagination is capped.
-- The expandable `MapSummary.vue` panel is a local experiment. Keep its requests separate from the main readout and skip them while collapsed. It counts distinct people, teams and verified brands. Omit countries because stored locations can disagree with coordinates.
+- At zoom 2–6 reuse the world layer across pans only while both level and year match. Recount visible cluster centres and sum their `point_count` on every settled move. Above zoom 6 load the new viewport. At zoom 17+ use `total_matching` from the points response, even when pagination is capped.
+- `MapOverview.vue` groups counts, pagination and the year picker. Keep `MapYearPicker.vue` at the top, then in-view counts above the worldwide `MapYears.vue` timeline. Load the timeline only on expansion and preserve the year in shared links and browser history.
+- The `MapSummary.vue` panel is a local experiment. Keep its requests separate from the main readout and skip them while collapsed. It counts distinct people, teams and verified brands. Omit countries because stored locations can disagree with coordinates.
 - `app/Services/Points/MapSummary.php` unions IDs across whole cells selected by centre. Preserve the clustering grid and tile boundaries. Use `ClusteringService::visibleCells()` for shared selection and `summaryGrid()` for the cell SQL. `PublicClusters::snapshot()` caches encoded GeoJSON and its ETag. Only include cell rows when the experiment is enabled. Keep team results out of this cache. Filter the capped world rows locally at low zoom. Point summaries reuse `matchingPhotos()` before pagination.
-- Initialize the public version with a nonblocking, expiring cache add. `PublicMapCache::summary()` locks concurrent builds. Only point summaries honor direct-link refreshes. Keep the generation in the key and bump the summary namespace when the index format changes. Compare the JSON field `photos` against the displayed total to warn about refresh delays.
+- Initialize the public version with a nonblocking, expiring cache add. `PublicMapCache::summary()` locks concurrent builds. Only point summaries honor direct-link refreshes. Keep the generation in the key and bump the summary namespace when the index format changes.
 
 ## API Endpoints
 
-- `GET /api/clusters` — Public. Params: `zoom`, `bbox[]`, `lat`, `lon`. Returns GeoJSON FeatureCollection with ETag caching (304 support). Limit 5,000 clusters.
+- `GET /api/clusters` — Public. Pass `zoom`, optional bounds and optional `year`. Returns GeoJSON FeatureCollection with ETag caching (304 support). Limit 5,000 clusters.
+- `GET /api/clusters/years` — Worldwide totals by capture year, including empty years.
 - `GET /api/clusters/zoom-levels` — Available zoom configurations.
 - `GET /api/teams/clusters/{team}` — Auth required. Same bbox filtering and GeoJSON format.
 
@@ -131,6 +141,6 @@ Uses upsert with backoff: after 3 attempts, `changed_at` advances by 5 minutes. 
 - **Running `--all` without `--populate` first.** Photos without `tile_key` are excluded from per-tile clustering.
 - **Assuming the Cluster model is used by the pipeline.** ClusteringService uses raw SQL for performance.
 - **Scheduling deleted commands.** The old `clusters:generate-all` and `clusters:generate-team-clusters` are deleted. Use `clustering:update` and `clustering:process-dirty`.
-- **Not flushing cluster cache after regeneration.** `clustering:update --all` and `--all-teams` auto-flush `clusters:v5:*` cache keys. Cache prefix has NO colon separator: `openlittermap_cacheclusters:v5:*`.
+- **Reusing a cached layer for a different year.** Include the year in public snapshot and summary keys. Use `PublicMapCache::clusterVersion()` for the public cluster revision.
 - **Conditionally adding cluster layer to map.** `mapLifecycleHelper.js` ALWAYS adds the clusters GeoJSON layer to the map instance, even when initial fetch returns 0 features. Without this, subsequent cluster loads after panning/zooming don't render.
 - **Ignoring params in `GET_POINTS()`.** The store method must destructure and pass `page`, `year`, `fromDate`, `toDate`, `username`, `signal` to the backend. The API returns pagination as `page` (not `current_page`) at root level — `pointsHelper.getPaginationData()` normalizes this.
