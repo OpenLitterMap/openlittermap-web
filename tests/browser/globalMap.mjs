@@ -126,8 +126,12 @@ try {
     });
     page.setDefaultTimeout(6000);
     const ready = async (label) => {
-        await page.waitForFunction(text =>
-            document.querySelector('.map-readout:not(.map-readout--dim)')?.innerText.includes(text), {}, label);
+        // The count can render while the loader still intercepts clicks or the drawer moves the controls.
+        await page.waitForFunction(text => {
+            const readout = document.querySelector('.map-readout:not(.map-readout--dim)');
+            return readout?.innerText.includes(text) && !document.querySelector('.map-controls').getAnimations().length;
+        }, {}, label);
+        await page.waitForSelector('.vl-overlay.vl-full-page', { hidden: true });
     };
     const visit = async (width, query, label) => {
         await page.setViewport({ width, height: 800 });
