@@ -91,7 +91,7 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
 }
 
 // Load independently of the photo request, so retrying the catalogue never changes the selection.
-export function useReviewCatalogue(tagsStore, drafts) {
+export function useReviewCatalogue(tagsStore, drafts, enabled = () => true) {
     const loading = ref(false);
     const catalogueStatus = computed(() => {
         if (loading.value) return 'loading';
@@ -110,7 +110,15 @@ export function useReviewCatalogue(tagsStore, drafts) {
         }
     }
 
-    onMounted(loadCatalogue);
+    onMounted(() => {
+        watch(
+            enabled,
+            (ready) => {
+                if (ready) loadCatalogue();
+            },
+            { immediate: true }
+        );
+    });
     return { catalogueStatus, loadCatalogue };
 }
 

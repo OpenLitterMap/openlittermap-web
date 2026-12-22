@@ -46,9 +46,12 @@ class URLStateManager {
      */
     updateMapLocation(lat, lon, zoom) {
         const url = new URL(window.location.href);
-        url.searchParams.set('lat', lat.toFixed(6));
-        url.searchParams.set('lon', lon.toFixed(6));
-        url.searchParams.set('zoom', zoom.toFixed(2));
+        const location = { lat: lat.toFixed(6), lon: lon.toFixed(6), zoom: zoom.toFixed(2) };
+        const isDefaultView = +location.lat === 0 && +location.lon === 0 && +location.zoom === MIN_ZOOM;
+        for (const key of this.mapParams) {
+            if (isDefaultView) url.searchParams.delete(key);
+            else url.searchParams.set(key, location[key]);
+        }
         this.commitURL(url, true); // Always replace for map movement
     }
 
@@ -331,6 +334,8 @@ export const urlHelper = {
         url.searchParams.set('zoom', zoom.toFixed(2));
         url.searchParams.set('load', 'true');
         url.searchParams.set('open', 'true');
+        url.searchParams.delete('year');
+        urlStateManager.removeDateRange(url);
         urlStateManager.commitURL(url, false);
 
         const currentZoom = Math.round(mapInstance.getZoom());

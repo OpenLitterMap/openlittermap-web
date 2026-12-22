@@ -119,19 +119,27 @@ class AdminReviewOverviewTest extends TestCase
             ->assertJsonPath('future', 1)->assertJsonPath('undated', 1);
     }
 
-    public function test_top_ten_is_stable_and_does_not_limit_the_backlog_distribution(): void
+    public function test_all_contributors_are_ranked_by_matching_count_then_id(): void
     {
-        $ids = User::factory()->count(11)->create()->modelKeys();
+        $users = User::factory()->count(11)->create();
+        $ids = $users->modelKeys();
         foreach ($ids as $id) {
             $this->createPendingPhoto(['user_id' => $id]);
         }
         $this->createPendingPhoto(['user_id' => $ids[10]]);
 
         $result = $this->actingAsAdmin($this->admin)->getJson('/api/admin/review-overview')
-            ->assertOk()->assertJsonPath('people', 11)->assertJsonCount(10, 'contributors')
+            ->assertOk()->assertJsonPath('people', 11)->assertJsonCount(11, 'contributors')
+            ->assertJsonPath('contributors.10.username', $users[9]->username)
             ->assertJsonPath('bands.0.people', 10)->assertJsonPath('bands.1.people', 1)
             ->assertJsonPath('bands.1.label', '2–10')->json();
-        $this->assertSame([$ids[10], ...array_slice($ids, 0, 9)], array_column($result['contributors'], 'id'));
+        $this->assertSame([$ids[10], ...array_slice($ids, 0, 10)], array_column($result['contributors'], 'id'));
+
+        $this->createPendingPhoto(['user_id' => $this->admin->id, 'country_id' => $this->countryB->id]);
+        $this->getJson('/api/admin/review-overview?include_total=0&country_id='.$this->country->id)
+            ->assertOk()->assertJsonPath('contributors', $result['contributors'])
+            ->assertJsonPath('total', 12)->assertJsonPath('total_pending', null)
+            ->assertJsonPath('bands', $result['bands']);
     }
 
     public function test_date_and_contributor_filters_apply_to_state_drill_down_and_age_ranges(): void
@@ -143,11 +151,13 @@ class AdminReviewOverviewTest extends TestCase
         $this->createPendingPhoto(['created_at' => '2026-12-13 00:00:00']);
         $this->createPendingPhoto($match + ['user_id' => $this->admin->id]);
         $this->createPendingPhoto($match + ['country_id' => $this->countryB->id]);
-        $this->createPendingPhoto($match + ['state_id' => null]);
+        $this->createPendingPhoto(['created_at' => '2026-12-12 17:30:00', 'state_id' => null]);
 
         $query = "?country_id={$this->country->id}&user_id={$this->regularUser->id}&date_from=2026-12-12&date_to=2026-12-12";
         $this->actingAsAdmin($this->admin)->getJson('/api/admin/review-overview'.$query)
             ->assertOk()->assertJsonPath('total', 2)->assertJsonPath('ages.1.total', 2)
+            ->assertJsonPath('contributors.0.oldest', '2026-12-12 00:00:00')
+            ->assertJsonPath('contributors.0.latest', '2026-12-12 17:30:00')
             ->assertJsonCount(2, 'locations')->assertJsonFragment(['name' => 'Cork', 'total' => 1]);
         $query .= '&state_id='.$this->state->id;
         $this->getJson('/api/admin/review-overview'.$query)->assertOk()

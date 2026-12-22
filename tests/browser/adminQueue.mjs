@@ -115,6 +115,7 @@ const api = {
             username,
             total: 612 - i * 28,
             oldest: 2020 + Math.floor(i / 2) + '-03-12',
+            latest: '2026-12-17',
         })),
         locations: [
             'Ireland',
@@ -668,7 +669,7 @@ try {
     assert.equal(requests.filter((path) => path === '/api/admin/verify').length, 1);
     stage('Location and user filters survive a reload');
     Object.assign(queue.photos, { data: [{ ...openingPhoto, country_relation: ireland, user_pending: 1 }], total: 1 });
-    await page.goto(originalUrl.split('?')[0]);
+    await page.goto(originalUrl.split('?')[0] + '?review=all');
     await page.waitForSelector('.contributor');
     await clickButton('Filters');
     await page.waitForSelector('#filter-country_id option[value="1"]');
@@ -727,9 +728,22 @@ try {
     impersonating = false;
     const origin = new URL(page.url()).origin;
     visitor = { ...user, roles: [{ name: 'admin' }] };
+    const beforeDashboard = requests.length;
     await page.goto(origin + '/admin');
-    await page.waitForSelector(trigger);
+    await page.waitForSelector('main.overview table');
+    assert.deepEqual(
+        requests.slice(beforeDashboard).filter((url) => url.startsWith('/api/admin/')),
+        ['/api/admin/review-overview']
+    );
     assert.equal(page.url(), origin + '/admin/queue');
+    await page.click('main.overview section:nth-of-type(2) button.row');
+    await page.waitForSelector('.contributor-grid article');
+    assert.equal(await page.$('.photo-viewport'), null);
+    await page.click('.contributor-grid article button');
+    await page.waitForSelector('.contributor');
+    await clickButton('Back to photo grid');
+    await page.waitForSelector('.contributor-grid', { visible: true });
+    assert.deepEqual(photoQueries.at(-1), { user_id: '42', page: '1', per_page: '20', include_total: '0' });
 
     for (const [account, path] of [
         [null, '/admin'],
@@ -848,14 +862,14 @@ try {
     stage('Logout clears another admin tab with an unsaved draft and sends only one logout request');
     visitor = user;
     await page.setViewport({ width: 1280, height: 720 });
-    await page.goto(origin + '/admin/queue?no_banner');
+    await page.goto(origin + '/admin/queue?review=all&no_banner');
     await page.waitForSelector('.compact-card');
     await page.click('[aria-label="Increase quantity"]');
     await page.waitForSelector('footer select');
     const other = await browser.newPage();
     other.setDefaultTimeout(5000);
     other.on('pageerror', (e) => pageErrors.push(e.message));
-    await other.goto(origin + '/admin/queue?no_banner');
+    await other.goto(origin + '/admin/queue?review=all&no_banner');
     await other.waitForSelector('.compact-card');
     const clickLogout = async () => {
         await other.mouse.move(0, 0);
@@ -893,7 +907,7 @@ try {
 
     stage('Starting and stopping impersonation clears other tabs and loads the correct identity');
     visitor = user;
-    await page.goto(origin + '/admin/queue');
+    await page.goto(origin + '/admin/queue?review=all');
     await page.waitForSelector('.compact-card');
     await other.goto(origin + '/admin/users');
     const loginAs = '[title="Login as this user"]';

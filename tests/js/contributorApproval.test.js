@@ -56,7 +56,7 @@ describe('contributor approvals', () => {
 
     it.each(['ordinary', 'unfiltered', 'mismatch'])('hides the action for %s review', async (mode) => {
         if (mode === 'ordinary') useUserStore().hasRole = () => false;
-        else useRoute.mockReturnValue({ query: mode === 'mismatch' ? { user_id: '77' } : {} });
+        else useRoute.mockReturnValue({ query: mode === 'mismatch' ? { user_id: '77' } : { review: 'all' } });
         const view = await queue();
         await view.get('.contributor').trigger('click');
         expect(button(view, 'Review this user')).toBeTruthy();

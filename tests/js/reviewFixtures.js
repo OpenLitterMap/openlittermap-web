@@ -122,7 +122,8 @@ beforeEach(() => {
     });
     photoObserver.observe(document.body, { childList: true, subtree: true });
     setActivePinia(createPinia());
-    useRoute.mockReturnValue({ name: 'AdminQueue', query: {} });
+    // Editor tests explicitly enter the all-photos queue. Bare /admin/queue opens the dashboard.
+    useRoute.mockReturnValue({ name: 'AdminQueue', query: { review: 'all' } });
     useUserStore.mockReturnValue(reactive({ user: { id: 42 } }));
     vi.stubGlobal('axios', {
         get: vi.fn(async (url, config) => {

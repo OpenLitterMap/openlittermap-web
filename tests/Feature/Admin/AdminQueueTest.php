@@ -11,6 +11,7 @@ use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -262,6 +263,33 @@ class AdminQueueTest extends TestCase
 
         $response->assertOk()
             ->assertJsonCount(1, 'photos.data');
+    }
+
+    public function test_dashboard_user_review_avoids_recounting_the_queue_and_preserves_worldwide_backlogs(): void
+    {
+        $this->createPendingPhoto();
+        $this->createPendingPhoto(['country_id' => $this->countryB->id]);
+        $this->createPendingPhoto(['user_id' => $this->admin->id]);
+        $url = '/api/admin/photos?user_id='.$this->regularUser->id;
+        $this->actingAsAdmin($this->admin)->getJson($url)->assertOk()->assertJsonPath('stats.total_pending', 3);
+
+        DB::enableQueryLog();
+        try {
+            $this->getJson($url.'&include_total=0&per_page=1')->assertOk()
+                ->assertJsonPath('stats.total_pending', null)
+                ->assertJsonPath('photos.total', 2)
+                ->assertJsonPath('photos.data.0.user_pending', 2)
+                ->assertJsonPath('photos.data.0.user.id', $this->regularUser->id);
+            $queries = collect(DB::getQueryLog())->pluck('query')->map(fn ($sql) => strtolower($sql));
+            $this->assertCount(1, $queries->filter(fn ($sql) => str_contains($sql, 'count(*) as aggregate from `photos`')));
+            $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'count(*) as pending')));
+            $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'as `photos_count` from `users` where `users`.`id` in')));
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->getJson($url.'&include_total=0&country_id='.$this->country->id)->assertOk()
+            ->assertJsonPath('photos.total', 1)->assertJsonPath('photos.data.0.user_pending', 2);
     }
 
     public function test_filter_by_photo_id(): void

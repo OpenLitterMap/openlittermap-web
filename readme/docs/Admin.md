@@ -96,13 +96,15 @@ Tagged community photos can remain at `UNVERIFIED` until approval. School photos
 
 ### 1. Photo review queue
 
-At `/admin/queue`, use the toolbar to filter by country, state or region, photo ID, user ID and inclusive UTC dates. The queue uses `Photo::awaitingAdminReview()` ordered by creation time and ID. The photo ID opens the map in another tab. The contributor panel above the tag editor shows their full backlog across all filters.
+Open `/admin/queue` for the pending review dashboard. Filter by username or user ID, then select a contributor to load their first 20 matching photos. Select a country first to narrow the contributor list. The **Review** button opens the entire selection. Direct links with filters still open the editor. Use `/admin/queue?review=all` for the unfiltered editor.
+
+In the editor, use the toolbar to filter by country, state or region, photo ID, user ID and inclusive UTC dates. The queue uses `Photo::awaitingAdminReview()` ordered by creation time and ID. The photo ID opens the map in another tab. The contributor panel above the tag editor shows their full backlog across all filters.
 
 Select **Country** to load **State / region**, then **Apply** to start at the first matching photo. Location counts cover the full pending backlog for each location. **All states** also includes photos with missing or mismatched states. Changing country clears the draft state. An empty selection stays visible with zero pending, even after reload.
 
 **Review this user** applies the photo owner immediately while preserving the other applied filters. The toolbar’s User chip removes just that person. Both actions replace the draft User ID and leave other form edits untouched. Selecting the same user again keeps your place. **Clear all filters** resets the entire selection. The URL keeps all applied filters so reloading opens page one of the same selection. Save photo edits before reloading.
 
-After approval, saving and approving, resetting tags, deleting a photo or finishing a bulk review, the queue checks for remaining matches. When the contributor has none left in the current selection, the queue removes User and loads the oldest photo matching the other filters. A completed bulk review keeps its status and email controls until dismissed or the selection changes. If you open a user link or apply a User filter and the lookup succeeds with no matches, the queue clears all filters, updates the URL and loads the oldest pending photo overall. An empty global queue stays empty. Failed requests, invalid filters and running or paused bulk reviews keep the original selection.
+After approval, saving and approving, resetting tags, deleting a photo or finishing a bulk review, the queue checks for remaining matches. When a contributor selected from the dashboard has no matches left, the dashboard reopens with the selected country where available. For other selections, the queue removes User and loads the oldest photo matching the other filters. A completed bulk review keeps its status and email controls until dismissed or the selection changes. If you open a user link or apply a User filter and the lookup succeeds with no matches, the queue clears all filters, updates the URL and loads the oldest pending photo overall. An empty global queue stays empty. Failed requests, invalid filters and running or paused bulk reviews keep the original selection.
 
 Press **?** or click **?** next to the zoom controls for the keyboard guide. Close it with **?**, **Esc** or **Close**. Review shortcuts pause inside the guide and while typing.
 
@@ -116,7 +118,7 @@ Review keeps the selected photo ID across refreshes, revision conflicts and fail
 
 The footer lists unsaved drafts by photo ID. Selecting one outside the current page temporarily narrows the applied filters to that photo ID. The URL, contributor review and filter form stay intact. Saving or choosing **Clear photo filter** returns to the previous page. If the photo has left the queue, you can discard its draft. Drafts live only in memory. Leaving or reloading prompts while edits remain. The session counts individual actions, so saving and approving a photo counts as both an edit and an approval. Skipped counts successful moves forward. Bulk runs report their own totals.
 
-Remove a filter from the footer to keep the other applied filters. Removing a country also removes the associated state. The toolbar opens filters on demand. The photo fits the remaining height alongside a separately scrolling tag list. The queue loads the tag catalogue, country counts and first page together. If the catalogue fails, **Retry** reloads just the catalogue. An unknown type shows its saved ID. Correct or remove unresolved tags before approving the photo. Tag search preserves the category and object type for matches with the same name. The editor limits new quantities to 100. Older counts above 100 can be reduced one at a time or left unchanged.
+Remove a filter from the footer to keep the other applied filters. Removing a country also removes the associated state. The toolbar opens filters on demand. The photo fits the remaining height alongside a separately scrolling tag list. The editor loads the catalogue alongside the first photo page. Opening Filters fetches country and state counts. If the catalogue fails, **Retry** reloads just the catalogue. An unknown type shows its saved ID. Correct or remove unresolved tags before approving the photo. Tag search preserves the category and object type for matches with the same name. The editor limits new quantities to 100. Older counts above 100 can be reduced one at a time or left unchanged.
 
 Approve, save, delete and reset include the selected photo’s `revision`. A changed revision keeps the draft for comparison and blocks submission. **Discard draft** loads the server version. **Keep my draft** resumes editing and requires a separate save to replace the tags. Another revision change prompts again. When the server returns 409 with `code: "photo_left_queue"`, the queue warns the reviewer and discards only that photo’s draft. A page change alone preserves drafts. Save or discard any remaining drafts for the contributor before bulk approval.
 
@@ -124,13 +126,22 @@ Reset removes the tags, reverses processed metrics and clears the summary, resul
 
 ### Pending review dashboard
 
-Click the **pending** count in the queue toolbar to open the full-screen overview. **All pending** shows every eligible photo. **Current queue** applies the queue’s saved filters. The dashboard loads on demand and Refresh requests a new snapshot.
+Use **Dashboard** or the **pending** count in the editor toolbar to reopen the overview. **All pending** shows every eligible photo. **Current queue** applies the queue’s saved filters. The dashboard loads without requesting photos or the tag catalogue. Refresh requests a new snapshot.
 
-Select an upload age, contributor or state to start reviewing the matching photos. Choose a country to explore its states or use the green review button for the whole selection. Dates are UTC upload dates. The contributor table groups people by their full backlog even within a filtered view. The ranked list shows up to ten contributors by matching photos. **Unknown country** opens photos without a resolvable country. Within a country, **Unknown state** opens photos with a missing, unresolved or mismatched state. Both options are also available in Filters.
+Select an upload age, contributor or state to start reviewing the matching photos. Choose a country to explore its states or use the green review button for the whole selection. Dates are UTC upload dates. The contributor table groups people by their full backlog even within a filtered view. Each overview loads all matching contributors, ordered by photo count, with their earliest and latest matching upload dates. Searching the list happens in the browser and leaves the dashboard totals unchanged. The country count excludes unknown countries. A person with uploads in multiple countries counts once in the global contributor total. **Unknown country** opens photos without a resolvable country. Within a country, **Unknown state** opens photos with a missing, unresolved or mismatched state. Both options are also available in Filters.
 
 Missing upload dates and dates after today are counted separately. While a bulk approval runs you can browse the dashboard. Opening a review is disabled until the run finishes. If the last match disappears before you open a dashboard selection, the queue keeps your filters and offers **Back to dashboard**. Opening a User URL directly, including on reload, follows the empty lookup behaviour above.
 
 Escape or Close returns to the same photo and draft. Review shortcuts are suspended inside the dashboard. Starting a new selection replaces applied filters and asks before discarding unapplied filter edits. Photo drafts stay in memory.
+
+### Contributor grid
+
+Select a contributor from the dashboard to see up to 20 matching photos, oldest first. Use **Previous** and **Next** to browse. **Back to contributors** reopens the list with your country and search. Open a tile for the full-size editor. **Back to photo grid** keeps your draft. Saving and approving returns to the grid.
+
+Superadmins have two bulk actions.
+
+- **Accept these 20** confirms the displayed photos only. The button shows the actual page size. Load missing previews with **Load original** and resolve incomplete tags and drafts before accepting. A changed or unavailable photo is skipped. The grid refreshes with the remaining matches. Trust stays unchanged and no email is sent.
+- **Approve all** opens a full-size sample for inspection before the existing whole-user confirmation. The worldwide count includes photos outside your selection. **Trust & approve all** also enables future automatic approval.
 
 ### Contributor approval
 
@@ -143,6 +154,7 @@ All endpoints below require the superadmin middleware and the applicable two-fac
 
 | Request | Effect |
 | --- | --- |
+| `POST /page` | Send the selected `user_id`, applied filters and 1–20 unique `photos` with `id` and `revision` from each tile’s `page_revision`. Returns approved and skipped counts. |
 | `POST /preview` | Send `photo_id` and `revision`. Saves a ten-minute snapshot scoped to reviewer and contributor. |
 | `POST /{run}/confirm` | Send `photo_id`. Returns 202 with persisted progress. Repeating the confirmation returns the existing run. |
 | `GET /{run}` | Read progress and mail status. |

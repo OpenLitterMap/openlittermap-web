@@ -2,14 +2,12 @@
 
 namespace App\Jobs;
 
-use App\Actions\Photos\ApprovePhotosAction;
+use App\Actions\Photos\ApproveReviewBatch;
 use App\Models\AdminActionLog;
 use App\Models\Photo;
 use App\Models\PhotoApprovalRun;
 use App\Models\Users\User;
 use App\Services\Auth\AdminTwoFactor;
-use App\Services\Metrics\MetricsService;
-use App\Services\Tags\ReviewTags;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -31,9 +29,9 @@ class ProcessPhotoApprovals implements ShouldQueue
             ->lockForUpdate()->find($this->runId);
     }
 
-    public function handle(MetricsService $metrics, ApprovePhotosAction $approvePhotos, AdminTwoFactor $auth): void
+    public function handle(ApproveReviewBatch $batch, AdminTwoFactor $auth): void
     {
-        DB::transaction(function () use ($metrics, $approvePhotos, $auth) {
+        DB::transaction(function () use ($batch, $auth) {
             // A retry or a second worker for a committed batch cannot consume the next batch.
             if (! $run = $this->pending()) {
                 return;
@@ -55,24 +53,12 @@ class ProcessPhotoApprovals implements ShouldQueue
 
             $items = DB::table('photo_approval_items')->where('run_id', $run->id)->whereNull('outcome');
             $revisions = (clone $items)->orderBy('photo_id')->limit(100)->lockForUpdate()->pluck('revision', 'photo_id');
-            $eligible = Photo::awaitingAdminReview()->where('user_id', $owner->id)
-                ->whereKey($revisions->keys()->all())
-                ->with([
-                    // Use current reads for both levels even under repeatable-read isolation.
-                    'photoTags' => fn ($tags) => $tags->orderBy('id')->lockForUpdate(),
-                    'photoTags.extraTags' => fn ($extras) => $extras->orderBy('id')->lockForUpdate(),
-                    ...ReviewTags::RELATIONS,
-                ]);
-            $photos = $approvePhotos->run($eligible, matches: fn (Photo $photo) =>
-                $revisions[$photo->id] === ReviewTags::approvalRevision($photo, ReviewTags::forPhoto($photo))
+            [$approved, $changed] = $batch->run(
+                Photo::awaitingAdminReview()->where('user_id', $owner->id),
+                $revisions->all(),
+                $admin->id
             );
-            $approved = $photos->modelKeys();
-            foreach ($photos as $photo) {
-                // Tagging already awarded the contribution. No verification event or Littercoin replay.
-                if ($metrics->processLockedPhoto($photo)) {
-                    $run->metrics_changed = true;
-                }
-            }
+            $run->metrics_changed = $run->metrics_changed || $changed;
 
             $count = count($approved);
             if ($count) {
@@ -83,7 +69,6 @@ class ProcessPhotoApprovals implements ShouldQueue
                     ], $admin->id);
                 }
                 (clone $items)->whereIn('photo_id', $approved)->update(['outcome' => 'approved']);
-                DB::table('users')->where('id', $admin->id)->increment('xp', $count);
                 $run->sync_xp = true;
             }
 

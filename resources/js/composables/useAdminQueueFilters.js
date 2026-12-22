@@ -1,4 +1,4 @@
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import { storeToRefs } from 'pinia';
@@ -16,10 +16,7 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
     onUnmounted(() => {
         disposed = true;
     });
-    onMounted(() => loadRoute(route.query));
-    const dashboardSelection = ref(false);
-
-    const { filterForm } = storeToRefs(adminStore);
+    const { filterForm, dashboardSelection } = storeToRefs(adminStore);
     const appliedUsername = computed(() => {
         const user = adminStore.filterContext.user;
         return user?.id === Number(adminStore.filters.user_id) ? user.username : null;
@@ -32,6 +29,10 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
             (key) => String(filterForm.value[key] ?? '') !== String(adminStore.filters[key] ?? '')
         )
     );
+    function isDashboard(query, selection) {
+        return query.review !== 'all' && selection && !Object.keys(filterQuery(selection)).length;
+    }
+
     function loadRoute(query) {
         adminStore.draftFocus = null;
         dashboardSelection.value = false;
@@ -42,14 +43,23 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         filterForm.value = { ...adminStore.filters };
         adminStore.dismissRun();
         adminStore.filterContext = {};
+        if (isDashboard(query, selection)) {
+            panel.value = '';
+            adminStore.showDashboard();
+            return;
+        }
+        adminStore.onDashboard = false;
         if (!selection) {
             adminStore.fetchStates(true);
             adminStore.setFilterError(t('Invalid queue link. Correct the filters or clear them to continue.'));
             return;
         }
-        return Promise.all([fetchSelection(), adminStore.refreshLocations(true)]);
+        adminStore.resetStates();
+        return fetchSelection();
     }
 
+    // Resolve the initial screen before the editor or overview can mount with stale store data.
+    loadRoute(route.query);
     watch(
         () => route.query,
         (query) => {
@@ -59,6 +69,7 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
             if (
                 selection &&
                 !adminStore.filterError &&
+                adminStore.onDashboard === isDashboard(query, selection) &&
                 Object.keys(selection).every((key) => String(selection[key]) === String(adminStore.filters[key]))
             )
                 return;
@@ -123,6 +134,10 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
     // Finishing an existing review keeps the other filters in place.
     function continueReview() {
         if (!emptyUserSelection()) return;
+        if (dashboardSelection.value) {
+            panel.value = 'dashboard';
+            return;
+        }
         const { filters } = adminStore;
         if (Number(filterForm.value.user_id) === Number(filters.user_id)) filterForm.value.user_id = null;
         return changeFilters({ ...filters, user_id: null }, { userOnly: true, keepRun: true });
@@ -133,6 +148,7 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         if (!keepRun || !dialogOpen.value) panel.value = '';
         currentIndex.value = 0;
         adminStore.draftFocus = null;
+        adminStore.onDashboard = false;
         dashboardSelection.value = fromDashboard;
         if (!keepRun) adminStore.dismissRun();
         if (!userOnly) {
@@ -141,7 +157,8 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
             if (fromDashboard || !filters.country_id) adminStore.resetStates();
         }
         adminStore.filters = filters;
-        router.replace({ query: filterQuery(filters) });
+        const query = filterQuery(filters);
+        router.replace({ query: Object.keys(query).length ? query : { review: 'all' } });
         return filters.user_id ? fetchSelection() : adminStore.fetchPhotos(1);
     }
 

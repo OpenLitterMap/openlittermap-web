@@ -2,13 +2,12 @@
 
 namespace App\Models;
 
+use App\Actions\Photos\ApproveReviewBatch;
 use App\Jobs\EvaluateUserAchievements;
 use App\Jobs\ProcessPhotoApprovals;
 use App\Jobs\SendPhotoApprovalEmail;
-use App\Services\Redis\RedisKeys;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Redis;
 
 class PhotoApprovalRun extends Model
 {
@@ -65,12 +64,7 @@ class PhotoApprovalRun extends Model
     {
         if ($this->sync_xp) {
             DB::transaction(function () {
-                $xp = DB::table('users')->where('id', $this->admin_id)->lockForUpdate()->value('xp');
-                if ($xp !== null) {
-                    // Absolute scores make a retry safe even after a partial Redis write.
-                    Redis::zadd(RedisKeys::xpRanking(RedisKeys::global()), $xp, (string) $this->admin_id);
-                    Redis::hset(RedisKeys::stats(RedisKeys::user($this->admin_id)), 'xp', $xp);
-                }
+                ApproveReviewBatch::syncReviewerXp($this->admin_id);
                 self::whereKey($this->id)->where('version', $this->version)->update(['sync_xp' => false]);
             });
         }

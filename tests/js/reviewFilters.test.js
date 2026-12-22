@@ -159,7 +159,7 @@ describe('review queue location and user filters', () => {
             { user_id: 8691, page: 1, per_page: 20 },
             { page: 1, per_page: 20 },
         ]);
-        expect(replaceRoute).toHaveBeenCalledExactlyOnceWith({ query: {} });
+        expect(replaceRoute).toHaveBeenCalledExactlyOnceWith({ query: { review: 'all' } });
         expect(view.find(chip).exists()).toBe(false);
         expect(view.text()).toContain('Photo #1');
         expect(axios.post).not.toHaveBeenCalled();
@@ -177,7 +177,7 @@ describe('review queue location and user filters', () => {
         expect(queries()).toHaveLength(3);
         expect(queries()[1]).toMatchObject({ country_id: 1, state_id: 7, user_id: 8691 });
         expect(queries()[2]).toEqual({ page: 1, per_page: 20 });
-        expect(replaceRoute).toHaveBeenLastCalledWith({ query: {} });
+        expect(replaceRoute).toHaveBeenLastCalledWith({ query: { review: 'all' } });
         expect(useAdminQueueStore().activeFilters).toEqual({});
         expect(useAdminQueueStore().filterForm).toEqual(useAdminQueueStore().filters);
         expect(view.text()).toContain('No pending photos');
@@ -306,7 +306,7 @@ describe('review queue location and user filters', () => {
     });
 
     it('keeps stale photos out of a rejected selection and never retries without the state', async () => {
-        const route = reactive({ name: 'AdminQueue', query: {} });
+        const route = reactive({ name: 'AdminQueue', query: { review: 'all' } });
         useRoute.mockReturnValue(route);
         const view = await queue();
         axios.get.mockRejectedValueOnce({ response: { status: 422, data: { message: 'Invalid state' } } });

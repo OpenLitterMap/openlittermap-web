@@ -1,5 +1,7 @@
 <template>
-    <dialog
+    <component
+        :is="landing ? 'main' : 'dialog'"
+        :class="{ 'review-queue flex-1 min-h-0': landing }"
         ref="dialog"
         class="overview bg-gray-900 text-slate-100"
         aria-labelledby="overview-title"
@@ -15,13 +17,20 @@
                 <button class="control" :disabled="loading" @click="load">
                     <ArrowPathIcon class="size-4" /> {{ $t('Refresh') }}
                 </button>
-                <button class="control" autofocus @click="emit('close')">
+                <button v-if="!landing" class="control" autofocus @click="emit('close')">
                     <XMarkIcon class="size-4" /> {{ $t('Close') }}
                 </button>
             </header>
 
             <div class="flex flex-wrap items-center gap-3 py-5">
-                <div class="flex gap-1 rounded-lg bg-slate-950 p-1">
+                <p v-if="landing" class="text-sm text-slate-300">
+                    {{
+                        country
+                            ? $t('Choose a contributor or region to start reviewing.')
+                            : $t('Choose a country to see its contributors, or select a contributor directly.')
+                    }}
+                </p>
+                <div v-else class="flex gap-1 rounded-lg bg-slate-950 p-1">
                     <button class="scope" :aria-pressed="!current" @click="selectScope(false)">
                         {{ $t('All pending') }}
                     </button>
@@ -62,7 +71,7 @@
                 {{ current || country ? $t('No photos match this selection.') : $t('No pending photos.') }}
             </p>
             <div v-else :aria-busy="loading" :inert="loading" :class="{ 'opacity-50': loading }">
-                <dl class="grid grid-cols-2 gap-y-4 rounded-xl border border-slate-700 bg-gray-800 py-5 sm:grid-cols-4">
+                <dl class="grid grid-cols-2 gap-y-4 rounded-xl border border-slate-700 bg-gray-800 py-5 sm:grid-cols-5">
                     <div
                         v-for="metric in metrics"
                         :key="metric.label"
@@ -73,6 +82,76 @@
                     </div>
                 </dl>
                 <div class="mt-5 grid gap-5 md:grid-cols-2">
+                    <section>
+                        <h2>{{ byState ? $t('States and regions') : $t('Countries') }}</h2>
+                        <div class="labels grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]">
+                            <span>{{ byState ? $t('Select to review') : $t('Select to explore') }}</span>
+                            <span class="text-right">{{ $t('People') }}</span
+                            ><span class="text-right">{{ $t('Photos') }}</span>
+                        </div>
+                        <div class="max-h-96 overflow-auto">
+                            <button
+                                v-for="(region, index) in data.locations"
+                                :key="region.id"
+                                :class="{ 'bg-sky-900/40': index === 0 }"
+                                class="row grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]"
+                                :disabled="readOnly && (byState || !region.id)"
+                                @click="selectLocation(region)"
+                            >
+                                <span class="truncate">{{
+                                    region.name || (byState ? 'Unknown state' : 'Unknown country')
+                                }}</span>
+                                <span class="text-right text-slate-300">{{ count(region.people) }}</span>
+                                <span class="text-right">{{ count(region.total) }}</span>
+                                <ChevronRightIcon v-if="region.id && !byState" class="size-4 text-sky-300" />
+                                <ArrowRightIcon v-else class="size-4 text-sky-300" />
+                            </button>
+                        </div>
+                    </section>
+                    <section>
+                        <h2>
+                            {{ $t('Contributors') }}
+                            <span>{{ count(contributors.length) }} {{ $t('people') }}</span>
+                        </h2>
+                        <input
+                            v-model="search"
+                            type="search"
+                            :aria-label="$t('Filter by username or user ID')"
+                            :placeholder="$t('Filter by username or user ID')"
+                            class="w-full rounded-lg border-slate-600 bg-slate-900 text-sm"
+                        />
+                        <div class="labels grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]">
+                            <span>{{ $t('Contributor') }}</span
+                            ><span>{{ $t('Latest upload') }}</span
+                            ><span class="text-right">{{ $t('Photos') }}</span>
+                        </div>
+                        <div class="max-h-96 overflow-auto">
+                            <p v-if="!contributors.length" role="status" class="py-3 text-sm text-slate-300">
+                                {{ $t('No matching contributors.') }}
+                            </p>
+                            <button
+                                v-for="(user, index) in contributors"
+                                :key="user.id"
+                                :class="{ 'bg-sky-900/40': index === 0 }"
+                                class="row grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]"
+                                :disabled="readOnly"
+                                @click="review({ user_id: user.id })"
+                            >
+                                <span class="min-w-0">
+                                    <span class="flex min-w-0 gap-1">
+                                        <span v-if="user.username" class="truncate">@{{ user.username }}</span>
+                                        <span class="text-slate-400">#{{ user.id }}</span>
+                                    </span>
+                                    <span class="block text-xs text-slate-400"
+                                        >{{ $t('Oldest') }} {{ shortDate(user.oldest) }}</span
+                                    >
+                                </span>
+                                <span class="text-slate-300">{{ shortDate(user.latest) }}</span>
+                                <span class="text-right">{{ count(user.total) }}</span>
+                                <ArrowRightIcon class="size-4 text-sky-300" />
+                            </button>
+                        </div>
+                    </section>
                     <section>
                         <h2>{{ $t('Upload age') }} <span>UTC</span></h2>
                         <button
@@ -123,58 +202,10 @@
                             left.
                         </p>
                     </section>
-                    <section>
-                        <h2>{{ $t('Largest contributor queues') }} <span v-if="data.people > 10">Top 10</span></h2>
-                        <div class="labels grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]">
-                            <span>{{ $t('Contributor') }}</span
-                            ><span>{{ $t('Oldest upload') }}</span
-                            ><span class="text-right">{{ $t('Photos') }}</span>
-                        </div>
-                        <button
-                            v-for="user in data.contributors"
-                            :key="user.id"
-                            class="row grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]"
-                            :disabled="readOnly"
-                            @click="review({ user_id: user.id })"
-                        >
-                            <span class="flex min-w-0 gap-1">
-                                <span v-if="user.username" class="truncate">@{{ user.username }}</span>
-                                <span class="text-slate-400">#{{ user.id }}</span>
-                            </span>
-                            <span class="text-slate-300">{{ shortDate(user.oldest) }}</span>
-                            <span class="text-right">{{ count(user.total) }}</span>
-                            <ArrowRightIcon class="size-4 text-sky-300" />
-                        </button>
-                    </section>
-                    <section>
-                        <h2>{{ byState ? $t('States and regions') : $t('Countries') }}</h2>
-                        <div class="labels grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]">
-                            <span>{{ byState ? $t('Select to review') : $t('Select to see states') }}</span>
-                            <span class="text-right">{{ $t('People') }}</span
-                            ><span class="text-right">{{ $t('Photos') }}</span>
-                        </div>
-                        <div class="max-h-96 overflow-auto">
-                            <button
-                                v-for="region in data.locations"
-                                :key="region.id"
-                                class="row grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]"
-                                :disabled="readOnly && (byState || !region.id)"
-                                @click="selectLocation(region)"
-                            >
-                                <span class="truncate">{{
-                                    region.name || (byState ? 'Unknown state' : 'Unknown country')
-                                }}</span>
-                                <span class="text-right text-slate-300">{{ count(region.people) }}</span>
-                                <span class="text-right">{{ count(region.total) }}</span>
-                                <ChevronRightIcon v-if="region.id && !byState" class="size-4 text-sky-300" />
-                                <ArrowRightIcon v-else class="size-4 text-sky-300" />
-                            </button>
-                        </div>
-                    </section>
                 </div>
             </div>
         </div>
-    </dialog>
+    </component>
 </template>
 
 <script setup>
@@ -183,12 +214,28 @@ import { describeFilters } from '@stores/adminQueueFilters';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ArrowPathIcon, ArrowRightIcon, ChartBarIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/vue/24/outline';
 
-const props = defineProps({ filters: Object, context: Object, readOnly: Boolean });
+const props = defineProps({
+    filters: Object,
+    context: Object,
+    readOnly: Boolean,
+    landing: Boolean,
+    initialCountry: Object,
+});
 const emit = defineEmits(['close', 'review', 'total']);
 const dialog = ref(null);
 const current = ref(false);
-const country = ref(null);
+const country = ref(props.initialCountry ? { id: props.initialCountry.id, name: props.initialCountry.country } : null);
 const data = ref(null);
+const search = defineModel('search', { type: String, default: '' });
+const contributors = computed(() => {
+    const query = search.value.trim().toLowerCase();
+    const users = data.value.contributors;
+    if (!query) return users;
+    return users.filter(
+        ({ id, username }) =>
+            String(id) === query || '#' + id === query || (username && ('@' + username.toLowerCase()).includes(query))
+    );
+});
 const loading = ref(true);
 const byState = ref(false);
 const count = (value) => Number(value).toLocaleString();
@@ -216,6 +263,10 @@ const metrics = computed(() => {
     return [
         { label: t('Pending photos'), value: count(total) },
         { label: t('Contributors'), value: count(people) },
+        {
+            label: byState.value ? t('States and regions') : t('Countries'),
+            value: count(data.value.locations.filter((region) => region.id).length),
+        },
         { label: `Uploaded ${oldestRange.label} ago`, value: count(oldestRange.total) },
         { label: t('Oldest upload'), value: shortDate(oldest) },
     ];
@@ -254,15 +305,17 @@ async function load() {
     request = controller;
     loading.value = true;
     try {
+        const params = { ...selection.value };
+        if (props.landing && country.value) params.include_total = 0;
         const response = await axios.get('/api/admin/review-overview', {
-            params: selection.value,
+            params,
             signal: controller.signal,
         });
         if (controller.signal.aborted) return;
         if (!Number.isInteger(response.data?.total) || !response.data?.as_of) throw new Error('Invalid overview');
         byState.value = !!selection.value.country_id;
         data.value = response.data;
-        emit('total', response.data.total_pending);
+        if (response.data.total_pending != null) emit('total', response.data.total_pending);
     } catch {
         if (!controller.signal.aborted) data.value = null;
     } finally {
@@ -274,21 +327,25 @@ watch(hasFilters, (available) => {
     if (!available) current.value = false;
 });
 watch([selection, () => props.readOnly], ([next, locked], [previous]) => {
+    if (next !== previous) search.value = '';
     if (next !== previous || !locked) load();
 });
 onMounted(() => {
-    dialog.value.showModal();
+    if (!props.landing) dialog.value.showModal();
     load();
 });
 onBeforeUnmount(() => {
     request?.abort();
-    dialog.value.close();
+    if (!props.landing) dialog.value.close();
 });
 </script>
 
 <style scoped>
 .overview {
-    @apply m-0 h-dvh w-screen max-w-none max-h-none overflow-y-auto p-0 tabular-nums;
+    @apply m-0 w-full max-w-none max-h-none overflow-y-auto p-0 tabular-nums;
+}
+dialog.overview {
+    @apply h-dvh;
 }
 .control,
 .scope {
@@ -302,7 +359,7 @@ onBeforeUnmount(() => {
     @apply bg-emerald-700 hover:bg-emerald-600;
 }
 section {
-    @apply rounded-xl border border-slate-700 bg-gray-800 px-5 py-4;
+    @apply min-w-0 rounded-xl border border-slate-700 bg-gray-800 px-3 py-4 sm:px-5;
 }
 h2 {
     @apply flex items-center justify-between mb-3 font-semibold;

@@ -27,6 +27,7 @@ Use `php artisan migrate:status` to check which migrations are installed on the 
 | `2026_03_14_drop_stale_team_columns_and_dirty_teams_table` | Drops the `dirty_teams` table and stale team counters (team reclustering is now on-demand only) |
 | `2026_12_21_000003_index_public_map_coordinates` | Covers all-time and annual cell repairs with `(is_public, deleted_at, lon, lat, datetime)` |
 | `2026_12_21_000004_preserve_map_identity_on_team_removal` | Preserves contributor anonymity on photos detached from safeguarded teams |
+| `2026_12_21_000005_add_datetime_to_public_map_coordinates_index` | Upgrades an existing four-column coordinate index or creates the missing index. Skips the five-column definition. |
 
 ### Release order
 
@@ -36,14 +37,15 @@ Use `php artisan migrate:status` to check which migrations are installed on the 
 4. Follow [Backfill and rollout](#backfill-and-rollout) and [All time checks and recovery](#all-time-checks-and-recovery) to verify both sets of clusters before the new scheduler starts.
 5. Switch traffic to the new release and restart queue workers so they use the same event rules.
 
-The coordinate index gained `datetime` during development. A database that already ran the four-column version will skip the edited migration. Check the columns with `SHOW INDEX FROM photos WHERE Key_name = 'photos_public_coordinates_idx'`. For an existing four-column index, replace it in place during the schema update. Leave the separate identity migration intact.
+Some installations ran the original coordinate migration before it included `datetime`. Apply the follow-up migration through the normal deployment process. Check pending migrations first and schedule the index build during low traffic.
 
-```sql
-ALTER TABLE photos
-    DROP INDEX photos_public_coordinates_idx,
-    ADD INDEX photos_public_coordinates_idx (is_public, deleted_at, lon, lat, datetime);
+```sh
+php artisan migrate:status
+php artisan migrate --force
+php artisan clustering:check-migration
 ```
 
+The migration requests `ALGORITHM=INPLACE, LOCK=NONE` on MySQL 8. Allow for metadata locks. An unsupported online operation fails instead of falling back to a blocking copy. If the migration reports an unexpected definition, inspect `SHOW INDEX FROM photos WHERE Key_name = 'photos_public_coordinates_idx'` before retrying. An index comment records whether this migration created or extended the index. Rollback uses that marker to remove a newly created index, restore the original four columns, or leave a pre-existing five-column index unchanged.
 
 ---
 
@@ -377,7 +379,9 @@ Intended for scheduler/cron. Processes dirty tiles (oldest first, `--limit` defa
 
 ### `clustering:check-migration`
 
-Validates migration state: checks for required columns/indexes on photos and clusters tables, warns about NULL tile_keys, detects legacy columns, verifies primary key structure, checks dirty_tiles table existence and backlog.
+Checks required columns and ordered indexes on `photos`, `clusters` and `dirty_tiles`, including the five-column coordinate index, composite cluster primary key, `idx_team_zoom` and `clusters_year_zoom_index`. Missing tables, missing columns, missing or misordered indexes and null cluster tile keys return a nonzero exit code.
+
+Missing photo tile keys are a backfill warning. Run `php artisan clustering:update --populate` before rebuilding. The command also reports legacy columns, queue size and markers with failed attempts. Use the comparison commands to verify cluster data after the queue drains.
 
 ### Scheduler
 

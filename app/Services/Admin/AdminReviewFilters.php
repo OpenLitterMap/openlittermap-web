@@ -17,6 +17,11 @@ final class AdminReviewFilters
         return $this->filters === [];
     }
 
+    public function isUserOnly(): bool
+    {
+        return count($this->filters) === 1 && isset($this->filters['user_id']);
+    }
+
     public function apply(Builder $query): Builder
     {
         foreach (['country_id', 'state_id', 'user_id', 'photo_id'] as $key) {

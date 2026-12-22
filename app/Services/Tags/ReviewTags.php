@@ -12,6 +12,30 @@ final class ReviewTags
 
     public const UPLOAD_RELATIONS = [...self::RELATIONS, 'photoTags.type'];
 
+    /** Never issue a page approval for an empty or incomplete grid tile. */
+    public static function pageRevision(Photo $photo, array $tags): ?string
+    {
+        if (! $photo->filename || ! $tags) {
+            return null;
+        }
+        foreach ($tags as $tag) {
+            $extras = $tag['extra_tags'] ?? [];
+            if ($tag['quantity'] < 1 || (! isset($tag['object']) && (! $extras || $tag['category_litter_object_id']))) {
+                return null;
+            }
+            foreach ($extras as $extra) {
+                if (empty($extra['tag']['key'])) {
+                    return null;
+                }
+            }
+        }
+
+        return hash('sha256', json_encode([
+            self::approvalRevision($photo, $tags), $photo->filename, $photo->five_hundred_square_filepath,
+            $photo->country_id, $photo->state_id, $photo->created_at,
+        ], JSON_THROW_ON_ERROR));
+    }
+
     public static function approvalRevision(Photo $photo, array $tags): string
     {
         return hash('sha256', json_encode([

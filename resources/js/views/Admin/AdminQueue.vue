@@ -5,8 +5,26 @@
         </button>
         <span v-else>{{ $t('Admin access required.') }}</span>
     </div>
+    <ReviewOverview
+        v-else-if="adminStore.onDashboard"
+        landing
+        v-model:search="contributorSearch"
+        :filters="adminStore.activeFilters"
+        :context="adminStore.filterContext"
+        @total="adminStore.stats.total_pending = $event"
+        @review="reviewSelection"
+    />
     <main v-else class="review-queue flex flex-col min-h-0 flex-1 bg-gray-900 text-white">
+        <button
+            v-if="gridSession && !gridOpen && !draftPhotoId"
+            class="bg-slate-800 px-4 py-2 text-sm text-sky-200 hover:bg-slate-700"
+            :disabled="busy"
+            @click="returnToGrid"
+        >
+            ← {{ $t('Back to photo grid') }}
+        </button>
         <AdminQueueHeader
+            v-if="!gridOpen"
             v-model:panel="panel"
             :photo="currentPhoto"
             :pending-count="adminStore.pendingCount"
@@ -48,13 +66,19 @@
             />
         </AdminQueueHeader>
 
-        <ReviewCatalogueNotice v-if="currentPhoto" :status="catalogueStatus" @retry="loadCatalogue" />
+        <ReviewCatalogueNotice
+            v-if="currentPhoto && (!gridOpen || catalogueStatus === 'error')"
+            :status="catalogueStatus"
+            @retry="loadCatalogue"
+        />
         <ReviewShortcuts v-if="panel === 'shortcuts'" @close="panel = ''" />
 
         <ReviewOverview
             v-if="panel === 'dashboard'"
+            v-model:search="contributorSearch"
             :filters="adminStore.activeFilters"
             :read-only="busy"
+            :initial-country="dashboardSelection ? adminStore.filterContext.country : null"
             :context="adminStore.filterContext"
             @close="panel = ''"
             @total="adminStore.stats.total_pending = $event"
@@ -71,12 +95,35 @@
             :busy="busy"
             :disabled="!!approvalBlock"
             @busy="approvalBusy = $event"
-            @completed="continueReview"
+            @completed="completeRun"
             @dismiss="adminStore.dismissRun()"
             @clear="resetFilters"
         />
 
-        <div v-if="adminStore.loading" class="m-auto text-slate-400" role="status">{{ $t('Loading photos…') }}</div>
+        <ContributorGrid
+            v-if="gridSession && photos.length && !draftPhotoId"
+            v-show="gridOpen"
+            :key="adminStore.filters.user_id + '-' + adminStore.photos.current_page"
+            :page="adminStore.photos"
+            :scope="filterChips.map((chip) => chip.label).join(' · ')"
+            :busy="busy"
+            :blocked="
+                approvalBlock ||
+                (catalogueStatus === 'loading' || catalogueStatus === 'error'
+                    ? $t('Load the tag catalogue to review this page.')
+                    : '')
+            "
+            :can-approve="!!approvalUser && !['running', 'paused'].includes(activeRun?.state)"
+            :dirty-ids="drafts.dirtyIds.value"
+            @back="panel = 'dashboard'"
+            @edit="openGridPhoto"
+            @page="goToPage"
+            @accept="acceptPage"
+            @all="openGridPhoto(0, true)"
+        />
+        <div v-if="adminStore.loading && !(gridOpen && photos.length)" class="m-auto text-slate-400" role="status">
+            {{ $t('Loading photos…') }}
+        </div>
         <div v-else-if="adminStore.filterError" class="m-auto p-4 text-center" role="alert">
             {{ adminStore.filterError }}
             <button class="underline ml-3" :disabled="busy" @click="resetFilters">{{ $t('Clear all filters') }}</button>
@@ -86,13 +133,13 @@
             <button class="underline ml-2" @click="retryPhoto">{{ $t('Retry') }}</button>
             <button class="underline ml-3" :disabled="busy" @click="resetFilters">{{ $t('Clear all filters') }}</button>
         </div>
-        <div v-else-if="missingPhotoId && photos.length" class="m-auto text-center" role="alert">
+        <div v-else-if="!gridOpen && missingPhotoId && photos.length" class="m-auto text-center" role="alert">
             <p>{{ $t('Photo #{id} is no longer on this page.', { id: missingPhotoId }) }}</p>
             <button class="underline text-sky-300" :disabled="busy" @click="missingPhotoId = null">
                 {{ $t('Continue review') }}
             </button>
         </div>
-        <div v-else-if="!currentPhoto" class="m-auto text-center" role="status">
+        <div v-else-if="!photos.length" class="m-auto text-center" role="status">
             <h2 class="text-xl font-semibold mb-2">
                 {{
                     dashboardSelection || draftPhotoId ? $t('No photos match this selection') : $t('No pending photos')
@@ -122,7 +169,12 @@
                 {{ $t('Clear all filters') }}
             </button>
         </div>
-        <div v-else class="panes grid min-h-0 flex-1" :class="{ collapsed: editorCollapsed }" :inert="busy">
+        <div
+            v-else-if="!gridOpen && currentPhoto"
+            class="panes grid min-h-0 flex-1"
+            :class="{ collapsed: editorCollapsed }"
+            :inert="busy"
+        >
             <QueuePhotoViewer
                 :key="currentPhoto.id"
                 ref="viewer"
@@ -219,10 +271,10 @@
         </div>
         <ReviewProgress
             :ids="drafts.dirtyIds.value"
-            :current-id="currentPhoto?.id"
+            :current-id="gridOpen ? null : currentPhoto?.id"
             :counts="counts"
             :busy="busy"
-            @jump="jumpDraft"
+            @jump="openDraft"
             :draft-photo-id="draftPhotoId"
             @clear-draft-filter="clearDraftFilter"
         >
@@ -249,13 +301,14 @@ import { useQueueNavigation } from '@/composables/useQueueNavigation';
 import { useReviewShortcuts } from '@/composables/useReviewShortcuts';
 import { useAdminQueueFilters } from '@/composables/useAdminQueueFilters';
 import { useQueueSession } from '@/composables/useQueueSession';
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { useUserStore } from '@stores/user/index.js';
 import { useToast } from 'vue-toastification';
 import { useAdminQueueStore } from '@stores/adminQueue.js';
 import { useTagsStore } from '@stores/tags/index.js';
 
 import ReviewShortcuts from './components/ReviewShortcuts.vue';
+import ContributorGrid from './components/ContributorGrid.vue';
 import ReviewOverview from './components/ReviewOverview.vue';
 import ContributorApproval from './components/ContributorApproval.vue';
 import AdminQueueHeader from './components/AdminQueueHeader.vue';
@@ -295,9 +348,21 @@ const busy = computed(() => queueBusy.value || activeRun.value?.state === 'runni
 const searchKey = ref(0);
 const viewer = ref(null);
 const editorCollapsed = ref(false);
+const contributorSearch = ref('');
+const editingGridPhoto = ref(false);
+const gridSession = computed(
+    () => adminStore.dashboardSelection && !!adminStore.filters.user_id && !adminStore.filters.photo_id
+);
+const gridOpen = computed(() => gridSession.value && !editingGridPhoto.value && !adminStore.draftFocus);
+watch(
+    () => adminStore.filters,
+    () => {
+        editingGridPhoto.value = false;
+    }
+);
 const magnifier = ref({ enabled: false, size: 180, zoom: 2 });
 const panel = ref('');
-const dialogOpen = computed(() => panel.value === 'dashboard' || panel.value === 'shortcuts');
+const dialogOpen = computed(() => adminStore.onDashboard || panel.value === 'dashboard' || panel.value === 'shortcuts');
 
 function closeOutside(event) {
     if (dialogOpen.value) return;
@@ -341,13 +406,18 @@ const {
 } = useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, activeRun });
 
 const drafts = useReviewDrafts(currentPhoto, tagsStore);
-const { catalogueStatus, loadCatalogue } = useReviewCatalogue(tagsStore, drafts);
+const { catalogueStatus, loadCatalogue } = useReviewCatalogue(
+    tagsStore,
+    drafts,
+    () => !adminStore.onDashboard && !adminStore.queueLock
+);
 const photoReady = computed(() => !!viewer.value?.ready && catalogueStatus.value === 'ready');
 const { counts, submitted, navigate } = useReviewProgress({
     drafts,
     photos,
     currentIndex,
     busy,
+    preloadNext: () => !gridSession.value,
     handleNavigation,
     counters: { Reset: 0 },
 });
@@ -361,6 +431,53 @@ const approvalBlock = computed(() => {
     if (drafts.hasContributorEdits(approvalUser.value)) return t('Save or discard this contributor’s drafts first.');
     return '';
 });
+
+function completeRun() {
+    editingGridPhoto.value = false;
+    continueReview();
+}
+
+function returnToGrid() {
+    editingGridPhoto.value = false;
+    panel.value = '';
+    missingPhotoId.value = null;
+}
+
+async function openGridPhoto(index, wholeUser = false) {
+    if (busy.value || !photos.value[index] || !gridOpen.value) return;
+    missingPhotoId.value = null;
+    currentIndex.value = index;
+    editorCollapsed.value = false;
+    editingGridPhoto.value = true;
+    if (wholeUser) {
+        // Require an original and its tags before using the existing approval preview.
+        await nextTick();
+        panel.value = 'contributor';
+    }
+}
+
+function openDraft(id) {
+    if (busy.value) return;
+    if (gridOpen.value) editingGridPhoto.value = true;
+    jumpDraft(id);
+}
+
+async function acceptPage() {
+    if (
+        !gridOpen.value ||
+        busy.value ||
+        approvalBlock.value ||
+        !approvalUser.value ||
+        activeRun.value?.state === 'paused'
+    )
+        return;
+    const result = await adminStore.acceptPage();
+    if (!result) return;
+    counts.Approved += result.approved;
+    counts.Skipped += result.skipped;
+    currentIndex.value = 0;
+    continueReview();
+}
 
 function openApproval() {
     if (busy.value || approvalBlock.value || !photoReady.value || approvalUser.value !== currentPhoto.value?.user_id)
@@ -382,6 +499,12 @@ const { reopenChallenge } = useQueueSession({
 });
 
 // Close transient controls on navigation, keeping each photo’s draft.
+watch(
+    () => adminStore.queueLock,
+    (lock) => {
+        if (lock) contributorSearch.value = '';
+    }
+);
 watch(currentPhoto, () => {
     if (!dialogOpen.value) panel.value = '';
     searchKey.value++;
@@ -397,6 +520,7 @@ const submitReview = useReviewSubmission({
     toast,
     onSuccess(result, editing) {
         submitted(result, editing);
+        if (gridSession.value) returnToGrid();
         continueReview();
     },
     approve: (photo) => adminStore.approvePhoto(photo.id, photo.revision),
@@ -412,6 +536,7 @@ async function confirmPhotoAction(message, action, counter) {
     if (result) {
         if (!result.leftQueue) counts[counter]++;
         cleanupPhotoState(photo.id);
+        if (gridSession.value) returnToGrid();
         continueReview();
     }
 }
@@ -426,7 +551,7 @@ useReviewShortcuts({
     busy,
     conflict,
     panel,
-    dialogOpen,
+    dialogOpen: computed(() => gridOpen.value || dialogOpen.value),
     viewer,
     searchKey,
     submitReview,

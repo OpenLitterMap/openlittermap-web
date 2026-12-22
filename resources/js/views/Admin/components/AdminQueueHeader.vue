@@ -23,8 +23,11 @@
                 @click="toggle('dashboard')"
             >
                 <ChartBarIcon class="size-4 text-amber-300" />
-                <strong class="text-amber-300 tabular-nums">{{ pendingCount.toLocaleString() }}</strong>
-                {{ $t('pending') }}
+                <template v-if="pendingCount != null">
+                    <strong class="text-amber-300 tabular-nums">{{ pendingCount.toLocaleString() }}</strong>
+                    {{ $t('pending') }}
+                </template>
+                <span v-else>{{ $t('Dashboard') }}</span>
             </button>
             <button
                 v-if="userId"

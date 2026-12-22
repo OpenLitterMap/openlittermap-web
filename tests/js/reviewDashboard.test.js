@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
     replaceRoute,
+    toast,
     photo,
     response,
     emptyQueue,
@@ -16,6 +17,7 @@ import { config, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAdminQueueStore } from '@stores/adminQueue.js';
+import { useTagsStore } from '@stores/tags/index.js';
 import { useUserStore } from '@stores/user/index.js';
 
 describe('pending review dashboard', () => {
@@ -49,6 +51,280 @@ describe('pending review dashboard', () => {
         return view.get('dialog');
     }
 
+    it('opens the dashboard without the editor and loads only the selected country and user', async () => {
+        useRoute.mockReturnValue({ name: 'AdminQueue', query: {} });
+        const catalogue = vi.fn();
+        useTagsStore.mockReturnValueOnce({ ...useTagsStore(), objects: [], GET_ALL_TAGS: catalogue });
+        axios.get.mockResolvedValueOnce({
+            data: {
+                ...overview,
+                locations: [...overview.locations, { id: null, name: null, people: 1, total: 1 }],
+            },
+        });
+        const view = await queue();
+        expect(axios.get.mock.calls.map(([url]) => url)).toEqual([endpoint]);
+        expect(view.get('main.overview dl').text()).toContain('Countries1');
+        expect(view.find('.review-bar').exists()).toBe(false);
+        await key('Escape');
+        await key('a');
+        expect(axios.post).not.toHaveBeenCalled();
+        const contributors = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, username: null, total: 2 }));
+        contributors.push({ id: 45, username: 'RiverBank', total: 1, latest: '2026-12-01' });
+        axios.get.mockResolvedValueOnce({
+            data: { ...overview, people: 11, total: 21, contributors, locations: [], total_pending: null },
+        });
+        await button(view, 'Ireland').trigger('click');
+        await flushPromises();
+        expect(axios.get.mock.lastCall[1].params).toEqual({ country_id: 1, include_total: 0 });
+        expect(useAdminQueueStore().pendingCount).toBe(overview.total_pending);
+        const search = view.get('input[type="search"]');
+        expect(view.text()).toContain('@RiverBank');
+        await search.setValue('unknown');
+        expect(view.text()).toContain('No matching contributors');
+        await search.setValue('#10');
+        expect(view.text()).toContain('#10');
+        expect(view.text()).not.toContain('@RiverBank');
+        await search.setValue('  rIVER  ');
+        expect(view.text()).not.toContain('#10');
+        expect(view.get('dl').text()).toContain('Contributors11');
+        expect(axios.get.mock.calls.map(([url]) => url)).toEqual([endpoint, endpoint]);
+        expect(catalogue).not.toHaveBeenCalled();
+        const result = response();
+        result.data.stats.total_pending = null;
+        result.data.filter_context = { country: { id: 1, country: 'Ireland' } };
+        axios.get.mockResolvedValueOnce(result);
+        await button(view, '@RiverBank').trigger('click');
+        await flushPromises();
+        expect(axios.get).toHaveBeenCalledTimes(3);
+        expect(axios.get.mock.lastCall).toEqual([
+            '/api/admin/photos',
+            {
+                params: { country_id: 1, user_id: 45, page: 1, per_page: 20, include_total: 0 },
+            },
+        ]);
+        expect(catalogue).toHaveBeenCalledOnce();
+        expect(view.find('.contributor-grid').exists()).toBe(true);
+        expect(button(view, 'Accept these')).toBeUndefined();
+        expect(button(view, 'Trust & approve all')).toBeUndefined();
+        expect(replaceRoute).toHaveBeenCalledWith({ query: { country_id: '1', user_id: '45' } });
+        axios.get.mockResolvedValueOnce({ data: overview });
+        await button(view, 'Back to contributors').trigger('click');
+        await flushPromises();
+        expect(view.get('dialog input[type="search"]').element.value.trim()).toBe('rIVER');
+        expect(axios.get.mock.lastCall[1].params).toEqual({ country_id: 1 });
+    });
+
+    const tile = (id) => ({ ...photo(id), preview_url: '/thumb-' + id, page_revision: 'page-' + id, user_pending: 38 });
+    const gridResponse = (rows, total = 26) => {
+        const result = response(1, 42, rows);
+        result.data.filter_context = { country: { id: 1, country: 'Ireland' } };
+        Object.assign(result.data.photos, { per_page: 20, total, last_page: Math.ceil(total / 20) });
+        return result;
+    };
+    async function grid(rows) {
+        useUserStore().hasRole = (role) => role === 'superadmin';
+        useRoute.mockReturnValue({ name: 'AdminQueue', query: {} });
+        axios.get
+            .mockResolvedValueOnce({ data: overview })
+            .mockResolvedValueOnce({ data: overview })
+            .mockResolvedValueOnce(gridResponse(rows));
+        const view = await queue();
+        await button(view, 'Ireland').trigger('click');
+        await flushPromises();
+        await button(view, '@testuser').trigger('click');
+        await flushPromises();
+        return view;
+    }
+
+    it('accepts only the displayed IDs once, keeps the country, and shows the remaining six', async () => {
+        const rows = Array.from({ length: 20 }, (_, i) => tile(i + 1));
+        const view = await grid(rows);
+        expect(view.text()).toContain('12 outside this selection');
+        expect(view.find('.photo-viewport').exists()).toBe(false);
+        expect(view.findAll('article img').map((el) => el.attributes('src'))).toEqual(
+            rows.map((row) => location.origin + row.preview_url)
+        );
+        const accept = button(view, 'Accept these 20');
+        expect(accept.element.disabled).toBe(true);
+        for (const image of view.findAll('article img')) await image.trigger('load');
+        window.confirm.mockReturnValueOnce(false);
+        await accept.trigger('click');
+        expect(axios.post).not.toHaveBeenCalled();
+        const pending = Promise.withResolvers();
+        axios.post.mockReturnValueOnce(pending.promise);
+        axios.get.mockResolvedValueOnce(
+            gridResponse(
+                Array.from({ length: 6 }, (_, i) => tile(i + 21)),
+                6
+            )
+        );
+        await accept.trigger('click');
+        await accept.trigger('click');
+        expect(axios.post).toHaveBeenCalledExactlyOnceWith('/api/admin/users/45/photo-approvals/page', {
+            country_id: 1,
+            user_id: 45,
+            photos: rows.map((row) => ({ id: row.id, revision: row.page_revision })),
+        });
+        pending.resolve({ data: { approved: 20, skipped: 0 } });
+        await flushPromises();
+        expect(toast.success).toHaveBeenCalledWith('20 accepted, 0 skipped');
+        expect(axios.get.mock.lastCall[1].params).toEqual({
+            user_id: 45,
+            country_id: 1,
+            page: 1,
+            per_page: 20,
+            include_total: 0,
+        });
+        expect(view.findAll('article')).toHaveLength(6);
+        expect(button(view, 'Accept these 6').element.disabled).toBe(true);
+    });
+
+    it('browses without writing and returns to the country after the last page is accepted', async () => {
+        const view = await grid([tile(1), tile(2)]);
+        const second = gridResponse([tile(21)], 21);
+        Object.assign(second.data.photos, { current_page: 2, from: 21 });
+        axios.get.mockResolvedValueOnce(second);
+        await button(view, 'Next').trigger('click');
+        await flushPromises();
+        expect(axios.get.mock.lastCall[1].params).toEqual({
+            country_id: 1,
+            user_id: 45,
+            page: 2,
+            per_page: 20,
+            include_total: 0,
+        });
+        expect(axios.post).not.toHaveBeenCalled();
+        expect(view.get('article').text()).toContain('#21');
+        // A second reviewer has cleared the rest in the meantime.
+        axios.get.mockResolvedValueOnce(gridResponse([tile(1)], 1));
+        await button(view, 'Previous').trigger('click');
+        await flushPromises();
+        expect(axios.get.mock.lastCall[1].params.page).toBe(1);
+        expect(axios.post).not.toHaveBeenCalled();
+        const empty = emptyQueue();
+        empty.data.filter_context = { country: { id: 1, country: 'Ireland' } };
+        axios.get.mockResolvedValueOnce(empty).mockResolvedValueOnce({ data: overview });
+        axios.post.mockResolvedValueOnce({ data: { approved: 1, skipped: 0 } });
+        await view.get('article img').trigger('load');
+        await button(view, 'Accept this photo').trigger('click');
+        await flushPromises();
+        expect(view.get('dialog').element.open).toBe(true);
+        expect(axios.get.mock.lastCall[1].params).toEqual({ country_id: 1 });
+    });
+
+    it('does not resubmit a page after a lost response or apply a response after access is revoked', async () => {
+        const view = await grid([tile(1)]);
+        await view.get('article img').trigger('load');
+        axios.post.mockRejectedValueOnce(new Error('offline'));
+        axios.get.mockResolvedValueOnce(gridResponse([tile(2)]));
+        await button(view, 'Accept this photo').trigger('click');
+        await flushPromises();
+        expect(axios.post).toHaveBeenCalledOnce();
+        expect(view.get('article').text()).toContain('#2');
+        const pending = Promise.withResolvers();
+        axios.post.mockReturnValueOnce(pending.promise);
+        await view.get('article img').trigger('load');
+        await button(view, 'Accept this photo').trigger('click');
+        const calls = axios.get.mock.calls.length;
+        useAdminQueueStore().clear('forbidden');
+        pending.resolve({ data: { approved: 1, skipped: 0 } });
+        await flushPromises();
+        expect(axios.get).toHaveBeenCalledTimes(calls);
+        expect(view.find('.contributor-grid').exists()).toBe(false);
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('loads originals only on demand and blocks approval for failed images and unresolved tags', async () => {
+        const view = await grid([tile(1), { ...tile(2), preview_url: null, new_tags: [] }]);
+        expect(view.findAll('article img')).toHaveLength(1);
+        await view.get('article img').trigger('error');
+        expect(view.findAll('article img')).toHaveLength(0);
+        for (const article of view.findAll('article')) {
+            await button(article, 'Load original').trigger('click');
+            expect(article.get('img').attributes('src')).toContain('/photo.jpg');
+            await article.get('img').trigger('load');
+        }
+        expect(button(view, 'Accept these 2').element.disabled).toBe(true);
+        expect(view.text()).toContain('Check tags in editor');
+    });
+
+    it('keeps edited drafts and returns to the grid after saving one original', async () => {
+        const view = await grid([tile(1), tile(2)]);
+        for (const image of view.findAll('article img')) await image.trigger('load');
+        await view.findAll('article button')[1].trigger('click');
+        await flushPromises();
+        expect(axios.get).toHaveBeenCalledTimes(3);
+        expect(view.text()).toContain('Photo #2');
+        await edit(view);
+        await button(view, 'Back to photo grid').trigger('click');
+        expect(button(view, 'Accept these 2').element.disabled).toBe(true);
+        expect(button(view, 'Trust & approve all').element.disabled).toBe(true);
+        await view.findAll('article button')[1].trigger('click');
+        await flushPromises();
+        expect(quantity(view)).toBe(5);
+        axios.get.mockResolvedValueOnce(gridResponse([tile(1)], 1));
+        await key('e');
+        expect(axios.post.mock.lastCall[1].photoId).toBe(2);
+        expect(view.find('.photo-viewport').exists()).toBe(false);
+        expect(view.text()).toContain('Accept this photo');
+    });
+
+    it('opens the full-size sample before the separate whole-user confirmation', async () => {
+        const view = await grid([tile(1)]);
+        await button(view, 'Trust & approve all 38').trigger('click');
+        await flushPromises();
+        expect(view.get('.photo-viewport img').attributes('src')).toContain('/photo.jpg');
+        expect(axios.post).not.toHaveBeenCalled();
+        axios.post.mockResolvedValueOnce({ data: { id: 1, photo_id: 1, user_id: 45, total: 38, was_trusted: false } });
+        await button(view.get('aside'), 'Trust & approve all').trigger('click');
+        await flushPromises();
+        expect(axios.post).toHaveBeenCalledExactlyOnceWith('/api/admin/users/45/photo-approvals/preview', {
+            photo_id: 1,
+            revision: 'original',
+        });
+        expect(view.get('dialog').text()).toContain('Trust starts');
+    });
+
+    it('resumes only the landing overview after a challenge and ignores stale responses', async () => {
+        useRoute.mockReturnValue({ name: 'AdminQueue', query: { no_banner: '' } });
+        const pending = Promise.withResolvers();
+        axios.get.mockReturnValueOnce(pending.promise);
+        const view = await queue();
+        const store = useAdminQueueStore();
+        store.clear('two_factor_required');
+        await nextTick();
+        expect(view.find('main.overview').exists()).toBe(false);
+        axios.get.mockResolvedValueOnce({ data: overview });
+        await store.resumeQueue();
+        pending.resolve({ data: { ...overview, total_pending: 999 } });
+        await flushPromises();
+        expect(store.pendingCount).toBe(18);
+        expect(axios.get.mock.calls.map(([url]) => url)).toEqual([endpoint, endpoint]);
+    });
+
+    it('returns to contributors after finishing a dashboard user without loading the global queue', async () => {
+        useRoute.mockReturnValue({ name: 'AdminQueue', query: {} });
+        axios.get.mockResolvedValueOnce({ data: overview });
+        const view = await queue();
+        await view.get('input[type="search"]').setValue('45');
+        await button(view, '@testuser').trigger('click');
+        await flushPromises();
+        expect(axios.get.mock.lastCall[1].params.user_id).toBe(45);
+        await key('a');
+        expect(axios.post).not.toHaveBeenCalled();
+        await view.get('article button').trigger('click');
+        await flushPromises();
+        axios.get.mockResolvedValueOnce(emptyQueue()).mockResolvedValueOnce({ data: overview });
+        await key('a');
+        expect(view.get('dialog').element.open).toBe(true);
+        expect(axios.get.mock.calls.map(([url]) => url)).toEqual([
+            endpoint,
+            '/api/admin/photos',
+            '/api/admin/photos',
+            endpoint,
+        ]);
+    });
+
     it('loads on demand, prevents queue shortcuts and preserves the current draft', async () => {
         const view = await queue();
         await edit(view);
@@ -81,7 +357,13 @@ describe('pending review dashboard', () => {
         await button(dialog, 'Cork').trigger('click');
         await flushPromises();
         expect(replaceRoute).toHaveBeenCalledWith({ query: { country_id: '1', state_id: '7' } });
-        expect(axios.get.mock.lastCall[1].params).toEqual({ country_id: 1, state_id: 7, page: 1, per_page: 20 });
+        expect(axios.get.mock.lastCall[1].params).toEqual({
+            country_id: 1,
+            state_id: 7,
+            page: 1,
+            per_page: 20,
+            include_total: 0,
+        });
     });
 
     it('opens unknown countries and shows the matching selection in Filters', async () => {
