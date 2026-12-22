@@ -161,6 +161,27 @@ function openPopupMap() {
     return map;
 }
 
+it('keeps the mobile popup above fixed controls when the header wraps', () => {
+    const map = openPopupMap();
+    const container = map.getContainer();
+    container.insertAdjacentHTML('afterend', '<div class="map-drawer mobile"></div><div class="map-readout"></div>');
+    vi.spyOn(map, 'getSize').mockReturnValue(L.point(320, 727));
+    vi.spyOn(map, 'panBy').mockReturnValue(map);
+    const bounds = vi.spyOn(container, 'getBoundingClientRect');
+    const show = overflow => {
+        bounds.mockReturnValue({ bottom: window.innerHeight + overflow });
+        return popupHelper.renderLeafletPopup({ properties: base }, [51, -8], t, map).options;
+    };
+    try {
+        const normal = show(0);
+        const wrapped = show(32);
+        expect(wrapped.autoPanPaddingBottomRight[1]).toBe(normal.autoPanPaddingBottomRight[1] + 32);
+        expect(wrapped.maxHeight).toBe(normal.maxHeight - 32);
+    } finally {
+        map.remove();
+    }
+});
+
 it.each([0, 2])('copies a link as plain text with verification level %i', async (verified) => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });

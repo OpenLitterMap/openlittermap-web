@@ -659,12 +659,15 @@ export const popupHelper = {
         const shareUrl = popupHelper.buildShareUrl(photoId);
         const content = popupHelper.getContent(feature.properties, shareUrl, translate);
 
-        const container = mapInstance.getContainer()?.parentElement;
+        const mapElement = mapInstance.getContainer();
+        const container = mapElement?.parentElement;
         const drawer = container?.querySelector('.map-drawer.open:not(.mobile) .drawer-content');
         const options = { ...popupHelper.popupOptions };
         if (container?.querySelector('.map-drawer.mobile')) {
-            // The overview and page controls share one footprint above the collapsed sheet.
-            const bottom = (container.querySelector('.map-readout')?.offsetHeight ?? 0) + 90;
+            // Leaflet measures from the map's bottom, but the controls stay fixed to the viewport.
+            // A wrapped header can push the map past that edge.
+            const overflow = Math.max(0, Math.ceil(mapElement.getBoundingClientRect().bottom - window.innerHeight));
+            const bottom = overflow + (container.querySelector('.map-readout')?.offsetHeight ?? 0) + 90;
             options.maxWidth = Math.min(options.maxWidth, mapInstance.getSize().x - 24);
             options.minWidth = Math.min(options.minWidth, options.maxWidth);
             options.autoPanPaddingTopLeft = [8, 18];
