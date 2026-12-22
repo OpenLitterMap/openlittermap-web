@@ -120,7 +120,10 @@ try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const page = await browser.newPage();
     const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', error => {
+        console.error('Map page error:', error);
+        errors.push(error.message);
+    });
     page.setDefaultTimeout(6000);
     const ready = async (label) => {
         await page.waitForFunction(text =>

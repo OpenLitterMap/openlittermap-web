@@ -81,6 +81,10 @@ jobs:
           npm test
 
       - name: Global map browser regressions
+        # Echo needs a key at startup. The browser fixture blocks WebSocket connections.
+        env:
+          VITE_REVERB_APP_KEY: map-browser-test
+          VITE_REVERB_HOST: 127.0.0.1
         run: |
           npm run build
           PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:map-browser
