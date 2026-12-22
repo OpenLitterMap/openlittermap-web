@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { afterEach, expect, it, vi } from 'vitest';
 import { urlHelper } from '@/views/Maps/helpers/urlHelper';
 import { popupHelper } from '@/views/Maps/helpers/popup';
-import { pointColor, addGlifyPoints, glifyManager, highlightPointsByCategory } from '@/views/Maps/helpers/glifyHelpers';
+import { pointColor, addGlifyPoints, glifyManager, highlightPointsByCategory, removeGlifyPoints } from '@/views/Maps/helpers/glifyHelpers';
 
 const glifyMock = vi.hoisted(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
@@ -103,6 +103,20 @@ it('keeps pending images and tags available only in the team review popup', () =
     const publicHtml = popupHelper.getContent(point, null, t);
     expect(publicHtml).not.toContain('Bottle');
     expect(publicHtml).not.toContain('leaflet-litter-img');
+});
+
+it('cancels queued redraws when a zoom or year change detaches point layers before the next frame', async () => {
+    const redraw = vi.fn();
+    const points = { layer: { _frame: L.Util.requestAnimFrame(redraw) }, remove: vi.fn() };
+    const highlight = { layer: { _frame: L.Util.requestAnimFrame(redraw) }, remove: vi.fn() };
+    glifyManager.currentInstance = highlight;
+
+    removeGlifyPoints(points);
+    await new Promise(resolve => L.Util.requestAnimFrame(resolve));
+
+    expect(points.remove).toHaveBeenCalledOnce();
+    expect(highlight.remove).toHaveBeenCalledOnce();
+    expect(redraw).not.toHaveBeenCalled();
 });
 
 it('removes the previous layer and highlight data on an empty page', () => {

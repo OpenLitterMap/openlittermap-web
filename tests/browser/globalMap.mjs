@@ -125,19 +125,44 @@ try {
         errors.push(error.message);
     });
     page.setDefaultTimeout(6000);
+    // Locators wait for a stable, enabled target and retry transient coverage without bypassing hit testing.
+    const click = async selector => {
+        try {
+            await page.locator(selector).click();
+        } catch (cause) {
+            const blocker = await page.evaluate(selector => {
+                const target = document.querySelector(selector);
+                if (!target) return 'target missing';
+                const { left, top, width, height } = target.getBoundingClientRect();
+                const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+                return hit?.outerHTML.slice(0, 180) ?? 'outside viewport';
+            }, selector);
+            throw new Error(`Could not click ${selector} on ${page.url()}. Hit target: ${blocker}`, { cause });
+        }
+    };
     const ready = async (label) => {
         // The count can render while the loader still intercepts clicks or the drawer moves the controls.
         await page.waitForFunction(text => {
             const readout = document.querySelector('.map-readout:not(.map-readout--dim)');
-            return readout?.innerText.includes(text) && !document.querySelector('.map-controls').getAnimations().length;
+            if (!readout?.innerText.includes(text) || document.querySelector('.leaflet-pan-anim')) return false;
+            const controls = document.querySelectorAll('.map-controls, .map-drawer, .drawer-content');
+            return [...controls].every(el => el.getAnimations().length === 0);
         }, {}, label);
         await page.waitForSelector('.vl-overlay.vl-full-page', { hidden: true });
     };
     const visit = async (width, query, label) => {
         await page.setViewport({ width, height: 800 });
         await page.goto('http://127.0.0.1:' + server.address().port + '/global?lat=51.9&lon=-8.47&' + query);
+        // Linked photos open on the next frame and can trigger a second update via Leaflet auto-pan.
+        if (new URLSearchParams(query).has('photo')) {
+            await page.waitForSelector('.leaflet-popup-content', { visible: true });
+        }
         await ready(label);
     };
+    // Read the populated overview in one browser operation so a refresh cannot swap in the loading state.
+    const drawerOverview = () => page.locator(() =>
+        document.querySelector('.drawer-content:has(.drawer-body section)')?.innerText
+    ).wait();
     const separate = async (a, b) => {
         const overlaps = await page.evaluate((left, right) => {
             const x = document.querySelector(left).getBoundingClientRect();
@@ -154,19 +179,17 @@ try {
     });
 
     await visit(1024, 'zoom=19&open=true&photo=123', 'Showing 1–250');
-    await page.waitForSelector('.leaflet-popup-content');
-    await page.waitForFunction(() => document.querySelector('.leaflet-popup-content').getBoundingClientRect().left >= 400);
+    await page.waitForFunction(() => document.querySelector('.leaflet-popup-content')?.getBoundingClientRect().left >= 400);
     await separate('.overview-header', '.pagination-controls');
     await separate('.leaflet-popup-content', '.map-drawer.open .drawer-content');
-    assert.match(await page.$eval('.drawer-content', el => el.innerText), /3,821\s+Data points/);
 
-    const overview = await page.$eval('.drawer-content', el => el.innerText);
+    const overview = await drawerOverview();
+    assert.match(overview, /3,821\s+Data points/);
     assert.match(overview, /Based on the first 1,000 photos/);
     assert.match(overview, /Brand mentions \(top 30\)/);
     assert.match(overview, /Contributors to verified photos/);
 
     await visit(360, 'zoom=19&year=2026&open=true&photo=123', 'Showing 1–250');
-    await page.waitForSelector('.leaflet-popup-content');
     // Both controls move as the bottom sheet collapses. Check their settled positions.
     await page.waitForFunction(() => {
         const drawer = document.querySelector('.map-drawer.mobile').getBoundingClientRect();
@@ -180,28 +203,32 @@ try {
     await separate('.leaflet-popup-content', '.pagination-controls');
     await separate('.leaflet-popup-content', '.map-readout');
     assert.equal(await page.$('.map-readout__info, #map-counts-info'), null);
-    await page.waitForSelector('.pagination-btn:last-child:enabled');
-    await page.click('.pagination-btn:last-child');
+    // Leaflet keeps the previous popup in the DOM during its exit transition.
+    const oldPopup = await page.waitForSelector('.leaflet-popup-content');
+    await click('.pagination-btn:last-child');
     await ready('Showing 251–500');
-    await page.waitForFunction(() => document.querySelector('.leaflet-popup-content')?.innerText.includes('Awaiting verification'));
+    await page.waitForFunction(previous => !previous.isConnected &&
+        document.querySelector('.leaflet-popup-content')?.innerText.includes('Awaiting verification'), {}, oldPopup);
+    await oldPopup.dispose();
 
     await visit(1280, 'zoom=19&open=true', '3,821');
     const beforeFilter = statsRequests;
     const category = '.drawer-body section:last-child .cursor-pointer';
-    await page.click(category);
+    await click(category);
     await ready('3,821 verified data points');
     assert.equal(statsRequests, beforeFilter + 1);
-    await page.click(category);
+    await click(category);
     await page.waitForFunction(() => !location.search.includes('filter='));
     await ready('3,821 data points');
     assert.equal(statsRequests, beforeFilter + 2);
 
     await visit(1280, 'zoom=19&open=false', '3,821');
     holdPage = Promise.withResolvers();
-    const delayed = page.waitForRequest(req => req.url().includes('/api/points?') && req.url().includes('page=2'));
-    await page.click('.pagination-btn:last-child');
-    await delayed;
-    await page.click('.leaflet-control-zoom-out');
+    await Promise.all([
+        page.waitForRequest(req => req.url().includes('/api/points?') && req.url().includes('page=2')),
+        click('.pagination-btn:last-child'),
+    ]);
+    await click('.leaflet-control-zoom-out');
     await ready('4,200');
     holdPage.resolve();
     await page.waitForNetworkIdle();
@@ -231,14 +258,13 @@ try {
 
     stale = true;
     await visit(1280, 'zoom=17&open=false&photo=123', '3,821');
-    await page.waitForSelector('.leaflet-popup-content');
     assert.equal(statsCacheControl, 'no-cache');
     await page.evaluate(() => {
         Object.defineProperty(navigator, 'clipboard', {
             value: { writeText: async link => { window.copiedLink = link; } },
         });
     });
-    await page.click('.popup-copy-btn');
+    await click('.popup-copy-btn');
     await page.waitForSelector('.popup-copy-btn--copied');
     assert.equal(new URL(await page.evaluate(() => window.copiedLink)).searchParams.get('photo'), '123');
     stale = false;
@@ -252,7 +278,7 @@ try {
             if (text?.includes('No matching') || text?.includes('No data')) window.emptyStates.push(text);
         }).observe(document.querySelector('.global-map-container'), { childList: true, subtree: true, characterData: true });
     });
-    await page.click('.leaflet-control-zoom-in');
+    await click('.leaflet-control-zoom-in');
     await ready('3,821');
     assert.deepEqual(await page.evaluate(() => window.emptyStates), []);
 
@@ -272,7 +298,7 @@ try {
     const visible = async () => page.waitForFunction(selector =>
         document.querySelector(selector)?.innerText.includes('1,599'), {}, panel);
     summaryCount = 382542;
-    await page.click(toggle);
+    await click(toggle);
     await visible();
     assert.equal(await page.$eval(panel, el => el.innerText.trim()), await page.$eval(`${panel} dl`, el => el.innerText.trim()),
         'only the metrics should appear when the summary and map totals differ');
@@ -289,7 +315,11 @@ try {
             panel.right <= readout.right && readout.bottom > innerHeight - 60;
     }, {}, panel);
     const first = summaryRequests.length;
-    await pan();
+    // The map can be network-idle during Leaflet's pan and the subsequent debounce.
+    await Promise.all([
+        page.waitForResponse(res => res.url().includes('/api/map/summary?')),
+        pan(),
+    ]);
     await page.waitForNetworkIdle();
     assert.equal(summaryRequests.length, first + 1);
     await visible();
@@ -305,42 +335,44 @@ try {
     await separate(panel, '.pagination-controls');
     await separate('.map-readout', '.map-drawer.mobile');
     const beforePage = summaryRequests.length;
-    await page.click('.pagination-btn:last-child');
+    await click('.pagination-btn:last-child');
     await ready('Showing 251–500');
     await visible();
     assert.equal(summaryRequests.length, beforePage);
-    await page.click(toggle);
+    await click(toggle);
     failSummary = true;
-    await page.click(toggle);
+    await click(toggle);
     await page.waitForSelector(`${panel} .retry`);
     failSummary = false;
     // The source count belongs in JSON and must be a non-negative integer.
     summaryCount = -1;
-    const invalid = page.waitForResponse(res => res.url().includes('/api/map/summary'));
-    await page.click(`${panel} .retry`);
-    await invalid;
+    await Promise.all([
+        page.waitForResponse(res => res.url().includes('/api/map/summary?')),
+        click(`${panel} .retry`),
+    ]);
     await page.waitForSelector(`${panel} .retry`);
     assert.equal(await page.$(`${panel} dd`), null);
     summaryCount = undefined;
-    await page.click(`${panel} .retry`);
+    await click(`${panel} .retry`);
     await visible();
-    await page.click(toggle);
+    await click(toggle);
     holdSummary = Promise.withResolvers();
-    const waiting = page.waitForRequest(req => req.url().includes('/api/map/summary'));
-    await page.click(toggle);
-    await waiting;
-    await page.click(toggle);
+    await Promise.all([
+        page.waitForRequest(req => req.url().includes('/api/map/summary?')),
+        click(toggle),
+    ]);
+    await click(toggle);
     await page.waitForSelector(panel, { hidden: true });
     // Reopen before the old response arrives. Its four people must never replace 1,599.
     const late = holdSummary;
     holdSummary = null;
-    await page.click(toggle);
+    await click(toggle);
     await visible();
     late.resolve();
     await page.waitForNetworkIdle();
     assert.deepEqual(await page.$$eval(`${panel} dd`, els => els.map(el => el.textContent.trim())), ['359', '1,599', '127']);
 
-    await page.click(toggle);
+    await click(toggle);
     await page.waitForSelector(panel, { hidden: true });
     const beforePicker = yearRequests;
 
@@ -354,11 +386,15 @@ try {
     assert.equal(await page.$(panel), null);
     assert.equal(await page.$eval(toggle, el => el.getAttribute('aria-expanded')), 'false');
     assert.equal(summaryRequests.length, beforeDisabled);
-    assert.match(await page.$eval('.drawer-content', el => el.innerText), /Total Brands/);
+    assert.match(await drawerOverview(), /Total Brands/);
     assert.ok(await page.$('.year-controls'));
+    const openYearPicker = async () => {
+        await click('.year-trigger');
+        await page.waitForSelector('.year-options button:focus', { visible: true });
+    };
     const selectYear = async year => {
-        await page.click('.year-trigger');
-        await page.click(`.year-options [value="${year}"]`);
+        await openYearPicker();
+        await click(`.year-options [value="${year}"]`);
         await page.waitForSelector('.year-options', { hidden: true });
     };
     const query = () => new URL(page.url()).searchParams;
@@ -367,7 +403,7 @@ try {
     assert.equal(await page.$eval('.all-years', el => el.innerText.trim()), 'All time');
     assert.equal(await allTime(), 'true');
     await separate('.all-years', '.year-picker');
-    await page.click('.year-trigger');
+    await openYearPicker();
     assert.equal(await page.$$eval('.year-options button', buttons => buttons.length), 10);
     assert.equal(await page.$eval('.year-options', el => el.scrollWidth <= el.clientWidth), true);
     assert.equal(await page.evaluate(() => document.activeElement.value), '2026');
@@ -376,20 +412,24 @@ try {
     await page.keyboard.press('Escape');
     assert.equal(await page.$eval('.year-trigger', el => document.activeElement === el), true);
     assert.equal(query().has('year'), false);
-    await page.click('[aria-label="Previous year"]');
+    await click('[aria-label="Previous year"]');
     await ready('2,026 data points');
     assert.equal(await allTime(), 'false');
     assert.equal(query().get('year'), '2026');
-    await page.click('.all-years');
+    await click('.all-years');
     await ready('382,541 data points');
     assert.equal(await allTime(), 'true');
     assert.equal(query().has('year'), false);
-    await page.click('[aria-label="Next year"]');
+    await click('[aria-label="Next year"]');
     await ready('No data points in 2017');
     assert.equal(yearRequests, beforePicker);
     await visit(360, 'zoom=19&fromDate=2020-01-01&toDate=2020-01-31', 'Showing 1–250');
     assert.equal(await allTime(), 'false');
-    await page.click('.all-years');
+    // Clearing the date range leaves the page label unchanged. Wait for fresh points.
+    await Promise.all([
+        page.waitForResponse(res => res.url().includes('/api/points?')),
+        click('.all-years'),
+    ]);
     await ready('Showing 1–250');
     assert.equal(await allTime(), 'true');
     assert.equal(query().has('fromDate'), false);
@@ -403,7 +443,7 @@ try {
     assert.equal(await page.$('.map-readout__secondary'), null);
     assert.equal(summaryRequests.length, beforeDisabled);
     const anchor = await page.$eval('.map-readout', el => el.getBoundingClientRect().bottom);
-    await page.click(toggle);
+    await click(toggle);
     await visible();
     assert.equal(summaryRequests.at(-1).get('year'), '2021');
     await page.waitForSelector('.year-bars button');
@@ -416,13 +456,13 @@ try {
     await separate('.map-readout', '.leaflet-control-zoom');
     assert.deepEqual(await page.$$eval('.year-bars .bar-year', labels => labels.map(el => el.textContent.trim())),
         ['17', '18', '19', '20', '21', '22', '23', '24', '25', '26']);
-    await page.click('.year-bars button:nth-child(3)');
+    await click('.year-bars button:nth-child(3)');
     await ready('2,019 data points');
     assert.equal(query().get('year'), '2019');
     assert.match(await page.$eval('.year-bars [aria-pressed=true]', el => el.getAttribute('aria-label')), /^2019/);
     assert.equal(await page.$eval('.year-trigger', el => el.textContent.trim()), '2019');
     assert.equal(await page.$eval('.map-readout', el => el.getBoundingClientRect().bottom), anchor);
-    await page.click('.year-trigger');
+    await openYearPicker();
     assert.equal(await page.$eval('.year-options [aria-pressed=true]', el => el.value), '2019');
     await page.keyboard.press('Escape');
     await page.waitForSelector('.year-options', { hidden: true });
@@ -432,22 +472,22 @@ try {
     await page.waitForSelector('.overview-details', { hidden: true });
     assert.equal(await page.$eval(toggle, el => document.activeElement === el), true);
     failTimeline = true;
-    await page.click(toggle);
+    await click(toggle);
     await visible();
     await ready('2,019 data points');
     await page.waitForSelector('.retry-years');
     const beforeTimelineRetry = summaryRequests.length;
     failTimeline = false;
-    await page.click('.retry-years');
+    await click('.retry-years');
     await page.waitForSelector('.year-bars button');
     assert.equal(summaryRequests.length, beforeTimelineRetry);
-    await page.click('[aria-label="Next year"]');
+    await click('[aria-label="Next year"]');
     await ready('2,020 data points');
     await page.goBack();
     await ready('2,019 data points');
     await page.goForward();
     await ready('2,020 data points');
-    await page.click('.all-years');
+    await click('.all-years');
     await ready('382,541 data points');
     assert.equal(query().has('year'), false);
     await selectYear(2017);
@@ -457,16 +497,18 @@ try {
     await selectYear(2022);
     await ready('Couldn’t load 2022');
     failYear = false;
-    await page.click('.year-retry');
+    await click('.year-retry');
     await ready('2,022 data points');
 
     holdYear = Promise.withResolvers();
-    const oldYear = page.waitForRequest(req => req.url().includes('/api/clusters?') && req.url().includes('year=2020'));
-    await selectYear(2020);
-    await oldYear;
+    await Promise.all([
+        page.waitForRequest(req => req.url().includes('/api/clusters?') && req.url().includes('year=2020')),
+        selectYear(2020),
+    ]);
     await selectYear(2021);
     await ready('2,021 data points');
     holdYear.resolve();
+    await visible();
     await page.waitForNetworkIdle();
     assert.equal(summaryRequests.at(-1).get('year'), '2021');
     assert.equal(query().get('year'), '2021');
@@ -480,25 +522,24 @@ try {
     await separate('.map-readout', '.leaflet-control-zoom');
     await separate('.map-readout', '.map-drawer.mobile');
     assert.equal(await page.$eval('.map-readout', el => el.scrollWidth <= el.clientWidth), true);
-    await page.click(toggle);
+    await click(toggle);
     await visit(1280, 'zoom=16&year=2021&open=false', '2,021 data points');
-    await page.click('.leaflet-control-zoom-in');
+    await click('.leaflet-control-zoom-in');
     await ready('Showing 1–250');
     assert.equal(pointsYear, '2021');
     assert.equal(statsYear, '2021');
-    await page.click('.pagination-btn:last-child');
+    await click('.pagination-btn:last-child');
     await ready('Showing 251–500');
     await selectYear(2022);
     await ready('Showing 1–250');
     assert.equal(query().has('page'), false);
     assert.equal(pointsYear, '2022');
     assert.equal(statsYear, '2022');
-    await page.click('.leaflet-control-zoom-out');
+    await click('.leaflet-control-zoom-out');
     await ready('2,022 data points');
     assert.equal(query().get('year'), '2022');
     summaryEnabled = false;
     await visit(320, 'zoom=19&year=2026&open=true&photo=123', 'Showing 1–250');
-    await page.waitForSelector('.leaflet-popup-content');
     await waitForOverviewAboveDrawer();
     await separate('.overview-header', '.pagination-controls');
     await page.waitForFunction(() => {
@@ -506,7 +547,10 @@ try {
         return popup.left >= 0 && popup.right <= innerWidth && popup.bottom <= document.querySelector('.map-readout').getBoundingClientRect().top;
     });
     await separate('.leaflet-popup-content', '.map-readout');
-    await selectYear(2021);
+    await Promise.all([
+        page.waitForResponse(res => res.url().includes('/api/points?') && res.url().includes('year=2021')),
+        selectYear(2021),
+    ]);
     await ready('Showing 1–250');
     await page.waitForSelector('.leaflet-popup-content', { hidden: true });
     assert.equal(query().has('photo'), false);
