@@ -196,9 +196,9 @@ Public points and clusters include pending public uploads. Only verified points 
 
 `clustering.map_summary` gates both `GET /api/map/summary` and its panel in local and testing environments. The JSON includes `photos` for the matching upload total and three visible counts, `brands`, `people` and `teams`. Only verified public photos contribute brands. Below zoom 17 select whole visible clusters. At zoom 17+ reuse point filters before pagination. Revalidate point summaries on direct links and never force a shared cluster index rebuild from a request header. Keep the experiment out of the production API contract.
 
-By default, `GET /api/clusters` and the cluster summary accept the same capture `year` as points. Use `MapYear::rule()` for 2017 through the current UTC year. Omit the parameter for all years. The points and stats endpoints keep `MapYear::rule(nullable: true)` for clients sending an empty `year=`. In `off` and `build`, clusters ignore the year and points continue to filter. Keep the year in the cache key.
+`GET /api/clusters` and the cluster summary accept the same capture `year` as points. Use `MapYear::rule()` for 2017 through the current UTC year. Omit the parameter for all years. The points and stats endpoints keep `MapYear::rule(nullable: true)` for clients sending an empty `year=`. Keep the year in the cache key.
 
-`GET /api/clusters/years` returns an ordered array of worldwide `year` and `photos` totals, including zeroes. It returns 404 unless annual reads are enabled. This timeline is independent of the current view and the local summary flag.
+`GET /api/clusters/years` returns an ordered array of worldwide `year` and `photos` totals, including zeroes. This timeline is independent of the current view and the local summary flag.
 
 ### ETag caching (clusters)
 

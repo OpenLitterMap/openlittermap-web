@@ -15,16 +15,6 @@ final class MapYear
         return now('UTC')->year;
     }
 
-    public static function maintains(): bool
-    {
-        return in_array(config('clustering.years'), ['build', 'on'], true);
-    }
-
-    public static function visible(): bool
-    {
-        return config('clustering.years') === 'on';
-    }
-
     public static function rule(bool $nullable = false): string
     {
         $presence = $nullable ? 'nullable' : 'sometimes|required';

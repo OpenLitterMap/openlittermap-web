@@ -150,7 +150,7 @@ Built by a single developer over 17 years.
 - Locations API uses `locations`/`location_type` keys (not `children`/`children_type`)
 - `UsersUploadsController` returns tags under key `'new_tags'` (frontend reads `photo.new_tags`)
 - Untagged photo filter uses `whereNull('summary')` — summary is set by `GeneratePhotoSummaryService` when tags are added, regardless of verification status
-- Public clusters use `team_id = 0` and `year = 0` for all dates or a supported capture year. Year filtering defaults to enabled. Backfill tile keys and historical clusters as described in `readme/docs/Clustering.md`. Annual maintenance and the all-time rollup independently enable the cluster cache revision. With both off, `clustering:update --all` flushes `clusters:v5:*` after regeneration
+- Public clusters use `team_id = 0` and `year = 0` for all dates or a supported capture year. Year filtering is always available. Backfill tile keys and historical clusters as described in `readme/docs/Clustering.md`. Public rebuilds, committed tile work and world updates rotate the cluster cache revision.
 - Map cluster layer MUST be added to Leaflet map unconditionally (not gated on initial feature count)
 - Teacher delete/revoke MUST call `MetricsService::deletePhoto()` before state change to reverse metrics
 - PointsController masks student identity on global map when `team.hasSafeguarding()` (name/username/social = null)

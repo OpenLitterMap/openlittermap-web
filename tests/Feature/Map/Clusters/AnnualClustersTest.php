@@ -17,12 +17,6 @@ use Tests\TestCase;
 
 class AnnualClustersTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        config(['clustering.years' => 'on', 'clustering.world_rollup' => false]);
-    }
-
     private function photo(string $date, array $extras = []): Photo
     {
         return Photo::factory()->create($extras + [
@@ -52,8 +46,7 @@ class AnnualClustersTest extends TestCase
         $this->artisan('clustering:process-dirty')->assertSuccessful();
         $this->assertYear(2019, 1);
         $this->assertYear(2020, 0);
-        $this->assertDatabaseMissing('clusters', ['zoom' => 6, 'year' => 0]);
-        $this->assertDatabaseHas('clusters', ['zoom' => 16, 'year' => 0, 'point_count' => 2]);
+        $this->assertYear(0, 2);
         $photo->update(['datetime' => '2020-02-29']);
         $this->assertYear(2019, 0);
         $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $photo->tile_key]);
@@ -76,7 +69,6 @@ class AnnualClustersTest extends TestCase
 
     public function test_repeated_backfill_read_only_audit_and_isolated_repair(): void
     {
-        config(['clustering.world_rollup' => true]);
         $this->photo('2017-01-01');
         $this->photo('2016-12-31');
         $this->photo('2021-05-01');
@@ -130,16 +122,13 @@ class AnnualClustersTest extends TestCase
         $this->assertYear(2028, 1);
     }
 
-    public function test_build_mode_read_gate_validation_and_cache_isolation(): void
+    public function test_public_year_validation_and_cache_isolation(): void
     {
-        config(['clustering.years' => 'build', 'clustering.world_rollup' => true]);
         $this->photo('2020-12-31 23:59:59');
         $this->photo('2021-01-01');
         $this->artisan('clustering:process-dirty')->assertSuccessful();
         $url = '/api/clusters?zoom=6';
-        $this->getJson('/api/clusters/years')->assertNotFound();
-        $this->getJson($url.'&year=2021')->assertJsonPath('features.0.properties.point_count', 2);
-        config(['clustering.years' => 'on']);
+        $this->getJson($url)->assertJsonPath('features.0.properties.point_count', 2);
         foreach (['0', '-1', '2016', '123x', '', MapYear::current() + 1] as $year) {
             $this->getJson($url.'&year='.$year)->assertUnprocessable();
         }

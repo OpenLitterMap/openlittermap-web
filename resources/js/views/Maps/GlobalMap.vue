@@ -24,7 +24,6 @@
         <LiveEvents @fly-to-location="handleFlyToLocation" :mapInstance="mapInstance" />
 
         <MapOverview
-            v-if="MAP_YEARS || readout.state !== 'loading'"
             :class="{ 'map-controls--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD }"
             :style="{ '--drawer-height': (drawer?.mobileHeight || 0) + 'px' }"
             :readout="readout"
@@ -52,7 +51,7 @@ import 'leaflet/dist/leaflet.css';
 import { useRoute, useRouter } from 'vue-router';
 
 // Constants
-import { CLUSTER_ZOOM_THRESHOLD, MIN_ZOOM, MAP_YEARS, MAP_SUMMARY_ENABLED as summaryEnabled } from './helpers/constants.js';
+import { CLUSTER_ZOOM_THRESHOLD, MIN_ZOOM, MAP_SUMMARY_ENABLED as summaryEnabled } from './helpers/constants.js';
 
 // Helpers
 import { urlHelper } from './helpers/urlHelper.js';
@@ -162,11 +161,9 @@ onMounted(async () => {
     const loader = $loading.show({ container: null });
 
     try {
-        if (MAP_YEARS) {
-            invalidYear.value = !urlHelper.stateManager.normalizeYear();
-            selectedYear.value = urlHelper.stateManager.getFiltersFromURL().year;
-            window.addEventListener('popstate', restoreYear);
-        }
+        invalidYear.value = !urlHelper.stateManager.normalizeYear();
+        selectedYear.value = urlHelper.stateManager.getFiltersFromURL().year;
+        window.addEventListener('popstate', restoreYear);
         const initialData = await mapLifecycleHelper.initializeMap({ clustersStore });
         mapInstance.value = initialData.mapInstance;
         clusters.value = initialData.clusters;

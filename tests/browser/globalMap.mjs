@@ -21,7 +21,6 @@ let holdSummary;
 let failSummary = false;
 let failTimeline = false;
 let summaryEnabled = true;
-let yearsEnabled = false;
 let holdYear;
 let failYear = false;
 let yearRequests = 0;
@@ -41,7 +40,7 @@ const server = createServer(async (req, res) => {
         res.setHeader('Content-Security-Policy', "connect-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'");
         return res.end(`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/build/${entry.css[0]}">
             <div id="app"></div><script src="/js/session-sync.js"></script>
-            <script>window.mapYears=${yearsEnabled ? '[2017,2026]' : 'null'};window.mapSummaryEnabled=${summaryEnabled};window.initialProps={auth:false,user:null}</script><script type="module" src="/build/${entry.file}"></script>`);
+            <script>window.mapYears=[2017,2026];window.mapSummaryEnabled=${summaryEnabled};window.initialProps={auth:false,user:null}</script><script type="module" src="/build/${entry.file}"></script>`);
     }
     const asset = pathname.split('/').pop();
     if (assets.has(asset) || pathname === '/js/session-sync.js') {
@@ -60,7 +59,7 @@ const server = createServer(async (req, res) => {
     if (pathname === '/api/clusters') {
         clusterRequests++;
         const year = Number(searchParams.get('year'));
-        if (yearsEnabled && year) {
+        if (year) {
             if (year === 2020 && holdYear) await holdYear.promise;
             if (failYear) {
                 res.statusCode = 503;
@@ -237,7 +236,7 @@ try {
     assert.equal(new URL(await page.evaluate(() => window.copiedLink)).searchParams.get('photo'), '123');
     stale = false;
 
-    await visit(360, 'zoom=16&year=2026', 'zoom in to apply filters');
+    await visit(360, 'zoom=16&username=alex', 'Zoom in to apply point filters');
     await separate('.map-readout', '.leaflet-control-zoom');
     await page.evaluate(() => {
         window.emptyStates = [];
@@ -288,9 +287,9 @@ try {
     assert.equal(summaryRequests.length, first + 1);
     await visible();
     summaryCount = undefined;
-    await visit(360, 'zoom=16&year=2026', 'zoom in to apply filters');
+    await visit(360, 'zoom=16&year=2026', '2,026 data points');
     await visible();
-    assert.equal(summaryRequests.at(-1).has('year'), false);
+    assert.equal(summaryRequests.at(-1).get('year'), '2026');
     await separate(panel, '.leaflet-control-zoom');
     await visit(360, 'zoom=19&year=2026', '3,821');
     await visible();
@@ -334,19 +333,22 @@ try {
     await page.waitForNetworkIdle();
     assert.deepEqual(await page.$$eval(`${panel} dd`, els => els.map(el => el.textContent.trim())), ['359', '1,599', '127']);
 
-    // The disabled build must ignore even a previously saved open preference.
+    await page.click(toggle);
+    await page.waitForSelector(panel, { hidden: true });
+    const beforePicker = yearRequests;
+
+    // The picker and timeline remain available without summary metrics.
     summaryEnabled = false;
     const beforeDisabled = summaryRequests.length;
     await visit(1280, 'zoom=5', '382,541');
-    assert.equal(await page.$(toggle), null);
+    assert.equal(await page.$eval(toggle, el => el.getAttribute('aria-expanded')), 'false');
     await visit(360, 'zoom=19&open=true', '3,821');
     await page.waitForNetworkIdle();
     assert.equal(await page.$(panel), null);
-    assert.equal(await page.$(toggle), null);
+    assert.equal(await page.$eval(toggle, el => el.getAttribute('aria-expanded')), 'false');
     assert.equal(summaryRequests.length, beforeDisabled);
     assert.match(await page.$eval('.drawer-content', el => el.innerText), /Total Brands/);
-    assert.equal(await page.$('.year-controls'), null);
-    yearsEnabled = true;
+    assert.ok(await page.$('.year-controls'));
     const selectYear = async year => {
         await page.click('.year-trigger');
         await page.click(`.year-options [value="${year}"]`);
@@ -377,7 +379,7 @@ try {
     assert.equal(query().has('year'), false);
     await page.click('[aria-label="Next year"]');
     await ready('No data points in 2017');
-    assert.equal(yearRequests, 0);
+    assert.equal(yearRequests, beforePicker);
     await visit(360, 'zoom=19&fromDate=2020-01-01&toDate=2020-01-31', 'Showing 1–250');
     assert.equal(await allTime(), 'false');
     await page.click('.all-years');
@@ -390,7 +392,7 @@ try {
     assert.equal(query().has('year'), false);
     await visit(360, 'zoom=5&year=2021&fromDate=2020-12-01', '2,021 data points');
     assert.equal(query().has('fromDate'), false);
-    assert.equal(yearRequests, 0);
+    assert.equal(yearRequests, beforePicker);
     assert.equal(await page.$('.map-readout__secondary'), null);
     assert.equal(summaryRequests.length, beforeDisabled);
     const anchor = await page.$eval('.map-readout', el => el.getBoundingClientRect().bottom);
@@ -418,7 +420,7 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForSelector('.year-options', { hidden: true });
     assert.ok(await page.$('.overview-details'));
-    assert.equal(yearRequests, 1, 'selecting a bar must keep the timeline open and reuse its data');
+    assert.equal(yearRequests, beforePicker + 1, 'selecting a bar must keep the timeline open and reuse its data');
     await page.keyboard.press('Escape');
     await page.waitForSelector('.overview-details', { hidden: true });
     assert.equal(await page.$eval(toggle, el => document.activeElement === el), true);

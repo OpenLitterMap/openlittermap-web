@@ -359,7 +359,7 @@ Grid-based, 9 zoom levels (0,2,4,6,8,10,12,14,16). Two tiers:
 
 Photos need `is_public = true` and no soft-delete to appear in clusters, at any verification level (`ClusteringService::ON_PUBLIC_MAP_SQL`). Verification (`isPublicReady()`, level 2+) unlocks image, tags and summary in the points, signed-url, tags-search and city responses. `PublicMapCache` holds the cache generation for public map keys.
 
-Public cells use `team_id = 0` and `year = 0` for all dates or a capture year from `photos.datetime`. `CLUSTERING_YEARS` defaults to `true`. Backfill all capture years on first deployment. The optional `build` override hides the picker while maintaining rows. Annual world updates run independently of the all-time rollup. See `readme/docs/Clustering.md` for activation and January rollover.
+Public cells use `team_id = 0` and `year = 0` for all dates or a capture year from `photos.datetime`. Backfill all capture years on first deployment. The five-minute worker updates world clusters for All time and each capture year from zoom 8. See `readme/docs/Clustering.md` for backfill and January rollover.
 
 The global map counts visible clusters and sums their data points below zoom 17. At zoom 17+ it uses the uncapped `total_matching` from `/api/points`. The optional three-count panel is local only. Its `/api/map/summary` route exists in local and testing environments and shares the public map cache generation.
 

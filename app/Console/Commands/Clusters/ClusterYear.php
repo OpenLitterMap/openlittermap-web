@@ -28,10 +28,6 @@ class ClusterYear extends Command
             $this->line(json_encode($result, JSON_THROW_ON_ERROR));
             return $result['status'] === 'clean' ? self::SUCCESS : self::FAILURE;
         }
-        if (! MapYear::maintains()) {
-            $this->error('Set CLUSTERING_YEARS=true or build before creating annual clusters.');
-            return self::FAILURE;
-        }
 
         $missing = $annual->missingTileYear(min($years), max($years));
         if ($missing !== null) {

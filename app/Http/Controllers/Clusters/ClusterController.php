@@ -37,7 +37,6 @@ class ClusterController extends Controller
     /** Worldwide totals at one uncapped level. Empty years are selectable. */
     public function years(): JsonResponse
     {
-        abort_unless(MapYear::visible(), 404);
         $totals = DB::table('clusters')->where('team_id', 0)->where('zoom', 0)
             ->where('tile_key', config('clustering.global_tile_key'))
             ->whereBetween('year', [MapYear::FIRST, MapYear::current()])

@@ -13,7 +13,7 @@ class ClusterRequest extends FormRequest
         abort_if(empty($levels), 500, 'No zoom levels configured');
 
         return [
-            ...(MapYear::visible() ? ['year' => MapYear::rule()] : []),
+            'year' => MapYear::rule(),
             'zoom' => ['nullable', 'numeric', 'between:'.min($levels).','.max($levels)],
             'bbox' => ['nullable', 'array'],
             'lat' => ['nullable', 'numeric', 'between:-90,90'],

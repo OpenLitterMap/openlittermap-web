@@ -502,15 +502,12 @@ class ClusteringService
             // Replace every represented year, including years whose last photo just left.
             DB::table('clusters')->where('team_id', 0)->where('tile_key', $tileKey)
                 ->whereIn('zoom', $tileZooms)
-                ->when(! MapYear::maintains(), fn ($q) => $q->where('year', 0))
                 ->delete();
 
+            $years = MapYear::range(MapYear::FIRST, MapYear::current());
             foreach ($tileZooms as $zoom) {
                 $this->insertClusters($this->tileQuery($zoom, $tileKey));
-                if (MapYear::maintains()) {
-                    $years = MapYear::range(MapYear::FIRST, MapYear::current());
-                    $this->insertClusters($this->tileQuery($zoom, $tileKey, $years));
-                }
+                $this->insertClusters($this->tileQuery($zoom, $tileKey, $years));
             }
         }, 3);
     }
@@ -580,7 +577,7 @@ class ClusteringService
                 continue;
             }
             $year = (int) substr((string) ($location['datetime'] ?? ''), 0, 4);
-            $years = MapYear::maintains() && $year >= MapYear::FIRST && $year <= MapYear::current() ? [0, $year] : [0];
+            $years = $year >= MapYear::FIRST && $year <= MapYear::current() ? [0, $year] : [0];
             foreach (config('clustering.zoom_levels.global') as $zoom) {
                 $grid = $this->gridSizeForZoom($zoom);
                 $x = (int) floor(($location['lon'] + 180) / $grid);
@@ -598,7 +595,6 @@ class ClusteringService
             // The primary key starts with (team_id, tile_key). A team/zoom scan can
             // also lock the gap for a new world row while waiting for the tile.
             $existing = DB::table('clusters')->forceIndex('PRIMARY')->where('team_id', 0)
-                ->when(! MapYear::maintains(), fn ($q) => $q->where('year', 0))
                 ->whereIn('tile_key', array_keys($tiles))->orderBy('tile_key')
                 ->lockForUpdate()->pluck('tile_key')->unique();
 

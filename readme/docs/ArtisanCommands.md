@@ -9,9 +9,9 @@ All custom commands registered via `app/Console/Commands/`. Auto-discovered by L
 | Command | Frequency |
 |---------|-----------|
 | `twitter:daily-report` | Daily at 00:00 |
-| `clustering:year --current` | January 1 at 00:01 UTC when annual maintenance is enabled |
+| `clustering:year --current` | January 1 at 00:01 UTC |
 | `clustering:process-dirty` | Every 5 minutes |
-| `clustering:update --compare-world` | Daily at 00:10 before the rebuild when the all-time rollup is enabled |
+| `clustering:update --compare-world` | Daily at 00:10 after dirty tile processing and before the rebuild |
 | `clustering:update --all --all-teams` | Daily at 00:10 |
 | `backup:clean` | Daily at 01:00 (production only) — prunes old archives per `config/backup.php` retention |
 | `backup:run --only-db` | Daily at 01:30 (production only) — MySQL dump to the private `backups` S3 disk (`AWS_BACKUP_BUCKET`) |

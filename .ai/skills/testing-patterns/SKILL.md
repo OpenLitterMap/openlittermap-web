@@ -15,10 +15,10 @@ description: Writing and fixing tests, test factories, Event::fake patterns, aut
 - `tests/Feature/Admin/AdminReviewOverviewTest.php` — Compare dashboard totals with queue results, including UTC age boundaries, contributor rankings and unknown locations
 - `tests/js/reviewQueue.test.js` — Review shortcuts, drafts, filters, dashboard selections and bulk approval
 - `tests/Feature/Map/Points/PointsTest.php` — Check uncapped totals, verified-only tag matches and distinct summary counts for clusters and points, including empty views
-- `tests/Feature/Map/Clusters/AnnualClustersTest.php` — Cover staged activation, year boundaries, historical updates, backfill, comparison and repair
+- `tests/Feature/Map/Clusters/AnnualClustersTest.php` — Cover year filtering, year boundaries, historical updates, backfill, comparison and repair
 - `tests/Feature/Map/Clusters/WorldClusterConcurrencyTest.php` — Keep the test database guard. This class uses fresh migrations and real commits so a second MySQL session can see fixtures and race withdrawals
 - `tests/js/mapYears.test.js` — Check shared links, date conflicts and pagination across year changes
-- `tests/browser/globalMap.mjs` — Run `npm run build` then `npm run test:map-browser`. The fixture checks the year and summary flags, counts above the timeline, browser history, lazy loading, stale responses, pagination, retries and mobile layout without an application database
+- `tests/browser/globalMap.mjs` — Run `npm run build` then `npm run test:map-browser`. The fixture checks the year picker with and without the summary, counts above the timeline, browser history, lazy loading, stale responses, pagination, retries and mobile layout without an application database
 - `tests/browser/adminQueue.mjs` — Run against a Vite build with synthetic accounts to check only what needs a real browser: layout, focus, magnifier alignment, the map link, URL filters after a reload and redirects. Queue flows belong in `tests/js/reviewQueue.test.js`
 - `tests/Feature/UploadValidationTest.php` — 11 tests (EXIF datetime, GPS DMS conversion, zero denominator, 0,0 coords)
 - `tests/Feature/HasPhotoUploads.php` — Trait for old upload-based tests (deprecated)

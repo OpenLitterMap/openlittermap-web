@@ -217,11 +217,7 @@ class UpdateClusters extends Command
 
         $totalTime = microtime(true) - $startTime;
 
-        if (PublicMapCache::usesClusterRevision()) {
-            PublicMapCache::refreshClusters();
-        } else {
-            $this->flushClusterCache();
-        }
+        PublicMapCache::refreshClusters();
 
         $this->newLine();
         $this->info(sprintf("✓ Clustering complete in %.2fs", $totalTime));
@@ -234,10 +230,8 @@ class UpdateClusters extends Command
     {
         $this->info('Zoom 8 locking query plan');
         $this->line(json_encode(app(WorldClusterRollup::class)->lockingPlan(), JSON_THROW_ON_ERROR));
-        if (MapYear::maintains()) {
-            $this->info('Annual zoom 8 locking query plan');
-            $this->line(json_encode(app(WorldClusterRollup::class)->lockingPlan(MapYear::current()), JSON_THROW_ON_ERROR));
-        }
+        $this->info('Annual zoom 8 locking query plan');
+        $this->line(json_encode(app(WorldClusterRollup::class)->lockingPlan(MapYear::current()), JSON_THROW_ON_ERROR));
         $zoom = max(config('clustering.zoom_levels.tile'));
         $this->info("Query execution plan for all tiles at zoom $zoom");
         $this->line($this->service->explainTileQuery($zoom));

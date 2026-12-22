@@ -2,10 +2,9 @@
     <aside class="map-controls" :aria-label="t('map-overview.label')" @keydown.esc="closeDetails">
         <div
             class="map-readout"
-            :class="{ 'map-readout--dim': loading, 'map-readout--wide': expandable || paged }"
+            :class="{ 'map-readout--dim': loading }"
         >
             <MapYearPicker
-                v-if="MAP_YEARS"
                 :year="year"
                 :has-date-range="hasDateRange"
                 @change="$emit('year', $event)"
@@ -13,24 +12,23 @@
             />
             <div class="overview-header">
                 <div class="overview-row">
-                    <component
-                        :is="expandable ? 'button' : 'div'"
+                    <button
                         ref="toggle"
                         class="overview-counts"
-                        :type="expandable ? 'button' : undefined"
-                        :aria-expanded="expandable ? expanded : undefined"
+                        type="button"
+                        :aria-expanded="expanded"
                         :aria-controls="expanded ? 'map-overview-details' : undefined"
-                        :aria-label="expandable ? t(detailsLabel) + ' · ' + label : undefined"
+                        :aria-label="t(detailsLabel) + ' · ' + label"
                         @click="toggleDetails"
                     >
-                        <svg v-if="expandable" class="chart-icon" viewBox="0 0 20 20" aria-hidden="true">
+                        <svg class="chart-icon" viewBox="0 0 20 20" aria-hidden="true">
                             <path d="M3 16v-5m5 5V4m5 12V8m5 8V6" />
                         </svg>
                         <span class="map-readout__primary" role="status" :aria-busy="loading">{{ label }}</span>
-                        <svg v-if="expandable" class="disclosure" viewBox="0 0 20 20" aria-hidden="true">
+                        <svg class="disclosure" viewBox="0 0 20 20" aria-hidden="true">
                             <path d="m5 12 5-5 5 5" />
                         </svg>
-                    </component>
+                    </button>
                     <button v-if="failed" type="button" class="year-retry" @click="$emit('retry')">
                         {{ t('map-years.retry') }}
                     </button>
@@ -46,7 +44,7 @@
                     :query="query"
                     :photo-count="readout.dataPoints"
                 />
-                <MapYears v-if="MAP_YEARS" :year="year" @change="$emit('year', $event)" />
+                <MapYears :year="year" @change="$emit('year', $event)" />
             </div>
 
             <PaginationControls
@@ -65,7 +63,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { MAP_YEARS, MAP_SUMMARY_ENABLED as summaryEnabled } from '../helpers/constants.js';
+import { MAP_SUMMARY_ENABLED as summaryEnabled } from '../helpers/constants.js';
 import { readoutLines } from '../helpers/clustersHelper.js';
 import MapYears from './MapYears.vue';
 import MapYearPicker from './MapYearPicker.vue';
@@ -85,19 +83,15 @@ const props = defineProps({
 });
 const emit = defineEmits(['expand', 'year', 'page', 'retry']);
 const { t, locale } = useI18n();
-const expandable = Boolean(MAP_YEARS || summaryEnabled);
-const detailsLabel = MAP_YEARS ? (summaryEnabled ? 'map-overview.details' : 'map-years.timeline') : 'map-summary.toggle';
+const detailsLabel = summaryEnabled ? 'map-overview.details' : 'map-years.timeline';
 const failed = computed(() => props.readout.state === 'failed');
 const paged = computed(() => !failed.value && props.totalPages > 1);
 const expanded = ref(false);
 const toggle = ref(null);
 
-// A stored preference for the old summary shouldn't opt anyone into fetching a timeline.
-const preference = MAP_YEARS
-    ? (summaryEnabled ? 'global-map:overview' : 'global-map:timeline')
-    : 'global-map:summary';
+const preference = summaryEnabled ? 'global-map:overview' : 'global-map:timeline';
 try {
-    expanded.value = expandable && localStorage.getItem(preference) === 'open';
+    expanded.value = localStorage.getItem(preference) === 'open';
 } catch { /* Storage is optional. */ }
 
 const format = computed(() => new Intl.NumberFormat(locale.value));
@@ -120,7 +114,6 @@ onMounted(makeRoom);
 watch(() => props.atPoints, makeRoom, { flush: 'post' });
 
 function toggleDetails() {
-    if (!expandable) return;
     expanded.value = !expanded.value;
     makeRoom();
     try {
@@ -153,6 +146,8 @@ function closeDetails() {
     max-width: calc(100% - 428px);
 }
 .map-readout {
+    width: 332px;
+    max-width: 100%;
     display: flex;
     flex-direction: column;
     max-height: calc(100dvh - var(--drawer-height) - 114px);
@@ -167,8 +162,6 @@ function closeDetails() {
     font-variant-numeric: tabular-nums;
     line-height: 1.35;
 }
-.map-readout--wide { width: 332px; max-width: 100%; }
-.map-readout:not(.map-readout--wide) { max-width: 332px; }
 .overview-details {
     overflow-y: auto;
     flex: 0 1 auto;
@@ -176,13 +169,12 @@ function closeDetails() {
     scrollbar-width: thin;
     animation: reveal .18s ease-out;
 }
-.overview-details:empty { display: none; }
 @keyframes reveal {
     from { opacity: 0; }
 }
 .map-readout > :not(.overview-details) { flex-shrink: 0; }
 .overview-header { padding: 6px 8px 6px 14px; }
-.overview-row, button, .overview-counts {
+.overview-row, button {
     display: flex;
     align-items: center;
 }

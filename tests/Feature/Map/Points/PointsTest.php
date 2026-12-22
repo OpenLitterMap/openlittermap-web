@@ -1709,7 +1709,6 @@ class PointsTest extends TestCase
 
     public function test_map_summary_counts_distinct_public_members_and_only_verified_brands(): void
     {
-        config(['clustering.years' => 'off']);
         $base = ['lat' => 52.145, 'lon' => 4.421, 'verified' => 2, 'datetime' => '2025-03-15 18:00:00'];
         $first = Photo::factory()->create($base + ['team_id' => Team::factory()->create()->id]);
         $other = Photo::factory()->create([
@@ -1733,9 +1732,11 @@ class PointsTest extends TestCase
         }
         $this->getJson($this->summaryUrl(17, $box, ['brands' => ['shared-brand']]))->assertOk()
             ->assertExactJson(['photos' => 2, 'brands' => 1, 'people' => 1, 'teams' => 1]);
-        $this->getJson($this->summaryUrl(17, $box, ['year' => 2026]))->assertOk()
-            ->assertExactJson(['photos' => 1, 'brands' => 0, 'people' => 1, 'teams' => 0]);
-        $this->getJson($this->summaryUrl(5, $box, ['year' => 2026]))->assertOk()->assertHeaderMissing('X-Map-Photo-Count')->assertExactJson($all);
+        $this->artisan('clustering:process-dirty')->assertSuccessful();
+        foreach ([5, 16, 17] as $zoom) {
+            $this->getJson($this->summaryUrl($zoom, $box, ['year' => 2026]))->assertOk()
+                ->assertExactJson(['photos' => 1, 'brands' => 0, 'people' => 1, 'teams' => 0]);
+        }
         $first->update(['verified' => 0]);
         $other->update(['verified' => 0]);
         foreach ([2, 16, 17] as $zoom) {

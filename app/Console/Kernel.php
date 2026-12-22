@@ -2,7 +2,6 @@
 
 namespace App\Console;
 
-use App\Services\Clustering\MapYear;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
@@ -13,16 +12,12 @@ class Kernel extends ConsoleKernel
 //        $schedule->command('sitemap:generate')->daily();
         $schedule->command('twitter:daily-report')->dailyAt('00:00');
         $schedule->command('photos:recover-approvals')->everyMinute()->withoutOverlapping(5);
-        if (MapYear::maintains()) {
-            $schedule->command('clustering:year --current')->yearlyOn(1, 1, '00:01')->timezone('UTC')
-                ->sentryMonitor('map-year-rollover', checkInMargin: 15, maxRuntime: 30, failureIssueThreshold: 1);
-        }
+        $schedule->command('clustering:year --current')->yearlyOn(1, 1, '00:01')->timezone('UTC')
+            ->sentryMonitor('map-year-rollover', checkInMargin: 15, maxRuntime: 30, failureIssueThreshold: 1);
         // Keep these jobs in foreground order at 00:10. Drain tiles, measure drift, then repair it.
         $schedule->command('clustering:process-dirty')->everyFiveMinutes()->withoutOverlapping(10);
-        if (config('clustering.world_rollup')) {
-            $schedule->command('clustering:update --compare-world')->dailyAt('00:10')
-                ->sentryMonitor('map-world-compare', checkInMargin: 10, maxRuntime: 10, failureIssueThreshold: 1);
-        }
+        $schedule->command('clustering:update --compare-world')->dailyAt('00:10')
+            ->sentryMonitor('map-world-compare', checkInMargin: 10, maxRuntime: 10, failureIssueThreshold: 1);
         $schedule->command('clustering:update --all --all-teams')->dailyAt('00:10');
 
         $schedule->command('backup:clean')->dailyAt('01:00')->environments(['production']);

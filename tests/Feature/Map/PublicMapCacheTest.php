@@ -311,7 +311,6 @@ class PublicMapCacheTest extends TestCase
 
     public function test_a_teacher_revoke_invalidates_the_cache(): void
     {
-        config(['clustering.years' => 'on']);
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 

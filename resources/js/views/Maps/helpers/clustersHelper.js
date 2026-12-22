@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { removeGlifyPoints } from './glifyHelpers.js';
-import { CLUSTER_ZOOM_THRESHOLD, MAP_YEARS, LARGE_CLUSTER_SIZE, MEDIUM_CLUSTER_SIZE, POINTS_PAGE_CAP } from './constants.js';
+import { CLUSTER_ZOOM_THRESHOLD, LARGE_CLUSTER_SIZE, MEDIUM_CLUSTER_SIZE, POINTS_PAGE_CAP } from './constants.js';
 import { urlHelper } from './urlHelper.js';
 
 // Cache for marker icons to avoid recreation
@@ -89,7 +89,7 @@ export function describeView({ zoom, counts, pagination, filters, loading = fals
     } else {
         readout.clusters = counts ? counts.clusters : 0;
         readout.dataPoints = counts ? counts.dataPoints : 0;
-        readout.filterNote = MAP_YEARS ? pointFilter : anyFilter;
+        readout.filterNote = pointFilter;
     }
 
     if (failed) {
@@ -127,7 +127,7 @@ export function readoutLines(readout, t, fmt) {
             ? t('readout.showing-capped', { ...range, cap: fmt(readout.cap) })
             : t('readout.showing', range);
     } else if (readout.filterNote) {
-        secondary = t(MAP_YEARS ? 'map-years.other-filters' : 'readout.filter-note');
+        secondary = t('map-years.other-filters');
     }
 
     return { primary, secondary };

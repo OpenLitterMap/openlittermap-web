@@ -60,9 +60,9 @@ clustering:check-migration         # Verify columns, indexes, PK, data integrity
 
 Scope public reads and writes to both `team_id = 0` and the selected `year`. Year 0 covers all dates. Team rows stay in year 0. `MapYear` filters `photos.datetime` from January 1 inclusive to the next January 1 exclusive, from 2017 through the current UTC year. Keep undated and out-of-range photos in all-time totals.
 
-- `CLUSTERING_YEARS=true` is the default. The optional `build` override maintains annual rows with public reads hidden. Run `clustering:update --populate --all` before the first annual backfill. See `readme/docs/Clustering.md` for locking checks.
-- `clustering:year --all` rebuilds all supported years. Drain dirty tiles and require a clean `clustering:year --all --compare` before activation. Repair one year with `--year=2021`. The scheduler runs `--current` each January 1 at 00:01 UTC during annual maintenance.
-- The worker rebuilds all years for each dirty tile, including late uploads. It checks every annual world level even on empty ticks. `CLUSTERING_WORLD_ROLLUP` controls the all-time rollup independently. Repair old cells immediately on withdrawals, moves and capture year changes.
+- Annual maintenance and public year filtering are always active. Run `clustering:update --populate --all` before the first annual backfill. See `readme/docs/Clustering.md` for locking checks.
+- `clustering:year --all` rebuilds all supported years. Drain dirty tiles and require a clean `clustering:year --all --compare` before serving traffic. Repair one year with `--year=2021`. The scheduler runs `--current` each January 1 at 00:01 UTC.
+- The worker rebuilds all years for each dirty tile, including late uploads. It checks All time and every annual world level every five minutes, even with an empty queue. Keep the nightly `--compare-world` check before the direct rebuild. Repair old cells immediately on withdrawals, moves and capture year changes.
 
 ## Invariants
 
@@ -122,15 +122,15 @@ Process only due markers. Failures retry after 1 to 30 minutes and remain queued
 ## Global map readout
 
 - At zoom 2–6 reuse the world layer across pans only while both level and year match. Recount visible cluster centres and sum their `point_count` on every settled move. Above zoom 6 load the new viewport. At zoom 17+ use `total_matching` from the points response, even when pagination is capped.
-- `MapOverview.vue` groups counts, pagination and the optional year picker. Keep `MapYearPicker.vue` at the top, then in-view counts above the worldwide `MapYears.vue` timeline. Load the timeline only on expansion and preserve the year in shared links and browser history.
+- `MapOverview.vue` groups counts, pagination and the year picker. Keep `MapYearPicker.vue` at the top, then in-view counts above the worldwide `MapYears.vue` timeline. Load the timeline only on expansion and preserve the year in shared links and browser history.
 - The `MapSummary.vue` panel is a local experiment. Keep its requests separate from the main readout and skip them while collapsed. It counts distinct people, teams and verified brands. Omit countries because stored locations can disagree with coordinates.
 - `app/Services/Points/MapSummary.php` unions IDs across whole cells selected by centre. Preserve the clustering grid and tile boundaries. Use `ClusteringService::visibleCells()` for shared selection and `summaryGrid()` for the cell SQL. `PublicClusters::snapshot()` caches encoded GeoJSON and its ETag. Only include cell rows when the experiment is enabled. Keep team results out of this cache. Filter the capped world rows locally at low zoom. Point summaries reuse `matchingPhotos()` before pagination.
 - Initialize the public version with a nonblocking, expiring cache add. `PublicMapCache::summary()` locks concurrent builds. Only point summaries honor direct-link refreshes. Keep the generation in the key and bump the summary namespace when the index format changes.
 
 ## API Endpoints
 
-- `GET /api/clusters` — Public. Pass `zoom`, optional bounds and optional `year` when annual reads are enabled. Returns GeoJSON FeatureCollection with ETag caching (304 support). Limit 5,000 clusters.
-- `GET /api/clusters/years` — Worldwide totals by capture year, including empty years. Returns 404 until annual reads are enabled.
+- `GET /api/clusters` — Public. Pass `zoom`, optional bounds and optional `year`. Returns GeoJSON FeatureCollection with ETag caching (304 support). Limit 5,000 clusters.
+- `GET /api/clusters/years` — Worldwide totals by capture year, including empty years.
 - `GET /api/clusters/zoom-levels` — Available zoom configurations.
 - `GET /api/teams/clusters/{team}` — Auth required. Same bbox filtering and GeoJSON format.
 
@@ -141,6 +141,6 @@ Process only due markers. Failures retry after 1 to 30 minutes and remain queued
 - **Running `--all` without `--populate` first.** Photos without `tile_key` are excluded from per-tile clustering.
 - **Assuming the Cluster model is used by the pipeline.** ClusteringService uses raw SQL for performance.
 - **Scheduling deleted commands.** The old `clusters:generate-all` and `clusters:generate-team-clusters` are deleted. Use `clustering:update` and `clustering:process-dirty`.
-- **Reusing a cached layer for a different year.** Include the year in public snapshot and summary keys. Use `PublicMapCache::clusterVersion()` for the extra revision when annual maintenance or the all-time rollup runs.
+- **Reusing a cached layer for a different year.** Include the year in public snapshot and summary keys. Use `PublicMapCache::clusterVersion()` for the public cluster revision.
 - **Conditionally adding cluster layer to map.** `mapLifecycleHelper.js` ALWAYS adds the clusters GeoJSON layer to the map instance, even when initial fetch returns 0 features. Without this, subsequent cluster loads after panning/zooming don't render.
 - **Ignoring params in `GET_POINTS()`.** The store method must destructure and pass `page`, `year`, `fromDate`, `toDate`, `username`, `signal` to the backend. The API returns pagination as `page` (not `current_page`) at root level — `pointsHelper.getPaginationData()` normalizes this.

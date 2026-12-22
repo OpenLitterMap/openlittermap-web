@@ -842,7 +842,6 @@
         "verified-data-points": "{n} verified data point | {n} verified data points",
         "showing": "Showing {from}–{to}",
         "showing-capped": "Showing {from}–{to} · first {cap} available",
-        "filter-note": "All data shown · zoom in to apply filters",
         "empty": "No data points here yet",
         "empty-filtered": "No matching data points",
         "failed": "Counts unavailable",

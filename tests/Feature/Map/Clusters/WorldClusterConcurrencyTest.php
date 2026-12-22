@@ -39,7 +39,7 @@ class WorldClusterConcurrencyTest extends TestCase
 
     private function seedSource(): Photo
     {
-        config(['clustering.world_rollup' => true, 'database.connections.competitor' => config('database.connections.mysql')]);
+        config(['database.connections.competitor' => config('database.connections.mysql')]);
         $photo = Photo::factory()->create(['lat' => 51.9, 'lon' => -8.4, 'is_public' => true, 'datetime' => '2021-08-03']);
         app(ClusteringService::class)->clusterTile($photo->tile_key);
         DB::table('dirty_tiles')->delete();
@@ -59,7 +59,6 @@ class WorldClusterConcurrencyTest extends TestCase
     #[DataProvider('partitions')]
     public function test_withdrawal_after_preview_cannot_be_restored_by_the_publisher(int $year): void
     {
-        config(['clustering.years' => $year ? 'on' : 'off']);
         $photo = $this->seedSource();
         $withdrawn = false;
         DB::listen(function (QueryExecuted $event) use (&$withdrawn, $photo) {
@@ -84,7 +83,6 @@ class WorldClusterConcurrencyTest extends TestCase
     #[DataProvider('partitions')]
     public function test_withdrawal_waiting_on_the_first_publication_removes_the_new_world_cells(int $year): void
     {
-        config(['clustering.years' => $year ? 'on' : 'off']);
         $photo = $this->seedSource();
         $row = (array) DB::table('clusters')->where('zoom', 8)->where('year', 0)->first();
         unset($row['location']);
@@ -105,7 +103,6 @@ class WorldClusterConcurrencyTest extends TestCase
                 $photo->update(['is_public' => false]);
             });
             CHILD, (string) $photo->id], base_path(), [
-            'CLUSTERING_YEARS' => $year ? 'on' : 'off',
             'APP_ENV' => 'testing', 'DB_DATABASE' => 'olm_test', 'CACHE_DRIVER' => 'array',
             'REDIS_DB' => '2', 'QUEUE_CONNECTION' => 'sync', 'BROADCAST_DRIVER' => 'null',
         ]);
