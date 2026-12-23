@@ -197,8 +197,8 @@ describe('contributor approvals', () => {
         const view = await queue();
         await open(view);
         expect(axios.post).toHaveBeenCalledWith(url + '/preview', { photo_id: 1, revision: 'original' });
-        expect(view.get('dialog').text()).toContain('Your filters match 4');
-        expect(view.get('dialog').text()).toContain('612 pending public photos');
+        expect(view.get('#approval-title').text()).toContain('approve up to 612 photos');
+        expect(view.get('dialog').text()).not.toContain('Your filters match');
         expect(document.activeElement.textContent.trim()).toBe('Cancel');
         await key('a');
         await key('e');
@@ -298,6 +298,7 @@ describe('contributor approvals', () => {
         const view = await queue();
         await open(view, { ...preview, was_trusted: true });
         expect(view.get('dialog').text()).not.toContain('Trust');
+        expect(view.get('dialog').text()).not.toContain('Future eligible tags');
         expect(button(view, 'Approve up to 612')).toBeTruthy();
     });
 

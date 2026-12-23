@@ -31,23 +31,31 @@ class SendPhotoApprovalEmail implements ShouldQueue
             return;
         }
 
-        $owner = DB::table('users')->find($run->user_id);
-        $email = EmailAddress::normalize((string) ($owner->email ?? ''));
+        $contributor = DB::table('users')->find($run->user_id);
+        $email = EmailAddress::normalize((string) ($contributor->email ?? ''));
         $claim = PhotoApprovalRun::whereKey($run->id)->where('mail_status', 'queued');
         if (! $run->approved || ! EmailAddress::isSendable($email) || EmailSuppression::where('email', $email)->exists()) {
             $claim->update(['mail_status' => 'skipped']);
             return;
         }
 
+        $ownerEmail = EmailAddress::normalize((string) config('mail.owner_email'));
+        $copyOwner = $ownerEmail !== $email && EmailAddress::isSendable($ownerEmail)
+            && ! EmailSuppression::where('email', $ownerEmail)->exists();
+
         // Claim before the transport call. A crash or lost response must never cause a blind resend.
         if (! $claim->update(['mail_status' => 'sending'])) {
             return;
         }
         try {
-            Mail::to($email)->send(new PhotoApprovalsCompleted(
-                trim((string) $owner->name), $run->approved,
-                $run->granted_trust && ! $owner->verification_required, $run->id,
-            ));
+            $message = new PhotoApprovalsCompleted(
+                trim((string) $contributor->name), $run->approved,
+                $run->granted_trust && ! $contributor->verification_required, $run->id,
+            );
+            if ($copyOwner) {
+                $message->cc($ownerEmail);
+            }
+            Mail::to($email)->send($message);
             $status = 'accepted';
         } catch (Throwable $e) {
             // Only explicit SMTP/SES rejections are safe for a separate, manual retry.

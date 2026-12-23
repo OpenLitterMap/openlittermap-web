@@ -396,8 +396,32 @@ class PhotoApprovalRunTest extends TestCase
         Mail::assertSent(PhotoApprovalsCompleted::class, fn ($mail) => ! $mail->newlyTrusted);
     }
 
+    #[TestWith(['Info@OpenLitterMap.com', 'info@openlittermap.com'])]
+    #[TestWith([null, null])]
+    #[TestWith(['', null])]
+    #[TestWith(['invalid@8', null])]
+    #[TestWith(['TEST@example.org', null])]
+    #[TestWith(['blocked@example.org', null])]
+    public function test_approval_email_copies_only_a_distinct_sendable_owner(?string $address, ?string $expectedCc): void
+    {
+        config(['mail.owner_email' => $address]);
+        EmailSuppression::suppress('blocked@example.org', 'bounced', 'ses');
+        Bus::fake([SendPhotoApprovalEmail::class]);
+        $id = $this->preview();
+        $this->confirm($id);
+        (new SendPhotoApprovalEmail($id))->handle();
+
+        Mail::assertSentCount(1);
+        Mail::assertSent(PhotoApprovalsCompleted::class, function ($mail) use ($expectedCc) {
+            $this->assertSame(['test@example.org'], array_column($mail->to, 'address'));
+            $this->assertSame($expectedCc ? [$expectedCc] : [], array_column($mail->cc, 'address'));
+            return true;
+        });
+    }
+
     public function test_suppressed_or_invalid_recipient_is_skipped_at_send_time(): void
     {
+        config(['mail.owner_email' => 'info@openlittermap.com']);
         Bus::fake([SendPhotoApprovalEmail::class]);
         $id = $this->preview();
         $this->confirm($id);

@@ -15,6 +15,8 @@ return [
 
     'default' => env('MAIL_MAILER', 'smtp'),
 
+    'owner_email' => env('OWNER_EMAIL'),
+
     /*
     |--------------------------------------------------------------------------
     | Mailer Configurations

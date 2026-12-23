@@ -505,7 +505,7 @@ describe('pending review dashboard', () => {
         await flushPromises();
         const dialog = view.get('dialog');
         expect(dialog.text()).toContain('deselected photos');
-        expect(dialog.text()).toContain('outside the current country');
+        expect(dialog.text()).toContain('outside your filters');
         const confirm = button(dialog, 'Trust & approve up to');
         expect(confirm.element.disabled).toBe(true);
         expect(dialog.get('img').attributes('src')).toContain('/photo.jpg');
@@ -515,7 +515,7 @@ describe('pending review dashboard', () => {
             photo_id: 1,
             revision: 'original',
         });
-        expect(view.get('dialog').text()).toContain('Trust starts');
+        expect(dialog.text()).toContain('Future eligible tags will be approved automatically.');
         await button(dialog, 'Cancel').trigger('click');
         expect(view.get('article input').element.checked).toBe(false);
         axios.post.mockResolvedValueOnce({ data: { id: 2, photo_id: 1, user_id: 45, total: 38, was_trusted: false } });

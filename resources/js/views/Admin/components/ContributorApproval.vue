@@ -91,31 +91,13 @@
                 <span v-if="tag.pickedUp" class="text-emerald-300"> · {{ $t('Picked up') }}</span>
             </p>
         </div>
-        <div class="my-4 space-y-3 text-sm leading-6 text-slate-300">
+        <div class="my-4 space-y-1 text-sm text-slate-300">
             <p class="font-semibold text-amber-200">
-                {{ $t('This includes deselected photos and photos outside the current country filter.') }}
-            </p>
-            <p>
-                Your filters match {{ store.photos.total.toLocaleString() }}
-                {{ store.photos.total === 1 ? $t('photo') : $t('photos') }}. This covers up to
-                <strong class="text-white"
-                    >{{ preview.total.toLocaleString() }} pending public
-                    {{ preview.total === 1 ? $t('photo') : $t('photos') }}</strong
-                >
-                {{
-                    $t(
-                        'across every page, country, state and date. Photos that change before approval will be skipped.'
-                    )
-                }}
+                {{ $t('Includes deselected photos and photos outside your filters.') }}
             </p>
             <p v-if="!preview.was_trusted">
-                {{
-                    $t(
-                        'Trust starts with the first approval. Future eligible tags will be approved automatically. Removing trust later won’t undo approvals.'
-                    )
-                }}
+                {{ $t('Future eligible tags will be approved automatically.') }}
             </p>
-            <p>{{ $t('We’ll send one email with the final count if any photos are approved.') }}</p>
         </div>
         <div class="flex justify-end gap-3 text-sm font-medium">
             <button
