@@ -667,7 +667,7 @@ export const popupHelper = {
             // Leaflet measures from the map's bottom, but the controls stay fixed to the viewport.
             // A wrapped header can push the map past that edge.
             const overflow = Math.max(0, Math.ceil(mapElement.getBoundingClientRect().bottom - window.innerHeight));
-            const bottom = overflow + (container.querySelector('.map-readout')?.offsetHeight ?? 0) + 90;
+            const bottom = overflow + 90;
             options.maxWidth = Math.min(options.maxWidth, mapInstance.getSize().x - 24);
             options.minWidth = Math.min(options.minWidth, options.maxWidth);
             options.autoPanPaddingTopLeft = [8, 18];

@@ -2,7 +2,7 @@
 
 ## Public
 
-See how many distinct brands appear in verified public photos as you explore the map or switch years. Reviewers can now find the oldest uploads by country and contributor, check up to 20 photos together and set individual photos aside for a closer look.
+Count distinct brands in verified public photos by year. Shrink the map overview to a square. It hides when you zoom in to individual points and returns as you zoom out. Reviewers can find the oldest uploads by country and contributor, check up to 20 photos at once and set some aside.
 
 ## Admin review and approvals
 
@@ -40,3 +40,11 @@ See how many distinct brands appear in verified public photos as you explore the
 ## Release
 
 - Release the contributor review dashboard, selected photo approvals and public map brand counts (v5.21.0)
+
+## Global map controls
+
+- Minimize the overview to a square, hide it in points view and restore its size on zooming out, with year selection and pagination in the Data Analysis drawer at point zooms (v5.21.1)
+
+## Project instructions
+
+- Move shared project instructions and BOOP to `AGENTS.md` and import them from `CLAUDE.md` (v5.21.1)

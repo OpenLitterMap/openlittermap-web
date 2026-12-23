@@ -107,8 +107,7 @@
 
 .drawer-body {
     padding: 20px;
-    flex: 1;
-    overflow-y: auto; /* Allow body to scroll independently */
+    flex: none;
 }
 
 .loading-container {

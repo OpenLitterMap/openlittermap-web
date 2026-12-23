@@ -361,7 +361,7 @@ Photos need `is_public = true` and no soft-delete to appear in clusters, at any 
 
 Public cells use `team_id = 0` and `year = 0` for all dates or a capture year from `photos.datetime`. Backfill all capture years on first deployment. The five-minute worker updates world clusters for All time and each capture year from zoom 8. See `readme/docs/Clustering.md` for backfill and January rollover.
 
-The global map counts visible clusters and sums their data points below zoom 17. At zoom 17+ it uses the uncapped `total_matching` from `/api/points`. The public `/api/map/summary` route shares the map cache generation. The collapsed readout shows distinct brands from verified public photos. Expand to see people and teams, including those with pending public uploads. `MAP_SUMMARY_ENABLED=false` disables the summary route and counts while keeping the worldwide year timeline available.
+The global map counts visible clusters and sums their data points below zoom 17. At zoom 17+ the overview disappears and the Data Analysis drawer shows the year picker, uncapped `total_matching` from `/api/points` and pagination. Returning to clusters restores the expanded card, compact card or minimized square. The public `/api/map/summary` route shares the map cache generation. The compact card shows distinct brands from verified public photos. Expand to see people and teams, including those with pending public uploads. `MAP_SUMMARY_ENABLED=false` disables the summary route and counts while keeping the worldwide year timeline available.
 
 `PhotoObserver` marks affected tiles dirty when public photos are created, deleted or moved or change capture year or `is_public`. Team dirty tracking was removed — team clustering is on-demand only.
 

@@ -18,27 +18,42 @@
             @highlight-object="handleObjectHighlight"
             @filter-apply="handleFilterApply"
             @filter-clear="handleFilterClear"
-        />
+        >
+            <div v-if="atPoints" class="point-controls" :aria-busy="isLoadingData">
+                <MapYearPicker :year="selectedYear" :has-date-range="hasDateRange" @change="changeYear" />
+                <p v-if="invalidYear">{{ t('map-years.invalid') }}</p>
+                <p role="status">
+                    {{ pointLines.primary.join(' · ') }}
+                    <button v-if="failed" type="button" class="underline" @click="performMapUpdate(1)">
+                        {{ t('map-years.retry') }}
+                    </button>
+                </p>
+                <PaginationControls
+                    v-if="!failed && totalPages > 1"
+                    :current-page="currentPage"
+                    :total-pages="totalPages"
+                    :is-loading="isLoadingData"
+                    :range="pointLines.secondary"
+                    @previous="changePage(-1)"
+                    @next="changePage(1)"
+                />
+            </div>
+        </MapDrawer>
 
         <!-- Search Custom Tags -->
         <LiveEvents @fly-to-location="handleFlyToLocation" :mapInstance="mapInstance" />
 
         <MapOverview
-            :class="{ 'map-controls--drawer': isDrawerOpen && currentZoom >= CLUSTER_ZOOM_THRESHOLD }"
-            :style="{ '--drawer-height': (drawer?.mobileHeight || 0) + 'px' }"
+            v-if="mapInstance"
             :readout="readout"
             :year="selectedYear"
-            :has-date-range="Boolean(viewFilters?.fromDate || viewFilters?.toDate)"
+            :has-date-range="hasDateRange"
             :invalid-year="invalidYear"
             :query="summaryQuery"
             :loading="isLoadingData"
-            :at-points="currentZoom >= CLUSTER_ZOOM_THRESHOLD"
-            :current-page="currentPage"
-            :total-pages="totalPages"
+            :at-points="atPoints"
             @year="changeYear"
-            @page="changePage"
             @retry="performMapUpdate(1)"
-            @expand="drawer?.collapseForPopup()"
         />
     </div>
 </template>
@@ -58,7 +73,7 @@ import { urlHelper } from './helpers/urlHelper.js';
 import { mapLifecycleHelper } from './helpers/mapLifecycleHelper.js';
 import { mapEventHelper } from './helpers/mapEventHelper.js';
 import { paginationHelper } from './helpers/paginationHelper.js';
-import { countInView, describeView } from './helpers/clustersHelper.js';
+import { countInView, describeView, readoutLines } from './helpers/clustersHelper.js';
 import { highlightPointsByCategory, highlightPointsByObject, initializeGlify } from './helpers/glifyHelpers.js';
 
 // Stores
@@ -67,13 +82,15 @@ import { usePointsStore } from '../../stores/maps/points/index.js';
 
 // Components
 import LiveEvents from '../../components/Websockets/GlobalMap/LiveEvents.vue';
+import MapYearPicker from './components/MapYearPicker.vue';
+import PaginationControls from './components/PaginationControls.vue';
 import MapOverview from './components/MapOverview.vue';
 import { mapBounds } from './helpers/mapCoordinates.js';
 import { mapViewParams } from './helpers/pointsHelper.js';
 import MapDrawer from './components/MapDrawer.vue';
 
 const $loading = useLoading();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const route = useRoute();
 
@@ -114,6 +131,8 @@ const clustersStore = useClustersStore();
 const pointsStore = usePointsStore();
 
 // Computed properties
+const atPoints = computed(() => currentZoom.value >= CLUSTER_ZOOM_THRESHOLD);
+const hasDateRange = computed(() => Boolean(viewFilters.value?.fromDate || viewFilters.value?.toDate));
 const liveReadout = computed(() =>
     describeView({
         zoom: currentZoom.value,
@@ -135,17 +154,21 @@ watch(
     { immediate: true }
 );
 
-// While loading, keep showing the last settled readout
+// Keep the last settled counts during a pan, but never carry them across the zoom threshold.
+watch(atPoints, () => { lastShownReadout.value = null; });
+
 const readout = computed(() =>
     liveReadout.value.state === 'loading' && lastShownReadout.value ? lastShownReadout.value : liveReadout.value
+);
+
+const pointLines = computed(() =>
+    readoutLines(readout.value, t, n => n.toLocaleString(locale.value), undefined, selectedYear.value)
 );
 
 const summaryQuery = computed(() => {
     if (!summaryEnabled || isLoadingData.value || failed.value || !mapInstance.value) return '';
     const bounds = mapInstance.value.getBounds();
-    const zoom = currentZoom.value;
-    const filters = zoom >= CLUSTER_ZOOM_THRESHOLD ? viewFilters.value : { year: selectedYear.value };
-    return mapViewParams(zoom, mapBounds(bounds), filters).toString();
+    return mapViewParams(currentZoom.value, mapBounds(bounds), { year: selectedYear.value }).toString();
 });
 
 // Recount the loaded clusters inside the current view

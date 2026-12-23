@@ -164,7 +164,7 @@ function openPopupMap() {
 it('keeps the mobile popup above fixed controls when the header wraps', () => {
     const map = openPopupMap();
     const container = map.getContainer();
-    container.insertAdjacentHTML('afterend', '<div class="map-drawer mobile"></div><div class="map-readout"></div>');
+    container.insertAdjacentHTML('afterend', '<div class="map-drawer mobile"></div>');
     vi.spyOn(map, 'getSize').mockReturnValue(L.point(320, 727));
     vi.spyOn(map, 'panBy').mockReturnValue(map);
     const bounds = vi.spyOn(container, 'getBoundingClientRect');

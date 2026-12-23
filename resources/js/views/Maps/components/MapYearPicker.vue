@@ -53,7 +53,7 @@ import { useI18n } from 'vue-i18n';
 import { MAP_YEARS } from '../helpers/constants.js';
 
 const props = defineProps({ year: Number, hasDateRange: Boolean });
-const emit = defineEmits(['change', 'open']);
+const emit = defineEmits(['change']);
 const { t } = useI18n();
 const [first, last] = MAP_YEARS;
 const years = Array.from({ length: last - first + 1 }, (_, index) => last - index);
@@ -75,7 +75,6 @@ onBeforeUnmount(close);
 
 function show() {
     open.value = true;
-    emit('open');
     document.addEventListener('pointerdown', leave, true);
     nextTick(() => options.value?.children[last - (props.year || last)]?.focus());
 }

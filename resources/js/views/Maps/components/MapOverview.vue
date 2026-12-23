@@ -1,6 +1,20 @@
 <template>
-    <aside class="map-controls" :aria-label="t('map-overview.label')" @keydown.esc="closeDetails">
+    <aside v-if="!atPoints" class="map-controls" :aria-label="t('map-overview.label')" @keydown.esc="collapse">
+        <button
+            v-if="minimized"
+            ref="restore"
+            type="button"
+            class="overview-restore"
+            :aria-label="t('map-overview.restore')"
+            :title="t('map-overview.restore')"
+            @click="setSize('closed')"
+        >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 16v-5m5 5V4m5 12V8m5 8V6" />
+            </svg>
+        </button>
         <div
+            v-else
             class="map-readout"
             :class="{ 'map-readout--dim': loading }"
         >
@@ -8,7 +22,6 @@
                 :year="year"
                 :has-date-range="hasDateRange"
                 @change="$emit('year', $event)"
-                @open="atPoints && $emit('expand')"
             />
             <div class="overview-header">
                 <div class="overview-row">
@@ -19,7 +32,7 @@
                         :aria-expanded="expanded"
                         :aria-controls="expanded ? 'map-overview-details' : undefined"
                         :aria-label="t(detailsLabel) + ' · ' + label"
-                        @click="toggleDetails"
+                        @click="setSize(expanded ? 'closed' : 'open')"
                     >
                         <svg class="chart-icon" viewBox="0 0 20 20" aria-hidden="true">
                             <path d="M3 16v-5m5 5V4m5 12V8m5 8V6" />
@@ -32,9 +45,19 @@
                     <button v-if="failed" type="button" class="year-retry" @click="$emit('retry')">
                         {{ t('map-years.retry') }}
                     </button>
+                    <button
+                        v-if="!expanded"
+                        type="button"
+                        class="overview-minimize"
+                        :aria-label="t('map-overview.minimize')"
+                        :title="t('map-overview.minimize')"
+                        @click="collapse"
+                    >
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12" /></svg>
+                    </button>
                 </div>
                 <p v-if="invalidYear" class="map-readout__secondary">{{ t('map-years.invalid') }}</p>
-                <p v-if="!paged && lines.secondary" class="map-readout__secondary">{{ lines.secondary }}</p>
+                <p v-if="lines.secondary" class="map-readout__secondary">{{ lines.secondary }}</p>
             </div>
 
             <div v-if="expanded" class="overview-details" id="map-overview-details">
@@ -46,22 +69,12 @@
                 />
                 <MapYears :year="year" @change="$emit('year', $event)" />
             </div>
-
-            <PaginationControls
-                v-if="paged"
-                :current-page="currentPage"
-                :total-pages="totalPages"
-                :is-loading="loading"
-                :range="lines.secondary"
-                @previous="$emit('page', -1)"
-                @next="$emit('page', 1)"
-            />
         </div>
     </aside>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { MAP_SUMMARY_ENABLED as summaryEnabled } from '../helpers/constants.js';
 import { useMapSummary } from '../helpers/useMapSummary.js';
@@ -69,7 +82,6 @@ import { readoutLines } from '../helpers/clustersHelper.js';
 import MapYears from './MapYears.vue';
 import MapYearPicker from './MapYearPicker.vue';
 import MapSummary from './MapSummary.vue';
-import PaginationControls from './PaginationControls.vue';
 
 const props = defineProps({
     readout: { type: Object, required: true },
@@ -79,92 +91,72 @@ const props = defineProps({
     query: String,
     loading: Boolean,
     atPoints: Boolean,
-    currentPage: Number,
-    totalPages: Number,
 });
-const emit = defineEmits(['expand', 'year', 'page', 'retry']);
+defineEmits(['year', 'retry']);
 const { t, locale } = useI18n();
 const detailsLabel = summaryEnabled ? 'map-overview.details' : 'map-years.timeline';
 const failed = computed(() => props.readout.state === 'failed');
-const paged = computed(() => !failed.value && props.totalPages > 1);
-const expanded = ref(false);
+const size = ref('closed');
+const expanded = computed(() => size.value === 'open');
+const minimized = computed(() => size.value === 'minimized');
 const toggle = ref(null);
+const restore = ref(null);
 
 const preference = summaryEnabled ? 'global-map:overview' : 'global-map:timeline';
 try {
-    expanded.value = localStorage.getItem(preference) === 'open';
+    const saved = localStorage.getItem(preference);
+    if (saved === 'open' || saved === 'minimized') size.value = saved;
 } catch { /* Storage is optional. */ }
 
 const { totals, summaryError, retrySummary } = useMapSummary(
-    () => props.query,
+    () => props.atPoints || minimized.value ? '' : props.query,
     () => props.readout.dataPoints,
 );
 const format = computed(() => new Intl.NumberFormat(locale.value));
 const lines = computed(() => {
-    const { state } = props.readout;
-    if (state === 'loading') return { primary: [t('map-years.loading')] };
-    if (props.year && (state === 'empty' || state === 'empty-filtered' || failed.value)) {
-        const key = failed.value ? 'failed' : 'empty';
-        return { primary: [t('map-years.' + key, { year: props.year })] };
-    }
     // The expanded panel already shows brands alongside people and teams.
     const brands = expanded.value ? undefined : totals.value?.brands;
-    return readoutLines(props.readout, t, n => format.value.format(n), brands);
+    return readoutLines(props.readout, t, n => format.value.format(n), brands, props.year);
 });
 const label = computed(() => lines.value.primary.join(' · '));
 
-// A restored overview needs the same space as one opened manually.
-function makeRoom() {
-    if (expanded.value && props.atPoints) emit('expand');
-}
-onMounted(makeRoom);
-watch(() => props.atPoints, makeRoom, { flush: 'post' });
-
-function toggleDetails() {
-    expanded.value = !expanded.value;
-    makeRoom();
+async function setSize(value) {
+    size.value = value;
     try {
-        localStorage.setItem(preference, expanded.value ? 'open' : 'closed');
+        localStorage.setItem(preference, value);
     } catch { /* Storage is optional. */ }
+    await nextTick();
+    (minimized.value ? restore : toggle).value?.focus();
 }
 
-function closeDetails() {
-    if (expanded.value) {
-        toggleDetails();
-        toggle.value?.focus();
-    }
+function collapse() {
+    if (!minimized.value) setSize(expanded.value ? 'closed' : 'minimized');
 }
 </script>
 
 <style scoped>
 .map-controls {
-    --accent: #76efae;
-    --muted: #c0cbd8;
-    --rule: 1px solid #ffffff20;
     position: absolute;
     z-index: 999;
     left: 14px;
     bottom: 24px;
     max-width: calc(100% - 28px);
-    transition: left .25s ease;
 }
-.map-controls--drawer {
-    left: 414px;
-    max-width: calc(100% - 428px);
+.map-readout, .overview-restore {
+    background: #172332f7;
+    border: 1px solid #ffffff26;
+    border-radius: 15px;
+    box-shadow: 0 5px 18px #091c3633, 0 1px 3px #091c3629;
 }
 .map-readout {
     width: 332px;
     max-width: 100%;
     display: flex;
     flex-direction: column;
-    max-height: calc(100dvh - var(--drawer-height) - 114px);
+    max-height: calc(100dvh - 114px);
     overflow: auto;
     overscroll-behavior: contain;
     color: #f8fafc;
-    background: #172332f7;
-    border: 1px solid #ffffff26;
-    border-radius: 15px;
-    box-shadow: 0 5px 18px #091c3633, 0 1px 3px #091c3629;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     line-height: 1.35;
@@ -206,24 +198,28 @@ svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; s
 .map-readout__primary { text-wrap: balance; font-weight: 600; transition: opacity .16s; }
 .map-readout--dim .map-readout__primary { opacity: .65; }
 .chart-icon { color: var(--accent); stroke-width: 2.4; }
+.overview-minimize, .overview-restore { justify-content: center; color: var(--accent); }
+.overview-minimize { flex: none; width: 36px; margin-left: 4px; }
+.overview-restore { width: 44px; height: 44px; border-radius: 12px; }
+.overview-restore svg { width: 22px; height: 22px; stroke-width: 2.4; }
+.overview-restore:hover { background: #26394d; }
 .disclosure { margin-left: auto; color: var(--accent); transition: transform .18s; }
 .overview-counts[aria-expanded=true] .disclosure { transform: rotate(180deg); }
 .map-readout__secondary { font-size: 12px; color: var(--muted); padding: 0 6px 6px 0; }
 .year-retry { padding: 0 6px; color: var(--accent); }
 @media (max-width: 768px) {
-    .map-readout { max-height: max(0px, calc(100dvh - var(--drawer-height) - 182px)); }
-    .map-controls, .map-controls--drawer {
+    .map-readout { max-height: max(0px, calc(100dvh - 182px)); }
+    .map-controls {
         position: fixed;
         left: 10px;
-        bottom: calc(var(--drawer-height) + 22px);
+        bottom: 22px;
         max-width: calc(100vw - 20px);
-        transition: bottom .3s ease;
     }
 }
 @media (max-width: 350px) {
     .chart-icon { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .overview-details, .map-controls, .disclosure { animation: none; transition: none; }
+    .overview-details, .disclosure { animation: none; transition: none; }
 }
 </style>

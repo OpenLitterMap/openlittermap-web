@@ -61,7 +61,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 12. **Helpers reach no admin page.** `IsAdmin` admits `admin` and `superadmin` only; superadmin-only routes use `admin:superadmin`. The nav follows the same rule. HomeController and the Vue admin guard redirect guests and non-admins to `/` without a login prompt. Keep JSON denials and two-factor challenges on the API.
 13. **Users list.** `GET /api/admin/users` is validated by `ListUsersRequest` (role, verified, has_photos, has_pending, `joined` period, joined range, sort incl. pending). `POST /api/admin/users/{user}/username-reviewed` clears the flag (superadmin only, no request body).
 14. **Frontend stores.** `adminUsers.js` and `adminQueue.js` each apply only the latest list response. A failed load clears the rows. Use `approved` to decide whether to show an approval toast.
-15. **Docs.** `readme/docs/Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md` are tracked. Known gaps and production specifics go only in the gitignored `readme/docs/AdminLocal.md` (see `CLAUDE.md` → Admin Docs).
+15. **Docs.** `readme/docs/Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md` are tracked. Known gaps and production specifics go only in the gitignored `readme/docs/AdminLocal.md` (see `AGENTS.md` → Admin Docs).
 
 **Impersonation is view only.** `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. A GET that acts rather than reads (the profile data export) goes in its `NOT_READS` list. Do not add per-controller impersonation checks.
 

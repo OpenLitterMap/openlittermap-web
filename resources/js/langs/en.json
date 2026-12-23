@@ -804,6 +804,8 @@
     },
     "map-overview": {
         "label": "Map overview",
+        "minimize": "Minimize map overview",
+        "restore": "Show map overview",
         "details": "Map details",
         "page": "Page {page} of {total}",
         "previous": "Previous page",

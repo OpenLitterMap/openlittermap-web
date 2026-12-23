@@ -38,6 +38,8 @@
                 </div>
             </div>
 
+            <slot />
+
             <!-- Loading State -->
             <div v-if="isLoading" class="drawer-body">
                 <div class="loading-container">
@@ -228,7 +230,6 @@ const snapToState = (state) => {
 
 // A point popup needs the space occupied by the mobile bottom sheet.
 defineExpose({
-    mobileHeight: computed(() => isMobile.value && shouldShowDrawer.value ? drawerHeight.value : 0),
     collapseForPopup() {
         if (isMobile.value) {
             drawerState.value = 'collapsed';

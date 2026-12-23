@@ -107,7 +107,12 @@ export function describeView({ zoom, counts, pagination, filters, loading = fals
  * Turn a readout into the translated lines shown on the map.
  * Counts go to t() formatted as named params, with the raw count as the plural choice.
  */
-export function readoutLines(readout, t, fmt, brands) {
+export function readoutLines(readout, t, fmt, brands, year) {
+    if (readout.state === 'loading') return { primary: [t('map-years.loading')] };
+    if (year && ['empty', 'empty-filtered', 'failed'].includes(readout.state)) {
+        const key = readout.state === 'failed' ? 'failed' : 'empty';
+        return { primary: [t('map-years.' + key, { year })] };
+    }
     if (['empty', 'empty-filtered', 'failed'].includes(readout.state)) {
         return { primary: [t(`readout.${readout.state}`)], secondary: null };
     }

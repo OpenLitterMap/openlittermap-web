@@ -144,7 +144,7 @@ These fire from domain events on user activity, not the cron schedule — volume
 **Send method:** `Social::thread()` (one post when ≤300 chars, otherwise a thread)
 **Image:** No
 
-The command posts the curated **`## Public`** block from `readme/changelog/{YYYY}/{MM}/changelog-{date}.md` — plain-language release notes written for OLM users, educators, the citizen-science community, and funders. It does **not** post the raw internal session bullets (those stay as the team's internal record). The `## Public` convention is documented in `CLAUDE.md` → "Daily Changelog".
+The command posts the curated **`## Public`** block from `readme/changelog/{YYYY}/{MM}/changelog-{date}.md` — plain-language release notes written for OLM users, educators, the citizen-science community, and funders. It does **not** post the raw internal session bullets (those stay as the team's internal record). The `## Public` convention is documented in `AGENTS.md` → "Daily Changelog".
 
 **Two sources, decoupled and combined:**
 - **Web:** the `## Public` block in the local `readme/changelog/{YYYY}/{MM}/changelog-{date}.md` (or empty if no file exists for the date — `File::exists($path) ? parsePublicBlock(...) : ''`).
@@ -159,7 +159,7 @@ The command posts the curated **`## Public`** block from `readme/changelog/{YYYY
 
 **Cadence — event-driven, not daily.** The command is still scheduled `dailyAt('07:00')`, but it self-silences on internal-only days, so it effectively fires only per release/milestone that ships a non-empty `## Public` block.
 
-**`## Public` block format** (see `CLAUDE.md` → "Daily Changelog" for authoring rules):
+**`## Public` block format** (see `AGENTS.md` → "Daily Changelog" for authoring rules):
 - Runs from the `## Public` heading to the next markdown heading (or EOF). Parsed identically for web (`File::lines`) and mobile (`explode` of the fetched body).
 - 0–3 plain-language points written as tight prose; a leading `- ` bullet marker is tolerated and stripped, then lines are joined into one prose string.
 - No internals (file paths, class names, routes). Lead with privacy/safeguarding/access, then usability/speed.

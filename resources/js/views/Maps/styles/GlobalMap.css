@@ -2,10 +2,25 @@
 
 /* Main Container */
 .global-map-container {
+    --accent: #76efae;
+    --muted: #c0cbd8;
+    --rule: 1px solid #ffffff20;
     height: calc(100vh - 73px);
     margin: 0;
     position: relative;
     z-index: 1;
+}
+
+.point-controls {
+    flex: none;
+    border-bottom: var(--rule);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.point-controls p {
+    padding: 6px 12px;
 }
 
 #openlittermap {

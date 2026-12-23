@@ -164,4 +164,4 @@ Upload validation failures (422) and server errors (500) are always logged. A 40
 
 ## Test Database
 
-See CLAUDE.md for test database setup (`olm_test` with `GenerateTagsSeeder`).
+See AGENTS.md for test database setup (`olm_test` with `GenerateTagsSeeder`).

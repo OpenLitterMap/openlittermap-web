@@ -1424,7 +1424,7 @@ Pass an integer `zoom` and `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[to
 { "photos": 150, "brands": 12, "people": 36, "teams": 4 }
 ```
 
-The collapsed readout shows distinct brands. Expanding it shows distinct brands, people and teams. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs.
+The web map requests this summary while the cluster overview is visible as a card. The compact card shows distinct brands. Expanding it adds people and teams. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs.
 
 At zoom 17 and above, `Cache-Control: no-cache` refreshes the point summary for the requested box. Shared cluster indexes ignore client refresh headers. If a concurrent build takes longer than the six-second wait, the endpoint returns HTTP 503 with `Retry-After: 2`.
 

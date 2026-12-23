@@ -143,7 +143,7 @@ try {
     const ready = async (label) => {
         // The count can render while the loader still intercepts clicks or the drawer moves the controls.
         await page.waitForFunction(text => {
-            const readout = document.querySelector('.map-readout:not(.map-readout--dim)');
+            const readout = document.querySelector('.map-readout:not(.map-readout--dim), .point-controls[aria-busy=false]');
             if (!readout?.innerText.includes(text) || document.querySelector('.leaflet-pan-anim')) return false;
             const controls = document.querySelectorAll('.map-controls, .map-drawer, .drawer-content');
             return [...controls].every(el => el.getAnimations().length === 0);
@@ -158,6 +158,10 @@ try {
             await page.waitForSelector('.leaflet-popup-content', { visible: true });
         }
         await ready(label);
+        if (Number(new URLSearchParams(query).get('zoom')) >= 17) {
+            assert.equal(await page.$('.map-controls'), null);
+            assert.ok(await page.$('.drawer-content .point-controls'));
+        }
     };
     // Read the populated overview in one browser operation so a refresh cannot swap in the loading state.
     const drawerOverview = () => page.locator(() =>
@@ -172,15 +176,15 @@ try {
         assert.equal(overlaps, false, a + ' overlaps ' + b);
     };
 
-    const waitForOverviewAboveDrawer = () => page.waitForFunction(() => {
+    const waitForCollapsedDrawer = () => page.waitForFunction(() => {
         const drawer = document.querySelector('.map-drawer.mobile').getBoundingClientRect();
-        const card = document.querySelector('.map-readout').getBoundingClientRect();
-        return drawer.height === 60 && Math.abs(drawer.top - card.bottom - 22) < 1;
+        const popup = document.querySelector('.leaflet-popup-content').getBoundingClientRect();
+        return drawer.height === 60 && popup.bottom <= drawer.top;
     });
 
     await visit(1024, 'zoom=19&open=true&photo=123', 'Showing 1–250');
     await page.waitForFunction(() => document.querySelector('.leaflet-popup-content')?.getBoundingClientRect().left >= 400);
-    await separate('.overview-header', '.pagination-controls');
+    await separate('.year-controls', '.pagination-controls');
     await separate('.leaflet-popup-content', '.map-drawer.open .drawer-content');
 
     const overview = await drawerOverview();
@@ -190,19 +194,11 @@ try {
     assert.match(overview, /Contributors to verified photos/);
 
     await visit(360, 'zoom=19&year=2026&open=true&photo=123', 'Showing 1–250');
-    // Both controls move as the bottom sheet collapses. Check their settled positions.
-    await page.waitForFunction(() => {
-        const drawer = document.querySelector('.map-drawer.mobile').getBoundingClientRect();
-        const readout = document.querySelector('.map-readout').getBoundingClientRect();
-        const popup = document.querySelector('.leaflet-popup-content').getBoundingClientRect();
-        return drawer.height === 60 && Math.abs(drawer.top - readout.bottom - 22) < 0.1 && popup.bottom <= readout.top;
-    });
-    await separate('.overview-header', '.pagination-controls');
-    await separate('.map-readout', '.leaflet-control-zoom');
-    await separate('.pagination-controls', '.drawer-content');
-    await separate('.leaflet-popup-content', '.pagination-controls');
-    await separate('.leaflet-popup-content', '.map-readout');
-    assert.equal(await page.$('.map-readout__info, #map-counts-info'), null);
+    await waitForCollapsedDrawer();
+    await separate('.leaflet-popup-content', '.map-drawer.mobile');
+    await click('.mobile-drag-handle');
+    await page.waitForFunction(() => document.querySelector('.map-drawer.mobile').offsetHeight === 400);
+    await separate('.year-controls', '.pagination-controls');
     // Leaflet keeps the previous popup in the DOM during its exit transition.
     const oldPopup = await page.waitForSelector('.leaflet-popup-content');
     await click('.pagination-btn:last-child');
@@ -223,16 +219,18 @@ try {
     assert.equal(statsRequests, beforeFilter + 2);
 
     await visit(1280, 'zoom=19&open=false', '3,821');
+    await click('.drawer-toggle');
     holdPage = Promise.withResolvers();
     await Promise.all([
         page.waitForRequest(req => req.url().includes('/api/points?') && req.url().includes('page=2')),
         click('.pagination-btn:last-child'),
     ]);
+    await click('.drawer-toggle');
     await click('.leaflet-control-zoom-out');
     await ready('4,200');
     holdPage.resolve();
     await page.waitForNetworkIdle();
-    assert.match(await page.$eval('.map-readout', el => el.innerText), /4,200/);
+    assert.match(await page.$eval('.point-controls', el => el.innerText), /4,200/);
     assert.match(await page.$eval('.pagination-info', el => el.innerText), /Page 1/);
 
     // Keep a valid page on short pans, then recover when the viewport loses page two.
@@ -274,13 +272,17 @@ try {
     await page.evaluate(() => {
         window.emptyStates = [];
         new MutationObserver(() => {
-            const text = document.querySelector('.map-readout')?.innerText;
+            const text = document.querySelector('.map-readout, .point-controls')?.innerText;
             if (text?.includes('No matching') || text?.includes('No data')) window.emptyStates.push(text);
         }).observe(document.querySelector('.global-map-container'), { childList: true, subtree: true, characterData: true });
     });
     await click('.leaflet-control-zoom-in');
     await ready('3,821');
     assert.deepEqual(await page.evaluate(() => window.emptyStates), []);
+    assert.equal(await page.$('.map-controls'), null);
+    await click('.leaflet-control-zoom-out');
+    await ready('Zoom in to apply point filters');
+    assert.equal(await page.$('.point-controls'), null);
 
     await visit(1280, 'zoom=5', '382,541');
     await ready('359 brands');
@@ -331,21 +333,21 @@ try {
     await visible();
     assert.equal(summaryRequests.at(-1).get('year'), '2026');
     await separate(panel, '.leaflet-control-zoom');
-    await visit(360, 'zoom=19&year=2026', '3,821');
-    await visible();
-    assert.equal(summaryRequests.at(-1).get('year'), '2026');
-    await waitForOverviewAboveDrawer();
-    await separate(panel, '.pagination-controls');
-    await separate('.map-readout', '.map-drawer.mobile');
-    const beforePage = summaryRequests.length;
+    const beforePoints = summaryRequests.length;
+    await click('.leaflet-control-zoom-in');
+    await ready('Showing 1–250');
+    assert.equal(await page.$('.map-controls'), null);
+    await page.waitForFunction(() => document.querySelector('.map-drawer.mobile').offsetHeight === 400);
     await click('.pagination-btn:last-child');
     await ready('Showing 251–500');
+    assert.equal(summaryRequests.length, beforePoints);
+    await click('.leaflet-control-zoom-out');
+    await ready('2,026 data points');
     await visible();
-    assert.equal(summaryRequests.length, beforePage);
     await click(toggle);
-    await ready('3,821 data points · 359 brands');
+    await ready('2,026 data points · 359 brands');
     failSummary = true;
-    await visit(360, 'zoom=19&year=2026', '3,821 data points');
+    await visit(360, 'zoom=16&year=2026', '2,026 data points');
     await click(toggle);
     await page.waitForSelector(`${panel} .retry`);
     failSummary = false;
@@ -388,12 +390,11 @@ try {
     const beforeDisabled = summaryRequests.length;
     await visit(1280, 'zoom=5', '382,541');
     assert.equal(await page.$eval(toggle, el => el.getAttribute('aria-expanded')), 'false');
+    assert.doesNotMatch(await page.$eval(toggle, el => el.innerText), /brands/);
     await visit(360, 'zoom=19&open=true', '3,821');
     await page.waitForNetworkIdle();
     assert.equal(await page.$(panel), null);
-    assert.equal(await page.$eval(toggle, el => el.getAttribute('aria-expanded')), 'false');
     assert.equal(summaryRequests.length, beforeDisabled);
-    assert.doesNotMatch(await page.$eval(toggle, el => el.innerText), /brands/);
     assert.match(await drawerOverview(), /Total Brands/);
     assert.ok(await page.$('.year-controls'));
     const openYearPicker = async () => {
@@ -523,20 +524,29 @@ try {
     assert.equal(query().get('year'), '2021');
     await ready('2,021 data points');
 
-    // Restoring an open overview at point zoom must leave space for the map controls.
+    // A direct points link should not load a saved open timeline.
+    const beforeDirect = yearRequests;
     await visit(360, 'zoom=19&year=2021&open=true', 'Showing 1–250');
-    await visible();
-    await page.waitForSelector('.year-bars button');
-    await waitForOverviewAboveDrawer();
-    await separate('.map-readout', '.leaflet-control-zoom');
-    await separate('.map-readout', '.map-drawer.mobile');
-    assert.equal(await page.$eval('.map-readout', el => el.scrollWidth <= el.clientWidth), true);
-    await click(toggle);
+    assert.equal(yearRequests, beforeDirect);
+    assert.equal(await page.$eval('.point-controls', el => el.scrollWidth <= el.clientWidth), true);
+
+    // Minimize to a single square, then cross the threshold in both directions.
     await visit(1280, 'zoom=16&year=2021&open=false', '2,021 data points');
+    await visible();
+    await click(toggle);
+    await click('.overview-minimize');
+    const square = '.overview-restore';
+    const squareBounds = await page.$eval(square, el => el.getBoundingClientRect().toJSON());
+    assert.equal(squareBounds.width, squareBounds.height);
+    assert.equal(squareBounds.width, 44);
+    assert.equal(await page.$('.map-readout'), null);
+    assert.equal(await page.$eval(square, el => document.activeElement === el), true);
     await click('.leaflet-control-zoom-in');
     await ready('Showing 1–250');
+    assert.equal(await page.$('.map-controls'), null);
     assert.equal(pointsYear, '2021');
     assert.equal(statsYear, '2021');
+    await click('.drawer-toggle');
     await click('.pagination-btn:last-child');
     await ready('Showing 251–500');
     await selectYear(2022);
@@ -544,18 +554,24 @@ try {
     assert.equal(query().has('page'), false);
     assert.equal(pointsYear, '2022');
     assert.equal(statsYear, '2022');
-    await click('.leaflet-control-zoom-out');
+    // Scroll over the unobstructed map with the analysis drawer still open.
+    await page.mouse.move(660, 440);
+    await page.mouse.wheel({ deltaY: 700 });
+    await page.waitForSelector(square, { visible: true });
+    assert.equal(await page.$('.point-controls'), null);
+    assert.equal(await page.$('.map-readout'), null);
+    await click(square);
     await ready('2,022 data points');
+    assert.equal(await page.$eval(toggle, el => el.getAttribute('aria-expanded')), 'false');
     assert.equal(query().get('year'), '2022');
     summaryEnabled = false;
     await visit(320, 'zoom=19&year=2026&open=true&photo=123', 'Showing 1–250');
-    await waitForOverviewAboveDrawer();
-    await separate('.overview-header', '.pagination-controls');
+    await waitForCollapsedDrawer();
     await page.waitForFunction(() => {
         const popup = document.querySelector('.leaflet-popup-content').getBoundingClientRect();
-        return popup.left >= 0 && popup.right <= innerWidth && popup.bottom <= document.querySelector('.map-readout').getBoundingClientRect().top;
+        return popup.left >= 0 && popup.right <= innerWidth;
     });
-    await separate('.leaflet-popup-content', '.map-readout');
+    await click('.mobile-drag-handle');
     await Promise.all([
         page.waitForResponse(res => res.url().includes('/api/points?') && res.url().includes('year=2021')),
         selectYear(2021),

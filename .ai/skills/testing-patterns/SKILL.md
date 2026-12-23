@@ -18,7 +18,8 @@ description: Writing and fixing tests, test factories, Event::fake patterns, aut
 - `tests/Feature/Map/Clusters/AnnualClustersTest.php` — Cover year filtering, year boundaries, historical updates, backfill, comparison and repair
 - `tests/Feature/Map/Clusters/WorldClusterConcurrencyTest.php` — Keep the test database guard. This class uses fresh migrations and real commits so a second MySQL session can see fixtures and race withdrawals
 - `tests/js/mapYears.test.js` — Check shared links, date conflicts and pagination across year changes
-- `tests/browser/globalMap.mjs` — Run `npm run build` then `npm run test:map-browser`. The fixture checks the year picker with and without the summary, counts above the timeline, browser history, lazy loading, stale responses, pagination, retries and mobile layout without an application database
+- `tests/js/mapOverview.test.js` — Check size preferences, Escape, summary cancellation and suppression of requests while hidden or minimized
+- `tests/browser/globalMap.mjs` — Run `npm run build` then `npm run test:map-browser`. The fixture checks the year picker with and without the summary, counts above the timeline, browser history, lazy loading, stale responses, drawer pagination, overview restoration on wheel zoom, retries and mobile layout without an application database
 - `tests/browser/adminQueue.mjs` — Run against a Vite build with synthetic accounts to check only what needs a real browser: layout, focus, magnifier alignment, the map link, URL filters after a reload and redirects. Queue flows belong in `tests/js/reviewQueue.test.js`
 - `tests/Feature/UploadValidationTest.php` — 11 tests (EXIF datetime, GPS DMS conversion, zero denominator, 0,0 coords)
 - `tests/Feature/HasPhotoUploads.php` — Trait for old upload-based tests (deprecated)
