@@ -59,6 +59,14 @@ return [
             'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
         ],
 
+        'tag-migrations' => [
+            'driver' => 'redis',
+            'connection' => 'default',
+            'queue' => 'tag-migrations',
+            'retry_after' => 7500,
+            'block_for' => null,
+        ],
+
         'redis' => [
             'driver' => 'redis',
             'connection' => 'default',

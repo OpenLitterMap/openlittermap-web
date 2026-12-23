@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AdminQueueController;
 use App\Http\Controllers\Admin\AdminReviewOverviewController;
 use App\Http\Controllers\Admin\PhotoApprovalController;
 use App\Http\Controllers\Admin\AdminResetTagsController;
+use App\Http\Controllers\Admin\AdminTagsController;
 use App\Http\Controllers\Admin\AdminStatsController;
 use App\Http\Controllers\Admin\AdminTwoFactorController;
 use App\Http\Controllers\Admin\AdminUsersController;
@@ -401,6 +402,15 @@ Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function () {
 });
 
 // Superadmin only. Impersonation stop is further down: that session belongs to the impersonated user.
+Route::prefix('admin/tags')->middleware('admin:superadmin')->controller(AdminTagsController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::get('/samples', 'samples');
+    Route::post('/preview', 'preview');
+    Route::post('/migrations', 'confirm');
+    Route::get('/migrations/{run}', 'show')->whereUuid('run');
+    Route::post('/migrations/{run}/recover', 'recover')->whereUuid('run');
+});
+
 Route::group(['prefix' => '/admin/users/{user}', 'middleware' => 'admin:superadmin'], function () {
     Route::prefix('photo-approvals')->controller(PhotoApprovalController::class)->group(function () {
         Route::post('/page', 'approvePage')->whereNumber('user');

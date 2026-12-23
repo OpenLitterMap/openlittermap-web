@@ -48,3 +48,21 @@ Count distinct brands in verified public photos by year. Shrink the map overview
 ## Project instructions
 
 - Move shared project instructions and BOOP to `AGENTS.md` and import them from `CLAUDE.md` (v5.21.1)
+
+## Tag migration review
+
+- Recounted the remaining tag mappings and outlined Redis reconciliation, catalogue repairs and label checks for OpenLitterAI (v5.21.1)
+- Drafted the design for a superadmin tags page that previews and applies single-object tag migrations through a queued job (v5.21.1)
+- Verified 71 missing category/object links locally and identified 31 proposed tag repairs pending review, with iced tea and XP changes held separately (v5.21.1)
+
+## Admin tag management
+
+- Added a superadmin tag catalogue, live repair backlog, recommended migration previews, local queued Apply, run history and recovery with API and browser tests (v5.21.1)
+- Prepared the other/random_litter destination for existing and fresh catalogues, verified the local preview and clarified missing destination messages (v5.21.1)
+- Added editable destination previews and resumable category moves for unlinked tags while preserving valid uses in other categories (v5.21.1)
+- Simplified tag previews on desktop and mobile, kept confirmation visible and added a fresh preview for checking Redis counts (v5.21.1)
+- Made local tag migrations update MySQL from the preview without a maintenance checkbox, Redis comparison or cached metric writes (v5.21.1)
+- Renamed the admin migration button to Update Tags and updated its browser checks and instructions (v5.21.1)
+- Added before and after photo examples, projected whole-photo XP changes and readable migration results based on committed counts (v5.21.1)
+- Added five-photo pages to tag previews with selectable thumbnails and a verified public photo count (v5.21.1)
+- Labelled old and new tags side by side in previews and reports, with optional destination controls for category moves (v5.21.1)

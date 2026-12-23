@@ -94,6 +94,16 @@ Tagged community photos can remain at `UNVERIFIED` until approval. School photos
 
 ## v5 Admin Features
 
+### Tag management
+
+Superadmins can open **Tags** in the admin menu at `/admin/tags`. **Needs attention** groups observations without a catalogue link by source object. Filter by category or status and inspect the full impact across categories. **Catalogue** shows active links, permitted types and usage. **Migration history** includes earlier recorded retirements and reports for web runs.
+
+Preview shows the mapping and affected record, photo and item counts. It reports how many photos have other tags, how many stored photo scores would change and the net XP difference after rebuilding summaries. Browse five verified public photos at a time with the previous and next arrows. Select a thumbnail to compare the original and proposed tags, quantities, pickup status and photo XP. Image files, visibility and verification stay unchanged. **View report** shows committed counts for completed runs and keeps the technical log available separately. After a passing local preview, **Update Tags** queues the displayed mapping. It updates SQL summaries, XP and processed snapshots while leaving Redis metrics unchanged.
+
+Object replacements use the recommendation marked Ready or Resume. **Preview move** compares the **Old tag** on the left with the **New tag** on the right. For eligible moves, select **Change destination** to edit the category, object and optional type, then click **Preview selection**. Confirm the exact destination for a custom move. Only observations in the listed source category move. Interrupted moves resume with their recorded destination.
+
+Held mappings stay visible for review. The web action runs one migration at a time on a local environment with explicit opt-in. The admin action log records confirmation and outcome with the run ID. See [running a local tag migration](PostTagMigrationClean.md#local-admin-interface).
+
 ### 1. Photo review queue
 
 Open `/admin/queue` for the pending review dashboard. Filter by username or user ID, then select a contributor to load their first 20 matching photos. Select a country first to narrow the contributor list. The **Review** button opens the entire selection. Direct links with filters still open the editor. Use `/admin/queue?review=all` for the unfiltered editor.

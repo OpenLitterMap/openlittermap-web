@@ -223,6 +223,8 @@ private function updateRedis(Photo $photo, array $payload, string $operation): v
 }
 ```
 
+Local admin tag migrations use `--mysql-only` and call `processLockedPhoto` with `updateRedis: false`. They update MySQL metrics and processed photo snapshots without scheduling the Redis callback. Cached counts can stay stale until a separate rebuild.
+
 The `$operation` parameter (`create`, `update`, `delete`) tells `RedisMetricsCollector` how to handle the payload:
 
 - **create** — increment stats, add to HLL, increment tag hashes and rankings

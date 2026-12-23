@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+class TagMigrationRun extends Model
+{
+    public $incrementing = false;
+    protected $keyType = 'string';
+    protected $guarded = [];
+    protected $hidden = ['revision'];
+
+    public function status(): array
+    {
+        $remaining = $this->active ? DB::table('photo_tags as pt')
+            ->join('litter_objects as o', 'o.id', '=', 'pt.litter_object_id')
+            ->when($this->source_category, fn ($query, $category) => $query
+                ->join('categories as c', 'c.id', '=', 'pt.category_id')->where('c.key', $category))
+            ->where('o.key', $this->old_key)->count() : null;
+
+        return $this->toArray() + ['remaining' => $remaining, 'result' => $this->completedCounts()];
+    }
+
+    /** Historical runs store the command report. Only use its committed totals, never preview counts. */
+    private function completedCounts(): ?array
+    {
+        if ($this->state !== 'succeeded') {
+            return null;
+        }
+
+        $counts = [];
+        foreach ([
+            'records' => 'Photo-tag records migrated this run',
+            'photos' => 'Photos with summaries regenerated this run',
+            'items' => 'Total quantity migrated this run',
+            'quick_tags' => 'Saved quick tags repointed this run',
+            'remaining' => 'Source photo-tag records remaining',
+        ] as $key => $line) {
+            if (! preg_match("/^{$line}: ([0-9,]+)$/m", (string) $this->output, $matches)) {
+                return null;
+            }
+            $counts[$key] = (int) str_replace(',', '', $matches[1]);
+        }
+
+        return $counts;
+    }
+
+    public function audit(?int $actor = null): void
+    {
+        AdminActionLog::record('tag_migration.'.$this->state, null, [
+            'run_id' => $this->id, 'old' => $this->old_key, 'new' => $this->new_key,
+            'type' => $this->type_key, 'total_rows' => $this->total_rows,
+            'source_category' => $this->source_category, 'destination_category' => $this->destination_category,
+        ], $actor ?? $this->admin_id);
+    }
+
+    public function finish(string $state, string $output, ?int $actor = null): void
+    {
+        DB::transaction(function () use ($state, $output, $actor) {
+            $run = self::where('active', true)->lockForUpdate()->find($this->id);
+            if ($run) {
+                $run->update(['active' => null, 'state' => $state, 'output' => $output]);
+                $run->audit($actor);
+            }
+        });
+    }
+}

@@ -101,7 +101,7 @@ All entries remain pending approval. “Catalogue present” means the destinati
 
 ## Proposed category moves
 
-These 9 mappings require category-move support or a separately reviewed procedure. The current `olm:migrate-tag` command preserves category and cannot implement them. In particular, never retire a shared object globally just to move one category’s observations.
+Review these 9 mappings using [category moves](../docs/PostTagMigrationClean.md#category-moves). Use **Preview move** in the admin page or supply both category flags to scope the command to the unlinked pair. Keep shared objects active in their other categories.
 
 | Source category/object | Proposed destination category/object | Records | Items |
 | --- | --- | ---: | ---: |

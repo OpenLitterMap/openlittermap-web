@@ -1,8 +1,40 @@
 # Migrate one object tag
 
-`olm:migrate-tag OLD NEW` updates one object at a time. This release keeps each observation's category. It does not require a source CLO or run `GenerateTagsSeeder` in production.
+`olm:migrate-tag OLD NEW` updates one object at a time and preserves categories by default. It does not require a source CLO or run `GenerateTagsSeeder` in production.
 
 See [remaining tag migrations](../audit/RemainingTagMigrations.md) for the current local backlog, proposed mappings, disputed destinations and catalogue repairs. The list is a review inventory, not an approved batch execution plan.
+
+## Local admin interface
+
+Install the `tag_migration_runs` and `tag_category_moves` schema migrations and open `/admin/tags` as a superadmin. The page reads the current database. Recommendations in `config/tag_migrations.php` list the reviewed categories, destination, optional type and any hold. For whole-object replacements, review every category on a shared object together. An unexpected category, existing source type or incompatible destination prevents a new confirmation.
+
+For local Apply set `TAG_MIGRATIONS_WEB_APPLY=true` in the local environment. Reload configuration and restart the dedicated worker after changing the flag or recommendations. Production stays preview-only. Start one worker in a separate terminal.
+
+```bash
+php artisan queue:work tag-migrations --queue=tag-migrations --timeout=7200 --tries=1
+```
+
+The preview shows before and after tags for verified public examples. The XP projection uses every observation on each affected photo, including extras and pickup credit. It compares rebuilt photo XP with stored photo XP. The net change is separate from leaderboard credit. The report in **Migration history** uses committed counts for that run, including only the batches completed on a retry.
+
+After a passing preview, choose **Update Tags** within ten minutes. Local web runs use `--mysql-only`. The migration updates tags, saved selections where applicable, summaries, XP, MySQL metrics and processed photo snapshots. It skips the Redis counter comparison, ping and metric updates. Redis still delivers queued jobs. Cached statistics can remain stale until a separate rebuild. The standard CLI and production procedure below keep the usual Redis updates.
+
+The worker rechecks authority and source data, then invokes `olm:migrate-tag` with the previewed mapping. A job that waits over ten minutes fails before applying. Cancel queued work on the page if necessary. After a worker timeout, use **Recover stalled run** only after inspecting the worker and command lock. A new matching preview resumes committed work. Check **Migration history** for output.
+
+### Category moves
+
+Choose **Preview move** on a configured unlinked pair such as `sanitary/facemask`. Accept the suggested `medical/face_mask` or use **Change destination** to select an existing category, object and optional permitted type. After changing a selection click **Preview selection**, then type the custom destination when prompted. Check excluded records before choosing **Update Tags**. Web moves must preserve per-item XP.
+
+The equivalent command previews the move. Use both category flags together and add `--apply` only after the backup and write freeze below.
+
+```bash
+php artisan olm:migrate-tag facemask face_mask --from-category=sanitary --to-category=medical
+```
+
+Only untyped observations of the specified object in the unlinked source category move. The source object stays active. Other categories, saved quick tags and existing destination observations stay intact, including when both object keys are the same. Explicit submissions to the unlinked source pair remain invalid. Apply records the destination in `tag_category_moves` so retries must use the same mapping.
+
+### Random litter
+
+The targeted `2026_12_23_000002_prepare_random_litter_destination` migration adds `other/random_litter` to an existing catalogue. Fresh installs get the same link from `TagsConfig`. This step leaves the legacy observations in place. Refresh **Needs attention** and preview `randomLitter → random_litter` without a type. Choose **Update Tags** to apply the preview.
 
 ## Plastic bags first
 
@@ -79,7 +111,7 @@ php artisan olm:migrate-tag energy_can can --type=energy --apply
 
 Prepare destination catalogue changes separately in reviewed code before running this command. The destination object, CLO and any permitted type associations must already exist in the target database; changing `TagsConfig` alone does not update an existing database. The command never creates catalogue entries or runs seeders. Plastic bags and energy cans already have their required destinations in the checked local catalogue.
 
-Source observations with a null category or an existing type are refused. Category moves and migrations of already-typed observations are follow-up work. Incompatible destination types or saved quick-tag types stop the run before retirement. The same checks run in preview and apply.
+Source observations with a null category or an existing type are refused. Incompatible destination types or saved quick-tag types stop the run before retirement. The same checks run in preview and apply.
 
 The preview reports the per-item XP difference without blocking the migration. Every affected photo is rescored using current rules, including its other observations; XP is not frozen or deferred by this command. A zero per-item delta does not promise zero whole-photo XP drift. Changes to XP rules and any later bulk rescore remain separate work.
 
@@ -133,7 +165,7 @@ The current PR already carries the single-object command, replacement-aware subm
 
 5. **Make achievement seeding repeatable.** Port the insert-only timestamp behaviour and repeat-execution tests, including definitions with null tag IDs. Preserve existing achievement definitions and `user_achievements`. Decide separately how achievements attached to retired objects should be treated; the timestamp fix does not transfer them. Run any approved seeding outside the tag-migration window, off peak.
 
-6. **Support category moves or already-typed observations when needed.** Use the old branch's category/type and retry tests as examples, then design the smallest extension compatible with object replacements. Example: moving only `sanitary/gloves` to `medical/gloves` must not retire the shared `gloves` object globally. This needs a category-specific mapping and a rule for stale submissions. Add it when an approved mapping requires it, with interruption and replay coverage.
+6. **Support already-typed observations when needed.** Define how to preserve or replace the existing type and cover interruption and replay before enabling these migrations.
 
 ### Later migrations do not each need a new PR
 

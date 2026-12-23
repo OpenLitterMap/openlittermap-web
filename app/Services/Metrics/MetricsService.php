@@ -44,7 +44,7 @@ final class MetricsService
     }
 
     /** Caller holds the photo row lock inside a transaction. Returns true only for changed metrics. */
-    public function processLockedPhoto(Photo $photo): bool
+    public function processLockedPhoto(Photo $photo, bool $updateRedis = true): bool
     {
         $metrics = $this->extractMetricsFromPhoto($photo);
         $fingerprint = $this->computeFingerprint($metrics['tags']);
@@ -55,9 +55,9 @@ final class MetricsService
         }
 
         if ($photo->processed_at !== null) {
-            $this->doUpdate($photo, $metrics, $fingerprint);
+            $this->doUpdate($photo, $metrics, $fingerprint, $updateRedis);
         } else {
-            $this->doCreate($photo, $metrics, $fingerprint);
+            $this->doCreate($photo, $metrics, $fingerprint, $updateRedis);
         }
 
         return true;
@@ -148,7 +148,7 @@ final class MetricsService
     /**
      * Create new photo within transaction
      */
-    private function doCreate(Photo $photo, array $metrics, string $fingerprint): void
+    private function doCreate(Photo $photo, array $metrics, string $fingerprint, bool $updateRedis): void
     {
         // Use upsert for idempotency (handles retries)
         $rows = $this->buildTimeSeriesRows($photo, $metrics, 1);
@@ -170,13 +170,15 @@ final class MetricsService
                 ->update(['xp' => DB::raw("xp + {$xp}")]);
         }
 
-        $this->updateRedis($photo, $metrics, 'create');
+        if ($updateRedis) {
+            $this->updateRedis($photo, $metrics, 'create');
+        }
     }
 
     /**
      * Update existing photo within transaction
      */
-    private function doUpdate(Photo $photo, array $newMetrics, string $newFingerprint): void
+    private function doUpdate(Photo $photo, array $newMetrics, string $newFingerprint, bool $updateRedis): void
     {
         $oldTags = json_decode($photo->processed_tags ?? '{}', true);
         $oldXp = (int)($photo->processed_xp ?? 0);
@@ -216,11 +218,13 @@ final class MetricsService
                 ->update(['xp' => DB::raw("GREATEST(CAST(xp AS SIGNED) + {$xpDelta}, 0)")]);
         }
 
-        $this->updateRedis($photo, [
-            'tags' => $tagDeltas,
-            'litter' => $deltaMetrics['litter'],
-            'xp' => $xpDelta,
-        ], 'update');
+        if ($updateRedis) {
+            $this->updateRedis($photo, [
+                'tags' => $tagDeltas,
+                'litter' => $deltaMetrics['litter'],
+                'xp' => $xpDelta,
+            ], 'update');
+        }
     }
 
     private function updateRedis(Photo $photo, array $payload, string $operation): void

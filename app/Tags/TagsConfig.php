@@ -326,6 +326,7 @@ class TagsConfig
                 'clothing' => [],
                 'bags_litter' => [],
                 'overflowing_bin' => [],
+                'random_litter' => [],
                 'plastic' => [],
                 'traffic_cone' => [],
                 'metal' => [],

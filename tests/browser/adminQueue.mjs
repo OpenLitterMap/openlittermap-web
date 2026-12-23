@@ -733,9 +733,184 @@ try {
     await page.waitForSelector('button.primary:not(:disabled)');
     assert.deepEqual(photoQueries.slice(beforeRetry), [locationQuery]);
     assert.ok((await page.$eval('.photo-viewport img', (image) => image.src)).endsWith(photo.filename));
-    stage('Admin landing page and guest, member and helper redirects');
+    stage('Superadmin tag catalogue, review, confirmation and history');
     impersonating = false;
     const origin = new URL(page.url()).origin;
+    const tag = {
+        id: 9, old: 'water_bottle', new: 'bottle', type: 'water', status: 'ready',
+        categories: [{ category: 'softdrinks', missing: true, records: 17189, items: 21889 }],
+        broken: 17189, records: 17189, items: 21889, quick_tags: 0, xp_delta: 0,
+    };
+    const tagUrl = '/api/admin/tags';
+    const randomLitter = {
+        ...tag, id: 12, old: 'randomLitter', new: 'random_litter', type: null,
+        categories: [{ category: 'other', missing: true, records: 12821, items: 33801 }],
+        broken: 12821, records: 12821, items: 33801,
+    };
+    const mask = {
+        ...tag, id: 11, old: 'facemask', new: 'face_mask', type: null, status: 'needs_category_move',
+        source_category: 'sanitary', destination_category: 'medical', excluded_records: 0,
+        categories: [{ category: 'sanitary', missing: true, records: 7742, items: 7910 }],
+        broken: 7742, records: 7742, items: 7910,
+    };
+    api[tagUrl] = {
+        apply_enabled: true,
+        rows: [tag, mask, randomLitter, { ...tag, id: 10, old: 'iceTea_bottle', type: 'iced_tea', status: 'taxonomy_review', broken: 829 }],
+        catalogue: [
+            { id: 1, category: 'softdrinks', object: 'bottle', types: ['water', 'juice'], records: 695, items: 722 },
+            { id: 2, category: 'medical', object: 'face_mask', types: [], records: 13, items: 17 },
+        ],
+        history: [{ id: 'previous', old_key: 'wine_bottle', new_key: 'bottle', type_key: 'wine', state: 'succeeded', created_at: '2026-12-23' }],
+        completed: [{old: 'beer_can', new: 'can', type: 'beer', retired_at: '2026-10-11'}], active: null,
+    };
+    api[tagUrl + '/migrations/previous'] = {
+        ...api[tagUrl].history[0], output: 'Migration complete.',
+        result: { records: 638, photos: 620, items: 700, remaining: 0, quick_tags: 0 },
+    };
+    api[tagUrl + '/preview'] = { row: tag, samples: [], photos: 17189, passed: true, preview: 'approved', output: 'DRY RUN' };
+    api[tagUrl + '/migrations'] = {
+        id: 'run', old_key: tag.old, new_key: tag.new, state: 'queued', active: true, total_rows: 17189, remaining: 17189,
+    };
+    await page.goto(origin + '/admin/tags');
+    await page.waitForSelector('.tags-page tbody tr');
+    const readyPreview = api[tagUrl + '/preview'];
+    api[tagUrl + '/preview'] = {
+        ...readyPreview, row: mask, photos: 7742, impact: { with_other_tags: 794, xp_changed: 0, xp_delta: 0 },
+        samples: [{ id: 7270, filename: photo.filename, xp_before: 1, xp_after: 1, other_records: 0,
+            changes: [{ category: 'sanitary', quantity: 1, picked_up: false }] }],
+    };
+    await clickButton('Preview move');
+    const tagChange = 'dialog[open] [aria-label="Tag change"]';
+    await page.waitForSelector(tagChange);
+    const tagChangeText = () => page.$eval(tagChange, (group) => group.textContent.replace(/\s+/g, ''));
+    assert.equal(await tagChangeText(), 'Oldtagsanitary/facemask→Newtagmedical/face_mask');
+    assert.ok(await page.$eval('dialog fieldset', (fieldset) => fieldset.offsetHeight === 0));
+    if (process.env.QUEUE_SCREENSHOT) await page.screenshot({path: process.env.QUEUE_SCREENSHOT + '-move.png'});
+    const moveDesktop = page.viewport();
+    await page.setViewport({ width: 375, height: 667 });
+    assert.ok(await page.$eval(tagChange, (group) => {
+        const [oldTag, arrow, newTag] = [...group.children].map((el) => el.getBoundingClientRect());
+        return oldTag.right <= arrow.left && arrow.right <= newTag.left && newTag.right <= innerWidth;
+    }));
+    if (process.env.QUEUE_SCREENSHOT) await page.screenshot({path: process.env.QUEUE_SCREENSHOT + '-move-mobile.png'});
+    await page.setViewport(moveDesktop);
+    await clickButton('Change destination');
+    await page.waitForSelector('dialog[open] fieldset select', { visible: true });
+    const selectors = await page.$$('dialog fieldset select');
+    assert.equal(await selectors[0].evaluate((select) => select.value), 'medical');
+    assert.equal(await selectors[1].evaluate((select) => select.value), 'face_mask');
+    assert.equal(await page.$eval('dialog footer .primary', (button) => button.textContent.trim()), 'Update Tags');
+    await selectors[0].select('softdrinks');
+    assert.equal(await page.$('dialog [aria-label="Photo preview"]'), null);
+    assert.equal(await page.$('dialog footer .primary'), null);
+    await selectors[1].select('bottle');
+    await selectors[2].select('juice');
+    assert.equal(await tagChangeText(), 'Oldtagsanitary/facemask→Newtagsoftdrinks/bottleType·juice');
+    api[tagUrl + '/preview'].row = { ...mask, new: 'bottle', destination_category: 'softdrinks', type: 'juice' };
+    const selected = page.waitForRequest((req) => req.url().endsWith(tagUrl + '/preview'));
+    await clickButton('Preview selection');
+    assert.deepEqual(JSON.parse((await selected).postData()).move, {category:'softdrinks', object:'bottle', type:'juice'});
+    await page.waitForSelector('dialog input[autocomplete=off]');
+    assert.equal(await tagChangeText(), 'Oldtagsanitary/facemask→Newtagsoftdrinks/bottleType·juice');
+    assert.ok(await page.$eval('dialog .primary', (button) => button.disabled));
+    await page.type('dialog input[autocomplete=off]', 'softdrinks/bottle + juice');
+    await page.waitForSelector('dialog .primary:not(:disabled)');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    stage('Local MySQL update is visible after preview without a maintenance prompt');
+    api[tagUrl + '/preview'] = {
+        ...readyPreview, row: randomLitter, photos: 12821,
+        impact: { with_other_tags: 235, xp_changed: 1, xp_delta: 2 },
+        sample_pagination: { page: 1, last_page: 2, from: 1, to: 5, total: 8 },
+        samples: [3944, 3968, 4500, 9353, 9591].map((id, i) => ({
+            id, filename: photo.filename, xp_before: i + 1, xp_after: i + 1, other_records: 0,
+            changes: [{ category: 'other', quantity: i + 1, picked_up: null }],
+        })),
+    };
+    const tagSearch = '.tags-page input[type=search]';
+    await page.type(tagSearch, 'randomLitter');
+    await clickButton('Preview');
+    await page.waitForSelector('dialog[open] footer .primary:not(:disabled)');
+    assert.equal(await page.$('dialog input[type=checkbox]'), null);
+    assert.doesNotMatch(await page.$eval('dialog', (modal) => modal.innerText), /Redis|Recheck|backup/i);
+    const previewText = () => page.$eval('dialog', (modal) => modal.innerText);
+    assert.equal(await tagChangeText(), 'Oldtagother/randomLitter→Newtagother/random_litter');
+    assert.match(await previewText(), /other\/randomLitter × 1/);
+    assert.match(await previewText(), /other\/random_litter × 1/);
+    assert.match(await previewText(), /\+2 XP overall/);
+    assert.doesNotMatch(await previewText(), /DRY RUN/);
+    assert.equal(await page.$('dialog details[open]'), null);
+    const tagDesktop = page.viewport();
+    for (const viewport of [tagDesktop, { width: 375, height: 667 }]) {
+        await page.setViewport(viewport);
+        if (process.env.QUEUE_SCREENSHOT) {
+            await page.screenshot({ path: process.env.QUEUE_SCREENSHOT + '-random-' + viewport.width + '.png' });
+        }
+        assert.ok(await page.$eval('dialog[open]', (modal) => {
+            const button = modal.querySelector('button.primary').getBoundingClientRect();
+            return modal.scrollWidth <= modal.clientWidth && button.bottom <= innerHeight &&
+                modal.querySelector('dl').getBoundingClientRect().bottom < button.top;
+        }));
+    }
+    assert.equal((await page.$$('dialog [aria-label^="Select photo"]')).length, 5);
+    assert.ok(await page.$eval('dialog [aria-label="Previous photos"]', (button) => button.disabled));
+    await page.click('dialog [aria-label="Select photo 3968"]');
+    assert.match(await previewText(), /Photo #3968/);
+    assert.match(await previewText(), /other\/random_litter × 2/);
+    const tagPreviewCount = requests.filter((path) => path === tagUrl + '/preview').length;
+    api[tagUrl + '/samples'] = {
+        sample_pagination: { page: 2, last_page: 2, from: 6, to: 8, total: 8 },
+        samples: api[tagUrl + '/preview'].samples.slice(0, 3).map((sample, i) => ({ ...sample, id: 10000 + i })),
+    };
+    const nextPage = page.waitForRequest((req) => new URL(req.url()).pathname === tagUrl + '/samples');
+    await page.click('dialog [aria-label="Next photos"]');
+    const sampleParams = new URL((await nextPage).url()).searchParams;
+    assert.equal(sampleParams.get('source_id'), String(randomLitter.id));
+    assert.equal(sampleParams.get('page'), '2');
+    await page.waitForSelector('dialog [aria-label="Select photo 10000"]');
+    assert.equal((await page.$$('dialog [aria-label^="Select photo"]')).length, 3);
+    assert.match(await previewText(), /6–8 of 8/);
+    assert.match(await previewText(), /Photo #10000/);
+    assert.ok(await page.$eval('dialog [aria-label="Next photos"]', (button) => button.disabled));
+    api[tagUrl + '/samples'] = api[tagUrl + '/preview'];
+    await page.click('dialog [aria-label="Previous photos"]');
+    await page.waitForSelector('dialog [aria-label="Select photo 3944"]');
+    assert.match(await previewText(), /Photo #3944/);
+    assert.equal(requests.filter((path) => path === tagUrl + '/preview').length, tagPreviewCount);
+    assert.equal(requests.filter((path) => path === tagUrl + '/migrations').length, 0);
+    await page.click('dialog [aria-label=Close]');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    await page.setViewport(tagDesktop);
+    await page.focus(tagSearch);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((selector) => !document.querySelector(selector).value, {}, tagSearch);
+    api[tagUrl + '/preview'] = readyPreview;
+    if (process.env.QUEUE_SCREENSHOT) await page.screenshot({path: process.env.QUEUE_SCREENSHOT + '-tags.png'});
+    await page.type('.tags-page input[type=search]', 'water');
+    assert.equal((await page.$$('.tags-page tbody tr')).length, 1);
+    await clickButton('Preview');
+    await page.waitForSelector('dialog[open] .primary');
+    if (process.env.QUEUE_SCREENSHOT) await page.screenshot({path: process.env.QUEUE_SCREENSHOT + '-tag-preview.png'});
+    const migration = page.waitForRequest((req) => req.url().endsWith(tagUrl + '/migrations'));
+    await clickButton('Update Tags');
+    assert.deepEqual(JSON.parse((await migration).postData()), { preview: 'approved' });
+    await page.waitForSelector('.tags-page progress');
+    await clickButton('Catalogue');
+    assert.ok(await page.$eval('.tags-page table', (table) => table.innerText.includes('juice')));
+    await clickButton('Migration history');
+    assert.ok(await page.$eval('.tags-page table', (table) => table.innerText.includes('beer_can')));
+    await clickButton('View report');
+    await page.waitForSelector('dialog[open] details');
+    assert.match(await previewText(), /Rebuilt 620 photo summaries/);
+    assert.equal(await page.$('dialog details[open]'), null);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    await clickButton('Needs attention');
+    const desktop = page.viewport();
+    await page.setViewport({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth);
+    await page.setViewport(desktop);
+    stage('Admin landing page and guest, member and helper redirects');
     visitor = { ...user, roles: [{ name: 'admin' }] };
     const beforeDashboard = requests.length;
     await page.goto(origin + '/admin');
@@ -771,6 +946,7 @@ try {
     for (const [account, path] of [
         [null, '/admin'],
         [null, '/admin/queue?user_id=42'],
+        [{ ...user, roles: [{ name: 'admin' }] }, '/admin/tags'],
         [{ ...user, roles: [] }, '/admin/users'],
         [{ ...user, roles: [{ name: 'helper' }] }, '/admin/redis/42'],
     ]) {

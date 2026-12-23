@@ -1,9 +1,13 @@
 import { useUserStore } from '@/stores/user';
 
-export default function admin({ next }) {
+export default function admin({ next, to }) {
     const userStore = useUserStore();
 
-    if (!userStore.auth || !userStore.hasRole('admin', 'superadmin')) {
+    if (
+        !userStore.auth ||
+        !userStore.hasRole('admin', 'superadmin') ||
+        (to?.meta?.superadmin && !userStore.hasRole('superadmin'))
+    ) {
         return next({ path: '/', replace: true });
     }
 

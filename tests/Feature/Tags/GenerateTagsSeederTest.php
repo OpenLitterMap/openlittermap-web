@@ -55,6 +55,8 @@ class GenerateTagsSeederTest extends TestCase
         $this->assertDatabaseHas('litter_objects', ['key' => 'bottle']);
         $this->assertDatabaseHas('litter_objects', ['key' => 'can']);
         $this->assertDatabaseHas('litter_objects', ['key' => 'butts']);
+        $this->assertTrue(Category::where('key', 'other')->sole()->litterObjects()
+            ->where('litter_objects.key', 'random_litter')->active()->exists());
 
         // Assert that 'bottle' is associated with the 'alcohol' category
         $alcoholCategory = Category::where('key', CategoryKey::Alcohol->value)->first();

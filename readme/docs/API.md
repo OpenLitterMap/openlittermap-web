@@ -2843,6 +2843,29 @@ The server rechecks the selection under lock. This action leaves trust unchanged
 | 409 | A contributor review is already active. |
 | 422 | The request failed validation. Check the contributor ID, filters, list size, duplicate IDs and revision format. Including another contributor’s photo rejects the selection. |
 
+### Admin tag management
+
+All paths below are relative to `/api/admin/tags`. They require a web-session superadmin and the applicable two-factor proof. Responses are private and uncached. The public tag catalogue endpoints stay unchanged.
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| `GET /` | None | `rows` grouped by source, active `catalogue` links with types and usage, `completed` retirements, `history`, `active` run or null and `apply_enabled`. |
+| `POST /preview` | `source_id` (object ID), optional `move` for eligible category moves | `row`, distinct `photos`, the first five verified public `samples` and `sample_pagination`, dry-run `passed`, `output` and, when enabled and eligible, a ten-minute `preview` token for this reviewer. Held rows have a reason and no token. |
+| `GET /samples` | `source_id`, one-based `page`, optional `move` as in preview | `samples` and `sample_pagination` only. Keeps the original confirmation token and never queues a run. |
+| `POST /migrations` | `preview` token only | 202 with the run. Repeating a confirmation returns the existing run. Disabled or wrong reviewer returns 403, malformed token 422 and expired or changed preview or a different active migration 409. |
+| `GET /migrations/{run}` | Run UUID | Run state, `old_key`, `new_key`, `type_key`, nullable `source_category` and `destination_category`, `admin_id`, timestamps, `total_rows`, active `remaining` records and final `output`. |
+| `POST /migrations/{run}/recover` | Run UUID | Cancel queued work or record a timed-out run as failed after the command lock is free. Returns 409 while the worker may still be running. |
+
+Samples show five distinct verified public photos per page, ordered by photo ID. The `sample_pagination` object gives `page`, `last_page`, `from`, `to` and `total` for these eligible photos. Empty results have null range endpoints. Page numbers below 1 return 422 and pages past the end return 409.
+
+A passing preview includes `impact` with `with_other_tags` (photos with unaffected tag rows), `xp_changed` (photos with a different projected score) and `xp_delta` (net difference from stored photo XP, excluding upload credit). Each verified public sample includes `changes` with the original category, quantity and nullable pickup flag per affected tag, plus `other_records`, `xp_before` and `xp_after`. The destination follows the preview row. Held and refused previews return null impact and basic sample links only.
+
+Run status includes `result` when committed counts are available for a successful run. It contains `records`, `photos`, `items`, `quick_tags` and `remaining` for that invocation. Otherwise `result` is null.
+
+Each row has `old`, `new`, optional `type`, `categories`, `broken` records, total `records`, `items`, `quick_tags`, `xp_delta`, `status` and `reason`. An object replacement uses the server recommendation and can affect more records than the broken ones. Run states are `queued`, `running`, `succeeded`, `failed` and `cancelled`. Confirmation and recovery require local web Apply. Web runs update MySQL only, including processed photo snapshots. Redis metrics stay unchanged.
+
+For configured category moves the server fixes `source_category` and scopes counts, samples and progress to that pair. `excluded_records` counts other uses of the object. Omit `move` to preview the recommended `destination_category`, object and type, or supply e.g. `"move": {"category":"medical","object":"face_mask","type":null}`. The destination must exist in a different category, support the optional type and preserve per-item XP. The token binds the selection. When `move_locked` is true only the recorded destination may resume.
+
 ### Contributor approval runs
 
 Superadmins with the required two-factor proof use the following paths under `/api/admin/users/{user}/photo-approvals`. Each run covers the full eligible backlog for that contributor at preview time, regardless of other queue filters.

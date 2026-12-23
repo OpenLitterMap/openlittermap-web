@@ -22,7 +22,7 @@ Some objects award more than the default 1 XP per item:
 | `dumping` with type `large` or legacy `dumping_large` | 50 |
 | `bags_litter` | 10 |
 
-`GeneratePhotoSummaryService::run()` sets `photos.xp` when it builds the summary. It calls `XpScore::getObjectXp(objectKey, typeKey)` per observation, multiplies by quantity and adds any pickup bonus. This keeps different dumping sizes on the same photo separate. The service uses the summary totals to score brands, materials and custom tags. The upload bonus is counted separately.
+`GeneratePhotoSummaryService::run()` sets `photos.xp` when it builds the summary. It shares `XpScore::observationXp()` and `XpScore::extrasXp()` with the admin tag preview. Object XP uses the key and type, with the pickup bonus applied per item. This keeps different dumping sizes on the same photo separate. The service uses the summary totals to score brands, materials and custom tags. The upload bonus is counted separately.
 
 ---
 

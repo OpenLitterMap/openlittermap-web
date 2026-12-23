@@ -16,6 +16,10 @@ class HomeController extends Controller
      */
     public function __invoke ()
     {
+        if (request()->is('admin/tags') && ! Auth::user()?->hasRole('superadmin')) {
+            return redirect('/');
+        }
+
         if (request()->is('admin', 'admin/*') && ! app(AdminTwoFactor::class)->isAdmin(Auth::user())) {
             return redirect('/');
         }
