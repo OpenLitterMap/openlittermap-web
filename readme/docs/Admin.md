@@ -269,7 +269,7 @@ Admin XP appears in the **global all-time leaderboard** only. It does not appear
 
 ## API Routes
 
-All under `admin` middleware (checks `hasRole('admin')` or `hasRole('superadmin')`). Auth guard: same as rest of API (resolve in auth guard audit — currently `auth:api`).
+The review routes use the default web session. The `admin` middleware checks the admin or superadmin role and any required two-factor proof. Routes marked superadmin also require `admin:superadmin`.
 
 ### Implemented routes
 
@@ -277,7 +277,10 @@ All under `admin` middleware (checks `hasRole('admin')` or `hasRole('superadmin'
 |--------|-------|--------|------------|------|
 | GET | `/api/admin/review-overview` | Pending review dashboard | `AdminReviewOverviewController` | admin |
 | GET | `/api/admin/photos` | Paginated queue with filters | `AdminQueueController` | admin |
+| POST | `/api/admin/users/{user}/photo-approvals/page` | [Accept selected photos](#contributor-grid) | `PhotoApprovalController@approvePage` | superadmin |
+| POST | `/api/admin/users/{user}/photo-approvals/preview` | [Preview the full backlog](#contributor-approval) | `PhotoApprovalController@preview` | superadmin |
 | POST | `/api/admin/verify` | Approve photo | `AdminController@verify` | admin |
+| POST | `/api/admin/reset-tags` | Remove tags and return to untagged | `AdminResetTagsController` | admin |
 | POST | `/api/admin/destroy` | Delete photo | `AdminController@destroy` | admin |
 | POST | `/api/admin/contentsupdatedelete` | Edit tags + approve | `AdminController@updateDelete` | admin |
 | GET | `/api/admin/get-countries-with-photos` | Countries with pending counts | `AdminController@getCountriesWithPhotos` | admin |
@@ -290,7 +293,7 @@ All under `admin` middleware (checks `hasRole('admin')` or `hasRole('superadmin'
 | GET | `/api/admin/stats` | Dashboard stats | `AdminStatsController` | admin |
 | GET | `/api/admin/users` | List/search/filter users | `AdminUsersController@index` | admin |
 | POST | `/api/admin/users/{user}/trust` | Toggle trust | `AdminUsersController@trust` | superadmin |
-| POST | `/api/admin/users/{user}/approve-all` | Bulk approve user's photos | `AdminUsersController@approveAll` | superadmin |
+| POST | `/api/admin/users/{user}/approve-all` | Approve up to 500 photos from Users | `AdminUsersController@approveAll` | superadmin |
 | PATCH | `/api/admin/users/{user}/username` | Moderate username | `AdminUsersController@updateUsername` | superadmin |
 | POST | `/api/admin/users/{user}/school-manager` | Toggle school_manager role | `AdminUsersController@toggleSchoolManager` | superadmin |
 

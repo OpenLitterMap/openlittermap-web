@@ -28,8 +28,8 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 - `app/Mail/SchoolManagerInvite.php` — Queued email sent when `school_manager` role is granted via `toggleSchoolManager()`
 
 ### Frontend
-- `resources/js/stores/admin.js` — Pinia store: fetchPhotos, refreshLocations, fetchCountries, fetchStates, approvePhoto, deletePhoto, updateTagsAndApprove, fetchUsers, fetchStats, toggleTrust, approveAllForUser, updateUsername
-- `resources/js/views/Admin/AdminQueue.vue` — Single-screen review with a toolbar, fitted photo, map link and scrollable tag editor
+- `resources/js/stores/adminQueue.js` handles photo review and location filters. `adminApprovals.js` handles contributor approvals and `adminUsers.js` handles the Users panel.
+- `resources/js/views/Admin/AdminQueue.vue` coordinates the dashboard, contributor grid and photo editor.
 - `resources/js/views/Admin/AdminUsers.vue` — User management page (stats cards, search, filters, table)
 - `resources/js/views/Admin/components/AdminQueueHeader.vue` — Header bar with pending count, navigation and inline Approve photo, Delete photo and Reset tags actions
 - `resources/js/views/Admin/components/ReviewShortcuts.vue` — Keyboard guide opened with ? in verification. Keep it in sync with AdminQueue key handlers.
@@ -60,7 +60,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 11. **One definition of "pending".** `Photo::scopeAwaitingAdminReview()` holds the queue's conditions (public, `verified < ADMIN_APPROVED`, tagged, owner allows tagging). The queue list, stats, per-user pending counts, Approve All and single approve all use it. Never write those conditions inline; the WHERE snippets under Patterns show the idea, the scope is the code. Factory state: `Photo::factory()->awaitingAdminReview()`.
 12. **Helpers reach no admin page.** `IsAdmin` admits `admin` and `superadmin` only; superadmin-only routes use `admin:superadmin`. The nav follows the same rule. HomeController and the Vue admin guard redirect guests and non-admins to `/` without a login prompt. Keep JSON denials and two-factor challenges on the API.
 13. **Users list.** `GET /api/admin/users` is validated by `ListUsersRequest` (role, verified, has_photos, has_pending, `joined` period, joined range, sort incl. pending). `POST /api/admin/users/{user}/username-reviewed` clears the flag (superadmin only, no request body).
-14. **Frontend store** (`stores/admin.js`): users and photos lists each apply only the latest request's response; a failed load clears the rows; approve toasts follow the response's `approved`, not `success`.
+14. **Frontend stores.** `adminUsers.js` and `adminQueue.js` each apply only the latest list response. A failed load clears the rows. Use `approved` to decide whether to show an approval toast.
 15. **Docs.** `readme/docs/Admin.md`, `AdminTwoFactor.md`, `AdminUsersPanel.md` are tracked. Known gaps and production specifics go only in the gitignored `readme/docs/AdminLocal.md` (see `CLAUDE.md` → Admin Docs).
 
 **Impersonation is view only.** `ObserveOnlyWhileImpersonating` (api middleware group) refuses every non-read request while `impersonating_from` is in the session, except stop and logout. A GET that acts rather than reads (the profile data export) goes in its `NOT_READS` list. Do not add per-controller impersonation checks.
@@ -70,7 +70,7 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 ### Queue and single-photo review
 
 - Use `Photo::awaitingAdminReview()` for the queue, country, state and contributor counts. Order by `created_at`, then `id`. Apply the end date as an exclusive bound at the following midnight.
-- `AdminQueueController` returns the reviewer ID, photo coordinates, full contributor backlog count, hydrated tags and a revision. Superadmins filtering by contributor also get the latest confirmed `approval_run`.
+- `AdminQueueController` returns the reviewer ID, photo coordinates, full contributor backlog count, hydrated tags and two revisions. Use `revision` for individual actions and whole-user previews. Use `page_revision` for selected photos only. A null `page_revision` excludes the photo from grid approval. Superadmins filtering by contributor also get the latest confirmed `approval_run`.
 - `AdminReviewRequest` validates shared queue and overview filters. `AdminReviewFilters` applies them before pagination and returns `filter_context` labels on empty pages. The state must belong to the selected country.
 - Keep `filters` (applied, reflected in the URL) separate from `filterForm` (draft). Review this user and Remove user filter only change User. Recheck location options on reopening Filters, two-factor recovery and bulk refresh.
 - After a review empties the filtered contributor queue, remove only User and fetch page one. Keep completed run status separate from approval eligibility. A successful empty User link or form lookup clears all filters and opens the global queue once. Empty dashboard selections retain all filters, including User. Preserve filters on errors and during running or paused reviews.
@@ -80,7 +80,9 @@ Admin photo review: approve, edit tags, delete. Quality gate between user submis
 
 ### Contributor review
 
-`PhotoApprovalController` and `PhotoApprovalService` manage `/api/admin/users/{user}/photo-approvals` for superadmins. Preview covers the complete eligible backlog for ten minutes. Confirmation starts a versioned run. `ProcessPhotoApprovals` rechecks at most 100 photos per transaction. Trust starts with the first approval. `SendPhotoApprovalEmail` reports the actual approved count once. Only a confirmed failure can be retried.
+`PhotoApprovalController` and `PhotoApprovalService` manage `/api/admin/users/{user}/photo-approvals` for superadmins. For `POST /page`, send 1–20 selected IDs with each `page_revision` as `revision` and the current filters. `ApproveReviewBatch` rechecks eligibility and revisions under lock. Page approval leaves trust unchanged and sends no email.
+
+For whole-user approval, preview covers the complete eligible backlog across countries, including deselected photos, for ten minutes. Confirmation starts a versioned run. `ProcessPhotoApprovals` rechecks at most 100 photos per transaction. Trust starts with the first approval. `SendPhotoApprovalEmail` reports the actual approved count once. Only a confirmed failure can be retried.
 
 Poll running reviews and queued or sending mail every five seconds while visible. The scheduler checks stalled runs every minute. Each recovery restarts the three-minute inactivity window. See [operations and recovery](../../../readme/docs/Admin.md#operations-and-recovery).
 
@@ -143,7 +145,9 @@ All under `/api/admin/` prefix with `admin` middleware:
 
 | Method | Route | Controller Method |
 |--------|-------|-------------------|
+| GET | `/api/admin/review-overview` | `AdminReviewOverviewController` (dashboard) |
 | GET | `/api/admin/photos` | `AdminQueueController` (paginated queue) |
+| POST | `/api/admin/users/{user}/photo-approvals/page` | `PhotoApprovalController@approvePage` (superadmin) |
 | POST | `/api/admin/verify` | `AdminController@verify` |
 | POST | `/api/admin/destroy` | `AdminController@destroy` |
 | POST | `/api/admin/contentsupdatedelete` | `AdminController@updateDelete` |
@@ -153,7 +157,9 @@ All under `/api/admin/` prefix with `admin` middleware:
 
 ### Pending review dashboard
 
-`GET /api/admin/review-overview` uses admin middleware and `AdminReviewFilters`. `ReviewOverview.vue` opens from the pending count. Keep the queue mounted and shortcuts suspended. Use the server’s UTC age labels and bounds, global contributor bands and filtered match totals. The oldest age group has a null `date_from`. Browsing changes no applied filters until the reviewer opens a selection. Allow browsing during bulk approval and disable review actions. Distinguish null upload dates from dates after today. Match unknown location rows using `missing_location=country` or `missing_location=state` within the selected country, including mismatched states.
+`GET /api/admin/review-overview` uses admin middleware and `AdminReviewFilters`. `/admin/queue` opens `ReviewOverview.vue` without fetching photos or tags. Search and sort all matching contributors in the browser. Use `include_total=0` when the worldwide count is already known. Keep editor shortcuts suspended on the dashboard and grid.
+
+Choosing a contributor loads their oldest 20 matching photos in `ContributorGrid.vue`. Preserve unchecked IDs across grid refreshes. Browser Back returns from editor to grid to dashboard, preserving drafts, country, search and sort. Use the server’s UTC age labels and bounds, global contributor bands and filtered match totals. The oldest age group has a null `date_from`. Browsing changes no applied filters until the reviewer opens a selection. Allow browsing during bulk approval and disable review actions. Distinguish null upload dates from dates after today. Match unknown location rows using `missing_location=country` or `missing_location=state` within the selected country, including mismatched states.
 
 ### Dashboard stats (admin + superadmin)
 
@@ -199,7 +205,8 @@ All under `/api/admin/` prefix with `admin` middleware:
 
 ### Superadmin-only actions
 - Toggle user trust (`POST /api/admin/users/{user}/trust`)
-- Bulk approve user's photos (`POST /api/admin/users/{user}/approve-all`)
+- Accept selected photos or review the full backlog from the queue (`/api/admin/users/{user}/photo-approvals`)
+- Approve up to 500 photos per click from Users (`POST /api/admin/users/{user}/approve-all`)
 - Moderate usernames (`PATCH /api/admin/users/{user}/username`)
 - View Horizon dashboard
 

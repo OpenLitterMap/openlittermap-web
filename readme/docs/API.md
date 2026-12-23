@@ -2563,6 +2563,8 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
         "lon": -73.99,
         "revision": "38c27292d02eb20c77e3b300cdf1ea40d746967b97d6e794da0d3dcb680ce15a",
         "filename": "photos/abc123.jpg",
+        "preview_url": null,
+        "page_revision": "a14cb8194dde371c784dfa116ccb1e8ef9d4c168365ac7e3bb8258f8e5be1c52",
         "country_id": 1,
         "state_id": 5,
         "city_id": 10,
@@ -2599,7 +2601,7 @@ The queue uses `Photo::awaitingAdminReview()` and sorts by creation time, then I
 
 `filter_context` resolves the selected country `{id, country}`, state `{id, state}` and user `{id, username}` independently of the current page. Absent selections and missing users return null for their respective keys. `preview_url` is the optional square preview. A null `page_revision` means the photo requires individual review before it can be accepted in a batch.
 
-`photos.total` counts filtered results. `stats.total_pending` counts the whole queue. Each `user_pending` counts that contributor’s eligible backlog across all filters. For a superadmin filtering by `user_id`, `approval_run` contains the latest confirmed review if one exists, even on an empty page.
+`photos.total` counts filtered results. `stats.total_pending` counts the whole queue unless a filtered request sets `include_total=0`, in which case it returns null. Each `user_pending` counts that contributor’s eligible backlog across all filters. For a superadmin filtering by `user_id`, `approval_run` contains the latest confirmed review if one exists, even on an empty page.
 
 #### Concurrent reviews
 
@@ -2701,7 +2703,7 @@ Reverses metrics and deletes PhotoTags. Clears the summary and result string and
 
 ### GET /api/admin/review-overview — Pending review dashboard
 
-Admin or superadmin with the same optional filters and validation as `GET /api/admin/photos`. The unpaginated snapshot covers every eligible match. The response is private and uncached.
+Admin or superadmin with the same optional filters and validation as `GET /api/admin/photos`. The unpaginated snapshot covers every eligible match. The response is private and uncached. On filtered requests, `include_total=0` returns null for the top-level `total_pending` field. The matching `total` is always available.
 
 | Field | Meaning |
 | --- | --- |
@@ -2819,9 +2821,27 @@ Sets `verification_required = !trusted`. Does NOT retroactively approve existing
 
 ### POST /api/admin/users/{user}/photo-approvals/page — Accept selected photos
 
-Superadmins with the required two-factor proof send the matching `user_id`, current queue filters and a `photos` list of 1–20 distinct IDs. Each item contains `id` and `revision`. Use the queue’s `page_revision` for `revision`.
+Superadmins with the required two-factor proof send the matching `user_id`, current queue filters and 1–20 distinct photos. Copy each photo’s non-null `page_revision` from the queue into the request’s `revision` field. The server checks only the IDs supplied, even if the order of the queue has changed.
 
-The server rechecks the supplied photos under lock and returns the counts `approved` and `skipped`. Changed, ineligible or out-of-filter photos are skipped. A conflicting contributor review returns 409. This action leaves trust unchanged and sends no email.
+Example request for `POST /api/admin/users/42/photo-approvals/page`
+
+```json
+{
+  "user_id": 42,
+  "country_id": 1,
+  "photos": [
+    { "id": 123, "revision": "a14cb8194dde371c784dfa116ccb1e8ef9d4c168365ac7e3bb8258f8e5be1c52" }
+  ]
+}
+```
+
+The server rechecks the selection under lock. This action leaves trust unchanged and sends no email.
+
+| HTTP status | Result |
+| --- | --- |
+| 200 | Returns counts such as `{"approved": 1, "skipped": 0}`. Changed, ineligible or out-of-filter photos count as skipped. |
+| 409 | A contributor review is already active. |
+| 422 | The request failed validation. Check the contributor ID, filters, list size, duplicate IDs and revision format. Including another contributor’s photo rejects the selection. |
 
 ### Contributor approval runs
 
@@ -2861,7 +2881,7 @@ Refresh on 409 for conflicting runs, stale previews or changes to trust. An expi
 
 **Response (200):**
 ```json
-{ "approved_count": 15 }
+{ "approved_count": 15, "remaining": 0 }
 ```
 
 The Users panel approves up to 500 eligible photos per request. It leaves trust unchanged and sends no notification.

@@ -37,7 +37,33 @@ Use `php artisan migrate:status` to check which migrations are installed on the 
 4. Follow [Backfill and rollout](#backfill-and-rollout) and [All time checks and recovery](#all-time-checks-and-recovery) to verify both sets of clusters before the new scheduler starts.
 5. Switch traffic to the new release and restart queue workers so they use the same event rules.
 
-Some installations ran the original coordinate migration before it included `datetime`. Apply the follow-up migration through the normal deployment process. Check pending migrations first and schedule the index build during low traffic.
+### Check the public coordinate index
+
+The original `2026_12_21_000003` migration created a four-column index. Laravel records completed migrations by name, so updating that file only affects new installs. The follow-up migration `2026_12_21_000005` adds `datetime` so MySQL can check the capture year from the index when repairing global map cells.
+
+Check the migration history and index on the target database before deploying.
+
+```sql
+SELECT migration, batch
+FROM migrations
+WHERE migration IN (
+    '2026_12_21_000003_index_public_map_coordinates',
+    '2026_12_21_000005_add_datetime_to_public_map_coordinates_index'
+);
+
+SHOW INDEX FROM photos WHERE Key_name = 'photos_public_coordinates_idx';
+```
+
+Read `Column_name` in `Seq_in_index` order. If `000003` has run and `000005` is pending, expect the following behaviour.
+
+| Existing columns | What `000005` does |
+| --- | --- |
+| `is_public, deleted_at, lon, lat` | Rebuilds the index with `datetime` last |
+| `is_public, deleted_at, lon, lat, datetime` | Leaves the index unchanged |
+| Index missing | Creates the five-column index |
+| Other column order or set | Stops for manual inspection |
+
+Schedule the build during low traffic. Review all pending migrations before deploying. Afterwards, confirm that the clustering check lists the five columns in order. If `000005` already ran and the check still reports a mismatch, inspect the schema before making further changes.
 
 ```sh
 php artisan migrate:status
@@ -456,6 +482,8 @@ Frontend switches from clusters to individual points at zoom >= 17 (`CLUSTER_ZOO
 `GlobalMap.vue` keeps the capture year in the URL while panning and zooming. The **Year** menu and **All time** button stay visible with the overview collapsed. From All time, Previous opens the latest year and Next opens the earliest. The arrows then step through individual years. All time clears any selected year or date range. Changing the year clears the previous layer, photo, date range and page while preserving other filters. A drawer date range clears the year. On shared links the year takes precedence. `MapYears.vue` loads worldwide annual totals once per expansion and reuses them when a year changes. The readout still counts the current view.
 
 ### Map summary
+
+The summary is enabled by default. Setting `MAP_SUMMARY_ENABLED=false` disables the route and hides the summary counts. The worldwide capture-year timeline remains available.
 
 The collapsed readout shows distinct brands alongside clusters and data points. `useMapSummary.js` requests `/api/map/summary` after a non-empty view settles, cancels stale requests and reuses the result across page changes and when opening `MapSummary.vue`. Clusters and data points display independently if the summary is slow or fails.
 
