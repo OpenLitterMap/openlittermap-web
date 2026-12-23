@@ -15,6 +15,11 @@ class AdminReviewRequest extends FormRequest
 
     public function rules(): array
     {
+        return [...$this->filterRules(), 'include_total' => ['sometimes', 'boolean']];
+    }
+
+    protected function filterRules(): array
+    {
         return [
             'country_id' => [
                 'nullable', 'required_with:state_id', 'required_if:missing_location,state',
@@ -34,6 +39,11 @@ class AdminReviewRequest extends FormRequest
 
     public function filters(): AdminReviewFilters
     {
-        return new AdminReviewFilters(array_filter($this->validated(), fn ($value) => filled($value)));
+        $filters = $this->safe()->only(array_keys($this->filterRules()));
+
+        return new AdminReviewFilters(
+            array_filter($filters, fn ($value) => filled($value)),
+            $this->boolean('include_total', true),
+        );
     }
 }

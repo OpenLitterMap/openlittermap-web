@@ -120,9 +120,12 @@ class PhotoApprovalRunTest extends TestCase
         $this->postJson("$this->url/page", $payload)->assertOk()->assertExactJson(['approved' => 20, 'skipped' => 0]);
         $this->postJson("$this->url/page", $payload)->assertOk()->assertExactJson(['approved' => 0, 'skipped' => 20]);
         $this->assertSame(37, (int) $this->admin->fresh()->xp);
+        $this->assertSame(37, (int) Redis::zscore(RedisKeys::xpRanking(RedisKeys::global()), $this->admin->id));
+        $this->assertSame(37, (int) Redis::hget(RedisKeys::stats(RedisKeys::user($this->admin->id)), 'xp'));
         $this->assertSame($ownerXp, $this->owner->fresh()->xp);
         $this->assertTrue($this->owner->fresh()->verification_required);
-        $this->assertSame(20, Photo::whereKey(array_column($payload['photos'], 'id'))->where('verified', 2)->count());
+        $this->assertSame(20, Photo::whereKey(array_column($payload['photos'], 'id'))
+            ->where('verified', VerificationStatus::ADMIN_APPROVED->value)->count());
         $this->assertDatabaseHas('admin_action_logs', ['action' => 'photo_approval.page', 'admin_id' => $this->admin->id]);
 
         $last = $this->pagePayload();
@@ -146,7 +149,8 @@ class PhotoApprovalRunTest extends TestCase
         Photo::whereKey($ids[2])->update(['five_hundred_square_filepath' => 'changed.jpg']);
         Photo::whereKey($ids[3])->update(['country_id' => Photo::factory()->create()->country_id]);
         $this->postJson("$this->url/page", $payload)->assertOk()->assertExactJson(['approved' => 16, 'skipped' => 4]);
-        $this->assertSame(0, Photo::whereKey([$unseen->id, ...array_slice($ids, 0, 4)])->where('verified', 2)->count());
+        $this->assertSame(0, Photo::whereKey([$unseen->id, ...array_slice($ids, 0, 4)])
+            ->where('verified', VerificationStatus::ADMIN_APPROVED->value)->count());
     }
 
     public function test_invalid_page_cannot_fall_back_to_approving_a_whole_user(): void
@@ -156,6 +160,11 @@ class PhotoApprovalRunTest extends TestCase
         $item = $payload['photos'][0];
         $other = Photo::factory()->awaitingAdminReview()->create();
         $this->postJson("$this->url/page", ['user_id' => $this->owner->id])->assertUnprocessable();
+        $oversized = PHP_INT_MAX.'0';
+        $this->postJson("/api/admin/users/$oversized/photo-approvals/page", ['user_id' => $oversized] + $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('user_id');
+        $this->postJson("$this->url/page", ['user_id' => $other->user_id] + $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('user_id');
         foreach ([[], [$item, $item], [['id' => $item['id']]], [$item, ['id' => $other->id] + $item],
             array_map(fn ($id) => ['id' => $id] + $item, range(1, 21))] as $invalid) {
             $this->postJson("$this->url/page", ['photos' => $invalid] + $payload)->assertUnprocessable();

@@ -225,6 +225,7 @@ const server = createServer(async (req, res) => {
         impersonating = false;
     }
     if (
+        path === '/upload' ||
         path === '/tag' ||
         path === '/teams' ||
         path === '/admin' ||
@@ -275,7 +276,7 @@ const stage = (name) => {
 const browser = await launchChrome({ headless: true });
 try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    stage('Adding the first tag keeps the photo, search, tag list and save controls in place');
+    stage('Upload fits the viewport and adding the first tag keeps the editor controls in place');
     for (const [width, height] of [
         [1366, 768],
         [390, 844],
@@ -284,6 +285,14 @@ try {
         editor.on('pageerror', (e) => pageErrors.push(e.message));
         editor.setDefaultTimeout(5000);
         await editor.setViewport({ width, height });
+        await editor.goto(`http://127.0.0.1:${server.address().port}/upload?no_banner=1`);
+        await editor.waitForSelector('.custom-filepond .filepond--drop-label');
+        assert.ok(
+            await editor.$eval('.upload-page', (upload) =>
+                upload.scrollWidth <= upload.clientWidth && document.documentElement.scrollWidth <= innerWidth
+            ),
+            `Upload should fit the ${width}px viewport`
+        );
         await editor.goto(`http://127.0.0.1:${server.address().port}/tag?photo=123&no_banner=1`);
         const search = '#unified-tag-search-input';
         await editor.waitForSelector(search);
@@ -736,14 +745,28 @@ try {
         ['/api/admin/review-overview']
     );
     assert.equal(page.url(), origin + '/admin/queue');
+    await clickButton('Ireland');
+    await page.waitForFunction(() => document.querySelector('main.overview').innerText.includes('States and regions'));
+    await page.type('main.overview input[type="search"]', 'alex');
+    await clickButton('Longest waiting');
     await page.click('main.overview section:nth-of-type(2) button.row');
     await page.waitForSelector('.contributor-grid article');
     assert.equal(await page.$('.photo-viewport'), null);
-    await page.click('.contributor-grid article button');
+    await page.click('.contributor-grid article button.edit');
     await page.waitForSelector('.contributor');
-    await clickButton('Back to photo grid');
+    await page.waitForFunction(() => location.hash.startsWith('#edit-'));
+    const requestsBeforeBack = photoQueries.length;
+    await page.goBack();
     await page.waitForSelector('.contributor-grid', { visible: true });
-    assert.deepEqual(photoQueries.at(-1), { user_id: '42', page: '1', per_page: '20', include_total: '0' });
+    assert.equal(photoQueries.length, requestsBeforeBack);
+    assert.deepEqual(photoQueries.at(-1), { country_id: '1', user_id: '42', page: '1', per_page: '20', include_total: '0' });
+    await page.goBack();
+    await page.waitForSelector('main.overview table');
+    assert.equal(page.url(), origin + '/admin/queue');
+    assert.equal(photoQueries.length, requestsBeforeBack);
+    assert.equal(await page.$eval('main.overview input[type="search"]', input => input.value), 'alex');
+    assert.equal(await page.$eval('main.overview .sort[aria-pressed="true"]', button => button.textContent.trim()), 'Longest waiting');
+    assert.ok(await page.$eval('main.overview', main => main.innerText.includes('States and regions')));
 
     for (const [account, path] of [
         [null, '/admin'],

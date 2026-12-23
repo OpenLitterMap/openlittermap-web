@@ -53,6 +53,8 @@ class AdminReviewOverviewTest extends TestCase
 
     public function test_review_overview_counts_only_eligible_photos_and_uses_utc_age_boundaries(): void
     {
+        $this->regularUser->update(['verification_required' => false]);
+        $this->admin->update(['verification_required' => true]);
         $this->travelTo(now('UTC')->setDate(2026, 12, 18)->setTime(12, 0));
         foreach ([0, 1, 6, 7, 29, 30, 89, 90] as $days) {
             $this->createPendingPhoto(['created_at' => now('UTC')->subDays($days)->startOfDay()]);
@@ -73,6 +75,9 @@ class AdminReviewOverviewTest extends TestCase
             ->assertJsonPath('people', 2)->assertJsonPath('ages.1.date_from', '2026-12-12')
             ->assertJsonPath('ages.1.date_to', '2026-12-17')
             ->assertJsonPath('contributors.0.id', $this->regularUser->id)
+            ->assertJsonPath('contributors.0.is_trusted', true)
+            ->assertJsonPath('contributors.1.is_trusted', false)
+            ->assertJsonMissingPath('contributors.0.verification_required')
             ->assertJsonMissingPath('contributors.0.email')
             ->assertJsonPath('locations.0.name', 'Ireland')->json();
         $this->assertSame(['Today', '1–6 days', '7–29 days', '30–89 days', '90+ days'], array_column($result['ages'], 'label'));

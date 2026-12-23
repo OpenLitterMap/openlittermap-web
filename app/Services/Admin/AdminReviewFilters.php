@@ -4,13 +4,26 @@ namespace App\Services\Admin;
 
 use App\Models\Location\Country;
 use App\Models\Location\State;
+use App\Models\Photo;
 use App\Models\Users\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 final class AdminReviewFilters
 {
-    public function __construct(private readonly array $filters) {}
+    public function __construct(
+        private readonly array $filters,
+        private readonly bool $includeTotal = true,
+    ) {}
+
+    public function totalPending(int $matching): ?int
+    {
+        if ($this->isEmpty()) {
+            return $matching;
+        }
+
+        return $this->includeTotal ? Photo::awaitingAdminReview()->count() : null;
+    }
 
     public function isEmpty(): bool
     {

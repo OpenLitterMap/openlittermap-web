@@ -74,7 +74,27 @@
                       : ' and approve up to ' + preview.total.toLocaleString() + ' photos?'
             }}
         </h2>
+        <div v-if="sampleTags" class="mt-4 text-sm">
+            <p class="mb-2 font-semibold">{{ $t('Review sample') }} #{{ photo.id }}</p>
+            <img
+                class="w-full max-h-[42dvh] object-contain bg-slate-950"
+                :src="resolvePhotoUrl(photo.filename)"
+                :alt="$t('Photo') + ' #' + photo.id"
+                @load="sampleStatus = 'ready'"
+                @error="sampleStatus = 'error'"
+            />
+            <p v-if="sampleStatus === 'error'" role="alert" class="text-amber-200">
+                {{ $t('Original unavailable. Open another photo to review this contributor.') }}
+            </p>
+            <p v-for="tag in sampleTags" :key="tag.id" class="break-words">
+                {{ tag.quantity }}× {{ describeTag(tag, $t) }}
+                <span v-if="tag.pickedUp" class="text-emerald-300"> · {{ $t('Picked up') }}</span>
+            </p>
+        </div>
         <div class="my-4 space-y-3 text-sm leading-6 text-slate-300">
+            <p class="font-semibold text-amber-200">
+                {{ $t('This includes deselected photos and photos outside the current country filter.') }}
+            </p>
             <p>
                 Your filters match {{ store.photos.total.toLocaleString() }}
                 {{ store.photos.total === 1 ? $t('photo') : $t('photos') }}. This covers up to
@@ -109,7 +129,7 @@
             </button>
             <button
                 class="rounded-md bg-emerald-700 px-4 py-2 text-white disabled:opacity-50"
-                :disabled="working || disabled || !photoReady"
+                :disabled="working || disabled || !canConfirm"
                 @click="submit('confirm')"
             >
                 {{ preview.was_trusted ? $t('Approve up to') : $t('Trust & approve up to') }}
@@ -120,17 +140,33 @@
 </template>
 
 <script setup>
+import { resolvePhotoUrl } from '@/composables/usePhotoUrl';
+import { describeTag } from '@/composables/tagging/useTagSearch';
 import { useContributorApproval } from '@/composables/useContributorApproval';
 
 const props = defineProps({
     busy: Boolean,
     userId: Number,
     photo: Object,
+    sampleTags: Array,
     photoReady: Boolean,
     disabled: Boolean,
 });
 const emit = defineEmits(['busy', 'clear', 'completed', 'dismiss']);
-const { store, dialog, cancelButton, preview, working, pollError, run, pauseReasons, cancel, finish, submit } =
-    useContributorApproval(props, emit);
+const {
+    store,
+    dialog,
+    cancelButton,
+    preview,
+    sampleStatus,
+    canConfirm,
+    working,
+    pollError,
+    run,
+    pauseReasons,
+    cancel,
+    finish,
+    submit,
+} = useContributorApproval(props, emit);
 defineExpose({ open: () => submit('preview') });
 </script>

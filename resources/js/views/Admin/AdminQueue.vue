@@ -8,6 +8,8 @@
     <ReviewOverview
         v-else-if="adminStore.onDashboard"
         landing
+        v-model:country="contributorCountry"
+        v-model:sort="contributorSort"
         v-model:search="contributorSearch"
         :filters="adminStore.activeFilters"
         :context="adminStore.filterContext"
@@ -15,14 +17,6 @@
         @review="reviewSelection"
     />
     <main v-else class="review-queue flex flex-col min-h-0 flex-1 bg-gray-900 text-white">
-        <button
-            v-if="gridSession && !gridOpen && !draftPhotoId"
-            class="bg-slate-800 px-4 py-2 text-sm text-sky-200 hover:bg-slate-700"
-            :disabled="busy"
-            @click="returnToGrid"
-        >
-            ← {{ $t('Back to photo grid') }}
-        </button>
         <AdminQueueHeader
             v-if="!gridOpen"
             v-model:panel="panel"
@@ -75,10 +69,11 @@
 
         <ReviewOverview
             v-if="panel === 'dashboard'"
+            v-model:sort="contributorSort"
             v-model:search="contributorSearch"
             :filters="adminStore.activeFilters"
             :read-only="busy"
-            :initial-country="dashboardSelection ? adminStore.filterContext.country : null"
+            v-model:country="contributorCountry"
             :context="adminStore.filterContext"
             @close="panel = ''"
             @total="adminStore.stats.total_pending = $event"
@@ -90,36 +85,34 @@
             :key="statusUser + '-' + adminStore.reviewerId"
             ref="approval"
             :user-id="statusUser"
-            :photo-ready="photoReady"
+            :photo-ready="gridOpen ? catalogueStatus === 'ready' : photoReady"
+            :sample-tags="gridOpen ? drafts.activeTags.value : null"
             :photo="currentPhoto"
             :busy="busy"
             :disabled="!!approvalBlock"
             @busy="approvalBusy = $event"
-            @completed="completeRun"
+            @completed="finishReview"
             @dismiss="adminStore.dismissRun()"
             @clear="resetFilters"
         />
 
         <ContributorGrid
-            v-if="gridSession && photos.length && !draftPhotoId"
+            v-if="adminStore.hasGrid && photos.length"
             v-show="gridOpen"
             :key="adminStore.filters.user_id + '-' + adminStore.photos.current_page"
             :page="adminStore.photos"
             :scope="filterChips.map((chip) => chip.label).join(' · ')"
             :busy="busy"
-            :blocked="
-                approvalBlock ||
-                (catalogueStatus === 'loading' || catalogueStatus === 'error'
-                    ? $t('Load the tag catalogue to review this page.')
-                    : '')
-            "
-            :can-approve="!!approvalUser && !['running', 'paused'].includes(activeRun?.state)"
+            :blocked="gridBlock"
+            :whole-block="draftBlock"
+            :excluded="excluded"
+            @toggle="togglePhoto"
+            :can-approve="canBulkReview"
             :dirty-ids="drafts.dirtyIds.value"
-            @back="panel = 'dashboard'"
-            @edit="openGridPhoto"
+            @edit="openEditor"
             @page="goToPage"
             @accept="acceptPage"
-            @all="openGridPhoto(0, true)"
+            @all="openGridApproval"
         />
         <div v-if="adminStore.loading && !(gridOpen && photos.length)" class="m-auto text-slate-400" role="status">
             {{ $t('Loading photos…') }}
@@ -231,12 +224,7 @@
                         <p v-if="hasOtherFilters" class="text-xs text-slate-400">
                             {{ $t('Keeps your current filters') }}
                         </p>
-                        <template
-                            v-if="
-                                approvalUser === currentPhoto.user_id &&
-                                !['running', 'paused'].includes(activeRun?.state)
-                            "
-                        >
+                        <template v-if="canBulkReview && approvalUser === currentPhoto.user_id">
                             <button
                                 class="mt-3 block w-full rounded-md bg-emerald-700 px-3 py-2 font-semibold hover:bg-emerald-600 disabled:opacity-50"
                                 :disabled="busy || !!approvalBlock || !photoReady"
@@ -274,7 +262,7 @@
             :current-id="gridOpen ? null : currentPhoto?.id"
             :counts="counts"
             :busy="busy"
-            @jump="openDraft"
+            @jump="openEditor"
             :draft-photo-id="draftPhotoId"
             @clear-draft-filter="clearDraftFilter"
         >
@@ -293,6 +281,7 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 import ReviewProgress from '@/components/Review/ReviewProgress.vue';
 import DraftConflict from '@/components/Review/DraftConflict.vue';
 import { useReviewProgress } from '@/composables/useReviewProgress';
@@ -323,6 +312,8 @@ const toast = useToast();
 const userStore = useUserStore();
 
 const adminStore = useAdminQueueStore();
+const route = useRoute();
+const router = useRouter();
 const tagsStore = useTagsStore();
 
 const approval = ref(null);
@@ -348,18 +339,17 @@ const busy = computed(() => queueBusy.value || activeRun.value?.state === 'runni
 const searchKey = ref(0);
 const viewer = ref(null);
 const editorCollapsed = ref(false);
+const contributorCountry = ref(null);
 const contributorSearch = ref('');
-const editingGridPhoto = ref(false);
-const gridSession = computed(
-    () => adminStore.dashboardSelection && !!adminStore.filters.user_id && !adminStore.filters.photo_id
-);
-const gridOpen = computed(() => gridSession.value && !editingGridPhoto.value && !adminStore.draftFocus);
-watch(
-    () => adminStore.filters,
-    () => {
-        editingGridPhoto.value = false;
-    }
-);
+const contributorSort = ref('count');
+// Photo IDs survive page refills, paging and trips into the editor.
+const excluded = ref(new Set());
+function togglePhoto(id) {
+    if (excluded.value.has(id)) excluded.value.delete(id);
+    else excluded.value.add(id);
+}
+
+const gridOpen = computed(() => adminStore.view === 'grid');
 const magnifier = ref({ enabled: false, size: 180, zoom: 2 });
 const panel = ref('');
 const dialogOpen = computed(() => adminStore.onDashboard || panel.value === 'dashboard' || panel.value === 'shortcuts');
@@ -417,61 +407,84 @@ const { counts, submitted, navigate } = useReviewProgress({
     photos,
     currentIndex,
     busy,
-    preloadNext: () => !gridSession.value,
+    preloadNext: () => !adminStore.hasGrid,
     handleNavigation,
     counters: { Reset: 0 },
 });
 
 const { hasEdits, conflict, cleanupPhotoState, discardDraft } = drafts;
 
-const approvalBlock = computed(() => {
+const reviewBlock = computed(() => {
     if (draftPhotoId.value) return t('Clear the photo filter before starting a bulk review.');
     if (adminStore.loading || adminStore.submitting) return t('Wait for the queue to finish updating.');
     if (hasFilterEdits.value) return t('Apply or reset your filter changes first.');
-    if (drafts.hasContributorEdits(approvalUser.value)) return t('Save or discard this contributor’s drafts first.');
     return '';
 });
+const draftBlock = computed(() =>
+    drafts.hasContributorEdits(approvalUser.value) ? t('Save or discard this contributor’s drafts first.') : ''
+);
+const approvalBlock = computed(() => reviewBlock.value || draftBlock.value);
 
-function completeRun() {
-    editingGridPhoto.value = false;
+function finishReview() {
+    if (adminStore.hasGrid && !gridOpen.value && !dialogOpen.value) {
+        returnToGrid();
+        if (route.hash?.startsWith('#edit-')) router.back();
+    }
     continueReview();
 }
 
 function returnToGrid() {
-    editingGridPhoto.value = false;
+    adminStore.view = 'grid';
     panel.value = '';
     missingPhotoId.value = null;
 }
 
-async function openGridPhoto(index, wholeUser = false) {
-    if (busy.value || !photos.value[index] || !gridOpen.value) return;
-    missingPhotoId.value = null;
-    currentIndex.value = index;
-    editorCollapsed.value = false;
-    editingGridPhoto.value = true;
-    if (wholeUser) {
-        // Require an original and its tags before using the existing approval preview.
-        await nextTick();
-        panel.value = 'contributor';
-    }
-}
-
-function openDraft(id) {
+function openEditor(id) {
     if (busy.value) return;
-    if (gridOpen.value) editingGridPhoto.value = true;
+    if (gridOpen.value) {
+        router.push({ query: route.query, hash: '#edit-' + id });
+        editorCollapsed.value = false;
+    }
+    adminStore.view = 'editor';
     jumpDraft(id);
 }
 
-async function acceptPage() {
-    if (
-        !gridOpen.value ||
-        busy.value ||
-        approvalBlock.value ||
-        !approvalUser.value ||
-        activeRun.value?.state === 'paused'
-    )
-        return;
-    const result = await adminStore.acceptPage();
+// Keep the grid mounted. Back and Forward change the view without reloading the queue.
+watch(
+    () => route.hash,
+    (hash, previous) => {
+        if (route.name !== 'AdminQueue' || !dashboardSelection.value || !adminStore.filters.user_id) return;
+        if (previous?.startsWith('#edit-') && !hash && !gridOpen.value) {
+            if (draftPhotoId.value) clearDraftFilter();
+            returnToGrid();
+        } else if (gridOpen.value && hash?.startsWith('#edit-')) {
+            const id = Number(hash.slice(6));
+            if (photos.value.some((photo) => photo.id === id) || drafts.dirtyIds.value.includes(id)) {
+                adminStore.view = 'editor';
+                jumpDraft(id);
+            }
+        }
+    }
+);
+
+async function openGridApproval(index) {
+    if (!gridOpen.value || busy.value || !canBulkReview.value || gridBlock.value || draftBlock.value) return;
+    missingPhotoId.value = null;
+    currentIndex.value = index;
+    await nextTick();
+    if (currentPhoto.value?.user_id === approvalUser.value) approval.value?.open();
+}
+
+const canBulkReview = computed(() => !!approvalUser.value && !['running', 'paused'].includes(activeRun.value?.state));
+const gridBlock = computed(
+    () =>
+        reviewBlock.value ||
+        (['loading', 'error'].includes(catalogueStatus.value) ? t('Load the tag catalogue to review this page.') : '')
+);
+
+async function acceptPage(selected) {
+    if (!gridOpen.value || !canBulkReview.value || busy.value || gridBlock.value) return;
+    const result = await adminStore.acceptPage(selected);
     if (!result) return;
     counts.Approved += result.approved;
     counts.Skipped += result.skipped;
@@ -493,6 +506,7 @@ const { reopenChallenge } = useQueueSession({
     missingPhotoId,
     drafts,
     draftLabels,
+    excluded,
     approvalBusy,
     panel,
     searchKey,
@@ -520,8 +534,7 @@ const submitReview = useReviewSubmission({
     toast,
     onSuccess(result, editing) {
         submitted(result, editing);
-        if (gridSession.value) returnToGrid();
-        continueReview();
+        finishReview();
     },
     approve: (photo) => adminStore.approvePhoto(photo.id, photo.revision),
     save: (photo, tags) => adminStore.updateTagsAndApprove(photo.id, tags, photo.revision),
@@ -536,8 +549,7 @@ async function confirmPhotoAction(message, action, counter) {
     if (result) {
         if (!result.leftQueue) counts[counter]++;
         cleanupPhotoState(photo.id);
-        if (gridSession.value) returnToGrid();
-        continueReview();
+        finishReview();
     }
 }
 

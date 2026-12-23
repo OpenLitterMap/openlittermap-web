@@ -9,6 +9,23 @@ export function typeLabel(tag, t) {
     return tag.typeKey ? formatKey(tag.typeKey) : t('Unknown type') + ' #' + tag.typeId;
 }
 
+const brand = (item) => item && formatKey(item.key) + (item.quantity ? ' ×' + item.quantity : '');
+export function describeTag(tag, t) {
+    return [
+        formatKey(tag.categoryKey),
+        formatKey(tag.object?.key),
+        typeLabel(tag, t),
+        tag.key,
+        brand(tag.brand),
+        formatKey(tag.material?.key),
+        ...tag.brands.map(brand),
+        ...tag.materials.map((item) => formatKey(item.key)),
+        ...tag.customTags,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
+
 export function useTagSearch(store, { upload = false } = {}) {
     const { t } = useI18n();
     const label = (key, prefix) => {

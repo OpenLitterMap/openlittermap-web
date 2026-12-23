@@ -1,5 +1,5 @@
 import { useI18n } from 'vue-i18n';
-import { computed, onMounted, ref, shallowReactive, watch } from 'vue';
+import { computed, ref, shallowReactive, watch } from 'vue';
 import { isUnresolvedTag } from './tagging/catalogue';
 import { useTagEditor } from './tagging/useTagEditor';
 import { hydrateReviewTags, buildReviewPayload } from './tagging/tagSerializer';
@@ -110,15 +110,13 @@ export function useReviewCatalogue(tagsStore, drafts, enabled = () => true) {
         }
     }
 
-    onMounted(() => {
-        watch(
-            enabled,
-            (ready) => {
-                if (ready) loadCatalogue();
-            },
-            { immediate: true }
-        );
-    });
+    watch(
+        enabled,
+        (ready) => {
+            if (ready) loadCatalogue();
+        },
+        { immediate: true }
+    );
     return { catalogueStatus, loadCatalogue };
 }
 

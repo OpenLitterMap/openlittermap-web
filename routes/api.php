@@ -403,7 +403,7 @@ Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function () {
 // Superadmin only. Impersonation stop is further down: that session belongs to the impersonated user.
 Route::group(['prefix' => '/admin/users/{user}', 'middleware' => 'admin:superadmin'], function () {
     Route::prefix('photo-approvals')->controller(PhotoApprovalController::class)->group(function () {
-        Route::post('/page', 'approvePage');
+        Route::post('/page', 'approvePage')->whereNumber('user');
         Route::post('/preview', 'preview');
         Route::get('/{run}', 'show')->whereNumber('run');
         Route::post('/{run}/confirm', 'confirm')->whereNumber('run');

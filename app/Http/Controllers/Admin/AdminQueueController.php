@@ -77,12 +77,6 @@ class AdminQueueController extends Controller
             ];
         });
 
-        // Dashboard selections already have a global snapshot. Keep the legacy response by default.
-        $totalPending = $filters->isEmpty() ? $paginated->total() : null;
-        if ($totalPending === null && $request->boolean('include_total', true)) {
-            $totalPending = Photo::awaitingAdminReview()->count();
-        }
-
         $run = null;
         if ($request->filled('user_id') && $request->user()->hasRole('superadmin')) {
             $run = PhotoApprovalRun::where('user_id', $request->integer('user_id'))
@@ -96,7 +90,7 @@ class AdminQueueController extends Controller
             'filter_context' => $filters->context(),
             'photos' => $photos,
             'stats' => [
-                'total_pending' => $totalPending,
+                'total_pending' => $filters->totalPending($paginated->total()),
             ],
         ]);
     }

@@ -33,9 +33,9 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         return query.review !== 'all' && selection && !Object.keys(filterQuery(selection)).length;
     }
 
-    function loadRoute(query) {
+    function loadRoute(query, grid = false) {
         adminStore.draftFocus = null;
-        dashboardSelection.value = false;
+        dashboardSelection.value = grid;
         const selection = parseFilterQuery(query);
         draftLabels.value = {};
         currentIndex.value = 0;
@@ -48,7 +48,7 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
             adminStore.showDashboard();
             return;
         }
-        adminStore.onDashboard = false;
+        adminStore.view = adminStore.hasGrid ? 'grid' : 'editor';
         if (!selection) {
             adminStore.fetchStates(true);
             adminStore.setFilterError(t('Invalid queue link. Correct the filters or clear them to continue.'));
@@ -58,6 +58,8 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         return fetchSelection();
     }
 
+    // A contributor opened from the toolbar dashboard should return to that dialog.
+    let dialogOrigin;
     // Resolve the initial screen before the editor or overview can mount with stale store data.
     loadRoute(route.query);
     watch(
@@ -65,7 +67,16 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
         (query) => {
             if (route.name !== 'AdminQueue' || adminStore.queueLock) return;
             const selection = parseFilterQuery(query);
-            // Our own router.replace already started the fetch. Keep any unrelated form edits.
+            const grid = !!router.options?.history.state.reviewGrid;
+            if (dialogOrigin && route.fullPath === dialogOrigin && adminStore.hasGrid && !grid) {
+                panel.value = 'dashboard';
+                return loadRoute(query);
+            }
+            if (grid && !dashboardSelection.value) {
+                panel.value = '';
+                return loadRoute(query, true);
+            }
+            // Our own navigation already started the fetch. Keep any unrelated form edits.
             if (
                 selection &&
                 !adminStore.filterError &&
@@ -73,7 +84,7 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
                 Object.keys(selection).every((key) => String(selection[key]) === String(adminStore.filters[key]))
             )
                 return;
-            loadRoute(query);
+            loadRoute(query, grid);
         }
     );
 
@@ -144,11 +155,12 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
     }
 
     function changeFilters(filters, { userOnly = false, keepRun = false, fromDashboard = false } = {}) {
+        const replacingGrid = adminStore.hasGrid && adminStore.view === 'grid';
+        const landing = adminStore.onDashboard;
         // A background approval can advance the queue while the reviewer browses.
         if (!keepRun || !dialogOpen.value) panel.value = '';
         currentIndex.value = 0;
         adminStore.draftFocus = null;
-        adminStore.onDashboard = false;
         dashboardSelection.value = fromDashboard;
         if (!keepRun) adminStore.dismissRun();
         if (!userOnly) {
@@ -157,8 +169,22 @@ export function useAdminQueueFilters({ currentIndex, panel, dialogOpen, busy, ac
             if (fromDashboard || !filters.country_id) adminStore.resetStates();
         }
         adminStore.filters = filters;
+        adminStore.view = adminStore.hasGrid ? 'grid' : 'editor';
         const query = filterQuery(filters);
-        router.replace({ query: Object.keys(query).length ? query : { review: 'all' } });
+        if (adminStore.hasGrid) {
+            // Moving straight to the next contributor keeps one Back step to the overview.
+            const target = { query, state: { reviewGrid: true } };
+            if (replacingGrid) router.replace(target);
+            else {
+                dialogOrigin = landing ? null : route.fullPath;
+                // The toolbar can select the same user as the current editor URL.
+                router.push({ ...target, force: true });
+            }
+        } else {
+            const target = { query: Object.keys(query).length ? query : { review: 'all' } };
+            if (router.options?.history.state.reviewGrid) target.state = { reviewGrid: false };
+            router.replace(target);
+        }
         return filters.user_id ? fetchSelection() : adminStore.fetchPhotos(1);
     }
 

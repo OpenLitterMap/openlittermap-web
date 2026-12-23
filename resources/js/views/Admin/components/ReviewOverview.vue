@@ -91,9 +91,8 @@
                         </div>
                         <div class="max-h-96 overflow-auto">
                             <button
-                                v-for="(region, index) in data.locations"
+                                v-for="region in data.locations"
                                 :key="region.id"
-                                :class="{ 'bg-sky-900/40': index === 0 }"
                                 class="row grid-cols-[minmax(0,1fr)_4rem_4rem_1rem]"
                                 :disabled="readOnly && (byState || !region.id)"
                                 @click="selectLocation(region)"
@@ -108,46 +107,91 @@
                             </button>
                         </div>
                     </section>
-                    <section>
-                        <h2>
-                            {{ $t('Contributors') }}
-                            <span>{{ count(contributors.length) }} {{ $t('people') }}</span>
-                        </h2>
-                        <input
-                            v-model="search"
-                            type="search"
-                            :aria-label="$t('Filter by username or user ID')"
-                            :placeholder="$t('Filter by username or user ID')"
-                            class="w-full rounded-lg border-slate-600 bg-slate-900 text-sm"
-                        />
-                        <div class="labels grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]">
-                            <span>{{ $t('Contributor') }}</span
-                            ><span>{{ $t('Latest upload') }}</span
-                            ><span class="text-right">{{ $t('Photos') }}</span>
+                    <section aria-labelledby="contributors-heading">
+                        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <h2 id="contributors-heading" class="gap-2">
+                                {{ $t('Contributors') }}
+                                <span class="rounded-full bg-slate-700 px-2 py-0.5" role="status">
+                                    <template v-if="search.trim()"
+                                        >{{ count(contributors.length) }} {{ $t('of') }}
+                                        {{ count(data.contributors.length) }}</template
+                                    >
+                                    <template v-else>{{ count(data.contributors.length) }}</template>
+                                </span>
+                            </h2>
+                            <div
+                                role="group"
+                                :aria-label="$t('Sort contributors')"
+                                class="flex rounded-lg bg-slate-950 p-1"
+                            >
+                                <button class="sort" :aria-pressed="!oldestFirst" @click="sort = 'count'">
+                                    <PhotoIcon class="size-4" /> {{ $t('Most photos') }}
+                                </button>
+                                <button class="sort" :aria-pressed="oldestFirst" @click="sort = 'oldest'">
+                                    <ClockIcon class="size-4" /> {{ $t('Longest waiting') }}
+                                </button>
+                            </div>
                         </div>
-                        <div class="max-h-96 overflow-auto">
+                        <div class="relative">
+                            <MagnifyingGlassIcon
+                                class="pointer-events-none absolute left-3 top-3 size-4 text-slate-400"
+                            />
+                            <input
+                                ref="searchInput"
+                                v-model="search"
+                                type="search"
+                                :aria-label="$t('Search by username or user ID')"
+                                :placeholder="$t('Search by username or ID')"
+                                class="h-10 w-full rounded-lg border-slate-600 bg-slate-900 px-10 text-sm placeholder:text-slate-400 focus:border-sky-400 focus:ring-sky-400"
+                            />
+                            <button
+                                v-if="search"
+                                class="absolute inset-y-0 right-0 grid w-10 place-items-center text-slate-300 hover:text-white"
+                                :aria-label="$t('Clear contributor search')"
+                                @click="clearSearch"
+                            >
+                                <XMarkIcon class="size-5" />
+                            </button>
+                        </div>
+                        <div class="labels grid-cols-[minmax(0,1fr)_6rem_3rem_1rem]">
+                            <span>{{ $t('Contributor') }}</span>
+                            <span :class="{ 'text-sky-300': oldestFirst }">{{
+                                oldestFirst ? $t('Oldest upload') : $t('Latest upload')
+                            }}</span>
+                            <span class="text-right" :class="{ 'text-sky-300': !oldestFirst }">{{ $t('Photos') }}</span>
+                        </div>
+                        <div ref="contributorList" class="max-h-96 overflow-auto">
                             <p v-if="!contributors.length" role="status" class="py-3 text-sm text-slate-300">
                                 {{ $t('No matching contributors.') }}
                             </p>
                             <button
-                                v-for="(user, index) in contributors"
+                                v-for="user in contributors"
                                 :key="user.id"
-                                :class="{ 'bg-sky-900/40': index === 0 }"
-                                class="row grid-cols-[minmax(0,1fr)_6rem_3.5rem_1rem]"
+                                class="row grid-cols-[minmax(0,1fr)_6rem_3rem_1rem]"
                                 :disabled="readOnly"
                                 @click="review({ user_id: user.id })"
                             >
                                 <span class="min-w-0">
-                                    <span class="flex min-w-0 gap-1">
+                                    <span class="flex min-w-0 flex-wrap gap-x-1">
                                         <span v-if="user.username" class="truncate">@{{ user.username }}</span>
                                         <span class="text-slate-400">#{{ user.id }}</span>
                                     </span>
-                                    <span class="block text-xs text-slate-400"
-                                        >{{ $t('Oldest') }} {{ shortDate(user.oldest) }}</span
-                                    >
+                                    <span class="block text-xs text-slate-400">
+                                        <span
+                                            v-if="user.is_trusted"
+                                            class="mr-1 rounded bg-emerald-900 px-1 text-emerald-200"
+                                            >{{ $t('Trusted') }}</span
+                                        >
+                                        {{ oldestFirst ? $t('Latest') : $t('Oldest') }}
+                                        {{ shortDate(oldestFirst ? user.latest : user.oldest) }}
+                                    </span>
                                 </span>
-                                <span class="text-slate-300">{{ shortDate(user.latest) }}</span>
-                                <span class="text-right">{{ count(user.total) }}</span>
+                                <span :class="oldestFirst ? 'font-semibold text-sky-200' : 'text-slate-300'">{{
+                                    shortDate(oldestFirst ? user.oldest : user.latest)
+                                }}</span>
+                                <span class="text-right" :class="{ 'font-semibold text-sky-200': !oldestFirst }">{{
+                                    count(user.total)
+                                }}</span>
                                 <ArrowRightIcon class="size-4 text-sky-300" />
                             </button>
                         </div>
@@ -212,29 +256,52 @@
 import { useI18n } from 'vue-i18n';
 import { describeFilters } from '@stores/adminQueueFilters';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ArrowPathIcon, ArrowRightIcon, ChartBarIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/vue/24/outline';
+import {
+    ArrowPathIcon,
+    ArrowRightIcon,
+    ChartBarIcon,
+    ChevronRightIcon,
+    ClockIcon,
+    MagnifyingGlassIcon,
+    PhotoIcon,
+    XMarkIcon,
+} from '@heroicons/vue/24/outline';
 
 const props = defineProps({
     filters: Object,
     context: Object,
     readOnly: Boolean,
     landing: Boolean,
-    initialCountry: Object,
 });
 const emit = defineEmits(['close', 'review', 'total']);
 const dialog = ref(null);
 const current = ref(false);
-const country = ref(props.initialCountry ? { id: props.initialCountry.id, name: props.initialCountry.country } : null);
+const country = defineModel('country', { type: Object, default: null });
 const data = ref(null);
 const search = defineModel('search', { type: String, default: '' });
+const sort = defineModel('sort', { type: String, default: 'count' });
+const oldestFirst = computed(() => sort.value === 'oldest');
+const searchInput = ref(null);
+const contributorList = ref(null);
+function clearSearch() {
+    search.value = '';
+    searchInput.value.focus();
+}
+watch([search, sort], () => {
+    if (contributorList.value) contributorList.value.scrollTop = 0;
+});
 const contributors = computed(() => {
     const query = search.value.trim().toLowerCase();
-    const users = data.value.contributors;
-    if (!query) return users;
-    return users.filter(
+    const users = data.value.contributors.filter(
         ({ id, username }) =>
-            String(id) === query || '#' + id === query || (username && ('@' + username.toLowerCase()).includes(query))
+            !query ||
+            String(id) === query ||
+            '#' + id === query ||
+            (username && ('@' + username.toLowerCase()).includes(query))
     );
+    // The API already orders by count then ID. Keep that order for ties and put undated rows last.
+    if (oldestFirst.value) users.sort((a, b) => (a.oldest || '9999').localeCompare(b.oldest || '9999'));
+    return users;
 });
 const loading = ref(true);
 const byState = ref(false);
@@ -363,6 +430,21 @@ section {
 }
 h2 {
     @apply flex items-center justify-between mb-3 font-semibold;
+}
+#contributors-heading {
+    @apply mb-0;
+}
+#contributors-heading span {
+    @apply font-medium text-slate-200;
+}
+.sort {
+    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium text-slate-300 hover:text-white;
+}
+.sort[aria-pressed='true'] {
+    @apply bg-sky-900 text-sky-100;
+}
+input[type='search']::-webkit-search-cancel-button {
+    display: none;
 }
 h2 span,
 .note,

@@ -54,7 +54,8 @@ async function submitPhoto(store, endpoint, payload, messages) {
 export const useAdminQueueStore = defineStore('adminQueue', {
     state: () => ({
         photos: emptyPage(),
-        onDashboard: false,
+        view: 'editor',
+        // Direct links and dashboard selections have different empty-result behaviour.
         dashboardSelection: false,
         draftFocus: null,
         reviewerId: null,
@@ -77,6 +78,9 @@ export const useAdminQueueStore = defineStore('adminQueue', {
     }),
 
     getters: {
+        onDashboard: (state) => state.view === 'dashboard',
+        hasGrid: (state) =>
+            state.dashboardSelection && !!state.filters.user_id && !state.filters.photo_id && !state.draftFocus,
         approvalRun: () => useAdminApprovalsStore().run,
         pendingCount: (state) => state.stats.total_pending,
         activeFilters: (state) => {
@@ -94,7 +98,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             this.photos = emptyPage();
             this.loading = false;
             this.filterError = '';
-            this.onDashboard = true;
+            this.view = 'dashboard';
         },
 
         setFilterError(message) {
@@ -206,15 +210,14 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             }
         },
 
-        async acceptPage() {
+        async acceptPage(selected) {
             if (this.submitting || this.loading || this.queueLock || this.draftFocus) return;
             const page = this.photos;
             const userId = this.filters.user_id;
             if (
                 !userId ||
-                !page.data.length ||
-                page.data.length > 20 ||
-                page.data.some((photo) => photo.user_id !== userId || !photo.page_revision)
+                !selected?.length ||
+                selected.some((photo) => !page.data.includes(photo) || photo.user_id !== userId || !photo.page_revision)
             )
                 return;
             const startedIn = generation;
@@ -222,11 +225,13 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             try {
                 const result = await useAdminApprovalsStore().submit(userId, 'page', {
                     ...this.activeFilters,
-                    photos: page.data.map(({ id, page_revision }) => ({ id, revision: page_revision })),
+                    photos: selected.map(({ id, page_revision }) => ({ id, revision: page_revision })),
                 });
                 if (startedIn !== generation || page !== this.photos) return;
                 toast.success(`${result.approved} accepted, ${result.skipped} skipped`);
-                await this.fetchPhotos(page.current_page);
+                // Refresh the same offset unless these approvals removed the last page.
+                const lastPage = Math.max(1, Math.ceil((page.total - result.approved) / page.per_page));
+                await this.fetchPhotos(Math.min(page.current_page, lastPage));
                 if (startedIn === generation) return result;
             } catch (error) {
                 if (startedIn !== generation || page !== this.photos) return;
@@ -293,7 +298,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
          */
         clear(reason) {
             const challenge = reason === 'two_factor_required';
-            const { filters, filterForm, photos, filterError, draftFocus, onDashboard, dashboardSelection } = this;
+            const { filters, filterForm, photos, filterError, draftFocus, view, dashboardSelection } = this;
             generation++;
             useAdminUsersStore().clear();
             useAdminApprovalsStore().$reset();
@@ -303,7 +308,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             this.$reset();
             this.queueLock = challenge ? 'required' : 'denied';
             if (challenge) {
-                this.onDashboard = onDashboard;
+                this.view = view;
                 this.dashboardSelection = dashboardSelection;
                 this.draftFocus = draftFocus;
                 this.filters = filters;

@@ -12,6 +12,8 @@ export function useContributorApproval(props, emit) {
     const dialog = ref(null);
     const cancelButton = ref(null);
     const preview = ref(null);
+    const sampleStatus = ref(null);
+    const canConfirm = computed(() => props.photoReady && (!props.sampleTags || sampleStatus.value === 'ready'));
     const working = ref(false);
     const pollError = ref(false);
     const run = computed(() => (approvals.run?.user_id === props.userId ? approvals.run : null));
@@ -54,7 +56,8 @@ export function useContributorApproval(props, emit) {
 
     async function submit(action) {
         if (working.value || !current() || (action !== 'retry-mail' && props.disabled)) return;
-        if ((action === 'preview' || action === 'confirm') && !props.photoReady) return;
+        if (action === 'preview' && !props.photoReady) return;
+        if (action === 'confirm' && (!preview.value || !canConfirm.value)) return;
         if (action !== 'retry-mail' && Number(store.filters.user_id) !== props.userId) return;
         const photo = props.photo;
         const id = action === 'confirm' ? preview.value?.id : run.value?.id;
@@ -78,6 +81,7 @@ export function useContributorApproval(props, emit) {
                     await refresh();
                 } else if (data.photo_id === props.photo?.id && data.user_id === props.userId) {
                     working.value = false;
+                    sampleStatus.value = null;
                     preview.value = data;
                     await nextTick();
                     dialog.value?.showModal();
@@ -138,5 +142,19 @@ export function useContributorApproval(props, emit) {
         clearTimeout(timer);
         emit('busy', false);
     });
-    return { store, dialog, cancelButton, preview, working, pollError, run, pauseReasons, cancel, finish, submit };
+    return {
+        store,
+        dialog,
+        cancelButton,
+        preview,
+        sampleStatus,
+        canConfirm,
+        working,
+        pollError,
+        run,
+        pauseReasons,
+        cancel,
+        finish,
+        submit,
+    };
 }

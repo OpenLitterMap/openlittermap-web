@@ -6,8 +6,8 @@ use App\Actions\Photos\ApproveReviewBatch;
 use App\Models\AdminActionLog;
 use App\Models\Photo;
 use App\Models\PhotoApprovalRun;
-use App\Models\Users\User;
 use App\Services\Auth\AdminTwoFactor;
+use App\Services\Tags\ReviewTags;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -37,10 +37,7 @@ class ProcessPhotoApprovals implements ShouldQueue
                 return;
             }
 
-            $users = User::withoutGlobalScope('photosCount')->without('team')
-                ->whereIn('id', [$run->admin_id, $run->user_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $admin = $users->get($run->admin_id);
-            $owner = $users->get($run->user_id);
+            [$admin, $owner] = $batch->lockParticipants($run->admin_id, $run->user_id);
 
             if (! $admin?->hasRole('superadmin') || ($auth->enforced() && ! $auth->isEnrolled($admin))) {
                 $run->pause('authority_revoked');
@@ -56,7 +53,8 @@ class ProcessPhotoApprovals implements ShouldQueue
             [$approved, $changed] = $batch->run(
                 Photo::awaitingAdminReview()->where('user_id', $owner->id),
                 $revisions->all(),
-                $admin->id
+                $admin->id,
+                ReviewTags::approvalRevision(...)
             );
             $run->metrics_changed = $run->metrics_changed || $changed;
 

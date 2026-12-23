@@ -272,6 +272,7 @@ class AdminQueueTest extends TestCase
         $this->createPendingPhoto(['user_id' => $this->admin->id]);
         $url = '/api/admin/photos?user_id='.$this->regularUser->id;
         $this->actingAsAdmin($this->admin)->getJson($url)->assertOk()->assertJsonPath('stats.total_pending', 3);
+        $this->getJson($url.'&include_total=invalid')->assertUnprocessable()->assertJsonValidationErrors('include_total');
 
         DB::enableQueryLog();
         try {
@@ -280,10 +281,12 @@ class AdminQueueTest extends TestCase
                 ->assertJsonPath('photos.total', 2)
                 ->assertJsonPath('photos.data.0.user_pending', 2)
                 ->assertJsonPath('photos.data.0.user.id', $this->regularUser->id);
-            $queries = collect(DB::getQueryLog())->pluck('query')->map(fn ($sql) => strtolower($sql));
-            $this->assertCount(1, $queries->filter(fn ($sql) => str_contains($sql, 'count(*) as aggregate from `photos`')));
+            // Ignore identifier quoting, including Laravel's quoted aggregate alias.
+            $queries = collect(DB::getQueryLog())->pluck('query')
+                ->map(fn ($sql) => strtolower(str_replace(['`', '"'], '', $sql)));
+            $this->assertCount(1, $queries->filter(fn ($sql) => str_contains($sql, 'count(*) as aggregate from photos')));
             $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'count(*) as pending')));
-            $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'as `photos_count` from `users` where `users`.`id` in')));
+            $this->assertFalse($queries->contains(fn ($sql) => str_contains($sql, 'as photos_count from users where users.id in')));
         } finally {
             DB::disableQueryLog();
         }

@@ -67,14 +67,9 @@ class AdminReviewOverviewController extends Controller
                 ->selectRaw('COUNT(*) AS total, COUNT(DISTINCT photos.user_id) AS people')
                 ->orderByDesc('total')->orderBy($name)->orderBy('region.id')->get();
 
-            $totalPending = $filters->isEmpty() ? (int) $totals->total : null;
-            if ($totalPending === null && $request->boolean('include_total', true)) {
-                $totalPending = $pending->count();
-            }
-
             return [
                 'as_of' => $now->toIso8601String(),
-                'total_pending' => $totalPending,
+                'total_pending' => $filters->totalPending((int) $totals->total),
                 'total' => (int) $totals->total,
                 'oldest' => $totals->oldest,
                 'undated' => (int) $totals->undated,
@@ -97,7 +92,7 @@ class AdminReviewOverviewController extends Controller
             ->selectRaw('photos.user_id, COUNT(*) AS matches, MIN(photos.created_at) AS oldest, MAX(photos.created_at) AS latest');
         $ranked = $selection->newQuery()->fromSub($people, 'p')
             ->leftJoin('users', 'users.id', '=', 'p.user_id')
-            ->select(['p.user_id AS id', 'users.username', 'p.matches AS total', 'p.oldest', 'p.latest'])
+            ->select(['p.user_id AS id', 'users.username', 'users.verification_required', 'p.matches AS total', 'p.oldest', 'p.latest'])
             ->orderByDesc('p.matches')->orderBy('p.user_id');
         if ($pending) {
             $global = $pending->groupBy('photos.user_id')->selectRaw('photos.user_id, COUNT(*) AS backlog');
@@ -118,7 +113,8 @@ class AdminReviewOverviewController extends Controller
             }
             $bands[$index]['people']++;
             $bands[$index]['total'] += $person->total;
-            unset($person->backlog);
+            $person->is_trusted = $person->verification_required !== null && ! $person->verification_required;
+            unset($person->backlog, $person->verification_required);
         }
 
         return [$bands, $contributors];
