@@ -12,6 +12,7 @@ import { createPinia } from 'pinia';
 const pinia = createPinia();
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate';
 import { useAdminQueueStore } from './stores/adminQueue';
+import { catalogueRevisionKey, useTagsStore } from './stores/tags';
 import { useUserStore } from './stores/user';
 import { useModalStore } from './stores/modal';
 pinia.use(piniaPluginPersistedstate);
@@ -51,6 +52,10 @@ app.use(LoadingPlugin);
 app.use(FloatingVue);
 app.use(installRecaptcha, { sitekey: window.signupCaptcha?.siteKey ?? '' });
 app.mount('#app');
+
+window.addEventListener('storage', (event) => {
+    if (event.key === catalogueRevisionKey && event.newValue) useTagsStore(pinia).refreshIfLoaded();
+});
 
 function clearSession() {
     try {

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { catalogueRevisionKey, useTagsStore } from './tags';
 
 const endpoint = '/api/admin/tags';
 
@@ -15,6 +16,15 @@ export const useAdminTagsStore = defineStore('adminTags', {
         async refresh() {
             const { data } = await axios.get(endpoint);
             this.$patch(data);
+            const latest = data.history.find((run) => run.state === 'succeeded');
+            if (!data.apply_enabled || !latest) return;
+            try {
+                if (localStorage.getItem(catalogueRevisionKey) === latest.id) return;
+                localStorage.setItem(catalogueRevisionKey, latest.id);
+            } catch {
+                // The current tab can still refresh when storage is disabled.
+            }
+            await useTagsStore().refreshIfLoaded();
         },
         async inspect(sourceId, move) {
             const { data } = await axios.post(endpoint + '/preview', { source_id: sourceId, move });

@@ -117,6 +117,8 @@ Review these 9 mappings using [category moves](../docs/PostTagMigrationClean.md#
 
 ## Disputed mappings
 
+**23 December 2026 update.** Both crisp packet decisions are resolved. Use `food/crisp_packet` with type `small` for `crisp_small` and `large` for `crisp_large`. See [the migration guide](../docs/PostTagMigrationClean.md#crisp-packet-sizes). The original counts and proposed destinations below are historical.
+
 These 17 suggestions are **not approved for execution**. Preserve the existing meaning until a destination is agreed; generic `other` replacements can discard useful information.
 
 | Source category/object | Disputed destination | Records | Items | Reason |

@@ -74,7 +74,7 @@ These live in `tmp/` and are intended for the v5 migration period only.
 | Command | Purpose |
 |---------|---------|
 | `seed:tags` | Catalogue setup for a new local/test database; not a production migration step |
-| `olm:migrate-tag OLD NEW` | Preview one object migration. Add `--apply` to update data and optionally `--type` to set a type. Pair `--from-category` and `--to-category` to move only one unlinked source pair. Destination CLOs and type associations must already exist. Local `--mysql-only` skips Redis metric updates. See [deployment guide](PostTagMigrationClean.md). |
+| `olm:migrate-tag OLD NEW` | Preview one object migration. Add `--apply` to update data and optionally `--type` to set a type. Pair `--from-category` and `--to-category` to move only one unlinked source pair. Repeat `--prepare-link=CATEGORY` for explicitly approved destination links on an untyped replacement. Use `--prepare-type` to enable an explicitly approved type on an existing destination. Local `--mysql-only` skips Redis metric updates. See [deployment guide](PostTagMigrationClean.md). |
 | `tags:verify-for-user-id {user_id}` | Verify remaining tags for a user |
 
 ---

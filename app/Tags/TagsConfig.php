@@ -11,7 +11,7 @@ class TagsConfig
      *
      * Canonical objects per category. All keys are snake_case.
      * Categories are ordered alphabetically.
-     * Types represent "what was in the container" (beer, water, soda, etc.)
+     * Types describe contents or a size for objects such as crisp packets and rope.
      */
     public static function get(): array
     {
@@ -49,6 +49,9 @@ class TagsConfig
                 ],
                 'six_pack_rings' => [
                     'materials' => ['plastic', 'cardboard'],
+                ],
+                'straw' => [
+                    'materials' => ['plastic', 'paper', 'metal', 'bamboo'],
                 ],
                 'wine_cork' => [
                     'materials' => ['cork', 'plastic'],
@@ -152,6 +155,7 @@ class TagsConfig
                 ],
                 'crisp_packet' => [
                     'materials' => ['foil', 'plastic'],
+                    'types' => ['small', 'large'],
                 ],
                 'cutlery' => [
                     'materials' => ['plastic', 'wood', 'bioplastic', 'bamboo', 'metal'],
@@ -281,6 +285,9 @@ class TagsConfig
                 ],
                 'shotgun_cartridge' => [
                     'materials' => ['metal', 'plastic'],
+                ],
+                'straw' => [
+                    'materials' => ['plastic', 'paper', 'metal', 'bamboo'],
                 ],
                 'styrofoam' => [
                     'materials' => ['polystyrene'],

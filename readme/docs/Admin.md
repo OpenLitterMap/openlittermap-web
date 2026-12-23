@@ -98,7 +98,15 @@ Tagged community photos can remain at `UNVERIFIED` until approval. School photos
 
 Superadmins can open **Tags** in the admin menu at `/admin/tags`. **Needs attention** groups observations without a catalogue link by source object. Filter by category or status and inspect the full impact across categories. **Catalogue** shows active links, permitted types and usage. **Migration history** includes earlier recorded retirements and reports for web runs.
 
+Select a column heading to sort, then select it again to reverse the order. On phones, use **Sort by** and the direction arrow. Each tab keeps its sort order until the page reloads. By default, **Needs attention** shows the most broken records first, **Catalogue** shows the most records first and **Migration history** shows the newest entries first.
+
 Preview shows the mapping and affected record, photo and item counts. It reports how many photos have other tags, how many stored photo scores would change and the net XP difference after rebuilding summaries. Browse five verified public photos at a time with the previous and next arrows. Select a thumbnail to compare the original and proposed tags, quantities, pickup status and photo XP. Image files, visibility and verification stay unchanged. **View report** shows committed counts for completed runs and keeps the technical log available separately. After a passing local preview, **Update Tags** queues the displayed mapping. It updates SQL summaries, XP and processed snapshots while leaving Redis metrics unchanged.
+
+In **Needs attention**, the **Category** column includes categories added for future tagging, marked **(new)**, and shows category moves with an arrow. Search and category filters include these destinations. Adding a category leaves the broken record count unchanged.
+
+For `straws → straw`, the row shows `softdrinks, marine, alcohol (new)`. **Records by category** shows which destination links already exist and which will be created. **Apply** adds the missing marine and alcohol links and updates all straw records in one job. Softdrinks and marine observations keep their categories. Alcohol becomes available for future tagging.
+
+For `food/crisp_small` and `food/crisp_large`, the recommendations are `crisp_packet + small` and `crisp_packet + large`. Each **Apply** enables the matching size on food crisp packets if needed. Packets with no recorded size stay untyped.
 
 Object replacements use the recommendation marked Ready or Resume. **Preview move** compares the **Old tag** on the left with the **New tag** on the right. For eligible moves, select **Change destination** to edit the category, object and optional type, then click **Preview selection**. Confirm the exact destination for a custom move. Only observations in the listed source category move. Interrupted moves resume with their recorded destination.
 

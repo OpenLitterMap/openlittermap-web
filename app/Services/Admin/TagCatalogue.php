@@ -122,6 +122,15 @@ final class TagCatalogue
             $destination = $byKey->get($new);
             $xp = $new ? XpScore::getObjectXp($new, $type) - XpScore::getObjectXp($object->key) : null;
             $targets = $destination && ! $destination->retired_at ? $links[$destination->id] ?? [] : [];
+            $prepare = [];
+            $prepareType = false;
+            if ($destination && ! $destination->retired_at && ! $object->retired_at && ! isset($rule['hold'])) {
+                $prepare = array_values(array_diff($rule['prepare_links'] ?? [], array_column($targets, 'category')));
+                if (($rule['prepare_type'] ?? false) && count($rule['categories']) === 1 && $type !== null) {
+                    $target = collect($targets)->firstWhere('category', $rule['categories'][0]);
+                    $prepareType = $target && ! in_array($type, $target['types'], true);
+                }
+            }
             if ($sourceCategory !== null) {
                 $target = collect($targets)->firstWhere('category', $rule['category']);
                 [$status, $reason] = match (true) {
@@ -134,12 +143,14 @@ final class TagCatalogue
                     default => ['needs_category_move', 'Only the selected category and object will move.'],
                 };
             } else {
-                [$status, $reason] = $this->decision($rule, $object, $new, $type, $parts, $xp, $targets);
+                [$status, $reason] = $this->decision($rule, $object, $new, $type, $parts, $xp, $targets, $prepare, $prepareType);
             }
             $rows[] = [
                 'id' => $id, 'old' => $object->key, 'new' => $new, 'type' => $type,
                 'source_category' => $sourceCategory, 'move_locked' => $locked, 'excluded_records' => $excluded,
                 'destination_category' => $rule['category'] ?? null,
+                'prepare_links' => $status === 'ready' ? $prepare : [],
+                'prepare_type' => $status === 'ready' && $prepareType,
                 'categories' => $parts, 'broken' => array_sum(array_column($broken, 'records')),
                 'records' => array_sum(array_column($parts, 'records')), 'items' => array_sum(array_column($parts, 'items')),
                 'quick_tags' => array_sum(array_column($parts, 'quick_tags')),
@@ -151,7 +162,7 @@ final class TagCatalogue
     }
 
     private function decision(?array $rule, LitterObject $object, ?string $new, ?string $type, array $parts,
-        ?int $xp, array $links): array
+        ?int $xp, array $links, array $prepare, bool $prepareType): array
     {
         if (! $rule || $new !== $rule['object'] || $type !== ($rule['type'] ?? null)) {
             return ['review', 'No matching recommendation. Review this object before migration.'];
@@ -176,9 +187,12 @@ final class TagCatalogue
                 return ['review', 'An unreviewed category or existing type needs attention.'];
             }
             if (! isset($destinations[$category])) {
+                if ($type === null && in_array($category, $prepare, true)) {
+                    continue;
+                }
                 return ['destination_missing', "Prepare the active catalogue entry {$category}/{$new}, then refresh to preview this replacement."];
             }
-            if ($type && ! in_array($type, $destinations[$category]['types'], true)) {
+            if ($type && ! $prepareType && ! in_array($type, $destinations[$category]['types'], true)) {
                 return ['destination_missing', "Type {$type} is unavailable for {$category}/{$new}."];
             }
         }

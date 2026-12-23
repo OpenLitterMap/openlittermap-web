@@ -52,7 +52,7 @@ The `dev` script in `composer.json` runs them with `concurrently` (an npm dev de
 |------|---------|---------|
 | vite | `npm run dev` | Frontend HMR at `https://olm.test` |
 | reverb | `php artisan reverb:start` | WebSocket server (wss://olm.test:8080) |
-| horizon | `php artisan horizon` | Queue workers and dashboard |
+| horizon | `php artisan horizon` | Queue workers and dashboard, including one dedicated tag migration worker when `TAG_MIGRATIONS_WEB_APPLY=true` locally |
 | serve | `php artisan serve --host=0.0.0.0 --port=8000` | HTTP server for mobile dev |
 | minio | `minio server ~/Code/minio-data --console-address :9001` | Local S3 storage (API on 9000, console on 9001) |
 

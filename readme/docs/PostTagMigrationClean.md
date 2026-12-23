@@ -8,7 +8,7 @@ See [remaining tag migrations](../audit/RemainingTagMigrations.md) for the curre
 
 Install the `tag_migration_runs` and `tag_category_moves` schema migrations and open `/admin/tags` as a superadmin. The page reads the current database. Recommendations in `config/tag_migrations.php` list the reviewed categories, destination, optional type and any hold. For whole-object replacements, review every category on a shared object together. An unexpected category, existing source type or incompatible destination prevents a new confirmation.
 
-For local Apply set `TAG_MIGRATIONS_WEB_APPLY=true` in the local environment. Reload configuration and restart the dedicated worker after changing the flag or recommendations. Production stays preview-only. Start one worker in a separate terminal.
+For local Apply set `TAG_MIGRATIONS_WEB_APPLY=true` in the local environment. Local Horizon, included in `composer dev`, starts one dedicated tag migration worker when this flag is enabled. Reload configuration and restart the worker after changing the flag or recommendations. Production stays preview-only. If running without Horizon, start the worker in a separate terminal.
 
 ```bash
 php artisan queue:work tag-migrations --queue=tag-migrations --timeout=7200 --tries=1
@@ -18,7 +18,24 @@ The preview shows before and after tags for verified public examples. The XP pro
 
 After a passing preview, choose **Update Tags** within ten minutes. Local web runs use `--mysql-only`. The migration updates tags, saved selections where applicable, summaries, XP, MySQL metrics and processed photo snapshots. It skips the Redis counter comparison, ping and metric updates. Redis still delivers queued jobs. Cached statistics can remain stale until a separate rebuild. The standard CLI and production procedure below keep the usual Redis updates.
 
-The worker rechecks authority and source data, then invokes `olm:migrate-tag` with the previewed mapping. A job that waits over ten minutes fails before applying. Cancel queued work on the page if necessary. After a worker timeout, use **Recover stalled run** only after inspecting the worker and command lock. A new matching preview resumes committed work. Check **Migration history** for output.
+The worker rechecks authority and source data, then invokes `olm:migrate-tag` with the previewed mapping. A job that waits over ten minutes fails before applying. Cancel queued work on the page if necessary. After a worker timeout, use **Recover stalled run** only after inspecting the worker and command lock. A new matching preview resumes committed work. Check **Migration history** for output. When the dashboard sees a new successful run, it refreshes the loaded tag catalogue and signals other tabs on the same origin through browser storage. Open editors keep their unsaved edits.
+
+### Crisp packet sizes
+
+Preview and apply each source separately. Both become `food/crisp_packet`. The `crisp_small` source receives type `small` and `crisp_large` receives type `large`. Each job enables its size on the destination in the source retirement transaction. Both orders work. Existing crisp packets keep their recorded types, including null for unspecified size.
+
+Local read-only previews
+
+```bash
+php artisan olm:migrate-tag crisp_small crisp_packet --type=small --prepare-type --mysql-only
+php artisan olm:migrate-tag crisp_large crisp_packet --type=large --prepare-type --mysql-only
+```
+
+### Straw replacement
+
+Preview `straws → straw` and choose **Apply**. The job reuses `softdrinks/straw`, creates any missing `marine/straw` and `alcohol/straw` links with their configured materials, then updates both source categories in place. The alcohol link is for future tagging. Link creation and source retirement share a transaction. Photo updates use the usual resumable batches.
+
+The equivalent local read-only preview is `php artisan olm:migrate-tag straws straw --prepare-link=marine --prepare-link=alcohol --mysql-only`.
 
 ### Category moves
 
@@ -109,7 +126,7 @@ php artisan olm:migrate-tag energy_can can --type=energy
 php artisan olm:migrate-tag energy_can can --type=energy --apply
 ```
 
-Prepare destination catalogue changes separately in reviewed code before running this command. The destination object, CLO and any permitted type associations must already exist in the target database; changing `TagsConfig` alone does not update an existing database. The command never creates catalogue entries or runs seeders. Plastic bags and energy cans already have their required destinations in the checked local catalogue.
+The destination object and categories must already exist. Prepare destination CLOs and types separately unless the exact mapping allows `--prepare-link` or `--prepare-type` in `config/tag_migrations.php` and declares the links or type in `TagsConfig`. The command runs no seeders. Plastic bags and energy cans already have their required destinations in the checked local catalogue.
 
 Source observations with a null category or an existing type are refused. Incompatible destination types or saved quick-tag types stop the run before retirement. The same checks run in preview and apply.
 

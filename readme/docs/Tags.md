@@ -38,7 +38,7 @@ I found [QUANTITY] × [OBJECT]
 3. **Category + Object pairing is always explicit** via a `category_litter_object_id` (CLO) — no `categories()->first()` inference, which breaks when an object belongs to multiple categories.
 4. **Optional dimensions don't block data collection** — students can skip type/material/brand.
 5. **Extra-tag-only tags allow null CLO** — brand-only, material-only, and custom-only PhotoTags have nullable `category_id`, `litter_object_id`, and `category_litter_object_id`. They are not forced into `unclassified/other`.
-6. **Types are strictly "what was in it"** — beer, water, juice. Not container forms (pint, shot) or physical states (crushed, degraded).
+6. **Types depend on the category and object.** Bottles use contents such as beer, water or juice. Crisp packets, rope and dumping use size types.
 7. **Materials are set membership, not counted** — a bottle is glass, full stop. Only brands carry independent quantities.
 
 ### Tag hierarchy
@@ -309,7 +309,7 @@ Some objects exist under several categories; each combination is its own CLO row
 
 ### LitterObjectTypes
 
-Types represent **what was in the container** — product/contents only. Not container forms (pint, shot), sizes, or physical states.
+Each observation can have one optional type. For containers it usually describes the contents. For crisp packets, rope and dumping it describes size.
 
 | Key | Name | Example use |
 |-----|------|-------------|
@@ -329,11 +329,11 @@ Types represent **what was in the container** — product/contents only. Not con
 | iced_tea | Iced Tea | beverages: can, carton |
 | sparkling_water | Sparkling Water | beverages: can |
 | plant_milk | Plant Milk | beverages: carton |
-| unknown | Unknown | required on every typed CLO — selected when contents are unidentifiable |
+| unknown | Unknown | available on selected containers when contents are unidentifiable |
+| small, large | Small, Large | food/crisp_packet, marine/rope, dumping/dumping |
+| medium | Medium | marine/rope, dumping/dumping |
 
-**Seeding rule:** any CLO with entries in `category_object_types` must include `unknown`, so users always have a valid selection. If a category+object has no types (e.g. smoking + butts), the type step is simply not shown.
-
-Some categories need no types at all — for `food`, the object IS the specificity (`bag`, `box`, `crisps`, `cutlery`, `wrapper`…).
+The editor offers only the types allowed for the selected category and object. A crisp packet with no recorded size keeps a null type. Small and large packets have the same per-item XP.
 
 ### Naming convention & i18n
 

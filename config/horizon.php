@@ -188,6 +188,13 @@ return [
             'supervisor-1' => [
                 'maxProcesses' => 3,
             ],
+            'tag-migrations' => [
+                'connection' => 'tag-migrations',
+                'queue' => ['tag-migrations'],
+                'maxProcesses' => env('TAG_MIGRATIONS_WEB_APPLY', false) ? 1 : 0,
+                'timeout' => 7200,
+                'tries' => 1,
+            ],
         ],
 
         'staging' => [

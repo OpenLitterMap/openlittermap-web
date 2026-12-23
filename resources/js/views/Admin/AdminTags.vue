@@ -94,40 +94,72 @@
                         <option value="">All statuses</option>
                         <option v-for="key in statuses" :key="key" :value="key">{{ labels[key] }}</option>
                     </select>
-                    <span class="ml-auto text-xs text-slate-400" role="status"
-                        >{{ number(filtered.length) }} results</span
-                    >
+                    <div class="flex items-center gap-2 sm:hidden">
+                        <label class="text-xs text-slate-300">
+                            Sort by
+                            <select class="control ml-1" :value="sort.key" @change="sortColumn($event.target.value)">
+                                <option v-for="column in columns" :key="column.key" :value="column.key">
+                                    {{ column.label }}
+                                </option>
+                            </select>
+                        </label>
+                        <button
+                            class="action"
+                            :aria-label="sort.desc ? 'Sort ascending' : 'Sort descending'"
+                            @click="sortColumn(sort.key)"
+                        >
+                            {{ sort.desc ? '↓' : '↑' }}
+                        </button>
+                    </div>
+                    <span class="ml-auto text-xs text-slate-400" role="status">
+                        {{ number(filtered.length) }} {{ filtered.length === 1 ? 'result' : 'results' }}
+                    </span>
                 </div>
-                <div class="overflow-hidden rounded-xl border border-white/10 bg-slate-900/60">
-                    <table v-if="tab === tabs[0]">
+                <div class="overflow-x-auto rounded-xl border border-white/10 bg-slate-900/60">
+                    <table>
                         <thead>
                             <tr>
-                                <th>Object</th>
-                                <th>Category</th>
-                                <th class="sm:text-right">Broken records</th>
-                                <th>Recommended</th>
-                                <th>Status</th>
-                                <th><span class="sr-only">Action</span></th>
+                                <th
+                                    v-for="column in columns"
+                                    :key="column.key"
+                                    scope="col"
+                                    :aria-sort="
+                                        sort.key === column.key ? (sort.desc ? 'descending' : 'ascending') : undefined
+                                    "
+                                >
+                                    <button
+                                        type="button"
+                                        class="flex w-full items-center gap-1 text-left hover:text-white focus-visible:text-teal-200"
+                                        :class="{
+                                            'text-teal-200': sort.key === column.key,
+                                            'justify-end': column.key === 'broken',
+                                        }"
+                                        @click="sortColumn(column.key)"
+                                    >
+                                        {{ column.label }}
+                                        <ArrowsUpDownIcon
+                                            v-if="sort.key !== column.key"
+                                            class="h-3.5 w-3.5 shrink-0 text-slate-500"
+                                        />
+                                        <ArrowDownIcon
+                                            v-else
+                                            class="h-3.5 w-3.5 shrink-0"
+                                            :class="{ 'rotate-180': !sort.desc }"
+                                        />
+                                    </button>
+                                </th>
+                                <th v-if="tab === tabs[0]"><span class="sr-only">Action</span></th>
+                                <th v-if="tab === tabs[2]">Report</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody v-if="tab === tabs[0]">
                             <tr v-for="item in filtered" :key="item.id">
                                 <td class="font-semibold text-white">{{ item.old }}</td>
-                                <td data-label="Category">
-                                    {{
-                                        item.categories
-                                            .filter((c) => c.missing || item.status === 'resume')
-                                            .map((c) => c.category || 'Unknown')
-                                            .join(', ')
-                                    }}
-                                </td>
+                                <td data-label="Category">{{ categoryNames(item) }}</td>
                                 <td data-label="Broken records" class="tabular-nums sm:text-right">
                                     {{ number(item.broken) }}
                                 </td>
-                                <td data-label="Recommended">
-                                    <span v-if="item.status === 'disputed'">—</span
-                                    ><template v-else>{{ target(item) }}</template>
-                                </td>
+                                <td data-label="Recommended">{{ recommendation(item) || '—' }}</td>
                                 <td data-label="Status">
                                     <span class="badge" :class="tone(item.status)">{{ labels[item.status] }}</span>
                                 </td>
@@ -144,18 +176,7 @@
                                 </td>
                             </tr>
                         </tbody>
-                    </table>
-                    <table v-else-if="tab === tabs[1]">
-                        <thead>
-                            <tr>
-                                <th>Object</th>
-                                <th>Category</th>
-                                <th>Permitted types</th>
-                                <th>Records</th>
-                                <th>Items</th>
-                            </tr>
-                        </thead>
-                        <tbody>
+                        <tbody v-else-if="tab === tabs[1]">
                             <tr v-for="item in filtered" :key="item.id">
                                 <td class="font-semibold">{{ item.object }}</td>
                                 <td data-label="Category">{{ item.category }}</td>
@@ -171,19 +192,7 @@
                                 <td data-label="Items">{{ number(item.items) }}</td>
                             </tr>
                         </tbody>
-                    </table>
-                    <table v-else>
-                        <thead>
-                            <tr>
-                                <th>Source</th>
-                                <th>Replacement</th>
-                                <th>Date</th>
-                                <th>Operator</th>
-                                <th>State</th>
-                                <th>Report</th>
-                            </tr>
-                        </thead>
-                        <tbody>
+                        <tbody v-else>
                             <tr v-for="item in filtered" :key="item.id || item.old">
                                 <td class="font-semibold">{{ sourceName(item) }}</td>
                                 <td data-label="Replacement">{{ target(item) }}</td>
@@ -213,8 +222,11 @@
                 <h2 id="detail-title" class="font-semibold text-slate-200">
                     {{ !detail ? 'Migration report' : row.source_category ? 'Move tag' : 'Replace tag' }}
                 </h2>
-                <span v-if="detail && row.categories.length > 1" class="badge bg-white/5 text-slate-300">
-                    {{ row.categories.map((part) => part.category || 'Unknown').join(', ') }}
+                <span
+                    v-if="detail && !row.source_category && affectedCategories(row).length > 1"
+                    class="badge bg-white/5 text-slate-300"
+                >
+                    {{ categoryNames(row) }}
                 </span>
                 <button
                     v-if="row?.source_category && !row.move_locked"
@@ -331,6 +343,39 @@
                     <p v-if="row.excluded_records" class="text-slate-300">
                         {{ number(row.excluded_records) }} records in other categories will stay unchanged.
                     </p>
+                    <p v-if="row.prepare_type && detail.passed" class="text-sm text-teal-200">
+                        Apply adds the {{ row.type }} type to {{ row.categories[0].category }}/{{ row.new }}. Existing
+                        {{ row.new }} tags stay unchanged.
+                    </p>
+                    <details
+                        v-if="!moveDirty && (row.categories.length > 1 || row.prepare_links?.length || !detail.passed)"
+                        :open="!!row.prepare_links?.length || row.status === 'destination_missing'"
+                    >
+                        <summary class="text-xs font-medium">Records by category</summary>
+                        <div
+                            v-for="part in row.categories"
+                            :key="part.category"
+                            class="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs sm:gap-3"
+                        >
+                            <div>
+                                <p>{{ part.category || 'Unknown' }}/{{ row.old }}</p>
+                                <p class="text-slate-400">{{ part.missing ? 'Old tag unlinked' : 'Old tag linked' }}</p>
+                            </div>
+                            <template v-if="row.new && row.status !== 'disputed'">
+                                <span aria-hidden="true">→</span>
+                                <div class="text-teal-200">
+                                    <p>{{ row.destination_category || part.category }}/{{ row.new }}</p>
+                                    <p>{{ linkStatus(row.destination_category || part.category) }}</p>
+                                </div>
+                            </template>
+                            <p class="col-span-3 -mt-1 text-slate-300">
+                                {{ number(part.records) }} records · {{ number(part.items) }} items
+                            </p>
+                        </div>
+                        <p v-for="category in additionalLinks(row)" :key="category" class="mt-2 text-xs text-teal-200">
+                            Apply also adds {{ category }}/{{ row.new }} for future tagging. No records move there.
+                        </p>
+                    </details>
                     <p
                         v-if="row.records > row.broken || row.quick_tags || (!moveDirty && row.xp_delta)"
                         class="text-amber-200"
@@ -454,13 +499,6 @@
                             </p>
                         </div>
                     </template>
-                    <details v-if="row.categories.length > 1 || !detail.passed">
-                        <summary class="text-xs font-medium">Records by category</summary>
-                        <p v-for="part in row.categories" :key="part.category" class="mt-1 text-xs text-slate-300">
-                            {{ part.category || 'Unknown' }} · {{ part.missing ? 'Missing link' : 'Linked' }} ·
-                            {{ number(part.records) }} records · {{ number(part.items) }} items
-                        </p>
-                    </details>
                     <details v-if="detail.output && !detail.passed && !moveDirty" open>
                         <summary>Preview refused</summary>
                         <pre>{{ detail.output }}</pre>
@@ -509,7 +547,9 @@
                                     ? 'Queueing…'
                                     : row.status === 'resume'
                                       ? 'Resume tag update'
-                                      : 'Update Tags'
+                                      : row.prepare_links?.length || row.prepare_type
+                                        ? 'Apply'
+                                        : 'Update Tags'
                             }}
                         </button>
                     </div>
@@ -521,7 +561,13 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/vue/24/outline';
+import {
+    ArrowDownIcon,
+    ArrowsUpDownIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    XMarkIcon,
+} from '@heroicons/vue/24/outline';
 import { useAdminTagsStore } from '@stores/adminTags';
 import { resolvePhotoUrl } from '@/composables/usePhotoUrl';
 
@@ -589,6 +635,13 @@ const search = ref('');
 const category = ref('');
 const status = ref('');
 const row = computed(() => detail.value?.row);
+const additionalLinks = (item) =>
+    (item.prepare_links ?? []).filter((category) => !item.categories.some((part) => part.category === category));
+function linkStatus(category) {
+    if (row.value.prepare_links?.includes(category)) return 'Create link on Apply';
+    const linked = store.catalogue.some((link) => link.category === category && link.object === row.value.new);
+    return linked ? 'Use existing link' : 'Destination link missing';
+}
 const recommended = ref(null);
 const choice = ref({});
 const typedDestination = ref('');
@@ -640,42 +693,97 @@ const totals = computed(() => ({
     'Broken records': store.rows.reduce((n, r) => n + r.broken, 0),
     'Retired objects': store.completed.length,
 }));
+function affectedCategories(item) {
+    if (item.source_category && item.destination_category) {
+        return [item.source_category, item.destination_category];
+    }
+    const sources = item.categories
+        .filter((part) => part.missing || isReady(item))
+        .map((part) => part.category || 'Unknown');
+    return [...sources, ...additionalLinks(item)];
+}
+function categoryNames(item) {
+    const names = affectedCategories(item);
+    if (item.source_category && item.destination_category) return names.join(' → ');
+    const additions = additionalLinks(item);
+    return names.map((name) => (additions.includes(name) ? name + ' (new)' : name)).join(', ');
+}
 const categories = computed(() =>
-    [
-        ...new Set(
-            [
-                ...store.catalogue.map((r) => r.category),
-                ...store.rows.flatMap((r) => r.categories.map((c) => c.category)),
-            ].filter(Boolean)
-        ),
-    ].sort()
+    [...new Set([...store.catalogue.map((r) => r.category), ...store.rows.flatMap(affectedCategories)])].sort()
 );
 const statuses = computed(() => [...new Set(store.rows.map((r) => r.status))].sort());
-const history = computed(() =>
-    [
-        ...store.history.map((r) => ({ ...r, old: r.old_key, new: r.new_key, type: r.type_key, date: r.created_at })),
-        ...store.completed
-            .filter((r) => !store.history.some((h) => h.old_key === r.old && h.state === 'succeeded'))
-            .map((r) => ({ ...r, state: 'Retired', date: r.retired_at })),
-    ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
-);
+const history = computed(() => [
+    ...store.history.map((r) => ({ ...r, old: r.old_key, new: r.new_key, type: r.type_key, date: r.created_at })),
+    ...store.completed
+        .filter((r) => !store.history.some((h) => h.old_key === r.old && h.state === 'succeeded'))
+        .map((r) => ({ ...r, state: 'Retired', date: r.retired_at })),
+]);
+const recommendation = (item) => (item.status === 'disputed' || !item.new ? null : target(item));
+const tableColumns = {
+    [tabs[0]]: [
+        { key: 'old', label: 'Object' },
+        { key: 'category', label: 'Category', value: categoryNames },
+        { key: 'broken', label: 'Broken records', desc: true },
+        { key: 'new', label: 'Recommended', value: recommendation },
+        { key: 'status', label: 'Status', value: (item) => labels[item.status] },
+    ],
+    [tabs[1]]: [
+        { key: 'object', label: 'Object' },
+        { key: 'category', label: 'Category' },
+        { key: 'types', label: 'Permitted types', value: (item) => item.types.join(', ') },
+        { key: 'records', label: 'Records', desc: true },
+        { key: 'items', label: 'Items', desc: true },
+    ],
+    [tabs[2]]: [
+        { key: 'old', label: 'Source', value: sourceName },
+        { key: 'new', label: 'Replacement', value: target },
+        { key: 'date', label: 'Date', value: (item) => Date.parse(item.date), desc: true },
+        { key: 'admin_id', label: 'Operator' },
+        { key: 'state', label: 'State' },
+    ],
+};
+const columns = computed(() => tableColumns[tab.value]);
+const sorts = ref({
+    [tabs[0]]: { key: 'broken', desc: true },
+    [tabs[1]]: { key: 'records', desc: true },
+    [tabs[2]]: { key: 'date', desc: true },
+});
+const sort = computed(() => sorts.value[tab.value]);
+function sortColumn(key) {
+    const column = columns.value.find((column) => column.key === key);
+    sorts.value[tab.value] = { key, desc: sort.value.key === key ? !sort.value.desc : !!column.desc };
+}
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const emptySortValue = (value) => value == null || value === '' || Number.isNaN(value);
 const filtered = computed(() => {
+    const { key, desc } = sort.value;
+    const column = columns.value.find((column) => column.key === key);
+    const value = column.value ?? ((item) => item[key]);
+    return [...matchingRows.value].sort((a, b) => {
+        const left = value(a);
+        const right = value(b);
+        if (emptySortValue(left) || emptySortValue(right)) {
+            return Number(emptySortValue(left)) - Number(emptySortValue(right));
+        }
+        const difference = typeof left === 'number' ? left - right : collator.compare(left, right);
+        return desc ? -difference : difference;
+    });
+});
+const matchingRows = computed(() => {
     const matches = (values) => values.join(' ').toLowerCase().includes(search.value.toLowerCase());
     if (tab.value === tabs[2]) return history.value.filter((r) => matches([r.old, r.new, r.type, r.state]));
     if (tab.value === tabs[1])
-        return store.catalogue
-            .filter(
-                (r) => (!category.value || r.category === category.value) && matches([r.object, r.category, ...r.types])
-            )
-            .sort((a, b) => b.records - a.records);
-    return store.rows
-        .filter(
-            (r) =>
-                (!status.value || status.value === r.status) &&
-                (!category.value || r.categories.some((c) => c.category === category.value)) &&
-                matches([r.old, r.new, r.type, ...r.categories.map((c) => c.category)])
-        )
-        .sort((a, b) => b.broken - a.broken);
+        return store.catalogue.filter(
+            (r) => (!category.value || r.category === category.value) && matches([r.object, r.category, ...r.types])
+        );
+    return store.rows.filter((r) => {
+        const names = affectedCategories(r);
+        return (
+            (!status.value || status.value === r.status) &&
+            (!category.value || names.includes(category.value)) &&
+            matches([r.old, r.new, r.type, ...names])
+        );
+    });
 });
 const moved = computed(() => Math.max(0, run.value.total_rows - run.value.remaining));
 const canRecover = computed(

@@ -19,6 +19,7 @@ use App\Services\Redis\RedisKeys;
 use App\Services\Tags\GeneratePhotoSummaryService;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
+use Laravel\Horizon\ProvisioningPlan;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -103,7 +104,7 @@ class AdminTagsTest extends TestCase
     #[TestWith(['icedTea_can', 'taxonomy_review'])]
     #[TestWith(['iceTea_bottle', 'taxonomy_review'])]
     #[TestWith(['gloves', 'needs_category_move'])]
-    #[TestWith(['crisp_small', 'disputed'])]
+    #[TestWith(['glass_jar', 'disputed'])]
     #[TestWith(['other_example', 'review'])]
     public function test_no_apply_for_held_keys(string $key, string $status): void
     {
@@ -116,18 +117,129 @@ class AdminTagsTest extends TestCase
 
     public function test_one_missing_destination_blocks_a_shared_source(): void
     {
-        $this->old->update(['key' => 'straws']);
-        $this->new->update(['key' => 'straw']);
+        $this->category->update(['key' => 'other']);
+        $this->old->update(['key' => 'balloons']);
+        $this->new->update(['key' => 'balloon']);
         $this->observation($this->old, Category::factory()->create(['key' => 'marine']));
         $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])->assertOk()
             ->assertJsonPath('row.status', 'destination_missing')->assertJsonPath('passed', false)
             ->assertJsonCount(2, 'row.categories')->assertJsonPath('row.records', 2);
     }
 
+    #[TestWith(['crisp_small', 'small', false])]
+    #[TestWith(['crisp_small', 'small', true])]
+    #[TestWith(['crisp_large', 'large', true])]
+    public function test_crisp_packet_size_is_preserved_on_apply(string $source, string $size, bool $typeExists): void
+    {
+        $this->app['env'] = 'local';
+        config(['tag_migrations.web_apply' => true]);
+        $this->category->update(['key' => 'food']);
+        $this->old->update(['key' => $source]);
+        $this->new->update(['key' => 'crisp_packet']);
+        $foodLink = CategoryObject::sole();
+        $otherSize = LitterObjectType::factory()->create(['key' => $size === 'small' ? 'large' : 'small']);
+        $foodLink->types()->sync([$otherSize->id]);
+        $otherLink = CategoryObject::create([
+            'category_id' => Category::factory()->create(['key' => 'coffee'])->id, 'litter_object_id' => $this->new->id,
+        ]);
+        if ($typeExists) {
+            LitterObjectType::factory()->create(['key' => $size]);
+        }
+        $original = $this->observation($this->new, $this->category);
+        $original->update(['category_litter_object_id' => $foodLink->id]);
+        $token = $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])
+            ->assertOk()->assertJsonPath('passed', true)->assertJsonPath('row.status', 'ready')
+            ->assertJsonPath('row.new', 'crisp_packet')->assertJsonPath('row.type', $size)
+            ->assertJsonPath('row.xp_delta', 0)
+            ->assertJsonPath('row.prepare_type', true)->assertJsonPath('row.records', 1)->json('preview');
+        $this->assertSame($typeExists, LitterObjectType::where('key', $size)->exists());
+        $this->assertFalse($foodLink->types()->where('key', $size)->exists());
+        $id = $this->postJson(self::URL.'/migrations', ['preview' => $token])->assertAccepted()->json('id');
+        app()->call([new RunTagMigration($id), 'handle']);
+        $this->getJson(self::URL.'/migrations/'.$id)->assertJsonPath('state', 'succeeded');
+        $type = LitterObjectType::where('key', $size)->sole();
+        $this->assertEqualsCanonicalizing(['small', 'large'], $foodLink->types->pluck('key')->all());
+        $this->assertFalse($otherLink->types->contains($type));
+        $this->assertSame($type->id, $this->old->fresh()->merged_into_type_id);
+        $this->assertDatabaseHas('photo_tags', [
+            'id' => $this->tag->id, 'quantity' => 3, 'category_id' => $this->category->id,
+            'category_litter_object_id' => $foodLink->id, 'litter_object_id' => $this->new->id,
+            'litter_object_type_id' => $type->id,
+        ]);
+        $this->assertNull($original->fresh()->litter_object_type_id);
+    }
+
+    public function test_unapproved_type_cannot_be_created_from_the_command(): void
+    {
+        $this->artisan('olm:migrate-tag', [
+            'old' => 'water_bottle', 'new' => 'bottle', '--type' => 'crisp', '--prepare-type' => true, '--apply' => true,
+        ])->expectsOutputToContain('Type preparation is not approved')->assertFailed();
+        $this->assertDatabaseMissing('litter_object_types', ['key' => 'crisp']);
+        $this->assertNull($this->old->fresh()->retired_at);
+    }
+
+    public function test_one_apply_prepares_straw_links_and_preserves_both_categories_on_the_same_photo(): void
+    {
+        $this->app['env'] = 'local';
+        config(['tag_migrations.web_apply' => true]);
+        $this->old->update(['key' => 'straws']);
+        $this->new->update(['key' => 'straw']);
+        $marine = Category::factory()->create(['key' => 'marine']);
+        $alcohol = Category::factory()->create(['key' => 'alcohol']);
+        $marineTag = PhotoTag::create([
+            'photo_id' => $this->tag->photo_id, 'category_id' => $marine->id,
+            'litter_object_id' => $this->old->id, 'quantity' => 2, 'picked_up' => true,
+        ]);
+        $softdrinksLink = CategoryObject::sole();
+        $token = $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])
+            ->assertOk()->assertJsonPath('row.status', 'ready')->assertJsonPath('passed', true)
+            ->assertJsonPath('row.prepare_links', ['marine', 'alcohol'])
+            ->assertJsonPath('row.records', 2)->assertJsonPath('photos', 1)->json('preview');
+        Queue::assertNothingPushed();
+        $id = $this->postJson(self::URL.'/migrations', ['preview' => $token])->assertAccepted()->json('id');
+        Queue::assertPushed(RunTagMigration::class, 1);
+        $this->assertDatabaseCount('category_litter_object', 1);
+        $this->assertNull($this->old->fresh()->retired_at);
+
+        app()->call([new RunTagMigration($id), 'handle']);
+        $this->getJson(self::URL.'/migrations/'.$id)->assertJsonPath('state', 'succeeded')
+            ->assertJsonPath('result.items', 5)->assertJsonPath('result.photos', 1)->assertJsonPath('result.remaining', 0);
+        $this->assertNotNull($this->old->fresh()->retired_at);
+        $this->assertDatabaseCount('category_litter_object', 3);
+        foreach ([$marine, $alcohol] as $category) {
+            $link = CategoryObject::where('category_id', $category->id)->where('litter_object_id', $this->new->id)->sole();
+            $this->assertEqualsCanonicalizing(['plastic', 'paper', 'metal', 'bamboo'], $link->materials->pluck('key')->all());
+        }
+        $this->assertDatabaseHas('photo_tags', [
+            'id' => $this->tag->id, 'category_id' => $this->category->id, 'quantity' => 3,
+            'litter_object_id' => $this->new->id, 'category_litter_object_id' => $softdrinksLink->id,
+        ]);
+        $this->assertDatabaseHas('photo_tags', [
+            'id' => $marineTag->id, 'category_id' => $marine->id, 'quantity' => 2, 'picked_up' => true,
+            'litter_object_id' => $this->new->id, 'category_litter_object_id' => CategoryObject::where('category_id', $marine->id)->sole()->id,
+        ]);
+        $this->assertDatabaseMissing('photo_tags', ['category_id' => $alcohol->id]);
+    }
+
+    public function test_link_preparation_is_restricted_to_the_reviewed_mapping(): void
+    {
+        $this->artisan('olm:migrate-tag', [
+            'old' => 'water_bottle', 'new' => 'bottle', '--prepare-link' => ['alcohol'], '--apply' => true,
+        ])->expectsOutputToContain('Link preparation is not approved')->assertFailed();
+        $this->assertDatabaseCount('category_litter_object', 1);
+        $this->assertNull($this->old->fresh()->retired_at);
+    }
+
     public function test_sample_pages_show_five_distinct_public_verified_photos_without_confirming(): void
     {
+        $this->observation($this->old, $this->category, true)->photo->update(['filename' => '/assets/verified.jpg']);
         $visible = collect();
         for ($i = 0; $i < 11; $i++) {
+            if ($i === 5) {
+                $this->observation($this->old, $this->category, true)->photo->update([
+                    'five_hundred_square_filepath' => 'https://olm.test/assets/verified.jpg',
+                ]);
+            }
             $visible->push($this->observation($this->old, $this->category, true)->photo_id);
         }
         PhotoTag::create([
@@ -138,7 +250,7 @@ class AdminTagsTest extends TestCase
         $this->observation($this->old, $this->category, true)->photo->delete();
         $url = self::URL.'/samples?source_id='.$this->old->id.'&page=';
         $first = $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])
-            ->assertOk()->assertJsonCount(5, 'samples')->assertJsonPath('sample_pagination.total', 11)
+            ->assertOk()->assertJsonPath('photos', 16)->assertJsonCount(5, 'samples')->assertJsonPath('sample_pagination.total', 11)
             ->assertJsonPath('sample_pagination.last_page', 3)->json('samples');
         $second = $this->getJson($url.'2')->assertOk()->assertJsonCount(5, 'samples')
             ->assertJsonPath('sample_pagination.from', 6)->assertJsonPath('sample_pagination.to', 10)
@@ -367,6 +479,19 @@ class AdminTagsTest extends TestCase
             'old' => $this->old->key, 'new' => $this->new->key, '--mysql-only' => true, '--apply' => true,
         ])->expectsOutputToContain('available locally only')->assertFailed();
         $this->assertNull($this->old->fresh()->retired_at);
+    }
+
+    public function test_local_horizon_uses_the_dedicated_tag_queue_only_when_enabled(): void
+    {
+        $plan = ProvisioningPlan::get('test');
+        $worker = $plan->optionsFor('local', 'tag-migrations');
+        $this->assertSame('tag-migrations', $worker->connection);
+        $this->assertSame('tag-migrations', $worker->queue);
+        $this->assertSame(config('tag_migrations.web_apply') ? 1 : 0, $worker->maxProcesses);
+        $this->assertSame(RunTagMigration::TIMEOUT, $worker->timeout);
+        $this->assertLessThan(config('queue.connections.tag-migrations.retry_after'), $worker->timeout);
+        $this->assertNull($plan->optionsFor('production', 'tag-migrations'));
+        $this->assertNull($plan->optionsFor('staging', 'tag-migrations'));
     }
 
     public function test_confirm_is_idempotent_and_worker_runs_existing_command(): void

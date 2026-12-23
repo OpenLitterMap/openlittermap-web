@@ -48,7 +48,12 @@ final class TagMigrationService
 
     private function samplePage(array $row, int $page): array
     {
-        $photos = Photo::public()->publicReady()->whereIn('id', $this->photoIds($row))->orderBy('id')
+        $placeholder = '%/assets/verified.jpg%';
+        $photos = Photo::public()->publicReady()->whereIn('id', $this->photoIds($row))
+            ->whereNotLike('filename', $placeholder)
+            ->where(fn ($query) => $query->whereNull('five_hundred_square_filepath')
+                ->orWhereNotLike('five_hundred_square_filepath', $placeholder))
+            ->orderBy('id')
             ->paginate(5, ['id', 'filename', 'five_hundred_square_filepath'], 'page', $page);
         abort_if($page > $photos->lastPage(), 409, 'The available photos changed. Reopen the preview.');
 
@@ -204,6 +209,12 @@ final class TagMigrationService
     private function command(array $row, bool $apply = false): array
     {
         $args = ['old' => $row['old'], 'new' => $row['new']];
+        if ($row['prepare_links']) {
+            $args['--prepare-link'] = $row['prepare_links'];
+        }
+        if ($row['prepare_type']) {
+            $args['--prepare-type'] = true;
+        }
         if (app()->isLocal()) {
             $args['--mysql-only'] = true;
         }

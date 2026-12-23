@@ -100,6 +100,12 @@ class TaggingArchitecturePhase1Test extends TestCase
         $this->assertEquals(['beer', 'cider', 'premixed', 'spirits', 'unknown', 'wine'], $typeKeys);
     }
 
+    public function test_crisp_packet_sizes_are_scoped_to_the_packet(): void
+    {
+        $this->assertEqualsCanonicalizing(['small', 'large'], $this->getClo('food', 'crisp_packet')->types->pluck('key')->all());
+        $this->assertEmpty($this->getClo('food', 'packaging')->types);
+    }
+
     public function test_softdrinks_can_has_correct_types(): void
     {
         $clo = $this->getClo('softdrinks', 'can');

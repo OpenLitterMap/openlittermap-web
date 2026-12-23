@@ -12,6 +12,7 @@ use App\Models\Litter\Tags\LitterObjectType;
 use App\Models\Photo;
 use App\Services\Metrics\MetricsService;
 use App\Services\Tags\GeneratePhotoSummaryService;
+use App\Tags\TagsConfig;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,8 @@ class MigrateTag extends Command
         {--type= : Approved replacement type key}
         {--from-category= : Only move the unlinked source pair in this category}
         {--to-category= : Destination category for a scoped move}
+        {--prepare-link=* : Create a reviewed destination category link when applying}
+        {--prepare-type : Enable the reviewed type on its existing destination link when applying}
         {--mysql-only : Update MySQL without publishing Redis metrics (local only)}
         {--apply : Apply the migration; default is a read-only preview}';
 
@@ -74,12 +77,14 @@ class MigrateTag extends Command
             if (! $source || ! $destination || (! $this->from && $source->id === $destination->id)) {
                 throw new RuntimeException('Choose two different existing object keys.');
             }
-            $type = $this->option('type') === null ? null : LitterObjectType::where('key', $this->option('type'))->first();
-            if ($this->option('type') !== null && $type === null) {
+            $typeLink = $this->plannedTypeLink($source, $destination);
+            $type = $this->option('type') === null ? null : LitterObjectType::firstOrNew(['key' => $this->option('type')]);
+            if ($type && ! $type->exists && ! $typeLink) {
                 throw new RuntimeException('Unknown replacement type.');
             }
             $typeId = $type?->id;
-            $plan = $this->plan($source, $destination, $typeId);
+            $prepare = $this->plannedLinks($source, $destination);
+            $plan = $this->plan($source, $destination, $typeId, $prepare, $typeLink);
             $this->report($source, $destination, $type, $plan);
             if ($plan === [] && ($source->retired_at !== null || $this->from)) {
                 $this->info('Already applied: no source observations or quick tags remain.');
@@ -93,11 +98,28 @@ class MigrateTag extends Command
             }
 
             $this->checkConnections();
-            [$destinations, $quickTagsMoved] = DB::transaction(function () use ($source, $destination, $typeId) {
+            [$destinations, $quickTagsMoved, $typeId] = DB::transaction(function () use (
+                $source, $destination, $type, $prepare, $typeLink
+            ) {
                 $objects = LitterObject::whereIn('id', [$source->id, $destination->id])
                     ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
                 $source = $objects[$source->id];
                 $destination = $objects[$destination->id];
+                if ($typeLink) {
+                    $type = LitterObjectType::firstOrCreate(
+                        ['key' => $type->key], ['name' => ucwords(str_replace('_', ' ', $type->key))]
+                    );
+                    $typeLink->types()->syncWithoutDetaching([$type->id]);
+                }
+                $typeId = $type?->id;
+                foreach ($prepare as $category => $categoryId) {
+                    $link = CategoryObject::firstOrCreate([
+                        'category_id' => $categoryId, 'litter_object_id' => $destination->id,
+                    ]);
+                    if ($link->wasRecentlyCreated) {
+                        $link->attachMaterialsByKey(TagsConfig::get()[$category][$destination->key]['materials'] ?? []);
+                    }
+                }
                 $plan = $this->plan($source, $destination, $typeId);
                 if ($this->from) {
                     $cloId = $plan[$this->from->id]['clo_id'];
@@ -108,7 +130,7 @@ class MigrateTag extends Command
                         ]);
                     }
 
-                    return [[$this->from->id => $cloId], 0];
+                    return [[$this->from->id => $cloId], 0, $typeId];
                 }
                 $destinations = [];
                 foreach ($plan as $categoryId => $entry) {
@@ -130,7 +152,7 @@ class MigrateTag extends Command
                             ->where('category_id', $categoryId)->select('id')
                     )->update($values);
                 }
-                return [$destinations, $quickTagsMoved];
+                return [$destinations, $quickTagsMoved, $typeId];
             });
 
             $moved = 0;
@@ -201,14 +223,62 @@ class MigrateTag extends Command
         }
     }
 
-    /** - Build the same read-only checks for preview and the retirement transaction. */
-    private function plan(LitterObject $source, LitterObject $destination, ?int $typeId): array
+    /** Only explicitly reviewed category links for the exact replacement may be prepared. */
+    private function plannedLinks(LitterObject $source, LitterObject $destination): array
     {
+        $requested = $this->option('prepare-link');
+        if (! $requested) {
+            return [];
+        }
+        $rule = config('tag_migrations.recommended')[$source->key] ?? [];
+        if ($this->from || $this->option('type') !== null || isset($rule['hold'])
+            || ($rule['object'] ?? null) !== $destination->key || array_diff($requested, $rule['prepare_links'] ?? [])) {
+            throw new RuntimeException('Link preparation is not approved for this mapping.');
+        }
+        $categories = Category::whereIn('key', $requested)->pluck('id', 'key')->all();
+        $catalogue = TagsConfig::get();
+        foreach ($requested as $key) {
+            if (! isset($categories[$key], $catalogue[$key][$destination->key])) {
+                throw new RuntimeException("Unknown catalogue link {$key}/{$destination->key}.");
+            }
+        }
+
+        return $categories;
+    }
+
+    private function plannedTypeLink(LitterObject $source, LitterObject $destination): ?CategoryObject
+    {
+        if (! $this->option('prepare-type')) {
+            return null;
+        }
+        $rule = config('tag_migrations.recommended')[$source->key] ?? [];
+        $category = $rule['categories'][0] ?? null;
+        $type = $this->option('type');
+        if ($this->from || $this->option('prepare-link') || isset($rule['hold']) || ! ($rule['prepare_type'] ?? false)
+            || count($rule['categories']) !== 1 || $rule['object'] !== $destination->key || $rule['type'] !== $type
+            || ! in_array($type, TagsConfig::get()[$category][$destination->key]['types'] ?? [], true)) {
+            throw new RuntimeException('Type preparation is not approved for this mapping.');
+        }
+
+        return CategoryObject::where('litter_object_id', $destination->id)
+            ->whereHas('category', fn ($query) => $query->where('key', $category))->first()
+            ?? throw new RuntimeException("Missing destination CLO: {$category}/{$destination->key}.");
+    }
+
+    /** Build the same read-only checks for preview and the retirement transaction. */
+    private function plan(
+        LitterObject $source,
+        LitterObject $destination,
+        ?int $typeId,
+        array $prepare = [],
+        ?CategoryObject $typeLink = null,
+    ): array {
         if ($this->from) {
             return $this->movePlan($source, $destination, $typeId);
         }
         if ($source->retired_at !== null) {
-            if ($source->merged_into_id !== $destination->id || $source->merged_into_type_id !== $typeId) {
+            if ($source->merged_into_id !== $destination->id || $source->merged_into_type_id !== $typeId
+                || ($typeLink && $typeId === null)) {
                 throw new RuntimeException('The recorded replacement or type disagrees with these arguments.');
             }
             if (! $this->sourceRows($source->id)->exists() && ! $this->quickTags($source->id)->exists()) {
@@ -235,18 +305,21 @@ class MigrateTag extends Command
         foreach ($categories as $categoryId) {
             $category = Category::findOrFail($categoryId);
             $clo = CategoryObject::where('category_id', $categoryId)->where('litter_object_id', $destination->id)->first();
-            if ($clo === null) {
+            if ($clo === null && ! isset($prepare[$category->key])) {
                 throw new RuntimeException("Missing destination CLO: {$category->key}/{$destination->key}. Prepare it separately before migrating.");
             }
-            $allowed = $clo->types()->pluck('litter_object_types.id')->all();
+            if ($typeLink && ! $typeLink->is($clo)) {
+                throw new RuntimeException('Type preparation requires all source records to match the reviewed category.');
+            }
+            $allowed = $clo?->types()->pluck('litter_object_types.id')->all() ?? [];
             $quickTypes = $this->quickTags($source->id)->where('clo.category_id', $categoryId)->whereNotNull('qt.type_id')->distinct()->pluck('qt.type_id')->all();
             $required = $typeId === null ? $quickTypes : [$typeId];
-            if (array_diff($required, $allowed)) {
+            if (! $typeLink && array_diff($required, $allowed)) {
                 $ids = $this->quickTags($source->id)->where('clo.category_id', $categoryId)
                     ->whereNotNull('qt.type_id')->whereNotIn('qt.type_id', $allowed)->pluck('qt.id')->implode(', ');
                 throw new RuntimeException("Incompatible destination or quick-tag type for {$category->key}/{$destination->key}. Quick tag IDs: {$ids}");
             }
-            $plan[(int) $categoryId] = ['clo_id' => $clo->id, 'category' => $category->key];
+            $plan[(int) $categoryId] = ['clo_id' => $clo?->id, 'category' => $category->key];
         }
         return $plan;
     }
@@ -319,15 +392,22 @@ class MigrateTag extends Command
         $this->line('Example photo IDs: '.$this->sourceRows($source->id)->select('photo_id')->distinct()->orderBy('photo_id')->limit(5)->pluck('photo_id')->implode(', '));
         $this->line('Quick tags to repoint: '.$this->quickTags($source->id)->count());
         foreach ($this->quickTags($source->id)->select('qt.id', 'qt.clo_id', 'qt.type_id', 'clo.category_id')->get() as $quick) {
-            $destinationClo = $plan[$quick->category_id]['clo_id'];
-            $destinationType = $type?->id ?? $quick->type_id ?? 'none';
+            $destinationClo = $plan[$quick->category_id]['clo_id'] ?? 'new';
+            $destinationType = $type?->id ?? $type?->key ?? $quick->type_id ?? 'none';
             $this->line("Quick tag {$quick->id}: CLO {$quick->clo_id} → {$destinationClo}, type {$destinationType}.");
         }
         $this->line('Per-item object XP delta: '.(XpScore::getObjectXp($destination->key, $type?->key) - XpScore::getObjectXp($source->key)));
         $this->line('Whole-photo XP is recalculated using current rules; the per-item delta does not predict that total.');
         $this->line('Replacement type: '.($type?->key ?? 'none'));
+        foreach ($this->option('prepare-link') as $category) {
+            $this->line("Prepare catalogue link: {$category}/{$destination->key}.");
+        }
         foreach ($plan as $entry) {
-            $this->line("Destination: {$entry['category']}/{$destination->key}, CLO {$entry['clo_id']}.");
+            $cloId = $entry['clo_id'] ?? 'new';
+            if ($this->option('prepare-type')) {
+                $this->line("Enable type {$type->key} for {$entry['category']}/{$destination->key}.");
+            }
+            $this->line("Destination: {$entry['category']}/{$destination->key}, CLO {$cloId}.");
         }
         if ($this->from) {
             return;
