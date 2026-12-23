@@ -2540,6 +2540,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 | `missing_location` | string | `country` for absent or unresolved countries, with neither location ID. `state` for absent, unresolved or mismatched states, with a valid `country_id` and no `state_id`. |
 | `user_id` | int | Filter by uploader |
 | `photo_id` | int | Find specific photo |
+| `include_total` | boolean | Defaults to `1`. Set to `0` on filtered queue or overview requests to skip the worldwide count and return `total_pending: null`. Unfiltered requests reuse the matching total. |
 | `date_from` | date | First creation date, inclusive (YYYY-MM-DD, UTC) |
 | `date_to` | date | Last creation date, inclusive (YYYY-MM-DD, UTC) |
 | `per_page` | int | Results per page (default 20, max 50) |
@@ -2596,7 +2597,7 @@ Admin endpoints under `/api/admin/` require the `admin` middleware (`hasRole('ad
 
 The queue uses `Photo::awaitingAdminReview()` and sorts by creation time, then ID, oldest first. The end date includes the entire day up to the next UTC midnight. Empty optional values are ignored. Invalid or reversed dates, nonpositive IDs, unknown location IDs and incompatible location filters return 422.
 
-`filter_context` resolves the selected country `{id, country}`, state `{id, state}` and user `{id, username}` independently of the current page. Absent selections and missing users return null for their respective keys. The filtered total is `photos.total`. Global and contributor pending counts ignore all filters.
+`filter_context` resolves the selected country `{id, country}`, state `{id, state}` and user `{id, username}` independently of the current page. Absent selections and missing users return null for their respective keys. `preview_url` is the optional square preview. A null `page_revision` means the photo requires individual review before it can be accepted in a batch.
 
 `photos.total` counts filtered results. `stats.total_pending` counts the whole queue. Each `user_pending` counts that contributor’s eligible backlog across all filters. For a superadmin filtering by `user_id`, `approval_run` contains the latest confirmed review if one exists, even on an empty page.
 
@@ -2707,7 +2708,7 @@ Admin or superadmin with the same optional filters and validation as `GET /api/a
 | `as_of`, `total_pending`, `total`, `people`, `oldest` | UTC snapshot time, global photo count, matching photos, distinct matching contributors and oldest matching upload or null |
 | `ages`, `undated`, `future` | Five ordered groups with `label`, `date_from`, `date_to` and `total` for today, 1–6, 7–29, 30–89 and 90+ UTC days. The oldest group has a null lower bound. `undated` counts null timestamps. `future` counts uploads from the next UTC midnight onward. |
 | `bands` | Four ordered groups including empty ones, with `minimum` (1, 2, 11, 101), `label`, `people` and matching `total`. Membership uses global pending photos per contributor. |
-| `contributors` | Up to ten rows with `id`, `username`, `total` and `oldest`, ordered by matching count descending then ID |
+| `contributors` | All matching contributors with `id`, `username`, `is_trusted`, `total`, `oldest` and `latest`, ordered by matching count descending then ID |
 | `locations` | Countries, or states if a country is selected. Each has `id`, `name`, `people` and `total`. Unresolved or mismatched locations have null IDs. |
 
 ---
@@ -2815,6 +2816,12 @@ Admin access required. Supply `country_id` as a positive integer. Missing, inval
 Sets `verification_required = !trusted`. Does NOT retroactively approve existing photos.
 
 ---
+
+### POST /api/admin/users/{user}/photo-approvals/page — Accept selected photos
+
+Superadmins with the required two-factor proof send the matching `user_id`, current queue filters and a `photos` list of 1–20 distinct IDs. Each item contains `id` and `revision`. Use the queue’s `page_revision` for `revision`.
+
+The server rechecks the supplied photos under lock and returns the counts `approved` and `skipped`. Changed, ineligible or out-of-filter photos are skipped. A conflicting contributor review returns 409. This action leaves trust unchanged and sends no email.
 
 ### Contributor approval runs
 

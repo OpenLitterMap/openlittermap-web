@@ -1,5 +1,9 @@
 # 2026-12-23
 
+## Public
+
+See how many distinct brands appear in verified public photos as you explore the map or switch years. Reviewers can now find the oldest uploads by country and contributor, check up to 20 photos together and set individual photos aside for a closer look.
+
 ## Admin review and approvals
 
 - Fix reviewer XP synchronisation after page and whole-user approvals and check both Redis scores after retries (v5.20.0)
@@ -32,3 +36,7 @@
 ## Global map
 
 - Enable the public map summary and show distinct brands from verified public photos alongside clusters and data points (v5.20.0)
+
+## Release
+
+- Release the contributor review dashboard, selected photo approvals and public map brand counts (v5.21.0)
