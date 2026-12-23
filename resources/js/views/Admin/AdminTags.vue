@@ -166,7 +166,7 @@
                                 <td class="sm:text-right">
                                     <button class="action" :disabled="busy" @click="inspect(item)">
                                         {{
-                                            item.source_category
+                                            item.source_category && item.status !== 'xp_review'
                                                 ? 'Preview move'
                                                 : isReady(item)
                                                   ? 'Preview'
@@ -384,7 +384,12 @@
                             Includes {{ number(row.records - row.broken) }} records with valid links.
                         </span>
                         <span v-if="row.quick_tags">{{ number(row.quick_tags) }} saved quick tags affected.</span>
-                        <span v-if="!moveDirty && row.xp_delta">{{ xpChange }} XP per item.</span>
+                        <span v-if="!moveDirty && row.xp_delta">
+                            {{ xpChange }} XP per item.
+                            <template v-if="row.status === 'xp_review'">
+                                {{ signed(row.xp_delta * row.items) }} object XP before whole-photo rescoring.
+                            </template>
+                        </span>
                     </p>
                     <p v-if="detail.impact?.xp_changed && !moveDirty" class="text-xs text-amber-200">
                         Rebuilding summaries changes XP on {{ number(detail.impact.xp_changed) }}

@@ -108,6 +108,8 @@ For `straws → straw`, the row shows `softdrinks, marine, alcohol (new)`. **Rec
 
 For `food/crisp_small` and `food/crisp_large`, the recommendations are `crisp_packet + small` and `crisp_packet + large`. Each **Apply** enables the matching size on food crisp packets if needed. Packets with no recorded size stay untyped.
 
+The recommendation for `other/bagsLitter` is `civic/bags_litter`. **Inspect** shows the extra XP per item and across all recorded bags before whole-photo rescoring. The destination stays locked during XP review. Both Civic and Other remain available for new `bags_litter` tags.
+
 Object replacements use the recommendation marked Ready or Resume. **Preview move** compares the **Old tag** on the left with the **New tag** on the right. For eligible moves, select **Change destination** to edit the category, object and optional type, then click **Preview selection**. Confirm the exact destination for a custom move. Only observations in the listed source category move. Interrupted moves resume with their recorded destination.
 
 Held mappings stay visible for review. The web action runs one migration at a time on a local environment with explicit opt-in. The admin action log records confirmation and outcome with the run ID. See [running a local tag migration](PostTagMigrationClean.md#local-admin-interface).

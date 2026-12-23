@@ -115,6 +115,28 @@ class AdminTagsTest extends TestCase
             ->assertOk()->assertJsonPath('row.status', $status)->assertJsonPath('preview', null);
     }
 
+    public function test_bags_of_litter_recommends_civic_but_remains_on_xp_hold(): void
+    {
+        $this->app['env'] = 'local';
+        config(['tag_migrations.web_apply' => true]);
+        $this->category->update(['key' => 'other']);
+        $this->old->update(['key' => 'bagsLitter']);
+        $this->new->update(['key' => 'bags_litter']);
+        $civic = Category::factory()->create(['key' => 'civic']);
+        CategoryObject::create(['category_id' => $civic->id, 'litter_object_id' => $this->new->id]);
+        $request = ['source_id' => $this->old->id];
+        $this->postJson(self::URL.'/preview', $request)->assertOk()
+            ->assertJsonPath('row.source_category', 'other')->assertJsonPath('row.destination_category', 'civic')
+            ->assertJsonPath('row.new', 'bags_litter')->assertJsonPath('row.status', 'xp_review')
+            ->assertJsonPath('row.move_locked', true)->assertJsonPath('row.xp_delta', 9)
+            ->assertJsonPath('passed', false)->assertJsonPath('preview', null);
+        $this->postJson(self::URL.'/preview', $request + [
+            'move' => ['category' => 'civic', 'object' => 'other'],
+        ])->assertUnprocessable();
+        $this->assertSame($this->category->id, $this->tag->fresh()->category_id);
+        Queue::assertNothingPushed();
+    }
+
     public function test_one_missing_destination_blocks_a_shared_source(): void
     {
         $this->category->update(['key' => 'other']);

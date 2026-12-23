@@ -742,6 +742,12 @@ try {
         broken: 17189, records: 17189, items: 21889, quick_tags: 0, xp_delta: 0,
     };
     const tagUrl = '/api/admin/tags';
+    const bags = {
+        ...tag, id: 15, old: 'bagsLitter', new: 'bags_litter', type: null, status: 'xp_review',
+        source_category: 'other', destination_category: 'civic', move_locked: true,
+        categories: [{ category: 'other', missing: true, records: 1041, items: 2239 }],
+        broken: 1041, records: 1041, items: 2239, xp_delta: 9,
+    };
     const crisp = {
         ...tag, id: 14, old: 'crisp_small', new: 'crisp_packet', type: 'small', prepare_type: true,
         categories: [{ category: 'food', missing: true, records: 4654, items: 5037 }],
@@ -768,7 +774,7 @@ try {
     };
     api[tagUrl] = {
         apply_enabled: true,
-        rows: [tag, mask, randomLitter, straws, crisp, { ...tag, id: 10, old: 'iceTea_bottle', type: 'iced_tea', status: 'taxonomy_review', broken: 829 }],
+        rows: [tag, mask, randomLitter, straws, crisp, bags, { ...tag, id: 10, old: 'iceTea_bottle', type: 'iced_tea', status: 'taxonomy_review', broken: 829 }],
         catalogue: [
             { id: 1, category: 'softdrinks', object: 'bottle', types: ['water', 'juice'], records: 695, items: 722 },
             { id: 2, category: 'medical', object: 'face_mask', types: [], records: 13, items: 17 },
@@ -810,9 +816,9 @@ try {
     await page.waitForFunction(() => !document.querySelector('[aria-label="Search tags"]').value);
     await clickButton('Broken records');
     assert.equal(await tagDirection(), 'ascending');
-    assert.deepEqual(await tagColumn(), ['iceTea_bottle', 'crisp_small', 'straws', 'facemask', 'randomLitter', 'water_bottle']);
+    assert.deepEqual(await tagColumn(), ['iceTea_bottle', 'bagsLitter', 'crisp_small', 'straws', 'facemask', 'randomLitter', 'water_bottle']);
     await clickButton('Object');
-    assert.equal((await tagColumn())[0], 'crisp_small');
+    assert.equal((await tagColumn())[0], 'bagsLitter');
     await clickButton('Object');
     assert.equal((await tagColumn())[0], 'water_bottle');
     await page.select('[aria-label="Filter by status"]', 'ready');
@@ -842,6 +848,18 @@ try {
     await page.click('[aria-label="Sort descending"]');
     await page.setViewport(sortDesktop);
     const readyPreview = api[tagUrl + '/preview'];
+    stage('Civic bags show the XP change and stay locked for review');
+    await page.select(categoryFilter, 'civic');
+    assert.deepEqual(await tagColumn(1), ['other → civic']);
+    assert.deepEqual(await tagColumn(3), ['civic/bags_litter']);
+    api[tagUrl + '/preview'] = { row: bags, photos: 1041, samples: [], passed: false, preview: null };
+    await clickButton('Inspect');
+    await page.waitForSelector('dialog[open] [aria-label="Tag change"]');
+    assert.match(await page.$eval('dialog', (el) => el.innerText), /\+20,151 object XP/);
+    assert.equal(await page.$('dialog footer .primary'), null);
+    assert.equal(await page.$('dialog fieldset'), null);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
     stage('Crisp preview shows the packet size before Apply');
     await page.select(categoryFilter, 'food');
     assert.deepEqual(await tagColumn(3), ['crisp_packet + small']);

@@ -51,7 +51,7 @@ All entries remain pending approval. “Catalogue present” means the destinati
 
 | Old object | New object | Type | Records | Items | Preparation or decision |
 | --- | --- | --- | ---: | ---: | --- |
-| `bagsLitter` | `bags_litter` | — | 1,041 | 2,239 | Object XP changes by +20,151 total |
+| `bagsLitter` | `civic/bags_litter` | — | 1,041 | 2,239 | Category move pending XP review |
 | `balloons` | `balloon` | — | 1,730 | 1,856 | Also needs marine/balloon CLO |
 | `cableTie` | `cable_tie` | — | 1,021 | 1,203 | Catalogue present; mapping approval pending |
 | `overflowingBins` | `overflowing_bin` | — | 517 | 524 | Catalogue present; mapping approval pending |
@@ -97,7 +97,7 @@ All entries remain pending approval. “Catalogue present” means the destinati
 | `straws` | `straw` | — | 7,368 | 8,438 | Also needs marine/straw CLO |
 | `water_bottle` | `bottle` | `water` | 17,189 | 21,889 | Catalogue present; mapping approval pending |
 
-`bagsLitter → bags_litter` changes the object score from 1 to 10 XP per item, implying +20,151 object XP for these 2,239 items. This is not a prediction of the whole-photo XP delta; all affected photos are rescored. The command reports XP differences but does not enforce approval.
+**23 December 2026 update.** The recommended move is `other/bagsLitter → civic/bags_litter`. It changes the object score from 1 to 10 XP per item, adding 20,151 object XP across 2,239 bags before whole-photo rescoring. The admin page keeps this move on XP review.
 
 ## Proposed category moves
 

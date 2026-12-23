@@ -92,20 +92,22 @@ final class TagCatalogue
             $sourceCategory = null;
             $locked = false;
             $excluded = 0;
-            if (! $object->retired_at && ($rule['hold'] ?? null) === 'needs_category_move') {
+            $xpHold = ($rule['hold'] ?? null) === 'xp_review' && isset($rule['category']);
+            if (! $object->retired_at && ($xpHold || ($rule['hold'] ?? null) === 'needs_category_move')) {
                 $part = collect($broken)->firstWhere('category', $rule['categories'][0]);
                 if ($part && ! $part['typed']) {
                     $sourceCategory = $part['category'];
                     $excluded = array_sum(array_column($parts, 'records')) - $part['records'];
                     $parts = $broken = [$part];
                     $record = $moves->get($id.':'.$part['category_id']);
-                    $locked = $record !== null;
-                    if ($locked) {
+                    $locked = $xpHold || $record !== null;
+                    if ($record !== null) {
                         $new = $objects->get($record->target_object)?->key;
                         $type = $types->get($record->type_id);
                         $rule['category'] = $categories->get($record->target_category);
                     }
                     if ($move !== null) {
+                        abort_if($xpHold, 422, 'The recommended move is awaiting XP approval.');
                         if ($locked) {
                             abort_unless($move['object'] === $new && $move['category'] === $rule['category']
                                 && ($move['type'] ?? null) === $type, 409, 'Resume with the recorded destination.');
@@ -138,6 +140,7 @@ final class TagCatalogue
                         => ['destination_missing', 'Choose an existing object in a different active category.'],
                     $type !== null && ! in_array($type, $target['types'], true)
                         => ['destination_missing', 'Choose a permitted type for the destination.'],
+                    $xpHold => ['xp_review', 'This recommendation is awaiting XP approval.'],
                     $xp !== 0 => ['xp_review', 'This move would change XP. Choose a destination with the same rate.'],
                     $locked => ['resume', 'Resume the remaining records with the original destination.'],
                     default => ['needs_category_move', 'Only the selected category and object will move.'],

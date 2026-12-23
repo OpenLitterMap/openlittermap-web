@@ -75,3 +75,4 @@ Count distinct brands in verified public photos by year. Shrink the map overview
 - Excluded legacy verified.jpg placeholders from admin tag previews and photo pagination while keeping their tags in migration totals (v5.21.1)
 - Added a dedicated local Horizon worker for enabled web tag migrations and refreshed tagging search across open tabs after successful runs (v5.21.1)
 - Revised both crisp packet recommendations to preserve small and large as types on food/crisp_packet and leave unsized packets unchanged (v5.21.1)
+- Recommended civic/bags_litter for legacy other/bagsLitter records and showed the total object XP change while keeping the move locked for XP review (v5.21.1)

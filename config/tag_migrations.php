@@ -7,7 +7,7 @@ return [
     'recommended' => [
         'automobile' => ['categories' => ['other'], 'object' => 'car_part', 'category' => 'vehicles', 'hold' => 'disputed'],
         'bag' => ['categories' => ['marine'], 'object' => 'bag', 'hold' => 'keep_key'],
-        'bagsLitter' => ['categories' => ['other'], 'object' => 'bags_litter', 'hold' => 'xp_review'],
+        'bagsLitter' => ['categories' => ['other'], 'object' => 'bags_litter', 'category' => 'civic', 'hold' => 'xp_review'],
         'balloons' => ['categories' => ['marine', 'other'], 'object' => 'balloon'],
         'batteries' => ['categories' => ['other'], 'object' => 'battery', 'category' => 'electronics', 'hold' => 'needs_category_move'],
         'beer_bottle' => ['categories' => ['alcohol'], 'object' => 'bottle', 'type' => 'beer'],
