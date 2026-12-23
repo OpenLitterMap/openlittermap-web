@@ -63,7 +63,7 @@ Scope public reads and writes to both `team_id = 0` and the selected `year`. Yea
 - Annual maintenance and public year filtering are always active. Run `clustering:update --populate --all` before the first annual backfill. See `readme/docs/Clustering.md` for locking checks.
 - `clustering:year --all` rebuilds all supported years. Drain dirty tiles and require a clean `clustering:year --all --compare` before serving traffic. Repair one year with `--year=2021`. The scheduler runs `--current` each January 1 at 00:01 UTC.
 - The worker rebuilds all years for each dirty tile, including late uploads. It checks All time and every annual world level every five minutes, even with an empty queue. Keep the nightly `--compare-world` check before the direct rebuild. Repair old cells immediately on withdrawals, moves and capture year changes.
-- Cell repairs use `photos_public_coordinates_idx (is_public, deleted_at, lon, lat, datetime)`. Migration `2026_12_21_000005` upgrades installs that ran the four-column version of `000003`. See the index checks in `readme/docs/Clustering.md`.
+- Cell repairs use `photos_public_coordinates_idx (is_public, deleted_at, lon, lat, datetime)`.
 
 ## Invariants
 

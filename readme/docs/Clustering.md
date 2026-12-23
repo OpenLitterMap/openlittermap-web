@@ -37,33 +37,7 @@ Use `php artisan migrate:status` to check which migrations are installed on the 
 4. Follow [Backfill and rollout](#backfill-and-rollout) and [All time checks and recovery](#all-time-checks-and-recovery) to verify both sets of clusters before the new scheduler starts.
 5. Switch traffic to the new release and restart queue workers so they use the same event rules.
 
-### Check the public coordinate index
-
-The original `2026_12_21_000003` migration created a four-column index. Laravel records completed migrations by name, so updating that file only affects new installs. The follow-up migration `2026_12_21_000005` adds `datetime` so MySQL can check the capture year from the index when repairing global map cells.
-
-Check the migration history and index on the target database before deploying.
-
-```sql
-SELECT migration, batch
-FROM migrations
-WHERE migration IN (
-    '2026_12_21_000003_index_public_map_coordinates',
-    '2026_12_21_000005_add_datetime_to_public_map_coordinates_index'
-);
-
-SHOW INDEX FROM photos WHERE Key_name = 'photos_public_coordinates_idx';
-```
-
-Read `Column_name` in `Seq_in_index` order. If `000003` has run and `000005` is pending, expect the following behaviour.
-
-| Existing columns | What `000005` does |
-| --- | --- |
-| `is_public, deleted_at, lon, lat` | Rebuilds the index with `datetime` last |
-| `is_public, deleted_at, lon, lat, datetime` | Leaves the index unchanged |
-| Index missing | Creates the five-column index |
-| Other column order or set | Stops for manual inspection |
-
-Schedule the build during low traffic. Review all pending migrations before deploying. Afterwards, confirm that the clustering check lists the five columns in order. If `000005` already ran and the check still reports a mismatch, inspect the schema before making further changes.
+Some installations ran the original coordinate migration before it included `datetime`. Apply the follow-up migration through the normal deployment process. Check pending migrations first and schedule the index build during low traffic.
 
 ```sh
 php artisan migrate:status
