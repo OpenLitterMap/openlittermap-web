@@ -54,6 +54,9 @@ async function submitPhoto(store, endpoint, payload, messages) {
 export const useAdminQueueStore = defineStore('adminQueue', {
     state: () => ({
         photos: emptyPage(),
+        view: 'editor',
+        // Direct links and dashboard selections have different empty-result behaviour.
+        dashboardSelection: false,
         draftFocus: null,
         reviewerId: null,
         queueLock: null,
@@ -75,6 +78,9 @@ export const useAdminQueueStore = defineStore('adminQueue', {
     }),
 
     getters: {
+        onDashboard: (state) => state.view === 'dashboard',
+        hasGrid: (state) =>
+            state.dashboardSelection && !!state.filters.user_id && !state.filters.photo_id && !state.draftFocus,
         approvalRun: () => useAdminApprovalsStore().run,
         pendingCount: (state) => state.stats.total_pending,
         activeFilters: (state) => {
@@ -85,6 +91,14 @@ export const useAdminQueueStore = defineStore('adminQueue', {
     actions: {
         dismissRun() {
             useAdminApprovalsStore().run = null;
+        },
+
+        showDashboard() {
+            photosRequest++;
+            this.photos = emptyPage();
+            this.loading = false;
+            this.filterError = '';
+            this.view = 'dashboard';
         },
 
         setFilterError(message) {
@@ -115,6 +129,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
                         ...(this.draftFocus ? { photo_id: this.draftFocus.id } : {}),
                         page,
                         per_page: 20,
+                        ...(this.dashboardSelection ? { include_total: 0 } : {}),
                     },
                 });
 
@@ -195,6 +210,39 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             }
         },
 
+        async acceptPage(selected) {
+            if (this.submitting || this.loading || this.queueLock || this.draftFocus) return;
+            const page = this.photos;
+            const userId = this.filters.user_id;
+            if (
+                !userId ||
+                !selected?.length ||
+                selected.some((photo) => !page.data.includes(photo) || photo.user_id !== userId || !photo.page_revision)
+            )
+                return;
+            const startedIn = generation;
+            this.submitting = true;
+            try {
+                const result = await useAdminApprovalsStore().submit(userId, 'page', {
+                    ...this.activeFilters,
+                    photos: selected.map(({ id, page_revision }) => ({ id, revision: page_revision })),
+                });
+                if (startedIn !== generation || page !== this.photos) return;
+                toast.success(`${result.approved} accepted, ${result.skipped} skipped`);
+                // Refresh the same offset unless these approvals removed the last page.
+                const lastPage = Math.max(1, Math.ceil((page.total - result.approved) / page.per_page));
+                await this.fetchPhotos(Math.min(page.current_page, lastPage));
+                if (startedIn === generation) return result;
+            } catch (error) {
+                if (startedIn !== generation || page !== this.photos) return;
+                toast.error(error.response?.data?.message || t('Could not confirm page approval. Refreshing photos.'));
+                // The response may have been lost after a commit. Never repeat the write automatically.
+                await this.fetchPhotos(page.current_page);
+            } finally {
+                if (startedIn === generation) this.submitting = false;
+            }
+        },
+
         approvePhoto(photoId, revision) {
             return submitPhoto(
                 this,
@@ -250,7 +298,7 @@ export const useAdminQueueStore = defineStore('adminQueue', {
          */
         clear(reason) {
             const challenge = reason === 'two_factor_required';
-            const { filters, filterForm, photos, filterError, draftFocus } = this;
+            const { filters, filterForm, photos, filterError, draftFocus, view, dashboardSelection } = this;
             generation++;
             useAdminUsersStore().clear();
             useAdminApprovalsStore().$reset();
@@ -260,6 +308,8 @@ export const useAdminQueueStore = defineStore('adminQueue', {
             this.$reset();
             this.queueLock = challenge ? 'required' : 'denied';
             if (challenge) {
+                this.view = view;
+                this.dashboardSelection = dashboardSelection;
                 this.draftFocus = draftFocus;
                 this.filters = filters;
                 this.filterForm = filterForm;
@@ -272,6 +322,8 @@ export const useAdminQueueStore = defineStore('adminQueue', {
         async resumeQueue() {
             if (this.queueLock !== 'required') return;
             this.queueLock = null;
+            // The landing overview reloads on mount when the challenge clears.
+            if (this.onDashboard) return true;
             const [loaded] = await Promise.all([
                 this.filterError ? undefined : this.fetchPhotos(this.photos.current_page, { preserveSelection: true }),
                 this.refreshLocations(),

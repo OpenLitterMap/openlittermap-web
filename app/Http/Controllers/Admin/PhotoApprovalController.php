@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ApprovePageRequest;
 use App\Models\PhotoApprovalRun;
 use App\Models\Users\User;
 use App\Services\PhotoApprovalService;
@@ -12,6 +13,13 @@ use Illuminate\Http\Request;
 class PhotoApprovalController extends Controller
 {
     public function __construct(private PhotoApprovalService $approvals) {}
+
+    public function approvePage(ApprovePageRequest $request, int $user): JsonResponse
+    {
+        return response()->json($this->approvals->approvePage(
+            $user, $request->user()->id, $request->filters(), $request->revisions()
+        ));
+    }
 
     public function preview(Request $request, User $user): JsonResponse
     {

@@ -3,7 +3,15 @@ import { onBeforeRouteLeave } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { resolvePhotoUrl } from './usePhotoUrl';
 
-export function useReviewProgress({ drafts, photos, currentIndex, busy, handleNavigation, counters }) {
+export function useReviewProgress({
+    drafts,
+    photos,
+    currentIndex,
+    busy,
+    handleNavigation,
+    counters,
+    preloadNext = () => true,
+}) {
     const { t } = useI18n();
     const counts = reactive({ Approved: 0, Edited: 0, ...counters, Deleted: 0, Skipped: 0 });
     function submitted(result, editing) {
@@ -32,7 +40,7 @@ export function useReviewProgress({ drafts, photos, currentIndex, busy, handleNa
 
     // Only warm the next photo in the loaded page and release it on navigation or lock.
     watch(
-        () => (busy.value ? null : photos.value[currentIndex.value + 1]?.filename),
+        () => (busy.value || !preloadNext() ? null : photos.value[currentIndex.value + 1]?.filename),
         (filename, _, cleanup) => {
             if (!filename || navigator.connection?.saveData) return;
             const image = new Image();

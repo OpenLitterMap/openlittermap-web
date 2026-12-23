@@ -8,144 +8,111 @@ use Illuminate\Support\Facades\Schema;
 
 class CheckMigrationStatus extends Command
 {
-    /** @var string */
     protected $signature = 'clustering:check-migration';
 
-    /** @var string */
-    protected $description = 'Verify that the clustering migration is fully applied and healthy.';
+    protected $description = 'Verify clustering tables, ordered indexes and tile coverage.';
 
-    /* -------------------------------------------------------------------------
-     |  ENTRY POINT
-     * ---------------------------------------------------------------------- */
     public function handle(): int
     {
-        $this->info('🔎  Checking clustering migration …');
-        $this->newLine();
-
-        /* ─────────────────────────────── photos ──────────────────────────── */
         $this->info('📷  Photos');
-        foreach (['tile_key'] as $col) {
-            $this->checkColumn('photos', $col);
+        $photos = $this->checkSchema('photos', [
+            'tile_key', 'cell_x', 'cell_y', 'lat', 'lon', 'is_public', 'deleted_at', 'datetime', 'map_identity_hidden',
+        ], [
+            'idx_photos_tile_updated' => ['tile_key', 'updated_at'],
+            'photos_public_coordinates_idx' => ['is_public', 'deleted_at', 'lon', 'lat', 'datetime'],
+        ]);
+
+        if (Schema::hasColumns('photos', ['tile_key', 'lat', 'lon'])) {
+            $missing = DB::table('photos')->whereNull('tile_key')
+                ->whereBetween('lat', [-90, 90])->whereBetween('lon', [-180, 180])->count();
+
+            if ($missing) {
+                $this->warn("  ⚠️  Photos missing tile_key: $missing. Run php artisan clustering:update --populate");
+            } else {
+                $this->info('  ✅ All valid photos have tile_key');
+            }
         }
-        $this->checkIndex('photos', 'idx_photos_verified_tile');
-        $this->checkIndex('photos', 'idx_photos_tile_updated');
-
-        $photosWithoutTileKey = DB::table('photos')
-            ->whereNull('tile_key')
-            ->whereBetween('lat', [-90, 90])
-            ->whereBetween('lon', [-180, 180])
-            ->count();
-
-        $photosWithoutTileKey
-            ? $this->warn("  ⚠️  {$photosWithoutTileKey} photos still need tile_key")
-            : $this->info('  ✅ All valid photos have tile_key');
 
         $this->newLine();
-
-        /* ────────────────────────────── clusters ─────────────────────────── */
         $this->info('🗂️  Clusters');
-        foreach (['tile_key','cell_x','cell_y','location','grid_size','year'] as $col) {
-            $this->checkColumn('clusters', $col);
+        $clusters = $this->checkSchema('clusters', [
+            'team_id', 'tile_key', 'zoom', 'year', 'cell_x', 'cell_y', 'location', 'grid_size',
+            'point_count', 'lat', 'lon',
+        ], [
+            'primary' => ['team_id', 'tile_key', 'zoom', 'year', 'cell_x', 'cell_y'],
+            'idx_clusters_spatial' => ['location'],
+            'idx_zoom_tile' => ['zoom', 'tile_key'],
+            'idx_team_zoom' => ['team_id', 'zoom'],
+            'clusters_year_zoom_index' => ['year', 'zoom'],
+        ]);
+
+        if (Schema::hasColumn('clusters', 'tile_key') && DB::table('clusters')->whereNull('tile_key')->exists()) {
+            $this->error('  ❌ Clusters with NULL tile_key require repair.');
+            $clusters = false;
         }
-
-        // basic sanity: NULL tile_key should never happen anymore
-        $nullClusters = DB::table('clusters')->whereNull('tile_key')->count();
-        if ($nullClusters) {
-            $this->warn("  ⚠️  {$nullClusters} clusters have NULL tile_key");
-        }
-
-        $this->checkIndex('clusters', 'idx_clusters_spatial');
-        $this->checkIndex('clusters', 'idx_zoom_tile');
-
-        // primary-key check
-        $pkInfo = $this->getPrimaryKeyInfo('clusters');
-        $this->info('  Primary key   : ' . ($pkInfo ?: '— missing —'));
-        if ($pkInfo === 'id') {
-            $this->warn("  ⚠️  Still using surrogate id PK — composite PK migration has not been applied");
-        }
-
-        // legacy columns lingering?
-        $legacy = array_filter(
-            ['point_count_abbreviated','created_at','id'],
-            fn ($c) => Schema::hasColumn('clusters', $c)
-        );
-        $legacy
-            ? $this->warn('  ⚠️  Legacy columns present: '.implode(', ', $legacy))
-            : $this->info('  ✅ No legacy columns');
 
         $this->newLine();
-
-        /* ─────────────────────────── dirty_tiles ─────────────────────────── */
         $this->info('🔄  Dirty-tiles queue');
-        if (!Schema::hasTable('dirty_tiles')) {
-            $this->error('  ❌ Table missing');
-        } else {
+        $queue = $this->checkSchema('dirty_tiles', ['tile_key', 'changed_at', 'attempts'], [
+            'primary' => ['tile_key'],
+        ]);
+
+        if (Schema::hasColumn('dirty_tiles', 'attempts')) {
             $backlog = DB::table('dirty_tiles')->count();
-            $maxRetries = config('clustering.queue.max_tries', 3);
-            $stuck = DB::table('dirty_tiles')->where('attempts', '>=', $maxRetries)->count();
-
-            $this->info("  ✅ Table exists");
-            $this->info("  📊 Backlog: {$backlog}  |  Stuck (>= {$maxRetries} tries): {$stuck}");
+            $failed = DB::table('dirty_tiles')->where('attempts', '>', 0)->count();
+            $this->info("  📊 Backlog: $backlog  |  Failed: $failed");
         }
 
-        /* ───────────────────────────── summary ───────────────────────────── */
         $this->newLine();
-        $this->info('📋  Summary');
+        if (! $photos || ! $clusters || ! $queue) {
+            $this->error('Clustering checks failed. Check php artisan migrate:status and the errors above.');
 
-        if ($photosWithoutTileKey) {
-            $this->warn('  → Run  php artisan clustering:update --populate');
-        }
-        if ($nullClusters) {
-            $this->warn('  → Some clusters are inconsistent – investigate back-fill');
-        }
-        if ($pkInfo === 'id') {
-            $this->warn('  → Apply the composite PK migration to replace surrogate id');
-        }
-        if (!$photosWithoutTileKey && !$nullClusters && $pkInfo !== 'id') {
-            $this->info('  ✅ Migration looks good!');
+            return self::FAILURE;
         }
 
-        return 0;
+        $this->info('✅ Clustering schema is valid.');
+
+        return self::SUCCESS;
     }
 
-    /* -------------------------------------------------------------------------
-     |  Helpers
-     * ---------------------------------------------------------------------- */
-    private function checkColumn(string $table, string $column): void
+    private function checkSchema(string $table, array $required, array $indexes): bool
     {
-        Schema::hasColumn($table, $column)
-            ? $this->info("  ✅ {$column}")
-            : $this->error("  ❌ {$column}");
-    }
+        $columns = Schema::getColumnListing($table);
+        if (! $columns) {
+            $this->error("  ❌ Missing table $table");
 
-    private function checkIndex(string $table, string $index): void
-    {
-        $exists = DB::selectOne(
-            'SELECT COUNT(*) AS c
-               FROM information_schema.statistics
-              WHERE table_schema = DATABASE()
-                AND table_name   = ?
-                AND index_name   = ?',
-            [$table, $index]
-        )->c ?? 0;
+            return false;
+        }
 
-        $exists
-            ? $this->info("  ✅ {$index}")
-            : $this->warn("  ⚠️  Missing index {$index}");
-    }
+        $missing = array_diff($required, $columns);
+        foreach ($missing as $column) {
+            $this->error("  ❌ Missing column $table.$column");
+        }
 
-    private function getPrimaryKeyInfo(string $table): ?string
-    {
-        $cols = DB::select(
-            "SELECT column_name
-               FROM information_schema.statistics
-              WHERE table_schema = DATABASE()
-                AND table_name   = ?
-                AND index_name   = 'PRIMARY'
-              ORDER BY seq_in_index",
-            [$table]
-        );
+        if ($table === 'clusters') {
+            $legacy = array_intersect(['point_count_abbreviated', 'created_at', 'id'], $columns);
+            if ($legacy) {
+                $this->warn('  ⚠️  Legacy columns present: '.implode(', ', $legacy));
+            }
+        }
 
-        return $cols ? implode(', ', array_column($cols, 'column_name')) : null;
+        // Laravel aliases MySQL metadata and orders each index by column position.
+        $actual = array_column(Schema::getIndexes($table), 'columns', 'name');
+        $valid = ! $missing;
+        foreach ($indexes as $name => $expected) {
+            $label = $name === 'primary' ? 'Primary key' : $name;
+            $definition = $label.' ('.implode(', ', $expected).')';
+            if (! isset($actual[$name])) {
+                $this->error("  ❌ Missing $table index: $definition");
+                $valid = false;
+            } elseif ($actual[$name] !== $expected) {
+                $this->error("  ❌ Expected $definition, found (".implode(', ', $actual[$name]).')');
+                $valid = false;
+            } else {
+                $this->info("  ✅ $definition");
+            }
+        }
+
+        return $valid;
     }
 }

@@ -460,12 +460,18 @@ const performMapUpdate = async (page = null) => {
     }
 };
 
-// Handle fly to location from LiveEvents
+// A live event is new, so a year or date range would hide it at its destination.
 const handleFlyToLocation = (location) => {
+    const timeFiltered = selectedYear.value || viewFilters.value?.fromDate || viewFilters.value?.toDate;
     urlHelper.updateUrlPhotoIdAndFlyToLocation({
         ...location,
         mapInstance: mapInstance.value,
     });
+    if (!timeFiltered) return;
+    invalidYear.value = false;
+    activeFilter.value = urlHelper.stateManager.getFiltersFromURL().tagFilter;
+    resetYearView(null);
+    performMapUpdate(1);
 };
 </script>
 

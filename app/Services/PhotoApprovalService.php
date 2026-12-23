@@ -2,14 +2,57 @@
 
 namespace App\Services;
 
+use App\Actions\Photos\ApproveReviewBatch;
+use App\Jobs\EvaluateUserAchievements;
+use App\Models\AdminActionLog;
 use App\Models\Photo;
 use App\Models\PhotoApprovalRun;
 use App\Models\Users\User;
+use App\Services\Admin\AdminReviewFilters;
 use App\Services\Tags\ReviewTags;
 use Illuminate\Support\Facades\DB;
 
 final class PhotoApprovalService
 {
+    public function __construct(private ApproveReviewBatch $batch) {}
+
+    /** Caller holds the owner lock. Use a current read even after taking a snapshot. */
+    private function ensureIdle(int $userId): void
+    {
+        abort_if(PhotoApprovalRun::where('active_user_id', $userId)->lockForUpdate()->first(['id']),
+            409, 'A review is already in progress.');
+    }
+
+    /** Approve only the supplied tiles, never a new page calculated from an offset. */
+    public function approvePage(int $userId, int $adminId, AdminReviewFilters $filters, array $revisions): array
+    {
+        return DB::transaction(function () use ($adminId, $userId, $filters, $revisions) {
+            [$admin, $owner] = $this->batch->lockParticipants($adminId, $userId);
+            abort_unless($admin && $owner, 404);
+            $this->ensureIdle($userId);
+            abort_if(Photo::whereKey(array_keys($revisions))->where('user_id', '!=', $userId)->exists(),
+                422, 'Select photos from one contributor.');
+
+            $eligible = $filters->apply(Photo::awaitingAdminReview()->where('user_id', $userId));
+            [$ids, $changed] = $this->batch->run($eligible, $revisions, $adminId, ReviewTags::pageRevision(...));
+            $result = ['approved' => count($ids), 'skipped' => count($revisions) - count($ids)];
+
+            if ($ids) {
+                AdminActionLog::record('photo_approval.page', $userId, $result + [
+                    'photo_ids' => $ids, 'xp' => count($ids),
+                ], $adminId);
+                DB::afterCommit(function () use ($adminId, $userId, $changed) {
+                    ApproveReviewBatch::syncReviewerXp($adminId);
+                    if ($changed) {
+                        EvaluateUserAchievements::dispatch($userId);
+                    }
+                });
+            }
+
+            return $result;
+        }, 3);
+    }
+
     /** Keep just the saved digests while hashing the backlog, before locking the contributor. */
     private function snapshot(int $userId, int $photoId, string $revision): array
     {
@@ -39,13 +82,12 @@ final class PhotoApprovalService
     public function preview(int $userId, int $adminId, int $photoId, string $revision): ?PhotoApprovalRun
     {
         return DB::transaction(function () use ($userId, $adminId, $photoId, $revision) {
-            $active = PhotoApprovalRun::where('active_user_id', $userId);
-            abort_if((clone $active)->exists(), 409, 'A review is already in progress.');
+            abort_if(PhotoApprovalRun::where('active_user_id', $userId)->exists(), 409, 'A review is already in progress.');
             $snapshot = $this->snapshot($userId, $photoId, $revision);
 
             // A confirmation may have raced the snapshot. Use a current read after taking the lock.
             $owner = $this->lockOwner($userId);
-            abort_if($active->lockForUpdate()->first(), 409, 'A review is already in progress.');
+            $this->ensureIdle($userId);
             PhotoApprovalRun::where('user_id', $userId)->where('admin_id', $adminId)->where('state', 'preview')->delete();
             if (! $snapshot) {
                 return null;
@@ -80,7 +122,7 @@ final class PhotoApprovalService
             }
             abort_if($batch->expires_at->isPast() || $batch->was_trusted !== ! $owner->verification_required,
                 409, 'Preview expired or trust changed. Review the contributor again.');
-            abort_if(PhotoApprovalRun::where('active_user_id', $owner->id)->exists(), 409, 'Already in progress.');
+            $this->ensureIdle($userId);
 
             $batch->update(['state' => 'running', 'active_user_id' => $owner->id, 'version' => 1]);
             PhotoApprovalRun::where('user_id', $owner->id)->where('state', 'preview')->delete();

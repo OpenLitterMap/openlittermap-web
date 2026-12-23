@@ -18,7 +18,8 @@ class AdminQueueController extends Controller
 
         $query = $filters->apply(Photo::query()->awaitingAdminReview())
             ->with([
-                'user:id,name,username,verification_required',
+                'user' => fn ($user) => $user->withoutGlobalScope('photosCount')->without('team')
+                    ->select(['id', 'name', 'username', 'verification_required']),
                 'countryRelation:id,country,shortcode',
                 ...ReviewTags::RELATIONS,
             ])
@@ -28,11 +29,17 @@ class AdminQueueController extends Controller
         $paginated = $query->paginate($perPage);
 
         // A page may contain several contributors. Count their full eligible backlogs in one query.
-        $byUser = Photo::query()->awaitingAdminReview()
-            ->whereIn('user_id', $paginated->getCollection()->pluck('user_id')->unique())
-            ->groupBy('user_id')
-            ->selectRaw('user_id, COUNT(*) AS pending')
-            ->pluck('pending', 'user_id');
+        $userIds = $paginated->getCollection()->pluck('user_id')->unique();
+        $byUser = [];
+        if ($filters->isUserOnly()) {
+            $byUser[$request->integer('user_id')] = $paginated->total();
+        } elseif ($userIds->isNotEmpty()) {
+            $byUser = Photo::query()->awaitingAdminReview()
+                ->whereIn('user_id', $userIds)
+                ->groupBy('user_id')
+                ->selectRaw('user_id, COUNT(*) AS pending')
+                ->pluck('pending', 'user_id');
+        }
 
         // Transform photos — build response manually to avoid Location accessor issues
         $photos = $paginated->through(function (Photo $photo) use ($byUser) {
@@ -44,6 +51,8 @@ class AdminQueueController extends Controller
                 'lat' => $photo->lat,
                 'lon' => $photo->lon,
                 'filename' => $photo->filename,
+                'preview_url' => $photo->five_hundred_square_filepath ?: null,
+                'page_revision' => ReviewTags::pageRevision($photo, $tags),
                 'country_id' => $photo->country_id,
                 'state_id' => $photo->state_id,
                 'city_id' => $photo->city_id,
@@ -68,9 +77,6 @@ class AdminQueueController extends Controller
             ];
         });
 
-        // Total pending count (unfiltered)
-        $totalPending = $filters->isEmpty() ? $paginated->total() : Photo::awaitingAdminReview()->count();
-
         $run = null;
         if ($request->filled('user_id') && $request->user()->hasRole('superadmin')) {
             $run = PhotoApprovalRun::where('user_id', $request->integer('user_id'))
@@ -84,7 +90,7 @@ class AdminQueueController extends Controller
             'filter_context' => $filters->context(),
             'photos' => $photos,
             'stats' => [
-                'total_pending' => $totalPending,
+                'total_pending' => $filters->totalPending($paginated->total()),
             ],
         ]);
     }

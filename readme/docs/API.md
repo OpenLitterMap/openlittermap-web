@@ -1414,9 +1414,9 @@ Use the same viewport and filters as `/api/points`, without pagination. Only ver
 
 ---
 
-### GET /api/map/summary — Local experiment
+### GET /api/map/summary — Public map counts
 
-The `clustering.map_summary` flag controls both the route and the web panel. It defaults to enabled in `local` and `testing` and is always disabled elsewhere. Set `MAP_SUMMARY_ENABLED=false` to disable the experiment locally. The route allows 60 requests per minute.
+The `clustering.map_summary` flag controls both the route and the web panel. It defaults to enabled in all environments. Set `MAP_SUMMARY_ENABLED=false` to disable both. The route allows 60 requests per minute.
 
 Pass an integer `zoom` and `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[top]`. At zoom 2–16 the summary includes all members of public clusters whose centres are in view. The optional `year` parameter selects the matching annual cells and their members. Other filters apply from zoom 17, using the same selection as `/api/points` before pagination or display limits.
 
@@ -1424,7 +1424,7 @@ Pass an integer `zoom` and `bbox[left]`, `bbox[bottom]`, `bbox[right]`, `bbox[to
 { "photos": 150, "brands": 12, "people": 36, "teams": 4 }
 ```
 
-The panel displays distinct brands, people and teams. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs.
+The collapsed readout shows distinct brands. Expanding it shows distinct brands, people and teams. People and teams include pending public uploads. Brands count only verified public photos. The response contains no names or IDs.
 
 At zoom 17 and above, `Cache-Control: no-cache` refreshes the point summary for the requested box. Shared cluster indexes ignore client refresh headers. If a concurrent build takes longer than the six-second wait, the endpoint returns HTTP 503 with `Retry-After: 2`.
 

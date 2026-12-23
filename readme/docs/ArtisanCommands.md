@@ -36,7 +36,7 @@ All custom commands registered via `app/Console/Commands/`. Auto-discovered by L
 | `clustering:update --stats` | Report missing public tile keys and compare all public photos against zoom-16 clusters |
 | `clustering:update --explain` | Show batch and single-tile plans and exit without rebuilding |
 | `clustering:process-dirty` | Process due public tiles and publish enabled world levels. Team maps rebuild separately. |
-| `clustering:check-migration` | Verify clustering migration state |
+| `clustering:check-migration` | Verify ordered indexes, keys and columns. Returns nonzero for schema errors and reports photo backfill and queue status separately. |
 
 See `readme/docs/Clustering.md` for full details.
 

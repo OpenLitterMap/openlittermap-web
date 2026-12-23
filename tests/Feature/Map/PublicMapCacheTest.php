@@ -71,7 +71,7 @@ class PublicMapCacheTest extends TestCase
         }
     }
 
-    public function test_production_snapshot_caches_encoded_geojson_and_etag_without_cell_rows(): void
+    public function test_snapshot_caches_encoded_geojson_and_etag_without_cell_rows_when_summary_is_disabled(): void
     {
         $this->publicPhoto();
         app(ClusteringService::class)->clusterGlobal(6);

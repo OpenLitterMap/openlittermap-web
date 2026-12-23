@@ -1,6 +1,6 @@
 <template>
     <section class="summary-panel" :aria-label="t('map-summary.toggle')">
-        <button v-if="error" type="button" class="retry" @click="retry++">{{ t('map-summary.retry') }}</button>
+        <button v-if="error" type="button" class="retry" @click="$emit('retry')">{{ t('map-summary.retry') }}</button>
         <span v-else-if="!totals" role="status">{{ t('map-summary.loading') }}</span>
         <dl v-else>
             <div v-for="(icon, key) in metrics" :key="key">
@@ -15,59 +15,16 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mapRequestHeaders } from '../helpers/pointsHelper.js';
 
-const props = defineProps({ query: String, photoCount: Number });
+defineProps({ totals: Object, error: Boolean });
+defineEmits(['retry']);
 const { t, locale } = useI18n();
 const metrics = {
     brands: 'M3 3h9l10 10-9 9L3 12Z M8 7a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
     people: 'M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
     teams: 'M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2 M16 4a4 4 0 0 1 0 7 M18 14a5 5 0 0 1 4 5v2',
 };
-
-const totals = ref(null);
-const error = ref(false);
-const retry = ref(0);
-let loadedQuery = '';
-let loadedCount = null;
-
-function reset() {
-    totals.value = null;
-    loadedQuery = '';
-    loadedCount = null;
-    error.value = false;
-}
-
-watch([() => props.query, retry, () => props.photoCount], async ([query], _, onCleanup) => {
-    // A move clears the query immediately. Only the settled view can start a request.
-    if (!query || (query === loadedQuery && props.photoCount === loadedCount)) return;
-    reset();
-    if (props.photoCount === 0) {
-        totals.value = { brands: 0, people: 0, teams: 0 };
-        return;
-    }
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    try {
-        const response = await fetch('/api/map/summary?' + query, {
-            signal: controller.signal,
-            headers: mapRequestHeaders(),
-        });
-        if (!response.ok) throw new Error('Summary unavailable');
-        const result = await response.json();
-        if (controller.signal.aborted) return;
-        if (!['photos', ...Object.keys(metrics)].every(key => Number.isInteger(result[key]) && result[key] >= 0)) {
-            throw new Error('Invalid map summary');
-        }
-        loadedQuery = query;
-        loadedCount = props.photoCount;
-        totals.value = result;
-    } catch {
-        if (!controller.signal.aborted) error.value = true;
-    }
-}, { immediate: true });
 </script>
 
 <style scoped>

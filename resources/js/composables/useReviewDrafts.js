@@ -1,5 +1,5 @@
 import { useI18n } from 'vue-i18n';
-import { computed, onMounted, ref, shallowReactive, watch } from 'vue';
+import { computed, ref, shallowReactive, watch } from 'vue';
 import { isUnresolvedTag } from './tagging/catalogue';
 import { useTagEditor } from './tagging/useTagEditor';
 import { hydrateReviewTags, buildReviewPayload } from './tagging/tagSerializer';
@@ -91,7 +91,7 @@ export function useReviewDrafts(currentPhoto, tagsStore) {
 }
 
 // Load independently of the photo request, so retrying the catalogue never changes the selection.
-export function useReviewCatalogue(tagsStore, drafts) {
+export function useReviewCatalogue(tagsStore, drafts, enabled = () => true) {
     const loading = ref(false);
     const catalogueStatus = computed(() => {
         if (loading.value) return 'loading';
@@ -110,7 +110,13 @@ export function useReviewCatalogue(tagsStore, drafts) {
         }
     }
 
-    onMounted(loadCatalogue);
+    watch(
+        enabled,
+        (ready) => {
+            if (ready) loadCatalogue();
+        },
+        { immediate: true }
+    );
     return { catalogueStatus, loadCatalogue };
 }
 

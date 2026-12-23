@@ -1,11 +1,13 @@
 <template>
     <div
-        class="relative bg-gradient-to-br from-slate-900 via-blue-900 to-emerald-900 overflow-y-auto"
+        class="upload-page relative w-full overflow-x-hidden overflow-y-auto bg-gradient-to-br from-slate-900 via-blue-900 to-emerald-900"
         style="min-height: calc(100vh - 73px)"
     >
-        <!-- Ambient orbs -->
-        <div class="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full bg-teal-500/[0.07] blur-3xl pointer-events-none"></div>
-        <div class="absolute top-1/3 -right-32 w-[400px] h-[400px] rounded-full bg-blue-500/[0.08] blur-3xl pointer-events-none"></div>
+        <!-- Keep the off-screen glow inside the page bounds. -->
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+            <div class="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full bg-teal-500/[0.07] blur-3xl"></div>
+            <div class="absolute top-1/3 -right-32 w-[400px] h-[400px] rounded-full bg-blue-500/[0.08] blur-3xl"></div>
+        </div>
 
         <!-- Onboarding step indicator -->
         <div v-if="onboarding" class="relative z-10 max-w-3xl mx-auto px-4 md:px-8 pt-4">
@@ -14,7 +16,7 @@
 
         <!-- Header -->
         <div class="relative z-10 flex items-center justify-between px-4 md:px-8 py-3">
-            <div>
+            <div class="min-w-0 break-words">
                 <h1 class="text-xl md:text-2xl font-bold text-white">{{ $t('Upload') }}</h1>
                 <p class="text-sm text-white/40 mt-0.5">
                     <template v-if="activeTeam">

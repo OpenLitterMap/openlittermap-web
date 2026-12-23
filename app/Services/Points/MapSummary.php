@@ -9,7 +9,7 @@ use App\Services\Clustering\ClusteringService;
 use App\Services\Clustering\PublicClusters;
 use Illuminate\Database\Eloquent\Builder;
 
-/** Local experiment. Only aggregate counts leave the server. */
+/** Only aggregate counts leave the server. */
 class MapSummary
 {
     private const EMPTY = ['photos' => 0, 'brands' => 0, 'people' => 0, 'teams' => 0];

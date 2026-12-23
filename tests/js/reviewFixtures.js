@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { config, mount, flushPromises, enableAutoUnmount } from '@vue/test-utils';
 import { reactive } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import AdminQueue from '@/views/Admin/AdminQueue.vue';
 import FacilitatorQueue from '@/views/Teams/FacilitatorQueue.vue';
 import { useUserStore } from '@stores/user/index.js';
@@ -14,7 +14,7 @@ vi.mock('vue-router', () => ({
     onBeforeRouteLeave: vi.fn(),
     onBeforeRouteUpdate: vi.fn(),
     useRoute: vi.fn(() => ({ name: 'AdminQueue', query: {} })),
-    useRouter: () => ({ replace: replaceRoute, push: vi.fn() }),
+    useRouter: vi.fn(() => ({ replace: replaceRoute, push: vi.fn() })),
 }));
 vi.mock('@stores/photos/index.js', () => ({ usePhotosStore: vi.fn() }));
 vi.mock('@stores/user/index.js', () => ({ useUserStore: vi.fn() }));
@@ -122,7 +122,8 @@ beforeEach(() => {
     });
     photoObserver.observe(document.body, { childList: true, subtree: true });
     setActivePinia(createPinia());
-    useRoute.mockReturnValue({ name: 'AdminQueue', query: {} });
+    // Editor tests explicitly enter the all-photos queue. Bare /admin/queue opens the dashboard.
+    useRoute.mockReturnValue({ name: 'AdminQueue', query: { review: 'all' } });
     useUserStore.mockReturnValue(reactive({ user: { id: 42 } }));
     vi.stubGlobal('axios', {
         get: vi.fn(async (url, config) => {
@@ -139,6 +140,7 @@ afterEach(() => {
     photoObserver.disconnect();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    useRouter.mockReset();
     vi.clearAllMocks();
 });
 

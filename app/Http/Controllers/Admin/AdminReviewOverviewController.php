@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminReviewRequest;
 use App\Models\Photo;
-use App\Models\Users\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -70,12 +69,12 @@ class AdminReviewOverviewController extends Controller
 
             return [
                 'as_of' => $now->toIso8601String(),
-                'total_pending' => $filters->isEmpty() ? (int) $totals->total : $pending->count(),
+                'total_pending' => $filters->totalPending((int) $totals->total),
                 'total' => (int) $totals->total,
                 'oldest' => $totals->oldest,
                 'undated' => (int) $totals->undated,
                 'future' => (int) $totals->future,
-                'people' => array_sum(array_column($bands, 'people')),
+                'people' => $contributors->count(),
                 'ages' => $ages,
                 'bands' => $bands,
                 'contributors' => $contributors,
@@ -85,15 +84,15 @@ class AdminReviewOverviewController extends Controller
     }
 
     /**
-     * Stream one row per matching contributor in rank order. Only the ten displayed
-     * names are needed. Band membership always uses the person's full backlog.
+     * Rank by matching photos, but group contributors by their full backlog.
      */
     private function contributors(Builder $selection, ?Builder $pending): array
     {
         $people = (clone $selection)->groupBy('photos.user_id')
-            ->selectRaw('photos.user_id, COUNT(*) AS matches, MIN(photos.created_at) AS oldest');
+            ->selectRaw('photos.user_id, COUNT(*) AS matches, MIN(photos.created_at) AS oldest, MAX(photos.created_at) AS latest');
         $ranked = $selection->newQuery()->fromSub($people, 'p')
-            ->select(['p.user_id AS id', 'p.matches AS total', 'p.oldest'])
+            ->leftJoin('users', 'users.id', '=', 'p.user_id')
+            ->select(['p.user_id AS id', 'users.username', 'users.verification_required', 'p.matches AS total', 'p.oldest', 'p.latest'])
             ->orderByDesc('p.matches')->orderBy('p.user_id');
         if ($pending) {
             $global = $pending->groupBy('photos.user_id')->selectRaw('photos.user_id, COUNT(*) AS backlog');
@@ -105,8 +104,8 @@ class AdminReviewOverviewController extends Controller
             $bands[] = ['minimum' => $minimum, 'label' => $label, 'people' => 0, 'total' => 0];
         }
 
-        $top = [];
-        foreach ($ranked->cursor() as $person) {
+        $contributors = $ranked->get();
+        foreach ($contributors as $person) {
             $backlog = $person->backlog ?? $person->total;
             $index = 0;
             while (isset($bands[$index + 1]) && $backlog >= $bands[$index + 1]['minimum']) {
@@ -114,17 +113,10 @@ class AdminReviewOverviewController extends Controller
             }
             $bands[$index]['people']++;
             $bands[$index]['total'] += $person->total;
-            if (count($top) < 10) {
-                unset($person->backlog);
-                $top[] = $person;
-            }
+            $person->is_trusted = $person->verification_required !== null && ! $person->verification_required;
+            unset($person->backlog, $person->verification_required);
         }
 
-        $names = User::withoutGlobalScope('photosCount')->whereKey(array_column($top, 'id'))->pluck('username', 'id');
-        foreach ($top as $person) {
-            $person->username = $names[$person->id] ?? null;
-        }
-
-        return [$bands, $top];
+        return [$bands, $contributors];
     }
 }

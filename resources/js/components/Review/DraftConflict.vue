@@ -8,7 +8,7 @@
             <p v-if="!group.tags.length">{{ $t('No tags') }}</p>
             <ul class="divide-y divide-white/10">
                 <li v-for="tag in group.tags" :key="tag.id" class="py-2 break-words">
-                    {{ tag.quantity }} × {{ describe(tag) }}
+                    {{ tag.quantity }} × {{ describeTag(tag, t) }}
                     <span class="block text-slate-400">{{
                         $t(tag.pickedUp == null ? 'Unknown' : tag.pickedUp ? 'Picked up' : 'Still there')
                     }}</span>
@@ -23,27 +23,11 @@
 <script setup>
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatKey, typeLabel } from '@/composables/tagging/useTagSearch';
+import { describeTag } from '@/composables/tagging/useTagSearch';
 const { t } = useI18n();
 const props = defineProps({ drafts: Object });
 const groups = computed(() => [
     { label: 'Your draft', tags: props.drafts.activeTags.value },
     { label: 'Latest saved tags', tags: props.drafts.savedTags.value },
 ]);
-const brand = (item) => item && formatKey(item.key) + (item.quantity ? ' ×' + item.quantity : '');
-function describe(tag) {
-    return [
-        formatKey(tag.categoryKey),
-        formatKey(tag.object?.key),
-        typeLabel(tag, t),
-        tag.key,
-        brand(tag.brand),
-        formatKey(tag.material?.key),
-        ...tag.brands.map(brand),
-        ...tag.materials.map((item) => formatKey(item.key)),
-        ...tag.customTags,
-    ]
-        .filter(Boolean)
-        .join(' · ');
-}
 </script>

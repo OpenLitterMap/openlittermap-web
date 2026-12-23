@@ -3,7 +3,16 @@ import { useAdminQueueStore } from '@stores/adminQueue.js';
 import { useUserStore } from '@stores/user/index.js';
 import { useModalStore } from '@/stores/modal';
 
-export function useQueueSession({ currentIndex, missingPhotoId, drafts, draftLabels, approvalBusy, panel, searchKey }) {
+export function useQueueSession({
+    currentIndex,
+    missingPhotoId,
+    drafts,
+    draftLabels,
+    excluded,
+    approvalBusy,
+    panel,
+    searchKey,
+}) {
     const adminStore = useAdminQueueStore();
     const userStore = useUserStore();
     const modalStore = useModalStore();
@@ -15,6 +24,7 @@ export function useQueueSession({ currentIndex, missingPhotoId, drafts, draftLab
 
     function resetReviewer() {
         drafts.clearDrafts();
+        excluded.value.clear();
         missingPhotoId.value = null;
         currentIndex.value = 0;
     }

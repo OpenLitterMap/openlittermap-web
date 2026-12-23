@@ -27,6 +27,7 @@ Use `php artisan migrate:status` to check which migrations are installed on the 
 | `2026_03_14_drop_stale_team_columns_and_dirty_teams_table` | Drops the `dirty_teams` table and stale team counters (team reclustering is now on-demand only) |
 | `2026_12_21_000003_index_public_map_coordinates` | Covers all-time and annual cell repairs with `(is_public, deleted_at, lon, lat, datetime)` |
 | `2026_12_21_000004_preserve_map_identity_on_team_removal` | Preserves contributor anonymity on photos detached from safeguarded teams |
+| `2026_12_21_000005_add_datetime_to_public_map_coordinates_index` | Upgrades an existing four-column coordinate index or creates the missing index. Skips the five-column definition. |
 
 ### Release order
 
@@ -36,14 +37,15 @@ Use `php artisan migrate:status` to check which migrations are installed on the 
 4. Follow [Backfill and rollout](#backfill-and-rollout) and [All time checks and recovery](#all-time-checks-and-recovery) to verify both sets of clusters before the new scheduler starts.
 5. Switch traffic to the new release and restart queue workers so they use the same event rules.
 
-The coordinate index gained `datetime` during development. A database that already ran the four-column version will skip the edited migration. Check the columns with `SHOW INDEX FROM photos WHERE Key_name = 'photos_public_coordinates_idx'`. For an existing four-column index, replace it in place during the schema update. Leave the separate identity migration intact.
+Some installations ran the original coordinate migration before it included `datetime`. Apply the follow-up migration through the normal deployment process. Check pending migrations first and schedule the index build during low traffic.
 
-```sql
-ALTER TABLE photos
-    DROP INDEX photos_public_coordinates_idx,
-    ADD INDEX photos_public_coordinates_idx (is_public, deleted_at, lon, lat, datetime);
+```sh
+php artisan migrate:status
+php artisan migrate --force
+php artisan clustering:check-migration
 ```
 
+The migration requests `ALGORITHM=INPLACE, LOCK=NONE` on MySQL 8. Allow for metadata locks. An unsupported online operation fails instead of falling back to a blocking copy. If the migration reports an unexpected definition, inspect `SHOW INDEX FROM photos WHERE Key_name = 'photos_public_coordinates_idx'` before retrying. An index comment records whether this migration created or extended the index. Rollback uses that marker to remove a newly created index, restore the original four columns, or leave a pre-existing five-column index unchanged.
 
 ---
 
@@ -377,7 +379,9 @@ Intended for scheduler/cron. Processes dirty tiles (oldest first, `--limit` defa
 
 ### `clustering:check-migration`
 
-Validates migration state: checks for required columns/indexes on photos and clusters tables, warns about NULL tile_keys, detects legacy columns, verifies primary key structure, checks dirty_tiles table existence and backlog.
+Checks required columns and ordered indexes on `photos`, `clusters` and `dirty_tiles`, including the five-column coordinate index, composite cluster primary key, `idx_team_zoom` and `clusters_year_zoom_index`. Missing tables, missing columns, missing or misordered indexes and null cluster tile keys return a nonzero exit code.
+
+Missing photo tile keys are a backfill warning. Run `php artisan clustering:update --populate` before rebuilding. The command also reports legacy columns, queue size and markers with failed attempts. Use the comparison commands to verify cluster data after the queue drains.
 
 ### Scheduler
 
@@ -400,8 +404,8 @@ Every public map response key carries a cache generation from `App\Services\Poin
 |-----|----------|
 | `pts:v2:g{version}:…` | `/api/points` (two minutes) |
 | `pts:stats:v1:g{version}:…` | `/api/points/stats` |
-| `clusters:v5:g{version}:geojson:…` | Encoded public GeoJSON and ETag, plus cell rows when the experiment is enabled |
-| `map:summary:v2:g{version}:…` | Local cluster membership indexes and point totals |
+| `clusters:v5:g{version}:geojson:…` | Encoded public GeoJSON and ETag, plus cell rows when the summary is enabled |
+| `map:summary:v2:g{version}:…` | Cluster membership indexes and point totals |
 
 On a cold cache, `PublicMapCache::version()` uses `Cache::add()` with a positive expiry of 30 days so Redis can initialize the generation atomically without a blocking lock. A new generation on expiry simply starts a fresh set of cache keys.
 
@@ -447,15 +451,15 @@ Frontend switches from clusters to individual points at zoom >= 17 (`CLUSTER_ZOO
 
 ### Map overview
 
-`MapOverview.vue` combines the readout, year picker and point pagination in one card. The year controls sit at the top. The counts immediately below toggle the available details. The card expands upwards, with brands, people and teams in the current view above the worldwide timeline when the summary is enabled. The Year button opens a grid of full years, newest first. Arrow keys move between years and Enter selects one. Escape closes the grid first, then the details. The card remembers its expanded state separately for views with and without the summary. Closing it cancels pending detail requests.
+`MapOverview.vue` combines the readout, year picker and point pagination in one card. The year controls sit at the top. The counts immediately below toggle the available details. The card expands upwards, with brands, people and teams in the current view above the worldwide timeline when the summary is enabled. The Year button opens a grid of full years, newest first. Arrow keys move between years and Enter selects one. Escape closes the grid first, then the details. The card remembers its expanded state separately for views with and without the summary. Closing it cancels a pending timeline request.
 
 `GlobalMap.vue` keeps the capture year in the URL while panning and zooming. The **Year** menu and **All time** button stay visible with the overview collapsed. From All time, Previous opens the latest year and Next opens the earliest. The arrows then step through individual years. All time clears any selected year or date range. Changing the year clears the previous layer, photo, date range and page while preserving other filters. A drawer date range clears the year. On shared links the year takes precedence. `MapYears.vue` loads worldwide annual totals once per expansion and reuses them when a year changes. The readout still counts the current view.
 
-### Expandable summary (local experiment)
+### Map summary
 
-In the local web app, the overview mounts `MapSummary.vue` only when expanded. It requests `/api/map/summary` after the view settles, cancels stale requests and reuses the result across page changes. The standard readout works independently of this request.
+The collapsed readout shows distinct brands alongside clusters and data points. `useMapSummary.js` requests `/api/map/summary` after a non-empty view settles, cancels stale requests and reuses the result across page changes and when opening `MapSummary.vue`. Clusters and data points display independently if the summary is slow or fails.
 
-- At zoom 2–16, `ClusteringService::visibleCells()` selects whole cells by centre. It handles clamped bounds, dateline crossings and deterministic ordering for the global map, team map and summary. `PublicClusters::snapshot()` caches the encoded public response and ETag. With the experiment enabled, it also stores the selected cells alongside that response for `summaryCells()`. Team requests bypass this cache. At zoom 2–6 the summary filters the capped world result in memory to match the browser. At zoom 7–16 it applies the viewport before the cap. A contributor in several selected cells counts once.
+- At zoom 2–16, `ClusteringService::visibleCells()` selects whole cells by centre. It handles clamped bounds, dateline crossings and deterministic ordering for the global map, team map and summary. `PublicClusters::snapshot()` caches the encoded public response and ETag. With the summary enabled, it also stores the selected cells alongside that response for `summaryCells()`. Team requests bypass this cache. At zoom 2–6 the summary filters the capped world result in memory to match the browser. At zoom 7–16 it applies the viewport before the cap. A contributor in several selected cells counts once.
 - At zoom 17+, `PointsController::matchingPhotos()` applies the same filters as the points layer before pagination and the display cap.
 - People and teams count distinct contributors and teams on public uploads. Brands count distinct brand IDs on verified public uploads. Country labels are unreliable and excluded. The drawer separately reports quantities for its top 30 brands and contributors to verified photos.
 - `ClusteringService::summaryGrid()` shares one-degree cells across whole-degree global levels. Fractional levels use their actual grid size. Higher levels restrict work to selected tiles. The SQL expressions also feed cluster rebuilds.
