@@ -79,7 +79,7 @@ const server = createServer(async (req, res) => {
         const photos = summaryCount ?? (Number(searchParams.get('zoom')) < 17 ? 382541 : 3821);
         const held = holdSummary;
         if (held) await held.promise;
-        return res.end(JSON.stringify({ photos, brands: 359, people: held ? 4 : 1599, teams: 127 }));
+        return res.end(JSON.stringify({ photos, brands: held ? 2 : 359, people: held ? 4 : 1599, teams: 127 }));
     }
     if (pathname === '/api/points/stats') {
         statsRequests++;
@@ -283,30 +283,33 @@ try {
     assert.deepEqual(await page.evaluate(() => window.emptyStates), []);
 
     await visit(1280, 'zoom=5', '382,541');
+    await ready('359 brands');
     const before = clusterRequests;
+    const beforeRemount = summaryRequests.length;
+    summaryCount = 382542;
     await page.evaluate(async () => {
         const router = document.querySelector('#app').__vue_app__.config.globalProperties.$router;
         const original = location.pathname + location.search;
         await router.push('/');
         await router.push(original);
     });
-    await ready('382,541');
+    await ready('1 cluster · 382,541 data points · 359 brands');
     assert.equal(clusterRequests, before + 1);
-    assert.equal(summaryRequests.length, 0, 'collapsed summaries should not issue a request');
+    assert.equal(summaryRequests.length, beforeRemount + 1);
     const toggle = 'button.overview-counts';
     const panel = '.summary-panel';
     const visible = async () => page.waitForFunction(selector =>
         document.querySelector(selector)?.innerText.includes('1,599'), {}, panel);
-    summaryCount = 382542;
     await click(toggle);
     await visible();
+    assert.equal(summaryRequests.length, beforeRemount + 1, 'opening reuses the loaded summary');
     assert.equal(await page.$eval(panel, el => el.innerText.trim()), await page.$eval(`${panel} dl`, el => el.innerText.trim()),
         'only the metrics should appear when the summary and map totals differ');
     await ready('382,541');
     summaryCount = 382541;
     assert.deepEqual(await page.$$eval(`${panel} dt`, labels => labels.map(el => el.textContent.trim())),
         ['Brands identified', 'People', 'Teams']);
-    assert.equal(summaryRequests[0].get('zoom'), '5');
+    assert.equal(summaryRequests.at(-1).get('zoom'), '5');
     await page.waitForFunction(selector => {
         const panel = document.querySelector(selector).getBoundingClientRect();
         const readout = document.querySelector('.map-readout').getBoundingClientRect();
@@ -340,7 +343,9 @@ try {
     await visible();
     assert.equal(summaryRequests.length, beforePage);
     await click(toggle);
+    await ready('3,821 data points · 359 brands');
     failSummary = true;
+    await visit(360, 'zoom=19&year=2026', '3,821 data points');
     await click(toggle);
     await page.waitForSelector(`${panel} .retry`);
     failSummary = false;
@@ -359,17 +364,19 @@ try {
     holdSummary = Promise.withResolvers();
     await Promise.all([
         page.waitForRequest(req => req.url().includes('/api/map/summary?')),
-        click(toggle),
+        pan(),
     ]);
-    await click(toggle);
-    await page.waitForSelector(panel, { hidden: true });
-    // Reopen before the old response arrives. Its four people must never replace 1,599.
+    assert.doesNotMatch(await page.$eval(toggle, el => el.innerText), /brands/);
+    // Move again before the old response arrives. Its brands and people must be ignored.
     const late = holdSummary;
     holdSummary = null;
-    await click(toggle);
-    await visible();
+    await pan();
+    await ready('359 brands');
     late.resolve();
     await page.waitForNetworkIdle();
+    await ready('359 brands');
+    await click(toggle);
+    await visible();
     assert.deepEqual(await page.$$eval(`${panel} dd`, els => els.map(el => el.textContent.trim())), ['359', '1,599', '127']);
 
     await click(toggle);
@@ -386,6 +393,7 @@ try {
     assert.equal(await page.$(panel), null);
     assert.equal(await page.$eval(toggle, el => el.getAttribute('aria-expanded')), 'false');
     assert.equal(summaryRequests.length, beforeDisabled);
+    assert.doesNotMatch(await page.$eval(toggle, el => el.innerText), /brands/);
     assert.match(await drawerOverview(), /Total Brands/);
     assert.ok(await page.$('.year-controls'));
     const openYearPicker = async () => {
@@ -441,7 +449,8 @@ try {
     assert.equal(query().has('fromDate'), false);
     assert.equal(yearRequests, beforePicker);
     assert.equal(await page.$('.map-readout__secondary'), null);
-    assert.equal(summaryRequests.length, beforeDisabled);
+    await ready('2,021 data points · 359 brands');
+    assert.equal(summaryRequests.at(-1).get('year'), '2021');
     const anchor = await page.$eval('.map-readout', el => el.getBoundingClientRect().bottom);
     await click(toggle);
     await visible();

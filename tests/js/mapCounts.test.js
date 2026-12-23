@@ -222,6 +222,12 @@ describe('readoutLines', () => {
             '4 clusters',
             '382,541 data points',
         ]);
+        const view = { ...ready, clusters: 4, dataPoints: 382541 };
+        expect(readoutLines(view, translate, fmt, 1250).primary).toEqual([
+            '4 clusters', '382,541 data points', '1,250 brands',
+        ]);
+        expect(readoutLines(view, translate, fmt, 1).primary.at(-1)).toBe('1 brand');
+        expect(readoutLines(view, translate, fmt, 0).primary.at(-1)).toBe('0 brands');
         expect(
             readoutLines(
                 { ...ready, clusters: null, dataPoints: 3821, showing: { from: 1, to: 250 }, cap: 2500 },

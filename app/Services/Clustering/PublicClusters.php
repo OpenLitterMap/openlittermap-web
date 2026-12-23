@@ -13,7 +13,7 @@ class PublicClusters
 
     public function __construct(private ClusteringService $grid) {}
 
-    /** Cache the exact response bytes. Only the local experiment needs the source rows. */
+    /** Cache the exact response bytes. Only the map summary needs the source rows. */
     public function snapshot(int $level, array $box = [], ?string $generation = null, int $year = 0): array
     {
         $bounds = $this->grid->bounds($box);

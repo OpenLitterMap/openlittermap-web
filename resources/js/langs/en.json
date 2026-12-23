@@ -838,6 +838,7 @@
     "readout": {
         "points-label": "Data points",
         "clusters": "{n} cluster | {n} clusters",
+        "brands": "{n} brand | {n} brands",
         "data-points": "{n} data point | {n} data points",
         "verified-data-points": "{n} verified data point | {n} verified data points",
         "showing": "Showing {from}–{to}",

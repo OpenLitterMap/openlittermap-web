@@ -28,3 +28,7 @@
 ## Upload layout
 
 - Keep the upload page within the viewport and prevent the background glow from adding horizontal scroll (v5.20.0)
+
+## Global map
+
+- Enable the public map summary and show distinct brands from verified public photos alongside clusters and data points (v5.20.0)

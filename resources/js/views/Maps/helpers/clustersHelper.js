@@ -107,7 +107,7 @@ export function describeView({ zoom, counts, pagination, filters, loading = fals
  * Turn a readout into the translated lines shown on the map.
  * Counts go to t() formatted as named params, with the raw count as the plural choice.
  */
-export function readoutLines(readout, t, fmt) {
+export function readoutLines(readout, t, fmt, brands) {
     if (['empty', 'empty-filtered', 'failed'].includes(readout.state)) {
         return { primary: [t(`readout.${readout.state}`)], secondary: null };
     }
@@ -119,6 +119,8 @@ export function readoutLines(readout, t, fmt) {
         primary.push(counted('clusters', readout.clusters));
     }
     primary.push(counted(readout.verifiedOnly ? 'verified-data-points' : 'data-points', readout.dataPoints));
+
+    if (brands !== undefined) primary.push(counted('brands', brands));
 
     let secondary = null;
     if (readout.showing) {

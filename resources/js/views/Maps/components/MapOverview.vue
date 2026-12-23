@@ -40,9 +40,9 @@
             <div v-if="expanded" class="overview-details" id="map-overview-details">
                 <MapSummary
                     v-if="summaryEnabled && !failed"
-                    :key="year ?? 'all'"
-                    :query="query"
-                    :photo-count="readout.dataPoints"
+                    :totals="totals"
+                    :error="summaryError"
+                    @retry="retrySummary"
                 />
                 <MapYears :year="year" @change="$emit('year', $event)" />
             </div>
@@ -64,6 +64,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { MAP_SUMMARY_ENABLED as summaryEnabled } from '../helpers/constants.js';
+import { useMapSummary } from '../helpers/useMapSummary.js';
 import { readoutLines } from '../helpers/clustersHelper.js';
 import MapYears from './MapYears.vue';
 import MapYearPicker from './MapYearPicker.vue';
@@ -94,6 +95,10 @@ try {
     expanded.value = localStorage.getItem(preference) === 'open';
 } catch { /* Storage is optional. */ }
 
+const { totals, summaryError, retrySummary } = useMapSummary(
+    () => props.query,
+    () => props.readout.dataPoints,
+);
 const format = computed(() => new Intl.NumberFormat(locale.value));
 const lines = computed(() => {
     const { state } = props.readout;
@@ -102,7 +107,9 @@ const lines = computed(() => {
         const key = failed.value ? 'failed' : 'empty';
         return { primary: [t('map-years.' + key, { year: props.year })] };
     }
-    return readoutLines(props.readout, t, n => format.value.format(n));
+    // The expanded panel already shows brands alongside people and teams.
+    const brands = expanded.value ? undefined : totals.value?.brands;
+    return readoutLines(props.readout, t, n => format.value.format(n), brands);
 });
 const label = computed(() => lines.value.primary.join(' · '));
 
@@ -196,7 +203,7 @@ svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; s
     margin-left: -4px;
     min-width: 0;
 }
-.map-readout__primary { font-weight: 600; transition: opacity .16s; }
+.map-readout__primary { text-wrap: balance; font-weight: 600; transition: opacity .16s; }
 .map-readout--dim .map-readout__primary { opacity: .65; }
 .chart-icon { color: var(--accent); stroke-width: 2.4; }
 .disclosure { margin-left: auto; color: var(--accent); transition: transform .18s; }
