@@ -1,14 +1,15 @@
 <?php
 
 return [
-    'web_apply' => env('TAG_MIGRATIONS_WEB_APPLY', false),
-
     // An object retirement covers every category. Hold any use outside the reviewed list.
     'recommended' => [
         'automobile' => ['categories' => ['other'], 'object' => 'car_part', 'category' => 'vehicles', 'hold' => 'disputed'],
         'bag' => ['categories' => ['marine'], 'object' => 'bag', 'hold' => 'keep_key'],
         'bagsLitter' => ['categories' => ['other'], 'object' => 'bags_litter', 'category' => 'civic', 'hold' => 'xp_review'],
-        'balloons' => ['categories' => ['marine', 'other'], 'object' => 'balloon'],
+        'balloons' => [
+            'categories' => ['marine', 'other'], 'object' => 'balloon',
+            'prepare_links' => ['marine'],
+        ],
         'batteries' => ['categories' => ['other'], 'object' => 'battery', 'category' => 'electronics', 'hold' => 'needs_category_move'],
         'beer_bottle' => ['categories' => ['alcohol'], 'object' => 'bottle', 'type' => 'beer'],
         'beer_can' => ['categories' => ['alcohol'], 'object' => 'can', 'type' => 'beer', 'hold' => 'review'],

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Console\Commands\Tags\MigrateTag;
+use App\Jobs\RunTagMigration;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -20,7 +22,16 @@ class TagMigrationRun extends Model
                 ->join('categories as c', 'c.id', '=', 'pt.category_id')->where('c.key', $category))
             ->where('o.key', $this->old_key)->count() : null;
 
-        return $this->toArray() + ['remaining' => $remaining, 'result' => $this->completedCounts()];
+        return $this->toArray() + [
+            'remaining' => $remaining, 'result' => $this->completedCounts(), 'recoverable' => $this->recoverable(),
+        ];
+    }
+
+    /** Queued work can be cancelled at once. Running work only after the worker timeout. */
+    public function recoverable(): bool
+    {
+        return (bool) $this->active
+            && ($this->state === 'queued' || $this->updated_at->addSeconds(RunTagMigration::TIMEOUT)->isPast());
     }
 
     /** Historical runs store the command report. Only use its committed totals, never preview counts. */
@@ -31,14 +42,8 @@ class TagMigrationRun extends Model
         }
 
         $counts = [];
-        foreach ([
-            'records' => 'Photo-tag records migrated this run',
-            'photos' => 'Photos with summaries regenerated this run',
-            'items' => 'Total quantity migrated this run',
-            'quick_tags' => 'Saved quick tags repointed this run',
-            'remaining' => 'Source photo-tag records remaining',
-        ] as $key => $line) {
-            if (! preg_match("/^{$line}: ([0-9,]+)$/m", (string) $this->output, $matches)) {
+        foreach (MigrateTag::COMPLETION_LINES as $key => $line) {
+            if (! preg_match('/^'.preg_quote($line, '/').': ([0-9,]+)$/m', (string) $this->output, $matches)) {
                 return null;
             }
             $counts[$key] = (int) str_replace(',', '', $matches[1]);

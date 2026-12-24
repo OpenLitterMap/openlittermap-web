@@ -31,6 +31,15 @@ class MigrateTag extends Command
 {
     public const LOCK_NAME = 'olm:migrate-tag';
 
+    /** Completion lines that TagMigrationRun reads back from the stored report. */
+    public const COMPLETION_LINES = [
+        'records' => 'Photo-tag records migrated this run',
+        'items' => 'Total quantity migrated this run',
+        'photos' => 'Photos with summaries regenerated this run',
+        'quick_tags' => 'Saved quick tags repointed this run',
+        'remaining' => 'Source photo-tag records remaining',
+    ];
+
     private ?Category $from = null;
     private ?Category $to = null;
 
@@ -132,10 +141,7 @@ class MigrateTag extends Command
 
                     return [[$this->from->id => $cloId], 0, $typeId];
                 }
-                $destinations = [];
-                foreach ($plan as $categoryId => $entry) {
-                    $destinations[$categoryId] = $entry['clo_id'];
-                }
+                $destinations = array_map(fn (array $entry) => $entry['clo_id'], $plan);
                 $source->update([
                     'retired_at' => $source->retired_at ?? now(),
                     'merged_into_id' => $destination->id,
@@ -174,16 +180,16 @@ class MigrateTag extends Command
                     $photos = Photo::withTrashed()->whereIn('id', $photoIds)->orderBy('id')->lockForUpdate()->get();
                     $quantity = (int) $this->sourceRows($source->id)->whereIn('photo_id', $photos->modelKeys())->sum('quantity');
                     $count = 0;
+                    foreach ($destinations as $categoryId => $cloId) {
+                        $count += $this->sourceRows($source->id)->whereIn('photo_id', $photos->modelKeys())
+                            ->where('category_id', $categoryId)->update([
+                                'category_id' => $this->to?->id ?? $categoryId,
+                                'litter_object_id' => $destination->id,
+                                'category_litter_object_id' => $cloId,
+                                'litter_object_type_id' => $typeId,
+                            ]);
+                    }
                     foreach ($photos as $photo) {
-                        foreach ($destinations as $categoryId => $cloId) {
-                            $count += $this->sourceRows($source->id)->where('photo_id', $photo->id)
-                                ->where('category_id', $categoryId)->update([
-                                    'category_id' => $this->to?->id ?? $categoryId,
-                                    'litter_object_id' => $destination->id,
-                                    'category_litter_object_id' => $cloId,
-                                    'litter_object_type_id' => $typeId,
-                                ]);
-                        }
                         $summaries->run($photo);
                         if ($photo->processed_at !== null && ! $photo->trashed()) {
                             $metrics->processLockedPhoto($photo, updateRedis: ! $this->option('mysql-only'));
@@ -360,17 +366,28 @@ class MigrateTag extends Command
         return [$this->from->id => ['clo_id' => $clo->id, 'category' => $this->to->key]];
     }
 
-    private function sourceRows(int $objectId): Builder
+    /** The observations a migration touches: one object, optionally a single category. */
+    public static function rowsFor(int $objectId, ?int $categoryId = null): Builder
     {
         return DB::table('photo_tags')->where('litter_object_id', $objectId)
-            ->when($this->from, fn (Builder $query, Category $from) => $query->where('category_id', $from->id));
+            ->when($categoryId, fn (Builder $query) => $query->where('category_id', $categoryId));
+    }
+
+    public static function quickTagsFor(int $objectId, ?int $categoryId = null): Builder
+    {
+        return DB::table('user_quick_tags as qt')->join('category_litter_object as clo', 'clo.id', '=', 'qt.clo_id')
+            ->where('clo.litter_object_id', $objectId)
+            ->when($categoryId, fn (Builder $query) => $query->where('clo.category_id', $categoryId));
+    }
+
+    private function sourceRows(int $objectId): Builder
+    {
+        return self::rowsFor($objectId, $this->from?->id);
     }
 
     private function quickTags(int $objectId): Builder
     {
-        return DB::table('user_quick_tags as qt')->join('category_litter_object as clo', 'clo.id', '=', 'qt.clo_id')
-            ->where('clo.litter_object_id', $objectId)
-            ->when($this->from, fn (Builder $query, Category $from) => $query->where('clo.category_id', $from->id));
+        return self::quickTagsFor($objectId, $this->from?->id);
     }
 
     private function report(LitterObject $source, LitterObject $destination, ?LitterObjectType $type, array $plan): void
@@ -425,11 +442,12 @@ class MigrateTag extends Command
         $this->newLine();
         $this->info("Post-migration summary: {$source->key} → {$destination->key}");
         $this->line('Replacement type: '.($type?->key ?? 'none'));
-        $this->line('Photo-tag records migrated this run: '.number_format($rows));
-        $this->line('Total quantity migrated this run: '.number_format($quantity));
-        $this->line('Photos with summaries regenerated this run: '.number_format($photos));
-        $this->line('Saved quick tags repointed this run: '.number_format($quickTags));
-        $this->line('Source photo-tag records remaining: '.number_format($this->sourceRows($source->id)->count()));
+        foreach ([
+            'records' => $rows, 'items' => $quantity, 'photos' => $photos, 'quick_tags' => $quickTags,
+            'remaining' => $this->sourceRows($source->id)->count(),
+        ] as $key => $count) {
+            $this->line(self::COMPLETION_LINES[$key].': '.number_format($count));
+        }
         $this->line('Source quick tags remaining: '.number_format($this->quickTags($source->id)->count()));
         if ($this->from) {
             $this->line('Only the selected category changed. The source object remains active.');

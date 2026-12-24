@@ -8,7 +8,7 @@ See [remaining tag migrations](../audit/RemainingTagMigrations.md) for the curre
 
 Install the `tag_migration_runs` and `tag_category_moves` schema migrations and open `/admin/tags` as a superadmin. The page reads the current database. Recommendations in `config/tag_migrations.php` list the reviewed categories, destination, optional type and any hold. For whole-object replacements, review every category on a shared object together. An unexpected category, existing source type or incompatible destination prevents a new confirmation.
 
-For local Apply set `TAG_MIGRATIONS_WEB_APPLY=true` in the local environment. Local Horizon, included in `composer dev`, starts one dedicated tag migration worker when this flag is enabled. Reload configuration and restart the worker after changing the flag or recommendations. Production stays preview-only. If running without Horizon, start the worker in a separate terminal.
+**Update Tags** is available automatically in the local environment. Local Horizon, included in `composer dev`, starts one dedicated tag migration worker. Reload configuration and restart the worker after changing recommendations. Staging and production stay preview-only. If running without Horizon, start the worker in a separate terminal.
 
 ```bash
 php artisan queue:work tag-migrations --queue=tag-migrations --timeout=7200 --tries=1
@@ -30,6 +30,12 @@ Local read-only previews
 php artisan olm:migrate-tag crisp_small crisp_packet --type=small --prepare-type --mysql-only
 php artisan olm:migrate-tag crisp_large crisp_packet --type=large --prepare-type --mysql-only
 ```
+
+### Balloon replacement
+
+Preview `balloons → balloon` and choose **Apply** once for both categories. The job reuses `other/balloon` and creates `marine/balloon` with plastic and latex as material options if the link is missing. Each observation keeps its original category, quantity and recorded materials.
+
+The local read-only preview is `php artisan olm:migrate-tag balloons balloon --prepare-link=marine --mysql-only`.
 
 ### Straw replacement
 

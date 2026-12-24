@@ -537,7 +537,7 @@
                 <p v-if="error" class="notice" role="alert">{{ error }}</p>
                 <template v-if="detail?.passed && !moveDirty">
                     <p v-if="!store.apply_enabled" class="text-slate-300">
-                        Preview only. Apply is available locally when enabled.
+                        Preview only. Update Tags is available only in the local environment.
                     </p>
                     <p v-else-if="store.active" class="text-slate-300">Another migration is active.</p>
                     <div v-else-if="canConfirm" class="flex items-center justify-end gap-3">
@@ -595,9 +595,10 @@ const target = (item) =>
     (item.destination_category ? item.destination_category + '/' : '') +
     (item.new || item.new_key || '—') +
     (item.type || item.type_key ? ' + ' + (item.type || item.type_key) : '');
-const isReady = (item) => ['ready', 'resume'].includes(item.status);
+const readyStatuses = ['ready', 'resume'];
+const isReady = (item) => readyStatuses.includes(item.status);
 const tone = (key) =>
-    ['ready', 'resume'].includes(key)
+    readyStatuses.includes(key)
         ? 'bg-teal-400/10 text-teal-200'
         : key === 'destination_missing'
           ? 'bg-rose-400/10 text-rose-200'
@@ -791,10 +792,7 @@ const matchingRows = computed(() => {
     });
 });
 const moved = computed(() => Math.max(0, run.value.total_rows - run.value.remaining));
-const canRecover = computed(
-    () =>
-        store.apply_enabled && (run.value.state === 'queued' || Date.now() - Date.parse(run.value.updated_at) > 7200000)
-);
+const canRecover = computed(() => store.apply_enabled && run.value.recoverable);
 
 function selectTab(label) {
     tab.value = label;

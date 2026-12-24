@@ -12,6 +12,7 @@ use App\Models\TagMigrationRun;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ final class TagMigrationService
 
     public function enabled(): bool
     {
-        return app()->isLocal() && config('tag_migrations.web_apply') === true;
+        return app()->isLocal();
     }
 
     private function source(int $id, ?array $move): array
@@ -41,9 +42,22 @@ final class TagMigrationService
 
     private function photoIds(array $row): Builder
     {
-        return DB::table('photo_tags')->where('litter_object_id', $row['id'])
-            ->when($row['source_category'], fn ($query) => $query->where('category_id', $row['categories'][0]['category_id']))
-            ->select('photo_id')->distinct();
+        return MigrateTag::rowsFor($row['id'], $this->sourceCategoryId($row))->select('photo_id')->distinct();
+    }
+
+    private function sourceCategoryId(array $row): ?int
+    {
+        return $row['source_category'] === null ? null : $row['categories'][0]['category_id'];
+    }
+
+    private function move(?string $category, ?string $object, ?string $type): array
+    {
+        return compact('category', 'object', 'type');
+    }
+
+    private function withExamples(Collection $samples, array $examples): Collection
+    {
+        return $samples->map(fn (array $sample) => $sample + ($examples[$sample['id']] ?? []));
     }
 
     private function samplePage(array $row, int $page): array
@@ -78,7 +92,7 @@ final class TagMigrationService
             foreach ($this->tagGroups($result['samples']->pluck('id')->all()) as $group) {
                 $examples[$group->first()->photo_id] = $this->projectPhoto($row, $group);
             }
-            $result['samples'] = $result['samples']->map(fn (array $sample) => $sample + ($examples[$sample['id']] ?? []));
+            $result['samples'] = $this->withExamples($result['samples'], $examples);
         }
 
         return $result;
@@ -98,17 +112,14 @@ final class TagMigrationService
         if (! $passed) {
             return $result;
         }
-        $samples = $result['samples'];
-        $review = $this->review($row, $output, $samples->pluck('id')->all());
+        $review = $this->review($row, $output, $result['samples']->pluck('id')->all());
         $result['impact'] = $review['impact'];
-        $result['samples'] = $samples->map(fn (array $sample) => $sample + ($review['examples'][$sample['id']] ?? []));
+        $result['samples'] = $this->withExamples($result['samples'], $review['examples']);
         if ($this->enabled()) {
             $result['preview'] = Crypt::encryptString(json_encode([
                 'id' => (string) Str::uuid(), 'admin' => $adminId, 'source' => $sourceId,
-                'move' => $row['source_category'] ? [
-                    'category' => $row['destination_category'], 'object' => $row['new'], 'type' => $row['type'],
-                ] : null,
-                'expires' => now()->addMinutes(10)->timestamp, 'revision' => $review['revision'],
+                'move' => $row['source_category'] ? $this->move($row['destination_category'], $row['new'], $row['type']) : null,
+                'expires' => now()->addMinutes(RunTagMigration::CONFIRM_MINUTES)->timestamp, 'revision' => $review['revision'],
             ], JSON_THROW_ON_ERROR));
         }
 
@@ -136,9 +147,7 @@ final class TagMigrationService
     {
         $hash = hash_init('sha256');
         hash_update($hash, json_encode([$row, $report], JSON_THROW_ON_ERROR));
-        $quick = DB::table('user_quick_tags as q')->join('category_litter_object as c', 'c.id', '=', 'q.clo_id')
-            ->when($row['source_category'], fn ($query) => $query->where('c.category_id', $row['categories'][0]['category_id']))
-            ->where('c.litter_object_id', $row['id'])->select('q.*')->orderBy('q.id');
+        $quick = MigrateTag::quickTagsFor($row['id'], $this->sourceCategoryId($row))->select('qt.*')->orderBy('qt.id');
         $impact = ['with_other_tags' => 0, 'xp_changed' => 0, 'xp_delta' => 0];
         $examples = [];
         foreach ($this->tagGroups($this->photoIds($row)) as $group) {
@@ -245,7 +254,7 @@ final class TagMigrationService
 
     public function confirm(string $token, int $adminId): TagMigrationRun
     {
-        abort_unless($this->enabled(), 403, 'Web migrations are disabled.');
+        abort_unless($this->enabled(), 403, 'Web tag migrations are available only in the local environment.');
         try {
             $preview = json_decode(Crypt::decryptString($token), true, flags: JSON_THROW_ON_ERROR);
         } catch (DecryptException|\JsonException) {
@@ -286,9 +295,8 @@ final class TagMigrationService
     public function execute(TagMigrationRun $run): void
     {
         $id = LitterObject::where('key', $run->old_key)->value('id') ?? abort(409, 'Source object unavailable.');
-        $row = $this->checked($id, $run->revision, $run->source_category ? [
-            'category' => $run->destination_category, 'object' => $run->new_key, 'type' => $run->type_key,
-        ] : null);
+        $row = $this->checked($id, $run->revision, $run->source_category
+            ? $this->move($run->destination_category, $run->new_key, $run->type_key) : null);
         [$passed, $output] = $this->command($row, true);
         $run->finish($passed ? 'succeeded' : 'failed', $output);
     }
@@ -303,7 +311,7 @@ final class TagMigrationService
 
                 return;
             }
-            abort_unless($run->updated_at->addSeconds(RunTagMigration::TIMEOUT)->isPast()
+            abort_unless($run->recoverable()
                 && (int) DB::selectOne('SELECT IS_FREE_LOCK(?) AS available', [MigrateTag::LOCK_NAME])->available === 1,
                 409, 'The worker may still be running.');
             $run->finish('failed', 'Worker timed out. Check committed batches and reconcile before resuming.', $adminId);

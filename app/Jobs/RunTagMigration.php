@@ -16,6 +16,7 @@ class RunTagMigration implements ShouldQueue
     use Queueable;
 
     public const TIMEOUT = 7200;
+    public const CONFIRM_MINUTES = 10;
     public int $tries = 1;
     public int $timeout = self::TIMEOUT;
     public bool $failOnTimeout = true;
@@ -40,7 +41,7 @@ class RunTagMigration implements ShouldQueue
 
             return;
         }
-        if ($run->created_at->addMinutes(10)->isPast()) {
+        if ($run->created_at->addMinutes(self::CONFIRM_MINUTES)->isPast()) {
             $run->finish('failed', 'The queue wait exceeded ten minutes. Preview again.');
 
             return;

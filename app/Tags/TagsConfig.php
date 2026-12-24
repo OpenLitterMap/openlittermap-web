@@ -243,6 +243,9 @@ class TagsConfig
             ],
 
             CategoryKey::Marine->value => [
+                'balloon' => [
+                    'materials' => ['plastic', 'latex'],
+                ],
                 'buoy' => [
                     'materials' => ['plastic', 'foam', 'metal'],
                 ],

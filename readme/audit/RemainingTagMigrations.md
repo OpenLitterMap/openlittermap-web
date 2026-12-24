@@ -40,7 +40,7 @@ All entries remain pending approval. “Catalogue present” means the destinati
 
 | Old object | New object | Type | Records | Items | Preparation or decision |
 | --- | --- | --- | ---: | ---: | --- |
-| `balloons` | `balloon` | — | 450 | 635 | Destination CLO missing |
+| `balloons` | `balloon` | — | 450 | 635 | Apply creates the missing marine link and handles both categories together |
 | `buoys` | `buoy` | — | 145 | 189 | Catalogue present; mapping approval pending |
 | `fishing_nets` | `fishing_net` | — | 894 | 1,154 | Catalogue present; mapping approval pending |
 | `mediumplastics` | `medium_plastic` | — | 1,564 | 4,004 | Destination object missing; Destination CLO missing |
@@ -52,7 +52,7 @@ All entries remain pending approval. “Catalogue present” means the destinati
 | Old object | New object | Type | Records | Items | Preparation or decision |
 | --- | --- | --- | ---: | ---: | --- |
 | `bagsLitter` | `civic/bags_litter` | — | 1,041 | 2,239 | Category move pending XP review |
-| `balloons` | `balloon` | — | 1,730 | 1,856 | Also needs marine/balloon CLO |
+| `balloons` | `balloon` | — | 1,730 | 1,856 | Reuse the Other link in the same [balloon replacement](../docs/PostTagMigrationClean.md#balloon-replacement) |
 | `cableTie` | `cable_tie` | — | 1,021 | 1,203 | Catalogue present; mapping approval pending |
 | `overflowingBins` | `overflowing_bin` | — | 517 | 524 | Catalogue present; mapping approval pending |
 | `posters` | `poster` | — | 208 | 268 | Catalogue present; mapping approval pending |

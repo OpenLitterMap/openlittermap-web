@@ -67,7 +67,6 @@ class AdminTagsTest extends TestCase
     private function preview(): string
     {
         $this->app['env'] = 'local';
-        config(['tag_migrations.web_apply' => true]);
 
         return $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])
             ->assertOk()->assertJsonPath('passed', true)->json('preview');
@@ -109,7 +108,6 @@ class AdminTagsTest extends TestCase
     public function test_no_apply_for_held_keys(string $key, string $status): void
     {
         $this->app['env'] = 'local';
-        config(['tag_migrations.web_apply' => true]);
         $this->old->update(['key' => $key]);
         $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id, 'new' => 'bottle'])
             ->assertOk()->assertJsonPath('row.status', $status)->assertJsonPath('preview', null);
@@ -118,7 +116,6 @@ class AdminTagsTest extends TestCase
     public function test_bags_of_litter_recommends_civic_but_remains_on_xp_hold(): void
     {
         $this->app['env'] = 'local';
-        config(['tag_migrations.web_apply' => true]);
         $this->category->update(['key' => 'other']);
         $this->old->update(['key' => 'bagsLitter']);
         $this->new->update(['key' => 'bags_litter']);
@@ -139,13 +136,41 @@ class AdminTagsTest extends TestCase
 
     public function test_one_missing_destination_blocks_a_shared_source(): void
     {
-        $this->category->update(['key' => 'other']);
-        $this->old->update(['key' => 'balloons']);
-        $this->new->update(['key' => 'balloon']);
-        $this->observation($this->old, Category::factory()->create(['key' => 'marine']));
+        $this->old->update(['key' => 'brokenglass']);
+        $this->new->update(['key' => 'broken_glass']);
+        $this->observation($this->old, Category::factory()->create(['key' => 'alcohol']));
         $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])->assertOk()
             ->assertJsonPath('row.status', 'destination_missing')->assertJsonPath('passed', false)
             ->assertJsonCount(2, 'row.categories')->assertJsonPath('row.records', 2);
+    }
+
+    public function test_one_apply_preserves_other_and_marine_balloons(): void
+    {
+        $this->app['env'] = 'local';
+        $this->category->update(['key' => 'other']);
+        $this->old->update(['key' => 'balloons']);
+        $this->new->update(['key' => 'balloon']);
+        $otherLink = CategoryObject::sole();
+        $marine = Category::factory()->create(['key' => 'marine']);
+        $marineTag = $this->observation($this->old, $marine);
+
+        $token = $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])
+            ->assertOk()->assertJsonPath('row.status', 'ready')->assertJsonPath('passed', true)
+            ->assertJsonPath('row.prepare_links', ['marine'])->assertJsonPath('row.records', 2)->json('preview');
+        $this->assertDatabaseCount('category_litter_object', 1);
+        $id = $this->postJson(self::URL.'/migrations', ['preview' => $token])->assertAccepted()->json('id');
+        app()->call([new RunTagMigration($id), 'handle']);
+
+        $this->getJson(self::URL.'/migrations/'.$id)->assertOk()->assertJsonPath('state', 'succeeded');
+        $this->assertDatabaseCount('category_litter_object', 2);
+        $marineLink = CategoryObject::where('category_id', $marine->id)->sole();
+        $this->assertEqualsCanonicalizing(['plastic', 'latex'], $marineLink->materials->pluck('key')->all());
+        foreach ([[$this->tag, $otherLink], [$marineTag, $marineLink]] as [$tag, $link]) {
+            $this->assertDatabaseHas('photo_tags', [
+                'id' => $tag->id, 'category_id' => $tag->category_id, 'quantity' => 3,
+                'litter_object_id' => $this->new->id, 'category_litter_object_id' => $link->id,
+            ]);
+        }
     }
 
     #[TestWith(['crisp_small', 'small', false])]
@@ -154,7 +179,6 @@ class AdminTagsTest extends TestCase
     public function test_crisp_packet_size_is_preserved_on_apply(string $source, string $size, bool $typeExists): void
     {
         $this->app['env'] = 'local';
-        config(['tag_migrations.web_apply' => true]);
         $this->category->update(['key' => 'food']);
         $this->old->update(['key' => $source]);
         $this->new->update(['key' => 'crisp_packet']);
@@ -203,7 +227,6 @@ class AdminTagsTest extends TestCase
     public function test_one_apply_prepares_straw_links_and_preserves_both_categories_on_the_same_photo(): void
     {
         $this->app['env'] = 'local';
-        config(['tag_migrations.web_apply' => true]);
         $this->old->update(['key' => 'straws']);
         $this->new->update(['key' => 'straw']);
         $marine = Category::factory()->create(['key' => 'marine']);
@@ -303,7 +326,6 @@ class AdminTagsTest extends TestCase
         ]);
         $this->observation($this->old, $this->category)->photo->update(['xp' => 3]);
         $this->app['env'] = 'local';
-        config(['tag_migrations.web_apply' => true]);
         $token = $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])->assertOk()
             ->assertJsonPath('photos', 2)->assertJsonCount(1, 'samples')
             ->assertJsonPath('impact.with_other_tags', 1)->assertJsonPath('impact.xp_changed', 1)
@@ -356,7 +378,6 @@ class AdminTagsTest extends TestCase
         $this->category->update(['key' => 'sanitary']);
         $this->old->update(['key' => 'facemask']);
         $this->app['env'] = 'local';
-        config(['tag_migrations.web_apply' => true]);
         $this->postJson(self::URL.'/preview', $payload)->assertOk()->assertJsonPath('preview', null);
         $medical = Category::factory()->create(['key' => 'medical']);
         $link = CategoryObject::create(['category_id' => $medical->id, 'litter_object_id' => $this->new->id]);
@@ -503,13 +524,26 @@ class AdminTagsTest extends TestCase
         $this->assertNull($this->old->fresh()->retired_at);
     }
 
-    public function test_local_horizon_uses_the_dedicated_tag_queue_only_when_enabled(): void
+    #[TestWith(['local', true])]
+    #[TestWith(['staging', false])]
+    #[TestWith(['production', false])]
+    public function test_only_local_web_previews_allow_confirmation(string $environment, bool $enabled): void
+    {
+        $this->app['env'] = $environment;
+        $this->getJson(self::URL)->assertOk()->assertJsonPath('apply_enabled', $enabled);
+        $preview = $this->postJson(self::URL.'/preview', ['source_id' => $this->old->id])
+            ->assertOk()->assertJsonPath('passed', true)->json('preview');
+        $this->assertSame($enabled, is_string($preview) && $preview !== '');
+        Queue::assertNothingPushed();
+    }
+
+    public function test_horizon_runs_one_dedicated_tag_worker_only_locally(): void
     {
         $plan = ProvisioningPlan::get('test');
         $worker = $plan->optionsFor('local', 'tag-migrations');
         $this->assertSame('tag-migrations', $worker->connection);
         $this->assertSame('tag-migrations', $worker->queue);
-        $this->assertSame(config('tag_migrations.web_apply') ? 1 : 0, $worker->maxProcesses);
+        $this->assertSame(1, $worker->maxProcesses);
         $this->assertSame(RunTagMigration::TIMEOUT, $worker->timeout);
         $this->assertLessThan(config('queue.connections.tag-migrations.retry_after'), $worker->timeout);
         $this->assertNull($plan->optionsFor('production', 'tag-migrations'));
@@ -537,7 +571,7 @@ class AdminTagsTest extends TestCase
     #[TestWith(['cancel'])]
     #[TestWith(['revoke'])]
     #[TestWith(['change'])]
-    #[TestWith(['disable'])]
+    #[TestWith(['production'])]
     public function test_worker_refuses_outdated_work(string $reason): void
     {
         $id = $this->postJson(self::URL.'/migrations', ['preview' => $this->preview()])->assertAccepted()->json('id');
@@ -545,7 +579,7 @@ class AdminTagsTest extends TestCase
             'cancel' => $this->postJson(self::URL.'/migrations/'.$id.'/recover')->assertOk(),
             'revoke' => $this->admin->removeRole('superadmin'),
             'change' => $this->tag->update(['quantity' => 6]),
-            'disable' => config(['tag_migrations.web_apply' => false]),
+            'production' => $this->app['env'] = 'production',
         };
         app()->call([new RunTagMigration($id), 'handle']);
         $this->assertNull($this->old->fresh()->retired_at);

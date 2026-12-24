@@ -76,3 +76,5 @@ Count distinct brands in verified public photos by year. Shrink the map overview
 - Added a dedicated local Horizon worker for enabled web tag migrations and refreshed tagging search across open tabs after successful runs (v5.21.1)
 - Revised both crisp packet recommendations to preserve small and large as types on food/crisp_packet and leave unsized packets unchanged (v5.21.1)
 - Recommended civic/bags_litter for legacy other/bagsLitter records and showed the total object XP change while keeping the move locked for XP review (v5.21.1)
+- Enabled Update Tags and one dedicated Horizon worker automatically in the local environment while keeping staging and production preview-only (v5.21.1)
+- Shared the migration row filters, completion labels and recovery timing between the tag command and the admin page, and updated each batch of tags in one statement per category (v5.21.1)

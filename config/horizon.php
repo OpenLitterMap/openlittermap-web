@@ -191,7 +191,7 @@ return [
             'tag-migrations' => [
                 'connection' => 'tag-migrations',
                 'queue' => ['tag-migrations'],
-                'maxProcesses' => env('TAG_MIGRATIONS_WEB_APPLY', false) ? 1 : 0,
+                'maxProcesses' => 1,
                 'timeout' => 7200,
                 'tries' => 1,
             ],

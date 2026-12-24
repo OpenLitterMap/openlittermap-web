@@ -66,6 +66,8 @@ class GenerateTagsSeederTest extends TestCase
         foreach (['softdrinks', 'marine', 'alcohol'] as $category) {
             $this->assertTrue(Category::where('key', $category)->sole()->litterObjects->contains($straw));
         }
+        $balloon = LitterObject::where('key', 'balloon')->sole();
+        $this->assertEqualsCanonicalizing(['other', 'marine'], $balloon->categories->pluck('key')->all());
 
         // Check the butts object is not in the alcohol category
         $buttsObject = LitterObject::where('key', 'butts')->first();
