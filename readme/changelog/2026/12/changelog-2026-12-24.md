@@ -48,3 +48,7 @@ We’ve added tools to help reviewers spot and correct older litter tags. They c
 ## Typed bottle submissions
 
 - Preserved types on object-format submissions, checked category compatibility before choosing a default and added POST and PUT regression tests for typed bottles and rejected edits (v5.22.0)
+
+## Tag migration previews
+
+- Removed stale review holds on energy cans, beer cans and plastic bags so each database can preview the reviewed mappings after catalogue checks, with production kept read-only (v5.22.0)

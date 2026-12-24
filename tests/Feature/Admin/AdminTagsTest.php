@@ -112,6 +112,38 @@ class AdminTagsTest extends TestCase
             ->assertOk()->assertJsonPath('row.status', $status)->assertJsonPath('preview', null);
     }
 
+    #[TestWith(['softdrinks', 'energy_can', 'can', 'energy'])]
+    #[TestWith(['alcohol', 'beer_can', 'can', 'beer'])]
+    #[TestWith(['other', 'plasticBags', 'plastic_bag', null])]
+    public function test_previously_rehearsed_replacements_allow_read_only_production_previews(
+        string $category,
+        string $source,
+        string $destination,
+        ?string $type,
+    ): void {
+        $this->app['env'] = 'production';
+        $this->category->update(['key' => $category]);
+        $this->old->update(['key' => $source]);
+        $this->new->update(['key' => $destination]);
+        app(GeneratePhotoSummaryService::class)->run($this->tag->photo);
+        $request = ['source_id' => $this->old->id];
+        if ($type !== null) {
+            $this->postJson(self::URL.'/preview', $request)->assertOk()
+                ->assertJsonPath('row.status', 'destination_missing')->assertJsonPath('passed', false);
+            CategoryObject::sole()->types()->attach(LitterObjectType::factory()->create(['key' => $type])->id);
+        }
+
+        $this->getJson(self::URL)->assertOk()->assertJsonPath('apply_enabled', false)
+            ->assertJsonPath('rows.0.status', 'ready');
+        $this->postJson(self::URL.'/preview', $request)->assertOk()
+            ->assertJsonPath('row.new', $destination)->assertJsonPath('row.type', $type)
+            ->assertJsonPath('passed', true)->assertJsonPath('preview', null)
+            ->assertJsonPath('impact.xp_delta', 0);
+        $this->assertSame($this->old->id, $this->tag->fresh()->litter_object_id);
+        $this->assertNull($this->old->fresh()->retired_at);
+        Queue::assertNothingPushed();
+    }
+
     #[TestWith(['iceTea_bottle', 'bottle', true])]
     #[TestWith(['icedTea_can', 'can', false])]
     public function test_iced_tea_is_consistent_across_containers(string $source, string $object, bool $prepare): void

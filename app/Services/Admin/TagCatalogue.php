@@ -212,7 +212,7 @@ final class TagCatalogue
                 'disputed' => 'The proposed replacement may change the meaning of this observation.',
                 'xp_review' => 'Changing the XP rate requires separate approval.',
                 'taxonomy_review' => 'Decide how to represent iced tea across bottles and cans before migrating either key.',
-                default => 'Confirm the earlier migration in this database before continuing.',
+                default => 'This mapping is on hold in the migration configuration.',
             }];
         }
         if ($xp !== 0 || isset($rule['category'])) {
