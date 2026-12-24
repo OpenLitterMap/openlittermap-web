@@ -532,7 +532,9 @@ The server resolves the category from `category_litter_object_id`, builds the su
 - Unknown objects/categories, unresolved combinations, broken replacement chains and incompatible destination types return 422. Rejected PUTs leave the existing photo, observations and extras intact. The usual response is `{ "message": "...", "errors": { "tags": ["..."] } }`; older unresolved-combination errors may contain structured details in `errors.tags`.
 - Quick-tag sync resolves old CLOs and validates the final type before replacing presets. Invalid syncs preserve the old presets. GET catalogue/search/top-tags excludes retired objects.
 
-For **active** object-only submissions, prefer an existing `other` CLO; otherwise use the object's sole category. If several categories remain, return 422 asking the caller to choose a category. No CLO is created. Editors should always send the recorded category or CLO to preserve it. Unrelated unresolved observations remain uneditable: a full-photo replacement containing one still fails atomically.
+For **active** objects submitted by key or ID, POST and PUT preserve `litter_object_type_id`. An explicit category must support the object and its supplied type. Without a category, filter the existing links by the supplied type first. Prefer `other` among compatible links, then accept a single remaining link. Incompatible or ambiguous choices return 422. No link is created.
+
+For example, a bottle with the water type resolves to `softdrinks/bottle`. An untyped bottle defaults to `other/bottle` when that link exists. A bottle with type `unknown` requires a category because both Alcohol and Softdrinks support it. Editors should send the recorded category or CLO to preserve it. A rejected PUT leaves the original observations and summary intact.
 
 ### PUT /api/v3/tags — Replace All Tags on Photo
 
@@ -2842,6 +2844,33 @@ The server rechecks the selection under lock. This action leaves trust unchanged
 | 200 | Returns counts such as `{"approved": 1, "skipped": 0}`. Changed, ineligible or out-of-filter photos count as skipped. |
 | 409 | A contributor review is already active. |
 | 422 | The request failed validation. Check the contributor ID, filters, list size, duplicate IDs and revision format. Including another contributor’s photo rejects the selection. |
+
+### Admin tag management
+
+All paths below are relative to `/api/admin/tags`. They require a web-session superadmin and the applicable two-factor proof. Responses are private and uncached. The public tag catalogue endpoints stay unchanged.
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| `GET /` | None | `rows` grouped by source, active `catalogue` links with types and usage, `completed` retirements, `history`, `active` run or null and `apply_enabled`. |
+| `POST /preview` | `source_id` (object ID), optional `move` for eligible category moves | `row`, distinct `photos`, the first five verified public `samples` and `sample_pagination`, dry-run `passed`, `output` and, when enabled and eligible, a ten-minute `preview` token for this reviewer. Held rows have a reason and no token. |
+| `GET /samples` | `source_id`, one-based `page`, optional `move` as in preview | `samples` and `sample_pagination` only. Keeps the original confirmation token and never queues a run. |
+| `POST /migrations` | `preview` token only | 202 with the run. Repeating a confirmation returns the existing run. Disabled or wrong reviewer returns 403, malformed token 422 and expired or changed preview or a different active migration 409. |
+| `GET /migrations/{run}` | Run UUID | Run state, `old_key`, `new_key`, `type_key`, nullable `source_category` and `destination_category`, `admin_id`, timestamps, `total_rows`, active `remaining` records and final `output`. |
+| `POST /migrations/{run}/recover` | Run UUID | Cancel queued work or record a timed-out run as failed after the command lock is free. Returns 409 while the worker may still be running. |
+
+Samples show five distinct verified public photos per page, ordered by photo ID. Photos with the legacy `/assets/verified.jpg` placeholder in either image path are excluded before pagination. Their tags still count toward the migration. The `sample_pagination` object gives `page`, `last_page`, `from`, `to` and `total` for these eligible photos. Empty results have null range endpoints. Page numbers below 1 return 422 and pages past the end return 409.
+
+A passing preview includes `impact` with `with_other_tags` (photos with unaffected tag rows), `xp_changed` (photos with a different projected score) and `xp_delta` (net difference from stored photo XP, excluding upload credit). Each verified public sample includes `changes` with the original category, quantity and nullable pickup flag per affected tag, plus `other_records`, `xp_before` and `xp_after`. The destination follows the preview row. Held and refused previews return null impact and basic sample links only.
+
+Run status includes `result` when committed counts are available for a successful run. It contains `records`, `photos`, `items`, `quick_tags` and `remaining` for that invocation. Otherwise `result` is null.
+
+Each row has `old`, `new`, optional `type`, `categories`, `prepare_object`, `prepare_links`, `prepare_type`, `broken` records, total `records`, `items`, `quick_tags`, `xp_delta`, `status` and `reason`. Each category's `missing` flag describes its old object link. The server lists missing destination links approved for creation in `prepare_links` as category keys. This array can include a category with no source records. When `prepare_object` is true, Apply creates the approved destination object with its links in the same transaction. When `prepare_type` is true the worker will enable the specified type on the reviewed destination. An object replacement uses the server recommendation and can affect more records than the broken ones. Run states are `queued`, `running`, `succeeded`, `failed` and `cancelled`. Only the local environment returns `apply_enabled: true`, issues confirmation tokens and allows confirmation or recovery. Web runs update MySQL only, including processed photo snapshots. Redis metrics stay unchanged.
+
+For approved material replacements, `row.material` names the material and `impact.material_additions` counts observations that will gain it. The score projection accounts for quantities and skips already attached materials.
+
+Rows with `repair_link: true` use a fixed `source_category` and a null `destination_category`. The server rejects destination edits and limits the preview, progress and repair to observations with a null catalogue link in that category. For these repairs `prepare_links` applies to the source object, which stays active. When the recommended key differs, as for `industrial/oil` to `industrial/oil_container`, only the unlinked observations get the destination object. Existing linked records and quick tags stay unchanged.
+
+For configured category moves the server fixes `source_category` and scopes counts, samples and progress to that pair. `excluded_records` counts other uses of the object. Omit `move` to preview the recommended `destination_category`, object and type, or supply e.g. `"move": {"category":"medical","object":"face_mask","type":null}`. Custom destinations must exist in a different category, support the optional type and preserve per-item XP. A fixed move can prepare its approved destination link and type on Apply. Only an exact locked mapping can allow a specified nonzero per-item XP change. The token binds the selection. When `move_locked` is true, a `ready` move keeps its approved destination and a resumed move keeps its recorded destination. A conflicting selection returns 409. A locked `xp_review` recommendation is read-only, rejects `move` with 422 and returns no confirmation token on inspection.
 
 ### Contributor approval runs
 

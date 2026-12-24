@@ -1,8 +1,93 @@
 # Migrate one object tag
 
-`olm:migrate-tag OLD NEW` updates one object at a time. This release keeps each observation's category. It does not require a source CLO or run `GenerateTagsSeeder` in production.
+`olm:migrate-tag OLD NEW` updates one object at a time and preserves categories by default. It does not require a source CLO or run `GenerateTagsSeeder` in production.
 
-See [remaining tag migrations](../audit/RemainingTagMigrations.md) for the current local backlog, proposed mappings, disputed destinations and catalogue repairs. The list is a review inventory, not an approved batch execution plan.
+Use the [production rehearsal order](../audit/RemainingTagMigrations.md#production-rehearsal-order) for sequential previews, local completion evidence and pending approvals. The historical backlog records the original counts and proposals.
+
+## Local admin interface
+
+Install the `tag_migration_runs` and `tag_category_moves` schema migrations and open `/admin/tags` as a superadmin. The page reads the current database. Recommendations in `config/tag_migrations.php` list the reviewed categories, destination, optional type and any hold. For whole-object replacements, review every category on a shared object together. An unexpected category, existing source type or incompatible destination prevents a new confirmation.
+
+**Update Tags** is available automatically in the local environment. Local Horizon, included in `composer dev`, starts one dedicated tag migration worker. Reload configuration and restart the worker after changing recommendations. Staging and production stay preview-only. If running without Horizon, start the worker in a separate terminal.
+
+```bash
+php artisan queue:work tag-migrations --queue=tag-migrations --timeout=7200 --tries=1
+```
+
+The preview shows before and after tags for verified public examples. The XP projection uses every observation on each affected photo, including extras and pickup credit. It compares rebuilt photo XP with stored photo XP. The net change is separate from leaderboard credit. The report in **Migration history** uses committed counts for that run, including only the batches completed on a retry.
+
+After a passing preview, choose **Update Tags** within ten minutes. Local web runs use `--mysql-only`. The migration updates tags, saved selections where applicable, summaries, XP, MySQL metrics and processed photo snapshots. It skips the Redis counter comparison, ping and metric updates. Redis still delivers queued jobs. Cached statistics can remain stale until a separate rebuild. The standard CLI and production procedure below keep the usual Redis updates.
+
+The worker rechecks authority and source data, then invokes `olm:migrate-tag` with the previewed mapping. A job that waits over ten minutes fails before applying. Cancel queued work on the page if necessary. After a worker timeout, use **Recover stalled run** only after inspecting the worker and command lock. A new matching preview resumes committed work. Check **Migration history** for output. When the dashboard sees a new successful run, it refreshes the loaded tag catalogue and signals other tabs on the same origin through browser storage. Open editors keep their unsaved edits.
+
+### Crisp packet sizes
+
+Preview and apply each source separately. Both become `food/crisp_packet`. The `crisp_small` source receives type `small` and `crisp_large` receives type `large`. Each job enables its size on the destination in the source retirement transaction. Both orders work. Existing crisp packets keep their recorded types, including null for unspecified size.
+
+Local read-only previews
+
+```bash
+php artisan olm:migrate-tag crisp_small crisp_packet --type=small --prepare-type --mysql-only
+php artisan olm:migrate-tag crisp_large crisp_packet --type=large --prepare-type --mysql-only
+```
+
+### Glass jars and washing-up bottles
+
+`glass_jar jar --material=glass` keeps each Food observation, adds the glass material once where missing and retains other extras. The admin preview counts material additions and projects XP using the quantity on each affected observation. Saved quick tags for that source require separate review. For a retry, include the same material argument.
+
+`washingUp bottle --type=washing_up_liquid --prepare-link=other` creates the Other link and type if absent. Existing bottle observations keep their categories. Future bottle submissions without a category follow the usual Other fallback and receive no inferred type.
+
+### Iced tea and electronics
+
+Both soft drink bottles and cans use the `iced_tea` type. The bottle migration enables that type while preserving `tea` for ordinary tea.
+
+The two electronics moves target `electronics/item` with types `small` and `large`. Each command uses `--prepare-link=electronics` to create the link if needed and enable its selected type. Run them in either order. The existing `art/item` observations stay separate.
+
+### Industrial oil
+
+Use `php artisan olm:migrate-tag oil oil_container --repair-link=industrial` to preview the approved repair. Apply restores `industrial/oil` for future tagging and moves only unlinked, untyped legacy observations to the existing `industrial/oil_container` link. Linked oil observations and saved quick tags stay intact, including on retries. The command refuses to retire `oil`.
+
+### Marine bag repair
+
+**Preview** on the `bag` row counts only `marine/bag` observations with a null `category_litter_object_id`. **Apply** creates missing Marine and Other links for the existing object and fills in the Marine link on those observations. The key stays active. The repair preserves Food records and saved quick tags. It adds Other for future tagging and leaves `other/plastic_bag` separate.
+
+The local read-only preview is `php artisan olm:migrate-tag bag bag --repair-link=marine --mysql-only`. The reviewed rule fixes the source category and the links to prepare. After an interruption, repeat the preview to see only the remaining unlinked records.
+
+### Medium plastic replacement
+
+Preview `marine/mediumplastics → marine/medium_plastic` and choose **Apply**. The job creates the approved object and Marine link if missing, with plastic as a material option. Catalogue creation and source retirement share a transaction. The observations keep their categories and recorded materials.
+
+The local read-only preview is `php artisan olm:migrate-tag mediumplastics medium_plastic --prepare-link=marine --mysql-only`.
+
+### Balloon replacement
+
+Preview `balloons → balloon` and choose **Apply** once for both categories. The job reuses `other/balloon` and creates `marine/balloon` with plastic and latex as material options if the link is missing. Each observation keeps its original category, quantity and recorded materials.
+
+The local read-only preview is `php artisan olm:migrate-tag balloons balloon --prepare-link=marine --mysql-only`.
+
+### Straw replacement
+
+Preview `straws → straw` and choose **Apply**. The job reuses `softdrinks/straw`, creates any missing `marine/straw` and `alcohol/straw` links with their configured materials, then updates both source categories in place. The alcohol link is for future tagging. Link creation and source retirement share a transaction. Photo updates use the usual resumable batches.
+
+The equivalent local read-only preview is `php artisan olm:migrate-tag straws straw --prepare-link=marine --prepare-link=alcohol --mysql-only`.
+
+### Category moves
+
+An approved category move has a destination category and no hold in the recommendations. It shows as **Ready** once the destination and XP checks pass. The destination stays fixed. Preview and confirm with **Update Tags** to run it. A partially completed move keeps its recorded destination on resume.
+
+Choose **Preview move** on a configured unlinked pair such as `sanitary/facemask`. Accept the suggested `medical/face_mask` or use **Change destination** to select an existing category, object and optional permitted type. After changing a selection click **Preview selection**, then type the custom destination when prompted. Check excluded records before choosing **Update Tags**. Web moves preserve per-item XP unless a locked recommendation specifies the exact `approved_xp_delta`. For `other/bagsLitter → civic/bags_litter` this is +9 XP per bag. Any different rate requires another review.
+
+The equivalent command previews the move. Use both category flags together and add `--apply` only after the backup and write freeze below.
+
+```bash
+php artisan olm:migrate-tag facemask face_mask --from-category=sanitary --to-category=medical
+```
+
+Only untyped observations of the specified object in the unlinked source category move. The source object stays active. Other categories, saved quick tags and existing destination observations stay intact, including when both object keys are the same. Explicit submissions to the unlinked source pair remain invalid. Apply records the destination in `tag_category_moves` so retries must use the same mapping.
+
+### Random litter
+
+The targeted `2026_12_23_000002_prepare_random_litter_destination` migration adds `other/random_litter` to an existing catalogue. Fresh installs get the same link from `TagsConfig`. This step leaves the legacy observations in place. Refresh **Needs attention** and preview `randomLitter → random_litter` without a type. Choose **Update Tags** to apply the preview.
 
 ## Plastic bags first
 
@@ -69,7 +154,7 @@ The brand configuration and English translations have been updated for plastic b
 
 ## Supported mappings and limits
 
-Both objects must already exist. The destination must be active and have a CLO in each source category with observations or saved quick tags. Empty source CLOs do not require destinations. No source CLO is created.
+For an ordinary replacement, both objects must already exist. The destination must be active and have a CLO in each source category with observations or saved quick tags. Empty source CLOs do not require destinations. Approved link, object and type preparation are described below.
 
 ```bash
 # Energy-can mapping — completed locally; review and rehearse separately for production
@@ -77,17 +162,19 @@ php artisan olm:migrate-tag energy_can can --type=energy
 php artisan olm:migrate-tag energy_can can --type=energy --apply
 ```
 
-Prepare destination catalogue changes separately in reviewed code before running this command. The destination object, CLO and any permitted type associations must already exist in the target database; changing `TagsConfig` alone does not update an existing database. The command never creates catalogue entries or runs seeders. Plastic bags and energy cans already have their required destinations in the checked local catalogue.
+The categories must already exist. Prepare destination CLOs and types separately unless the exact mapping allows `--prepare-link` or `--prepare-type` in `config/tag_migrations.php` and declares the links or type in `TagsConfig`. A missing object can be created with its approved link only when the mapping also allows `prepare_object`. The command runs no seeders. Plastic bags and energy cans already have their required destinations in the checked local catalogue.
 
-Source observations with a null category or an existing type are refused. Category moves and migrations of already-typed observations are follow-up work. Incompatible destination types or saved quick-tag types stop the run before retirement. The same checks run in preview and apply.
+Source observations with a null category or an existing type are refused. Incompatible destination types or saved quick-tag types stop the run before retirement. The same checks run in preview and apply.
 
 The preview reports the per-item XP difference without blocking the migration. Every affected photo is rescored using current rules, including its other observations; XP is not frozen or deferred by this command. A zero per-item delta does not promise zero whole-photo XP drift. Changes to XP rules and any later bulk rescore remain separate work.
 
-The latest non-null type recorded in an object replacement chain wins. Without a recorded type, a supplied type must be allowed at the final destination or the API returns 422 atomically. When no category is supplied, prefer an existing `other` CLO, otherwise require a sole category; retired-object choices are first filtered by the effective type. Ambiguous choices return 422. Explicit object-format categories are preserved or rejected, never silently substituted. See [API contract](API.md).
+The latest non-null type recorded in an object replacement chain wins. Without a recorded type, a supplied type must be allowed at the final destination or the API returns 422 atomically. When no category is supplied, filter links for both active and retired objects by the effective type first. Prefer a compatible `other` CLO, then require a single remaining choice. Ambiguous choices return 422. Explicit object-format categories are preserved or rejected. See [API contract](API.md).
 
 Matching retries resume the remaining rows; conflicting object/type arguments fail. A completed A → B can be replayed after B → C. B → C is refused while an earlier migration into B still has source rows or quick tags. The command uses one MySQL advisory lock for the entire apply, with source and destination row locks in ID order during retirement. It checks lock ownership and Redis connectivity before each batch of 200 photos. This does not replace the write freeze.
 
 ## Rehearsal and production window
+
+The first window below covers plastic bags only. For later approved windows, take the scoped commands from the [production rehearsal order](../audit/RemainingTagMigrations.md#production-rehearsal-order). Run one at a time under the same write freeze, verifying each result before starting the next. Confirm the schema and catalogue prerequisites for every selected command during rehearsal.
 
 1. Record the candidate commit, MySQL/Redis identities and versions, and reviewed mapping arguments. Rehearse on a **fresh disposable production copy** with production-compatible runtimes. `olm_postmig_7` initially had 10,051 `plasticBags` observations and no retirement columns, but now contains the user's completed plastic-bag run; it is no longer an untouched baseline. Use a fresh import or a verified pre-run backup for a new rehearsal, and install the retirement schema on that disposable copy before previewing the command. Earlier `_6` figures are historical evidence too.
 2. Take verified database backups. Record source rows/quantities by category, destination totals, extras, saved quick tags, per-photo/user XP, MySQL metric values, and Redis object counts in every affected global/location/user scope. Record unresolved combinations separately; this command does not fix unrelated tags.
@@ -133,7 +220,7 @@ The current PR already carries the single-object command, replacement-aware subm
 
 5. **Make achievement seeding repeatable.** Port the insert-only timestamp behaviour and repeat-execution tests, including definitions with null tag IDs. Preserve existing achievement definitions and `user_achievements`. Decide separately how achievements attached to retired objects should be treated; the timestamp fix does not transfer them. Run any approved seeding outside the tag-migration window, off peak.
 
-6. **Support category moves or already-typed observations when needed.** Use the old branch's category/type and retry tests as examples, then design the smallest extension compatible with object replacements. Example: moving only `sanitary/gloves` to `medical/gloves` must not retire the shared `gloves` object globally. This needs a category-specific mapping and a rule for stale submissions. Add it when an approved mapping requires it, with interruption and replay coverage.
+6. **Support already-typed observations when needed.** Define how to preserve or replace the existing type and cover interruption and replay before enabling these migrations.
 
 ### Later migrations do not each need a new PR
 

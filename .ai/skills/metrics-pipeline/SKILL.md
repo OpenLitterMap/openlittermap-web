@@ -22,10 +22,14 @@ MetricsService is the **single writer** for all metrics — MySQL time-series an
 2. **Processing state is four columns:** `processed_at`, `processed_fp`, `processed_tags`, `processed_xp`. A photo with `processed_at = null` has never affected aggregates.
 3. **Fingerprint-based idempotency.** MetricsService diffs old `processed_tags` JSON against new summary and writes only non-zero deltas. Safe to call repeatedly on any photo.
 4. **Summary must exist before metrics fire.** `GeneratePhotoSummaryService::run()` MUST be called before `TagsVerifiedByAdmin` dispatches. MetricsService reads from `photo.summary`.
-5. **Redis is a derived cache.** Rebuildable from the `metrics` table. `RedisKeys::*` is single source of truth for key naming.
+5. **Redis is a derived cache.** Rebuild per-object counts from processed photo snapshots. The `metrics` table stores aggregate totals. Use `RedisKeys` for key names.
 6. **`processed_xp` must be INT UNSIGNED**, not TINYINT. Overflow bug documented in migration `2026_02_23_182605`.
 7. `MetricsService::tagCounts()` sums objects, materials, brands and custom tags for creates, edits and deletes. Only objects count as litter. Categories and types are excluded from both totals.
 8. **`ProcessPhotoMetrics` logs a warning when photo not found.** If a photo is soft-deleted before the queued listener runs, `ProcessPhotoMetrics::handle()` logs a warning and returns gracefully. It does NOT throw or retry.
+
+## Tag migrations
+
+The migration command regenerates each affected photo summary. It calls `MetricsService::processLockedPhoto()` for previously processed, non-deleted photos. Local `--mysql-only` passes `updateRedis: false`, so MySQL metrics, user XP and processed snapshots advance while cached counts can remain stale. Follow `readme/docs/PostTagMigrationClean.md` for reconciliation.
 
 ## Patterns
 

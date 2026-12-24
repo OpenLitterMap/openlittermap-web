@@ -91,7 +91,9 @@ class ProcessTagsNewTest extends TestCase
         $response->assertJsonFragment(['key' => 'battery']);
         $response->assertJsonFragment(['bamboo']);
         $response->assertJsonMissing(['key' => 'smoking']);
-        $response->assertJsonMissing(['key' => 'alcohol']);
+        $response->assertJsonCount(1, 'tags.alcohol.litter_objects');
+        $response->assertJsonPath('tags.alcohol.litter_objects.0.key', 'straw');
+        $response->assertJsonPath('tags.alcohol.litter_objects.0.materials.0.key', 'bamboo');
         $response->assertJsonMissing(['key' => 'butts']);
     }
 

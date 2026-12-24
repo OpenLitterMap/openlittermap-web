@@ -48,3 +48,33 @@ Count distinct brands in verified public photos by year. Shrink the map overview
 ## Project instructions
 
 - Move shared project instructions and BOOP to `AGENTS.md` and import them from `CLAUDE.md` (v5.21.1)
+
+## Tag migration review
+
+- Recounted the remaining tag mappings and outlined Redis reconciliation, catalogue repairs and label checks for OpenLitterAI (v5.21.1)
+- Drafted the design for a superadmin tags page that previews and applies single-object tag migrations through a queued job (v5.21.1)
+- Verified 71 missing category/object links locally and identified 31 proposed tag repairs pending review, with iced tea and XP changes held separately (v5.21.1)
+
+## Admin tag management
+
+- Added a superadmin tag catalogue, live repair backlog, recommended migration previews, local queued Apply, run history and recovery with API and browser tests (v5.21.1)
+- Prepared the other/random_litter destination for existing and fresh catalogues, verified the local preview and clarified missing destination messages (v5.21.1)
+- Added editable destination previews and resumable category moves for unlinked tags while preserving valid uses in other categories (v5.21.1)
+- Simplified tag previews on desktop and mobile, kept confirmation visible and added a fresh preview for checking Redis counts (v5.21.1)
+- Made local tag migrations update MySQL from the preview without a maintenance checkbox, Redis comparison or cached metric writes (v5.21.1)
+- Renamed the admin migration button to Update Tags and updated its browser checks and instructions (v5.21.1)
+- Added before and after photo examples, projected whole-photo XP changes and readable migration results based on committed counts (v5.21.1)
+- Added five-photo pages to tag previews with selectable thumbnails and a verified public photo count (v5.21.1)
+- Labelled old and new tags side by side in previews and reports, with optional destination controls for category moves (v5.21.1)
+- Added one Apply action to prepare marine and alcohol straw links and migrate legacy straws while preserving each observation’s category (v5.21.1)
+- Updated tag search coverage to check that bamboo matches straws in the alcohol category (v5.21.1)
+- Added sortable columns and mobile sort controls across the three admin tag tables, preserving each tab’s order while filtering and switching tabs (v5.21.1)
+- Used consistent arrow icons for tag table headings across browsers (v5.21.1)
+- Showed planned category additions and moves across the tag backlog, included them in search and filters and corrected the single-result label (v5.21.1)
+- Enabled a one-step replacement of food/crisp_small with food/packaging and type crisp, including type setup in the approved migration (v5.21.1)
+- Excluded legacy verified.jpg placeholders from admin tag previews and photo pagination while keeping their tags in migration totals (v5.21.1)
+- Added a dedicated local Horizon worker for enabled web tag migrations and refreshed tagging search across open tabs after successful runs (v5.21.1)
+- Revised both crisp packet recommendations to preserve small and large as types on food/crisp_packet and leave unsized packets unchanged (v5.21.1)
+- Recommended civic/bags_litter for legacy other/bagsLitter records and showed the total object XP change while keeping the move locked for XP review (v5.21.1)
+- Enabled Update Tags and one dedicated Horizon worker automatically in the local environment while keeping staging and production preview-only (v5.21.1)
+- Shared the migration row filters, completion labels and recovery timing between the tag command and the admin page, and updated each batch of tags in one statement per category (v5.21.1)

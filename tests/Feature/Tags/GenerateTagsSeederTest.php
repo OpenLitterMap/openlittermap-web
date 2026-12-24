@@ -55,11 +55,19 @@ class GenerateTagsSeederTest extends TestCase
         $this->assertDatabaseHas('litter_objects', ['key' => 'bottle']);
         $this->assertDatabaseHas('litter_objects', ['key' => 'can']);
         $this->assertDatabaseHas('litter_objects', ['key' => 'butts']);
+        $this->assertTrue(Category::where('key', 'other')->sole()->litterObjects()
+            ->where('litter_objects.key', 'random_litter')->active()->exists());
 
         // Assert that 'bottle' is associated with the 'alcohol' category
         $alcoholCategory = Category::where('key', CategoryKey::Alcohol->value)->first();
         $bottleObject = LitterObject::where('key', 'bottle')->first();
         $this->assertTrue($alcoholCategory->litterObjects->contains($bottleObject));
+        $straw = LitterObject::where('key', 'straw')->sole();
+        foreach (['softdrinks', 'marine', 'alcohol'] as $category) {
+            $this->assertTrue(Category::where('key', $category)->sole()->litterObjects->contains($straw));
+        }
+        $balloon = LitterObject::where('key', 'balloon')->sole();
+        $this->assertEqualsCanonicalizing(['other', 'marine'], $balloon->categories->pluck('key')->all());
 
         // Check the butts object is not in the alcohol category
         $buttsObject = LitterObject::where('key', 'butts')->first();

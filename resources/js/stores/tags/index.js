@@ -3,6 +3,8 @@ import { defineStore } from 'pinia';
 import { requests } from './requests.js';
 import { mutations } from './mutations.js';
 
+export const catalogueRevisionKey = 'olm:tag-catalogue-revision';
+
 export const useTagsStore = defineStore('tags', {
     state: () => ({
         // All Tags in their nested format
@@ -41,5 +43,8 @@ export const useTagsStore = defineStore('tags', {
     actions: {
         ...requests,
         ...mutations,
+        refreshIfLoaded() {
+            if (this.objects.length) return this.GET_ALL_TAGS();
+        },
     },
 });

@@ -50,6 +50,16 @@ enum XpScore
         };
     }
 
+    public static function observationXp(string $objectKey, ?string $typeKey, int $quantity, bool $pickedUp): int
+    {
+        return $quantity * (self::getObjectXp($objectKey, $typeKey) + ($pickedUp ? self::PickedUp->xp() : 0));
+    }
+
+    public static function extrasXp(int $brands, int $materials, int $customTags): int
+    {
+        return $brands * self::Brand->xp() + $materials * self::Material->xp() + $customTags * self::CustomTag->xp();
+    }
+
     /**
      * Map an object-key string to its XP value (with overrides).
      * Supports both legacy keys (dumping_small) and new type-based keys (dumping + small).

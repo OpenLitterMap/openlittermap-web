@@ -80,10 +80,7 @@ class GeneratePhotoSummaryService
             // The same object can have different sizes and pickup states on one photo.
             if ($objectId > 0) {
                 $totalObjects += $qty;
-                $objectXp += $qty * XpScore::getObjectXp($pt->object?->key ?? '', $pt->type?->key);
-                if ($pt->picked_up) {
-                    $objectXp += $qty * XpScore::PickedUp->xp();
-                }
+                $objectXp += XpScore::observationXp($pt->object?->key ?? '', $pt->type?->key, $qty, (bool) $pt->picked_up);
             }
 
             // Track keys
@@ -171,10 +168,7 @@ class GeneratePhotoSummaryService
             $summary['keys'] = $keyMap;
         }
 
-        $xp = $objectXp
-            + $totalBrands * XpScore::Brand->xp()
-            + $totalMaterials * XpScore::Material->xp()
-            + $totalCustomTags * XpScore::CustomTag->xp();
+        $xp = $objectXp + XpScore::extrasXp($totalBrands, $totalMaterials, $totalCustomTags);
 
         // Generate result_string for map display
         $resultString = '';

@@ -246,6 +246,12 @@ const routes = [
         },
     },
     {
+        path: '/admin/tags',
+        name: 'AdminTags',
+        component: () => import('../views/Admin/AdminTags.vue'),
+        meta: { middleware: [admin], superadmin: true },
+    },
+    {
         path: '/admin/users',
         name: 'AdminUsers',
         component: () => import('../views/Admin/AdminUsers.vue'),

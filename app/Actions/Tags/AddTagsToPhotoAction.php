@@ -197,23 +197,17 @@ class AddTagsToPhotoAction
         if (! $object) {
             throw ValidationException::withMessages(['tags' => 'Unknown litter object.']);
         }
-        if ($object->retired_at !== null) {
-            [$clo, $typeId] = app(ResolveLitterObject::class)->resolve(
-                $object, $category?->id,
-                isset($tag['litter_object_type_id']) ? (int) $tag['litter_object_type_id'] : null
-            );
-            $tag['category_litter_object_id'] = $clo->id;
-            $tag['litter_object_type_id'] = $typeId;
 
-            return $this->createPhotoTagFromClo($userId, $photoId, $tag);
-        }
-        if (! $category) {
-            throw ValidationException::withMessages(['tags' => 'Category does not contain object.']);
-        }
+        $typeId = isset($tag['litter_object_type_id']) ? (int) $tag['litter_object_type_id'] : null;
+        if ($object->retired_at !== null || $typeId !== null || $category === null) {
+            [$clo, $typeId] = app(ResolveLitterObject::class)->resolve($object, $category?->id, $typeId);
+            if ($object->retired_at !== null) {
+                $tag['category_litter_object_id'] = $clo->id;
+                $tag['litter_object_type_id'] = $typeId;
 
-        // Resolve CLO from category + object
-        $clo = null;
-        if ($category && $object) {
+                return $this->createPhotoTagFromClo($userId, $photoId, $tag);
+            }
+        } else {
             $clo = CategoryObject::where('category_id', $category->id)
                 ->where('litter_object_id', $object->id)
                 ->first();
@@ -231,9 +225,10 @@ class AddTagsToPhotoAction
 
         $photoTag = PhotoTag::create([
             'photo_id' => $photoId,
-            'category_litter_object_id' => $clo?->id,
-            'category_id' => $clo?->category_id,
-            'litter_object_id' => $clo?->litter_object_id,
+            'category_litter_object_id' => $clo->id,
+            'category_id' => $clo->category_id,
+            'litter_object_id' => $clo->litter_object_id,
+            'litter_object_type_id' => $typeId,
             'quantity' => $quantity,
             'picked_up' => $pickedUp,
         ]);
@@ -372,8 +367,7 @@ class AddTagsToPhotoAction
     /**
      * Resolve category and object from tag input (legacy format).
      * Accepts either { id: int } or string key for both.
-     * - Preserve an explicit category.
-     * - Otherwise prefer an existing other CLO, then a sole category; reject ambiguity.
+     * Leave an omitted category unset until the object and type are resolved together.
      */
     protected function resolveTag(array $tag): array
     {
@@ -392,12 +386,6 @@ class AddTagsToPhotoAction
             $object = is_array($tag['object']) && isset($tag['object']['id'])
                 ? LitterObject::find($tag['object']['id'])
                 : LitterObject::where('key', $tag['object'])->first();
-
-            if ($object && $object->retired_at === null && ! $category
-                && ! isset($tag['category_id']) && ! isset($tag['category'])) {
-                [$clo] = app(ResolveLitterObject::class)->resolve($object, null);
-                $category = $clo->category;
-            }
         }
 
         if ((isset($tag['category_id']) || isset($tag['category'])) && ! $category) {

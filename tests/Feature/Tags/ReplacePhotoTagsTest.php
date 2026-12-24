@@ -8,6 +8,7 @@ use App\Events\TagsVerifiedByAdmin;
 use App\Listeners\Metrics\ProcessPhotoMetrics;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\LitterObject;
+use App\Models\Litter\Tags\LitterObjectType;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Litter\Tags\PhotoTagExtraTags;
 use App\Models\Photo;
@@ -44,6 +45,26 @@ class ReplacePhotoTagsTest extends TestCase
         $this->postJson('/api/v3/tags', $payload)->assertOk();
 
         return [$user, $photo, $payload];
+    }
+
+    public function test_typed_bottle_edit_preserves_explicit_category_and_rejects_an_incompatible_change_atomically(): void
+    {
+        [, $photo, $payload] = $this->firstSubmission();
+        unset($payload['revision']);
+        $unknown = LitterObjectType::where('key', 'unknown')->sole();
+        $payload['tags'] = [[
+            'object' => 'bottle', 'category' => 'alcohol', 'litter_object_type_id' => $unknown->id,
+        ]];
+        $this->putJson('/api/v3/tags', $payload)->assertOk();
+        $saved = $photo->photoTags()->sole();
+        $this->assertSame('alcohol', $saved->category->key);
+        $this->assertSame($unknown->id, $saved->litter_object_type_id);
+        $summary = $photo->fresh()->summary;
+
+        $payload['tags'][0]['litter_object_type_id'] = LitterObjectType::where('key', 'water')->sole()->id;
+        $this->putJson('/api/v3/tags', $payload)->assertUnprocessable()->assertJsonValidationErrors('tags');
+        $this->assertSame($saved->getRawOriginal(), $photo->photoTags()->sole()->getRawOriginal());
+        $this->assertSame($summary, $photo->fresh()->summary);
     }
 
     public function test_repair_rebuilds_a_missing_summary_without_awarding_a_second_contribution(): void

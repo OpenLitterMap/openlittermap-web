@@ -37,7 +37,12 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 7. **No unique constraint on `photo_tags` for (CLO, type) pairs.** There is no DB-level unique constraint on `(photo_id, category_litter_object_id, litter_object_type_id)`. Duplicate CLO+type pairs are possible (each is a separate PhotoTag row). Do NOT assume uniqueness. Extra-tag deduplication (materials/brands within a single tag) is handled via `upsert` inside a single PhotoTag's extra tags, not across multiple PhotoTag rows.
 8. **Upload serializer contract.** The uploads API includes `category` and `object` only when both resolve. It returns each observation’s `quantity`, nullable `litter_object_type_id` and nullable `picked_up`. Extras appear in insertion order when present.
 
-## Object retirement
+## Catalogue repairs and object retirement
+
+- Use snake_case for new multiword keys. Declare category links and allowed types in `TagsConfig`. Record approved changes to existing observations in `config/tag_migrations.php` and the ordered register in `readme/audit/RemainingTagMigrations.md`.
+- Keep explicit categories on shared objects. Without a category, filter links by the effective type first, prefer a compatible Other link, then accept a sole link. Persist the resolved type. Reject incompatible or ambiguous submissions.
+- Pair `--from-category` and `--to-category` for a scoped move. Use `--repair-link=CATEGORY` to update only unlinked observations and keep the source available. For example, `oil oil_container --repair-link=industrial` preserves linked oil observations.
+- Check the exact type or material in the register. `glass_jar jar --material=glass` adds glass only where absent. Verify photo summaries, stored XP and remaining records after each run.
 
 - `olm:migrate-tag OLD NEW` previews one category-preserving object migration; `--apply` updates observations and records the replacement on the old object.
 - `ResolveLitterObject` follows `retired_at`, `merged_into_id` and `merged_into_type_id` before choosing the destination CLO. No source CLO or global seeder is required.

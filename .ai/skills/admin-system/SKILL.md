@@ -137,6 +137,13 @@ User::query()
 // username_flagged set to true when user self-changes username (in ApiSettingsController)
 ```
 
+## Tag management
+
+- Superadmins use `/admin/tags` to inspect the live catalogue, review missing links and view migration history. `TagCatalogue` combines current data with `config/tag_migrations.php`.
+- `TagMigrationService` previews the exact scope, projects whole-photo XP and binds confirmation to the reviewer and data. Samples include five verified public photos per page and exclude placeholder images.
+- Only local previews can queue `RunTagMigration` on the dedicated `tag-migrations` worker. Reload that worker after recommendation changes. Check the report before retrying an interrupted run.
+- Follow `readme/docs/PostTagMigrationClean.md` for execution and record verified local runs in `readme/audit/RemainingTagMigrations.md`.
+
 ## Routes
 
 All under `/api/admin/` prefix with `admin` middleware:
@@ -193,6 +200,7 @@ Choosing a contributor loads their oldest 20 matching photos in `ContributorGrid
 | `/admin` | Redirect | Open the review queue for admins and superadmins |
 | `/admin/queue` | `AdminQueue.vue` | Photo review queue and pending review dashboard |
 | `/admin/users` | `AdminUsers.vue` | User management + username moderation |
+| `/admin/tags` | `AdminTags.vue` | Tag catalogue, previews and migration history (superadmin) |
 | `/admin/redis/:userId?` | `Redis.vue` | Redis analytics |
 
 ## Roles (Spatie, web guard)

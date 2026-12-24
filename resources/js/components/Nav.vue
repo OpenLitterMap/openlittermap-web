@@ -51,6 +51,7 @@
                             <span class="block px-3 py-1 text-[10px] uppercase tracking-wider text-white/30 md:hidden">{{ t('Admin') }}</span>
                             <router-link to="/admin/queue" class="nav-item" @click="closeMenu">{{ t('Admin - Queue') }}</router-link>
                             <router-link to="/admin/users" class="nav-item" @click="closeMenu">{{ t('Admin - Users') }}</router-link>
+                            <router-link v-if="isSuperadmin" to="/admin/tags" class="nav-item" @click="closeMenu">{{ t('Admin - Tags') }}</router-link>
                             <router-link to="/admin/redis" class="nav-item" @click="closeMenu">{{ t('Admin - Redis') }}</router-link>
                             <a v-if="isSuperadmin" href="/horizon" target="_blank" class="nav-item" @click="closeMenu">{{ t('Admin - Horizon') }}</a>
                         </template>
@@ -121,6 +122,12 @@
                                     class="block px-4 py-2 text-white/70 hover:bg-white/5 hover:text-amber-400 transition-colors"
                                     @click="webDropdownOpen = false"
                                 >{{ t('Users') }}</router-link>
+                                <router-link
+                                    v-if="isSuperadmin"
+                                    to="/admin/tags"
+                                    class="block px-4 py-2 text-white/70 hover:bg-white/5 hover:text-amber-400 transition-colors"
+                                    @click="webDropdownOpen = false"
+                                >{{ t('Tags') }}</router-link>
                                 <router-link
                                     to="/admin/redis"
                                     class="block px-4 py-2 text-white/70 hover:bg-white/5 hover:text-amber-400 transition-colors"

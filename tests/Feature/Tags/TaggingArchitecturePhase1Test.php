@@ -100,6 +100,46 @@ class TaggingArchitecturePhase1Test extends TestCase
         $this->assertEquals(['beer', 'cider', 'premixed', 'spirits', 'unknown', 'wine'], $typeKeys);
     }
 
+    public function test_approved_tag_destinations_are_available_in_the_seeded_catalogue(): void
+    {
+        foreach (config('tag_migrations.recommended') as $source => $rule) {
+            if (isset($rule['hold'])) {
+                continue;
+            }
+            $categories = isset($rule['category']) ? [$rule['category']] : $rule['categories'];
+            foreach (array_unique(array_merge($categories, $rule['prepare_links'] ?? [])) as $category) {
+                $link = $this->getClo($category, $rule['object']);
+                $this->assertNull($link->litterObject->retired_at, $source);
+                if (isset($rule['type'])) {
+                    $this->assertContains($rule['type'], $link->types->pluck('key')->all(), $source);
+                }
+            }
+        }
+    }
+
+    public function test_bag_is_shared_by_food_marine_and_other(): void
+    {
+        $bag = LitterObject::where('key', 'bag')->sole();
+        $this->assertEqualsCanonicalizing(['food', 'marine', 'other'], $bag->categories->pluck('key')->all());
+        foreach (['marine', 'other'] as $category) {
+            $this->assertEqualsCanonicalizing(['plastic', 'paper', 'cloth', 'bioplastic'],
+                $this->getClo($category, 'bag')->materials->pluck('key')->all());
+        }
+    }
+
+    public function test_marine_medium_plastic_has_its_own_catalogue_entry(): void
+    {
+        $link = $this->getClo('marine', 'medium_plastic');
+        $this->assertSame(['plastic'], $link->materials->pluck('key')->all());
+        $this->assertDatabaseMissing('litter_objects', ['key' => 'mediumplastics']);
+    }
+
+    public function test_crisp_packet_sizes_are_scoped_to_the_packet(): void
+    {
+        $this->assertEqualsCanonicalizing(['small', 'large'], $this->getClo('food', 'crisp_packet')->types->pluck('key')->all());
+        $this->assertEmpty($this->getClo('food', 'packaging')->types);
+    }
+
     public function test_softdrinks_can_has_correct_types(): void
     {
         $clo = $this->getClo('softdrinks', 'can');

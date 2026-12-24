@@ -38,7 +38,7 @@ I found [QUANTITY] × [OBJECT]
 3. **Category + Object pairing is always explicit** via a `category_litter_object_id` (CLO) — no `categories()->first()` inference, which breaks when an object belongs to multiple categories.
 4. **Optional dimensions don't block data collection** — students can skip type/material/brand.
 5. **Extra-tag-only tags allow null CLO** — brand-only, material-only, and custom-only PhotoTags have nullable `category_id`, `litter_object_id`, and `category_litter_object_id`. They are not forced into `unclassified/other`.
-6. **Types are strictly "what was in it"** — beer, water, juice. Not container forms (pint, shot) or physical states (crushed, degraded).
+6. **Types depend on the category and object.** Bottles use contents such as beer, water or juice. Crisp packets, rope and dumping use size types.
 7. **Materials are set membership, not counted** — a bottle is glass, full stop. Only brands carry independent quantities.
 
 ### Tag hierarchy
@@ -292,52 +292,60 @@ The `unclassified` system category is NOT in `TagsConfig`; it is created by `Gen
 
 ### Shared objects (multi-category via pivot)
 
-Some objects exist under several categories; each combination is its own CLO row:
+Each category and object pair has its own CLO. These examples come from `TagsConfig`. Existing databases gain new links through the [reviewed migrations](PostTagMigrationClean.md).
 
 | Object | Categories |
 |--------|------------|
-| bottle | alcohol, beverages, food |
-| can | alcohol, beverages, food |
-| cup | alcohol, beverages |
-| broken_glass | alcohol, beverages |
-| packaging | alcohol, beverages, food, smoking |
-| lid | beverages, food |
-| battery | vehicles, electronics |
-| other | all categories (including unclassified) |
+| bag | food, marine, other |
+| bags_litter | civic, other |
+| balloon | marine, other |
+| battery | electronics, vehicles |
+| bottle | alcohol, marine, other, softdrinks |
+| broken_glass | alcohol, softdrinks |
+| can | alcohol, food, softdrinks |
+| cup | alcohol, coffee, softdrinks |
+| item | art, electronics |
+| lid | coffee, food, softdrinks |
+| lighters | marine, smoking |
+| other | all 16 active categories |
+| overflowing_bin | civic, other |
+| packaging | alcohol, coffee, food, smoking, softdrinks |
+| plastic | industrial, other |
+| straw | alcohol, coffee, food, marine, softdrinks |
 
-`pint_glass`, `wine_glass`, `shot_glass` are NOT shared — they exist only under alcohol. They are distinct physical objects, not types.
+Preserve the recorded category when editing a shared object. When an object arrives without a category, `ResolveLitterObject` first filters the links by the supplied type. It prefers a compatible Other link, then a single remaining link. An untyped `bottle` defaults to Other once that link exists. A bottle with type `water` resolves to Softdrinks and keeps its type. Incompatible and ambiguous choices return 422.
 
 ### LitterObjectTypes
 
-Types represent **what was in the container** — product/contents only. Not container forms (pint, shot), sizes, or physical states.
+Each observation can have one optional type. For containers it usually describes the contents. For crisp packets, rope and dumping it describes size.
 
 | Key | Name | Example use |
 |-----|------|-------------|
-| beer | Beer | alcohol: bottle, can, pint_glass |
-| wine | Wine | alcohol: bottle, wine_glass |
-| spirits | Spirits | alcohol: bottle, can, shot_glass |
-| cider | Cider | alcohol: bottle, can, pint_glass |
-| water | Water | beverages: bottle |
-| soda | Soda | beverages: bottle, can, cup |
-| juice | Juice | beverages: bottle, can, carton |
-| energy | Energy Drink | beverages: bottle, can |
-| sports | Sports Drink | beverages: bottle |
-| coffee | Coffee | beverages: cup |
-| tea | Tea | beverages: bottle, cup |
-| milk | Milk | beverages: bottle, carton |
-| smoothie | Smoothie | beverages: bottle, cup |
-| iced_tea | Iced Tea | beverages: can, carton |
-| sparkling_water | Sparkling Water | beverages: can |
-| plant_milk | Plant Milk | beverages: carton |
-| unknown | Unknown | required on every typed CLO — selected when contents are unidentifiable |
+| beer | Beer | alcohol/bottle, alcohol/can, alcohol/glass |
+| wine | Wine | alcohol/bottle, alcohol/glass |
+| spirits | Spirits | alcohol/bottle, alcohol/can, alcohol/glass |
+| cider | Cider | alcohol/bottle, alcohol/can, alcohol/glass |
+| water | Water | softdrinks/bottle |
+| soda | Soda | softdrinks/bottle, softdrinks/can, softdrinks/cup |
+| juice | Juice | softdrinks/bottle, softdrinks/can, softdrinks/carton |
+| energy | Energy Drink | softdrinks/bottle, softdrinks/can |
+| sports | Sports Drink | softdrinks/bottle |
+| tea | Tea | softdrinks/bottle, softdrinks/cup |
+| milk | Milk | softdrinks/bottle, softdrinks/carton |
+| smoothie | Smoothie | softdrinks/bottle, softdrinks/cup |
+| iced_tea | Iced Tea | softdrinks/bottle, softdrinks/can, softdrinks/carton |
+| washing_up_liquid | Washing-up liquid | other/bottle |
+| sparkling_water | Sparkling Water | softdrinks/can |
+| plant_milk | Plant Milk | softdrinks/carton |
+| unknown | Unknown | available on selected containers when contents are unidentifiable |
+| small, large | Small, Large | food/crisp_packet, electronics/item, marine/rope, dumping/dumping |
+| medium | Medium | marine/rope, dumping/dumping |
 
-**Seeding rule:** any CLO with entries in `category_object_types` must include `unknown`, so users always have a valid selection. If a category+object has no types (e.g. smoking + butts), the type step is simply not shown.
-
-Some categories need no types at all — for `food`, the object IS the specificity (`bag`, `box`, `crisps`, `cutlery`, `wrapper`…).
+The editor offers only the types allowed for the selected category and object. A crisp packet with no recorded size keeps a null type. Small and large packets have the same per-item XP.
 
 ### Naming convention & i18n
 
-All keys are `snake_case` — no exceptions. Keys are permanent, locale-independent identifiers: never rename a key after production use; add a new key and deprecate the old one.
+Use lowercase `snake_case` for new catalogue keys and migration destinations. Separate words with underscores, as in `medium_plastic`, `iced_tea` and `crisp_packet`. Keys are permanent, locale-independent identifiers. For a published key, add the replacement and retire the original through a reviewed migration.
 
 Display names are resolved client-side from translation files (`lang/{locale}/tags.json`). The `name` column on lookup tables stores the English display name as a fallback. The backend never sees locale — it only receives and stores IDs; translation is purely a display/search concern. Frontend tag search (`UnifiedTagSearch.vue`) filters locally-loaded tag data against translated names for the user's locale.
 
