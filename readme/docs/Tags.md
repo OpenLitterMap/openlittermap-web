@@ -326,18 +326,19 @@ Each observation can have one optional type. For containers it usually describes
 | tea | Tea | beverages: bottle, cup |
 | milk | Milk | beverages: bottle, carton |
 | smoothie | Smoothie | beverages: bottle, cup |
-| iced_tea | Iced Tea | beverages: can, carton |
+| iced_tea | Iced Tea | beverages: bottle, can, carton |
+| washing_up_liquid | Washing-up liquid | other/bottle |
 | sparkling_water | Sparkling Water | beverages: can |
 | plant_milk | Plant Milk | beverages: carton |
 | unknown | Unknown | available on selected containers when contents are unidentifiable |
-| small, large | Small, Large | food/crisp_packet, marine/rope, dumping/dumping |
+| small, large | Small, Large | food/crisp_packet, electronics/item, marine/rope, dumping/dumping |
 | medium | Medium | marine/rope, dumping/dumping |
 
 The editor offers only the types allowed for the selected category and object. A crisp packet with no recorded size keeps a null type. Small and large packets have the same per-item XP.
 
 ### Naming convention & i18n
 
-All keys are `snake_case` — no exceptions. Keys are permanent, locale-independent identifiers: never rename a key after production use; add a new key and deprecate the old one.
+Use lowercase `snake_case` for new catalogue keys and migration destinations. Separate words with underscores, as in `medium_plastic`, `iced_tea` and `crisp_packet`. Keys are permanent, locale-independent identifiers. For a published key, add the replacement and retire the original through a reviewed migration.
 
 Display names are resolved client-side from translation files (`lang/{locale}/tags.json`). The `name` column on lookup tables stores the English display name as a fallback. The backend never sees locale — it only receives and stores IDs; translation is purely a display/search concern. Frontend tag search (`UnifiedTagSearch.vue`) filters locally-loaded tag data against translated names for the user's locale.
 

@@ -145,6 +145,8 @@ Built by a single developer over 17 years.
 - Object retirement uses `litter_objects.retired_at`, `merged_into_id` and `merged_into_type_id`; resolve the object replacement before choosing its CLO. `olm:migrate-tag` needs no source CLO or production seeder. See `readme/docs/PostTagMigrationClean.md`.
 - `LitterObject::active()` delegates to `retired(false)`; `retired()` selects retired objects. Use `active()` explicitly for catalogue/search/top tags. No global scope: stale submissions, migration retries and historical reads need retired records. See `readme/docs/Tags.md#active-and-retired-objects`.
 - `TagsConfig` provides helper methods: `buildObjectMap()`, `buildObjectMaps()`, `allMaterialKeys()`, `allTypeKeys()` — use these instead of hardcoding lists
+- Use lowercase `snake_case` for new catalogue keys and migration destinations. Separate each word with an underscore, as in `medium_plastic`. Keep legacy source keys exact.
+- Track approved tag mappings and verified local runs in the production rehearsal order in `readme/audit/RemainingTagMigrations.md`. Preserve the exact preview arguments, including category, link and type options. Keep approval, local completion and production execution distinct.
 - Legacy v1/v2 mobile endpoints removed (2026-03-01) — mobile uses v3 endpoints with CLO format only
 - `Photo` model has `SoftDeletes`. Owner, teacher and participant deletes use `forceDelete()` (cascading FKs on `photo_tags` → `photo_tag_extras` handle cleanup); the admin delete soft-deletes. Every public map query excludes soft-deleted rows (`Photo::public()` in Eloquent, `ClusteringService::ON_PUBLIC_MAP_SQL` in raw SQL)
 - Locations API uses `locations`/`location_type` keys (not `children`/`children_type`)

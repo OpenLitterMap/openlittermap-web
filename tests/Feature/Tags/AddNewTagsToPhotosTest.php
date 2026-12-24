@@ -341,9 +341,24 @@ class AddNewTagsToPhotosTest extends TestCase
         ]);
     }
 
-    /**
-     * - Bottle has multiple categories and no other CLO, so the caller must choose.
-     */
+    public function test_bottle_defaults_to_other_when_no_category_is_sent(): void
+    {
+        $this->seed(GenerateTagsSeeder::class);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $photo = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $user);
+        $bottle = LitterObject::where('key', 'bottle')->sole();
+        $this->postJson('/api/v3/tags', [
+            'photo_id' => $photo->id,
+            'tags' => [['object' => ['id' => $bottle->id], 'quantity' => 1]],
+        ])->assertOk();
+        $this->assertDatabaseHas('photo_tags', [
+            'photo_id' => $photo->id, 'litter_object_id' => $bottle->id,
+            'category_id' => Category::where('key', 'other')->sole()->id,
+            'litter_object_type_id' => null,
+        ]);
+    }
+
     public function test_multi_category_object_requires_a_category_when_other_is_unavailable(): void
     {
         $this->seed(GenerateTagsSeeder::class);
@@ -353,8 +368,7 @@ class AddNewTagsToPhotosTest extends TestCase
 
         $photo = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $user);
 
-        // "bottle" belongs to "alcohol" and "softdrinks".
-        $object = LitterObject::where('key', 'bottle')->first();
+        $object = LitterObject::where('key', 'can')->sole();
         $this->assertGreaterThan(1, $object->categories()->count());
         $this->assertFalse($object->categories()->where('key', 'other')->exists());
 
@@ -384,7 +398,6 @@ class AddNewTagsToPhotosTest extends TestCase
 
         $photo = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $user);
 
-        // "bottle" belongs to "alcohol" and "soft_drinks" — NOT "smoking"
         $object = LitterObject::where('key', 'bottle')->first();
         $wrongCategory = Category::where('key', CategoryKey::Smoking->value)->first();
 

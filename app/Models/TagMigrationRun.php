@@ -20,6 +20,7 @@ class TagMigrationRun extends Model
             ->join('litter_objects as o', 'o.id', '=', 'pt.litter_object_id')
             ->when($this->source_category, fn ($query, $category) => $query
                 ->join('categories as c', 'c.id', '=', 'pt.category_id')->where('c.key', $category))
+            ->when($this->source_category && ! $this->destination_category, fn ($query) => $query->whereNull('pt.category_litter_object_id'))
             ->where('o.key', $this->old_key)->count() : null;
 
         return $this->toArray() + [

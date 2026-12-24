@@ -166,7 +166,7 @@
                                 <td class="sm:text-right">
                                     <button class="action" :disabled="busy" @click="inspect(item)">
                                         {{
-                                            item.source_category && item.status !== 'xp_review'
+                                            item.source_category && !item.repair_link && item.status !== 'xp_review'
                                                 ? 'Preview move'
                                                 : isReady(item)
                                                   ? 'Preview'
@@ -220,7 +220,15 @@
         >
             <header class="flex shrink-0 items-center gap-3 px-4 pt-3 sm:px-5">
                 <h2 id="detail-title" class="font-semibold text-slate-200">
-                    {{ !detail ? 'Migration report' : row.source_category ? 'Move tag' : 'Replace tag' }}
+                    {{
+                        !detail
+                            ? 'Migration report'
+                            : isLinkOnly(row)
+                              ? 'Repair link'
+                              : row.source_category
+                                ? 'Move tag'
+                                : 'Replace tag'
+                    }}
                 </h2>
                 <span
                     v-if="detail && !row.source_category && affectedCategories(row).length > 1"
@@ -248,8 +256,14 @@
                 </button>
             </header>
             <div class="space-y-3 overflow-y-auto overscroll-contain px-4 pb-3 pt-1 sm:px-5" :key="row?.id">
+                <div v-if="mapping && isLinkOnly(row ?? reportedRun)" aria-label="Tag change" role="group">
+                    <p class="font-semibold text-teal-200">{{ mapping.from }}/{{ mapping.old }}</p>
+                    <p v-if="detail" class="text-slate-300">
+                        Restore the missing catalogue link. Keep the same object and category on every photo.
+                    </p>
+                </div>
                 <div
-                    v-if="mapping"
+                    v-else-if="mapping"
                     role="group"
                     aria-label="Tag change"
                     aria-live="polite"
@@ -272,6 +286,7 @@
                             >{{ mapping.next }}
                         </p>
                         <p v-if="mapping.type" class="mt-1 text-xs text-teal-200">Type · {{ mapping.type }}</p>
+                        <p v-if="row?.material" class="mt-1 text-xs text-teal-200">Material · {{ row.material }}</p>
                     </div>
                 </div>
                 <template v-if="detail">
@@ -341,14 +356,20 @@
                         </div>
                     </dl>
                     <p v-if="row.excluded_records" class="text-slate-300">
-                        {{ number(row.excluded_records) }} records in other categories will stay unchanged.
+                        {{ number(row.excluded_records) }}
+                        {{ row.repair_link ? 'other records' : 'records in other categories' }} will stay unchanged.
                     </p>
                     <p v-if="row.prepare_type && detail.passed" class="text-sm text-teal-200">
-                        Apply adds the {{ row.type }} type to {{ row.categories[0].category }}/{{ row.new }}. Existing
+                        Apply adds the {{ row.type }} type to
+                        {{ row.destination_category || row.categories[0].category }}/{{ row.new }}. Existing
                         {{ row.new }} tags stay unchanged.
                     </p>
                     <details
-                        v-if="!moveDirty && (row.categories.length > 1 || row.prepare_links?.length || !detail.passed)"
+                        v-if="
+                            !row.repair_link &&
+                            !moveDirty &&
+                            (row.categories.length > 1 || row.prepare_links?.length || !detail.passed)
+                        "
                         :open="!!row.prepare_links?.length || row.status === 'destination_missing'"
                     >
                         <summary class="text-xs font-medium">Records by category</summary>
@@ -376,6 +397,16 @@
                             Apply also adds {{ category }}/{{ row.new }} for future tagging. No records move there.
                         </p>
                     </details>
+                    <template v-if="row.repair_link && detail.passed">
+                        <p v-if="row.old !== row.new" class="text-teal-200">
+                            Only unlinked records move. {{ row.source_category }}/{{ row.old }} stays available for
+                            future tagging.
+                        </p>
+                        <p v-for="category in additionalLinks(row)" :key="category" class="text-teal-200">
+                            Apply also makes {{ category }}/{{ row.new }} available for future tagging. No records move
+                            there.
+                        </p>
+                    </template>
                     <p
                         v-if="row.records > row.broken || row.quick_tags || (!moveDirty && row.xp_delta)"
                         class="text-amber-200"
@@ -390,6 +421,10 @@
                                 {{ signed(row.xp_delta * row.items) }} object XP before whole-photo rescoring.
                             </template>
                         </span>
+                    </p>
+                    <p v-if="row.material && detail.impact" class="text-sm text-teal-200">
+                        Add {{ row.material }} to {{ number(detail.impact.material_additions) }} records. Keep existing
+                        materials.
                     </p>
                     <p v-if="detail.impact?.xp_changed && !moveDirty" class="text-xs text-amber-200">
                         Rebuilding summaries changes XP on {{ number(detail.impact.xp_changed) }}
@@ -459,10 +494,15 @@
                             <template v-if="detail.passed && example.changes">
                                 <div v-for="(change, i) in example.changes" :key="i" class="grid gap-1">
                                     <div class="flex flex-wrap justify-between gap-x-2">
-                                        <span class="text-slate-400">Old tag</span>
+                                        <span class="text-slate-400">{{
+                                            isLinkOnly(row) ? 'Restore link' : 'Old tag'
+                                        }}</span>
                                         <span>{{ change.category }}/{{ row.old }} × {{ number(change.quantity) }}</span>
                                     </div>
-                                    <div class="flex flex-wrap justify-between gap-x-2 font-semibold text-teal-200">
+                                    <div
+                                        v-if="!isLinkOnly(row)"
+                                        class="flex flex-wrap justify-between gap-x-2 font-semibold text-teal-200"
+                                    >
                                         <span>New tag</span>
                                         <span
                                             >{{ row.destination_category || change.category }}/{{ row.new
@@ -488,9 +528,11 @@
                         <div class="space-y-1 text-xs leading-5 text-slate-300">
                             <p>
                                 {{
-                                    row.source_category
-                                        ? 'Only matching tags move.'
-                                        : 'The old tag is retired. Each tag keeps its category.'
+                                    isLinkOnly(row)
+                                        ? 'Only missing links are updated.'
+                                        : row.source_category
+                                          ? 'Only matching tags move.'
+                                          : 'The old tag is retired. Each tag keeps its category.'
                                 }}
                                 Image files, quantities, visibility and verification stay the same.
                             </p>
@@ -552,7 +594,7 @@
                                     ? 'Queueing…'
                                     : row.status === 'resume'
                                       ? 'Resume tag update'
-                                      : row.prepare_links?.length || row.prepare_type
+                                      : row.repair_link || row.prepare_links?.length || row.prepare_type
                                         ? 'Apply'
                                         : 'Update Tags'
                             }}
@@ -591,10 +633,15 @@ const labels = {
 };
 const number = (value) => value.toLocaleString();
 const sourceName = (item) => (item.source_category ? item.source_category + '/' : '') + (item.old ?? item.old_key);
+const isLinkOnly = (item) =>
+    item?.source_category && !item.destination_category && (item.old ?? item.old_key) === (item.new ?? item.new_key);
 const target = (item) =>
-    (item.destination_category ? item.destination_category + '/' : '') +
-    (item.new || item.new_key || '—') +
-    (item.type || item.type_key ? ' + ' + (item.type || item.type_key) : '');
+    isLinkOnly(item)
+        ? 'Repair link'
+        : (item.destination_category ? item.destination_category + '/' : '') +
+          (item.new || item.new_key || '—') +
+          (item.type || item.type_key ? ' + ' + (item.type || item.type_key) : '') +
+          (item.material ? ' + ' + item.material + ' (material)' : '');
 const readyStatuses = ['ready', 'resume'];
 const isReady = (item) => readyStatuses.includes(item.status);
 const tone = (key) =>
@@ -642,8 +689,13 @@ const category = ref('');
 const status = ref('');
 const row = computed(() => detail.value?.row);
 const additionalLinks = (item) =>
-    (item.prepare_links ?? []).filter((category) => !item.categories.some((part) => part.category === category));
+    (item.prepare_links ?? []).filter(
+        (category) =>
+            item.destination_category !== category && !item.categories.some((part) => part.category === category)
+    );
 function linkStatus(category) {
+    if (row.value.prepare_object && row.value.prepare_links?.includes(category))
+        return 'Create object and link on Apply';
     if (row.value.prepare_links?.includes(category)) return 'Create link on Apply';
     const linked = store.catalogue.some((link) => link.category === category && link.object === row.value.new);
     return linked ? 'Use existing link' : 'Destination link missing';
@@ -681,7 +733,7 @@ const mapping = computed(() => {
     return {
         from: item.source_category || category,
         old: item.old ?? item.old_key,
-        to: undecided ? null : (selected?.category ?? item.destination_category ?? category),
+        to: undecided ? null : (selected?.category ?? item.destination_category ?? category ?? item.source_category),
         next: undecided ? 'Undecided' : selected ? selected.object || 'Choose object' : (item.new ?? item.new_key),
         type: undecided ? null : selected ? selected.type : (item.type ?? item.type_key),
     };

@@ -7,6 +7,7 @@ use App\Enums\Dimension;
 use App\Enums\XpScore;
 use App\Jobs\RunTagMigration;
 use App\Models\Litter\Tags\LitterObject;
+use App\Models\Litter\Tags\Materials;
 use App\Models\Photo;
 use App\Models\TagMigrationRun;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -42,7 +43,7 @@ final class TagMigrationService
 
     private function photoIds(array $row): Builder
     {
-        return MigrateTag::rowsFor($row['id'], $this->sourceCategoryId($row))->select('photo_id')->distinct();
+        return MigrateTag::rowsFor($row['id'], $this->sourceCategoryId($row), $row['repair_link'])->select('photo_id')->distinct();
     }
 
     private function sourceCategoryId(array $row): ?int
@@ -89,8 +90,9 @@ final class TagMigrationService
         $result = $this->samplePage($row, $page);
         if ($this->eligible($row) && $result['samples']->isNotEmpty()) {
             $examples = [];
+            $materialId = $row['material'] ? Materials::where('key', $row['material'])->value('id') : null;
             foreach ($this->tagGroups($result['samples']->pluck('id')->all()) as $group) {
-                $examples[$group->first()->photo_id] = $this->projectPhoto($row, $group);
+                $examples[$group->first()->photo_id] = $this->projectPhoto($row, $group, $materialId);
             }
             $result['samples'] = $this->withExamples($result['samples'], $examples);
         }
@@ -118,7 +120,8 @@ final class TagMigrationService
         if ($this->enabled()) {
             $result['preview'] = Crypt::encryptString(json_encode([
                 'id' => (string) Str::uuid(), 'admin' => $adminId, 'source' => $sourceId,
-                'move' => $row['source_category'] ? $this->move($row['destination_category'], $row['new'], $row['type']) : null,
+                'move' => $row['destination_category'] && $row['source_category']
+                    ? $this->move($row['destination_category'], $row['new'], $row['type']) : null,
                 'expires' => now()->addMinutes(RunTagMigration::CONFIRM_MINUTES)->timestamp, 'revision' => $review['revision'],
             ], JSON_THROW_ON_ERROR));
         }
@@ -149,6 +152,10 @@ final class TagMigrationService
         hash_update($hash, json_encode([$row, $report], JSON_THROW_ON_ERROR));
         $quick = MigrateTag::quickTagsFor($row['id'], $this->sourceCategoryId($row))->select('qt.*')->orderBy('qt.id');
         $impact = ['with_other_tags' => 0, 'xp_changed' => 0, 'xp_delta' => 0];
+        $materialId = $row['material'] ? Materials::where('key', $row['material'])->sole()->id : null;
+        if ($materialId) {
+            $impact['material_additions'] = 0;
+        }
         $examples = [];
         foreach ($this->tagGroups($this->photoIds($row)) as $group) {
             foreach ($group as $item) {
@@ -158,7 +165,10 @@ final class TagMigrationService
                 continue;
             }
             $id = $group->first()->photo_id;
-            $photo = $this->projectPhoto($row, $group);
+            $photo = $this->projectPhoto($row, $group, $materialId);
+            if ($materialId) {
+                $impact['material_additions'] += $photo['material_additions'];
+            }
             $delta = $photo['xp_after'] - $photo['xp_before'];
             $impact['xp_delta'] += $delta;
             $impact['xp_changed'] += (int) ($delta !== 0);
@@ -167,7 +177,7 @@ final class TagMigrationService
                 $examples[$id] = $photo;
             }
         }
-        foreach ($quick->cursor() as $item) {
+        foreach ($row['repair_link'] ? [] : $quick->cursor() as $item) {
             hash_update($hash, json_encode($item, JSON_THROW_ON_ERROR));
         }
 
@@ -175,17 +185,22 @@ final class TagMigrationService
     }
 
     /** Each joined row represents one extra. Count the parent observation just once. */
-    private function projectPhoto(array $row, LazyCollection $records): array
+    private function projectPhoto(array $row, LazyCollection $records, ?int $materialId): array
     {
         $lastTag = null;
+        $missingMaterial = [];
         $changes = [];
         $other = $objectXp = $brands = $materials = $custom = 0;
         foreach ($records as $tag) {
             if ($tag->id !== $lastTag) {
                 $lastTag = $tag->id;
                 $affected = $tag->litter_object_id === $row['id']
+                    && (! $row['repair_link'] || $tag->category_litter_object_id === null)
                     && ($row['source_category'] === null || $tag->category_key === $row['source_category']);
                 if ($affected) {
+                    if ($materialId) {
+                        $missingMaterial[$tag->id] = $tag->quantity;
+                    }
                     $changes[] = [
                         'category' => $tag->category_key, 'quantity' => $tag->quantity,
                         'picked_up' => $tag->picked_up === null ? null : (bool) $tag->picked_up,
@@ -201,6 +216,9 @@ final class TagMigrationService
                     );
                 }
             }
+            if ($materialId && $tag->tag_type === Dimension::MATERIAL->value && $tag->tag_type_id === $materialId) {
+                unset($missingMaterial[$tag->id]);
+            }
             match ($tag->tag_type) {
                 Dimension::MATERIAL->value => $materials += $tag->quantity,
                 Dimension::CUSTOM_TAG->value => $custom += $tag->quantity,
@@ -211,23 +229,31 @@ final class TagMigrationService
 
         return [
             'changes' => $changes, 'other_records' => $other, 'xp_before' => (int) $records->first()->xp,
-            'xp_after' => $objectXp + XpScore::extrasXp($brands, $materials, $custom),
+            'material_additions' => count($missingMaterial),
+            'xp_after' => $objectXp + XpScore::extrasXp($brands, $materials + array_sum($missingMaterial), $custom),
         ];
     }
 
     private function command(array $row, bool $apply = false): array
     {
         $args = ['old' => $row['old'], 'new' => $row['new']];
-        if ($row['prepare_links']) {
+        if ($row['material']) {
+            $args['--material'] = $row['material'];
+        }
+        if ($row['repair_link']) {
+            $args['--repair-link'] = $row['source_category'];
+        } elseif ($row['prepare_links']) {
             $args['--prepare-link'] = $row['prepare_links'];
         }
-        if ($row['prepare_type']) {
+        if ($row['prepare_type'] && $row['destination_category']) {
+            $args['--prepare-link'] = [$row['destination_category']];
+        } elseif ($row['prepare_type']) {
             $args['--prepare-type'] = true;
         }
         if (app()->isLocal()) {
             $args['--mysql-only'] = true;
         }
-        if ($row['source_category'] !== null) {
+        if ($row['source_category'] !== null && ! $row['repair_link']) {
             $args['--from-category'] = $row['source_category'];
             $args['--to-category'] = $row['destination_category'];
         }
@@ -295,7 +321,7 @@ final class TagMigrationService
     public function execute(TagMigrationRun $run): void
     {
         $id = LitterObject::where('key', $run->old_key)->value('id') ?? abort(409, 'Source object unavailable.');
-        $row = $this->checked($id, $run->revision, $run->source_category
+        $row = $this->checked($id, $run->revision, $run->source_category && $run->destination_category
             ? $this->move($run->destination_category, $run->new_key, $run->type_key) : null);
         [$passed, $output] = $this->command($row, true);
         $run->finish($passed ? 'succeeded' : 'failed', $output);

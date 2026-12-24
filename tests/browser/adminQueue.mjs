@@ -743,7 +743,7 @@ try {
     };
     const tagUrl = '/api/admin/tags';
     const bags = {
-        ...tag, id: 15, old: 'bagsLitter', new: 'bags_litter', type: null, status: 'xp_review',
+        ...tag, id: 15, old: 'bagsLitter', new: 'bags_litter', type: null, status: 'ready',
         source_category: 'other', destination_category: 'civic', move_locked: true,
         categories: [{ category: 'other', missing: true, records: 1041, items: 2239 }],
         broken: 1041, records: 1041, items: 2239, xp_delta: 9,
@@ -774,7 +774,7 @@ try {
     };
     api[tagUrl] = {
         apply_enabled: true,
-        rows: [tag, mask, randomLitter, straws, crisp, bags, { ...tag, id: 10, old: 'iceTea_bottle', type: 'iced_tea', status: 'taxonomy_review', broken: 829 }],
+        rows: [tag, mask, randomLitter, straws, crisp, bags, { ...tag, id: 10, old: 'iceTea_bottle', type: 'iced_tea', prepare_type: true, broken: 829 }],
         catalogue: [
             { id: 1, category: 'softdrinks', object: 'bottle', types: ['water', 'juice'], records: 695, items: 722 },
             { id: 2, category: 'medical', object: 'face_mask', types: [], records: 13, items: 17 },
@@ -783,6 +783,13 @@ try {
         history: [{ id: 'previous', old_key: 'wine_bottle', new_key: 'bottle', type_key: 'wine', state: 'succeeded', created_at: '2026-12-23' }],
         completed: [{old: 'beer_can', new: 'can', type: 'beer', retired_at: '2026-10-11'}], active: null,
     };
+    const mediumPlastic = {
+        ...tag, id: 16, old: 'mediumplastics', new: 'medium_plastic', type: null,
+        prepare_object: true, prepare_links: ['marine'],
+        categories: [{ category: 'marine', missing: true, records: 1564, items: 4004 }],
+        broken: 1564, records: 1564, items: 4004,
+    };
+    api[tagUrl].rows.push(mediumPlastic);
     api[tagUrl + '/migrations/previous'] = {
         ...api[tagUrl].history[0], output: 'Migration complete.',
         result: { records: 638, photos: 620, items: 700, remaining: 0, quick_tags: 0 },
@@ -816,13 +823,13 @@ try {
     await page.waitForFunction(() => !document.querySelector('[aria-label="Search tags"]').value);
     await clickButton('Broken records');
     assert.equal(await tagDirection(), 'ascending');
-    assert.deepEqual(await tagColumn(), ['iceTea_bottle', 'bagsLitter', 'crisp_small', 'straws', 'facemask', 'randomLitter', 'water_bottle']);
+    assert.deepEqual(await tagColumn(), ['iceTea_bottle', 'bagsLitter', 'mediumplastics', 'crisp_small', 'straws', 'facemask', 'randomLitter', 'water_bottle']);
     await clickButton('Object');
     assert.equal((await tagColumn())[0], 'bagsLitter');
     await clickButton('Object');
     assert.equal((await tagColumn())[0], 'water_bottle');
     await page.select('[aria-label="Filter by status"]', 'ready');
-    assert.deepEqual(await tagColumn(), ['water_bottle', 'straws', 'randomLitter', 'crisp_small']);
+    assert.deepEqual(await tagColumn(), ['water_bottle', 'straws', 'randomLitter', 'mediumplastics', 'iceTea_bottle', 'crisp_small', 'bagsLitter']);
     await clickButton('Category');
     assert.equal((await tagColumn())[0], 'crisp_small');
     await page.select('[aria-label="Filter by status"]', '');
@@ -848,15 +855,17 @@ try {
     await page.click('[aria-label="Sort descending"]');
     await page.setViewport(sortDesktop);
     const readyPreview = api[tagUrl + '/preview'];
-    stage('Civic bags show the XP change and stay locked for review');
+    stage('Civic bags show the approved XP change with a fixed destination');
     await page.select(categoryFilter, 'civic');
     assert.deepEqual(await tagColumn(1), ['other → civic']);
     assert.deepEqual(await tagColumn(3), ['civic/bags_litter']);
-    api[tagUrl + '/preview'] = { row: bags, photos: 1041, samples: [], passed: false, preview: null };
-    await clickButton('Inspect');
+    api[tagUrl + '/preview'] = {
+        ...readyPreview, row: bags, photos: 1041, impact: { xp_changed: 1041, xp_delta: 20151, with_other_tags: 551 },
+    };
+    await clickButton('Preview move');
     await page.waitForSelector('dialog[open] [aria-label="Tag change"]');
-    assert.match(await page.$eval('dialog', (el) => el.innerText), /\+20,151 object XP/);
-    assert.equal(await page.$('dialog footer .primary'), null);
+    assert.match(await page.$eval('dialog', (el) => el.innerText), /\+20,151 XP overall/);
+    assert.equal(await page.$eval('dialog footer .primary', (button) => button.textContent.trim()), 'Update Tags');
     assert.equal(await page.$('dialog fieldset'), null);
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open]', { hidden: true });
@@ -989,6 +998,89 @@ try {
     await page.waitForSelector('dialog[open] .primary');
     if (process.env.QUEUE_SCREENSHOT) await page.screenshot({path: process.env.QUEUE_SCREENSHOT + '-tag-preview.png'});
     assert.equal(await page.$eval('dialog footer .primary', (button) => button.textContent.trim()), 'Update Tags');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    stage('Medium plastic preview explains creation of the Marine object and link');
+    await page.focus(tagSearch);
+    await page.keyboard.press('Escape');
+    await page.type(tagSearch, 'medium_plastic');
+    assert.deepEqual(await tagColumn(), ['mediumplastics']);
+    api[tagUrl + '/preview'] = { ...readyPreview, row: mediumPlastic, photos: 1564 };
+    await clickButton('Preview');
+    await page.waitForSelector('dialog[open] footer .primary:not(:disabled)');
+    assert.match(await previewText(), /marine\/medium_plastic\s+Create object and link on Apply/);
+    assert.equal(await page.$eval('dialog footer .primary', (button) => button.textContent.trim()), 'Apply');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    stage('Marine bag repair keeps the key and adds Other for new tags');
+    const bagRepair = {
+        ...tag, id: 17, old: 'bag', new: 'bag', type: null, repair_link: true, source_category: 'marine',
+        move_locked: true, prepare_links: ['marine', 'other'], excluded_records: 55,
+        categories: [{ category: 'marine', missing: true, records: 1161, items: 1662 }],
+        broken: 1161, records: 1161, items: 1662,
+    };
+    const glassJar = {
+        ...tag, id: 18, old: 'glass_jar', new: 'jar', type: null, material: 'glass',
+        categories: [{ category: 'food', missing: true, records: 131, items: 188 }],
+        broken: 131, records: 131, items: 188,
+    };
+    const oilRepair = {
+        ...bagRepair, id: 19, old: 'oil', new: 'oil_container', prepare_links: ['industrial'],
+        source_category: 'industrial', excluded_records: 0, broken: 57, records: 57, items: 69,
+        categories: [{ category: 'industrial', missing: true, records: 57, items: 69 }],
+    };
+    api[tagUrl].rows.push(bagRepair, glassJar, oilRepair);
+    await page.focus(tagSearch);
+    await page.keyboard.press('Escape');
+    await page.select(categoryFilter, 'marine');
+    await page.type(tagSearch, 'bag');
+    await clickButton('Refresh');
+    await page.waitForSelector('.tags-page tbody tr button:not(:disabled)');
+    assert.deepEqual(await tagColumn(), ['bag']);
+    assert.deepEqual(await tagColumn(1), ['marine, other (new)']);
+    assert.deepEqual(await tagColumn(3), ['Repair link']);
+    api[tagUrl + '/preview'] = {
+        ...readyPreview, row: bagRepair, photos: 1161, impact: { with_other_tags: 413, xp_changed: 0, xp_delta: 0 },
+    };
+    await clickButton('Preview');
+    await page.waitForSelector('dialog[open] footer .primary:not(:disabled)');
+    assert.match(await previewText(), /marine\/bag/);
+    assert.match(await previewText(), /other\/bag available for future tagging/);
+    assert.doesNotMatch(await previewText(), /retired|Move tag|Replace tag/);
+    assert.equal(await page.$('dialog fieldset'), null);
+    assert.equal(await page.$eval('dialog footer .primary', (button) => button.textContent.trim()), 'Apply');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    await page.select(categoryFilter, '');
+    stage('Only unlinked oil changes to oil containers');
+    await page.focus(tagSearch);
+    await page.keyboard.press('Escape');
+    await page.type(tagSearch, 'oil');
+    assert.deepEqual(await tagColumn(3), ['oil_container']);
+    api[tagUrl + '/preview'] = {
+        ...readyPreview, row: oilRepair, photos: 57, impact: { with_other_tags: 0, xp_changed: 0, xp_delta: 0 },
+    };
+    await clickButton('Preview');
+    await page.waitForSelector('dialog[open] footer .primary:not(:disabled)');
+    assert.match(await previewText(), /industrial\/oil\s*→\s*New tag\s*industrial\/oil_container/);
+    assert.match(await previewText(), /industrial\/oil stays available for\s+future tagging/);
+    assert.doesNotMatch(await previewText(), /retired|Keep the same object/);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    stage('Jar preview distinguishes glass material from a product type');
+    await page.focus(tagSearch);
+    await page.keyboard.press('Escape');
+    await page.type(tagSearch, 'glass_jar');
+    assert.deepEqual(await tagColumn(3), ['jar + glass (material)']);
+    api[tagUrl + '/preview'] = {
+        ...readyPreview, row: glassJar, photos: 131,
+        impact: { material_additions: 125, with_other_tags: 72, xp_changed: 125, xp_delta: 364 },
+    };
+    await clickButton('Preview');
+    await page.waitForSelector('dialog[open] footer .primary:not(:disabled)');
+    assert.match(await previewText(), /Material · glass/);
+    assert.match(await previewText(), /Add glass to 125 records/);
+    assert.match(await previewText(), /\+364 XP overall/);
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open]', { hidden: true });
     stage('One Apply prepares the straw links and updates both categories');
