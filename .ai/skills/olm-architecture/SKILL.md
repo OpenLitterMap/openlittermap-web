@@ -176,6 +176,8 @@ Structure: `tags[]` — each entry maps 1:1 to a `photo_tags` row. `materials` a
 
 ## PhotoTags (v5 Tag System)
 
+For legacy tag corrections, use the superadmin catalogue at `/admin/tags` and the `olm:migrate-tag` workflow. Whole-object replacements retire the source. Scoped category moves and link repairs keep it active. See the tagging skill and `readme/docs/PostTagMigrationClean.md` before changing mappings.
+
 ```sql
 photo_tags (
     id, photo_id,

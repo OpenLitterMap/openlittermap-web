@@ -108,7 +108,9 @@ For `straws → straw`, the row shows `softdrinks, marine, alcohol (new)`. **Rec
 
 For `food/crisp_small` and `food/crisp_large`, the recommendations are `crisp_packet + small` and `crisp_packet + large`. Each **Apply** enables the matching size on food crisp packets if needed. Packets with no recorded size stay untyped.
 
-**Repair link** keeps the original object and category. For `bag`, **Apply** restores missing Marine links, makes the same object available in Other and leaves existing Food observations and saved quick tags alone.
+**Repair link** restores missing catalogue links. For `bag`, **Apply** restores missing Marine links, makes the same object available in Other and leaves existing Food observations and saved quick tags alone.
+
+When a repair changes the object, the preview shows both labels. The Industrial oil repair moves only unlinked `oil` observations to `oil_container`. Both objects remain available for new tags. See the [ordered migration register](../audit/RemainingTagMigrations.md#production-rehearsal-order) for the exact commands and their local results.
 
 The approved move from `other/bagsLitter` to `civic/bags_litter` adds 9 XP per bag. **Preview move** shows the projected total after rescoring the affected photos. The destination is locked. Both Civic and Other remain available for new `bags_litter` tags.
 

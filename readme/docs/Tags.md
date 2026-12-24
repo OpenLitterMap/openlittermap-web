@@ -292,20 +292,28 @@ The `unclassified` system category is NOT in `TagsConfig`; it is created by `Gen
 
 ### Shared objects (multi-category via pivot)
 
-Some objects exist under several categories; each combination is its own CLO row:
+Each category and object pair has its own CLO. These examples come from `TagsConfig`. Existing databases gain new links through the [reviewed migrations](PostTagMigrationClean.md).
 
 | Object | Categories |
 |--------|------------|
-| bottle | alcohol, beverages, food |
-| can | alcohol, beverages, food |
-| cup | alcohol, beverages |
-| broken_glass | alcohol, beverages |
-| packaging | alcohol, beverages, food, smoking |
-| lid | beverages, food |
-| battery | vehicles, electronics |
-| other | all categories (including unclassified) |
+| bag | food, marine, other |
+| bags_litter | civic, other |
+| balloon | marine, other |
+| battery | electronics, vehicles |
+| bottle | alcohol, marine, other, softdrinks |
+| broken_glass | alcohol, softdrinks |
+| can | alcohol, food, softdrinks |
+| cup | alcohol, coffee, softdrinks |
+| item | art, electronics |
+| lid | coffee, food, softdrinks |
+| lighters | marine, smoking |
+| other | all 16 active categories |
+| overflowing_bin | civic, other |
+| packaging | alcohol, coffee, food, smoking, softdrinks |
+| plastic | industrial, other |
+| straw | alcohol, coffee, food, marine, softdrinks |
 
-`pint_glass`, `wine_glass`, `shot_glass` are NOT shared — they exist only under alcohol. They are distinct physical objects, not types.
+Preserve the recorded category when editing a shared object. An object-only `bottle` submission defaults to Other once that link exists. It gets no type unless one is supplied.
 
 ### LitterObjectTypes
 
@@ -313,23 +321,22 @@ Each observation can have one optional type. For containers it usually describes
 
 | Key | Name | Example use |
 |-----|------|-------------|
-| beer | Beer | alcohol: bottle, can, pint_glass |
-| wine | Wine | alcohol: bottle, wine_glass |
-| spirits | Spirits | alcohol: bottle, can, shot_glass |
-| cider | Cider | alcohol: bottle, can, pint_glass |
-| water | Water | beverages: bottle |
-| soda | Soda | beverages: bottle, can, cup |
-| juice | Juice | beverages: bottle, can, carton |
-| energy | Energy Drink | beverages: bottle, can |
-| sports | Sports Drink | beverages: bottle |
-| coffee | Coffee | beverages: cup |
-| tea | Tea | beverages: bottle, cup |
-| milk | Milk | beverages: bottle, carton |
-| smoothie | Smoothie | beverages: bottle, cup |
-| iced_tea | Iced Tea | beverages: bottle, can, carton |
+| beer | Beer | alcohol/bottle, alcohol/can, alcohol/glass |
+| wine | Wine | alcohol/bottle, alcohol/glass |
+| spirits | Spirits | alcohol/bottle, alcohol/can, alcohol/glass |
+| cider | Cider | alcohol/bottle, alcohol/can, alcohol/glass |
+| water | Water | softdrinks/bottle |
+| soda | Soda | softdrinks/bottle, softdrinks/can, softdrinks/cup |
+| juice | Juice | softdrinks/bottle, softdrinks/can, softdrinks/carton |
+| energy | Energy Drink | softdrinks/bottle, softdrinks/can |
+| sports | Sports Drink | softdrinks/bottle |
+| tea | Tea | softdrinks/bottle, softdrinks/cup |
+| milk | Milk | softdrinks/bottle, softdrinks/carton |
+| smoothie | Smoothie | softdrinks/bottle, softdrinks/cup |
+| iced_tea | Iced Tea | softdrinks/bottle, softdrinks/can, softdrinks/carton |
 | washing_up_liquid | Washing-up liquid | other/bottle |
-| sparkling_water | Sparkling Water | beverages: can |
-| plant_milk | Plant Milk | beverages: carton |
+| sparkling_water | Sparkling Water | softdrinks/can |
+| plant_milk | Plant Milk | softdrinks/carton |
 | unknown | Unknown | available on selected containers when contents are unidentifiable |
 | small, large | Small, Large | food/crisp_packet, electronics/item, marine/rope, dumping/dumping |
 | medium | Medium | marine/rope, dumping/dumping |

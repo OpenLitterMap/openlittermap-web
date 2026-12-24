@@ -48,8 +48,13 @@ All API routes live in `routes/api.php`. The API serves two clients: the Vue 3 S
 | `/api` (auth) | `auth:sanctum` | Profile, settings, achievements |
 | `/api/teams` | `auth:sanctum` | Team CRUD, photos, approval, leaderboard |
 | `/api/admin` | `admin` | Admin queue, verify, reset |
+| `/api/admin/tags` | `admin:superadmin` | Catalogue, samples, previews and migration runs |
 | `/api/bbox` | `can_bbox` | Bounding box annotation |
 | `/api/participant` | varies | School participant session endpoints |
+
+### Admin tag migrations
+
+Use `GET /api/admin/tags` for the inventory and `GET /api/admin/tags/samples` for pagination. `POST /api/admin/tags/preview` returns the projected impact. Local confirmation posts the preview token to `/api/admin/tags/migrations`. Poll `GET /api/admin/tags/migrations/{run}` and read final counts from `result`. See `readme/docs/API.md` for locked moves, link repairs and recovery.
 
 ## Invariants
 

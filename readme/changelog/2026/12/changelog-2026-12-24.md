@@ -1,5 +1,9 @@
 # 2026-12-24
 
+## Public
+
+We’ve added tools to help reviewers spot and correct older litter tags. They can compare labels on photos and check how corrections affect counts and contributor scores before making a change.
+
 ## Tag cleanup
 
 - Enabled a single Apply for balloons in Other and Marine that creates the missing Marine link and preserves each observation’s category (v5.21.1)
@@ -36,3 +40,7 @@
 - Verified all 70 rehearsal commands in local preview, including 27 ready mappings for 9,097 records, with 57 Industrial oil records held for review (v5.21.1)
 - Applied and verified 27 local MySQL tag migrations across 9,097 records and 8,928 photos, leaving all 57 industrial/oil records unchanged (v5.21.1)
 - Kept Industrial oil available, moved only 57 unlinked legacy records to oil_container locally and verified zero remaining object repairs, unchanged XP and safe retries (v5.21.1)
+
+## Release
+
+- Added the admin tag catalogue, photo previews and local migration workflow, verified 71 mappings locally and updated the migration guidance and project skills (v5.22.0)
