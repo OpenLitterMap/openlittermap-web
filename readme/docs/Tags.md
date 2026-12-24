@@ -313,7 +313,7 @@ Each category and object pair has its own CLO. These examples come from `TagsCon
 | plastic | industrial, other |
 | straw | alcohol, coffee, food, marine, softdrinks |
 
-Preserve the recorded category when editing a shared object. An object-only `bottle` submission defaults to Other once that link exists. It gets no type unless one is supplied.
+Preserve the recorded category when editing a shared object. When an object arrives without a category, `ResolveLitterObject` first filters the links by the supplied type. It prefers a compatible Other link, then a single remaining link. An untyped `bottle` defaults to Other once that link exists. A bottle with type `water` resolves to Softdrinks and keeps its type. Incompatible and ambiguous choices return 422.
 
 ### LitterObjectTypes
 

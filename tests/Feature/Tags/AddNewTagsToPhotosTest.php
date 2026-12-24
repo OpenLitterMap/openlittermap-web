@@ -12,12 +12,14 @@ use App\Models\Litter\Tags\BrandList;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\CustomTagNew;
 use App\Models\Litter\Tags\LitterObject;
+use App\Models\Litter\Tags\LitterObjectType;
 use App\Models\Litter\Tags\Materials;
 use App\Models\Litter\Tags\PhotoTag;
 use Database\Seeders\Tags\GenerateBrandsSeeder;
 use Database\Seeders\Tags\GenerateTagsSeeder;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Feature\HasPhotoUploads;
 use Tests\TestCase;
 
@@ -357,6 +359,53 @@ class AddNewTagsToPhotosTest extends TestCase
             'category_id' => Category::where('key', 'other')->sole()->id,
             'litter_object_type_id' => null,
         ]);
+    }
+
+    #[TestWith(['water', 'softdrinks'])]
+    #[TestWith(['wine', 'alcohol'])]
+    #[TestWith(['washing_up_liquid', 'other'])]
+    public function test_typed_bottle_resolves_a_compatible_category_and_keeps_its_type(string $type, string $category): void
+    {
+        $this->seed(GenerateTagsSeeder::class);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $photo = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $user);
+        $bottle = LitterObject::where('key', 'bottle')->sole();
+        $typeId = LitterObjectType::where('key', $type)->sole()->id;
+
+        $this->postJson('/api/v3/tags', [
+            'photo_id' => $photo->id,
+            'tags' => [[
+                'object' => ['id' => $bottle->id], 'litter_object_type_id' => $typeId,
+                'quantity' => 2, 'picked_up' => true,
+            ]],
+        ])->assertOk();
+
+        $tag = $photo->photoTags()->sole();
+        $this->assertSame($category, $tag->categoryObject->category->key);
+        $this->assertSame($bottle->id, $tag->categoryObject->litter_object_id);
+        $this->assertSame($category, $tag->category->key);
+        $this->assertSame($typeId, $tag->litter_object_type_id);
+        $this->assertSame(2, $tag->quantity);
+        $this->assertTrue((bool) $tag->picked_up);
+        $this->assertSame($typeId, $photo->fresh()->summary['tags'][0]['type_id']);
+    }
+
+    #[TestWith(['unknown'])]
+    #[TestWith(['small'])]
+    public function test_typed_bottle_rejects_ambiguous_or_incompatible_types(string $type): void
+    {
+        $this->seed(GenerateTagsSeeder::class);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $photo = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $user);
+
+        $this->postJson('/api/v3/tags', [
+            'photo_id' => $photo->id,
+            'tags' => [['object' => 'bottle', 'litter_object_type_id' => LitterObjectType::where('key', $type)->sole()->id]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('tags');
+
+        $this->assertDatabaseMissing('photo_tags', ['photo_id' => $photo->id]);
     }
 
     public function test_multi_category_object_requires_a_category_when_other_is_unavailable(): void

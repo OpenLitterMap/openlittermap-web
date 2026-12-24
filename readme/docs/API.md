@@ -532,7 +532,9 @@ The server resolves the category from `category_litter_object_id`, builds the su
 - Unknown objects/categories, unresolved combinations, broken replacement chains and incompatible destination types return 422. Rejected PUTs leave the existing photo, observations and extras intact. The usual response is `{ "message": "...", "errors": { "tags": ["..."] } }`; older unresolved-combination errors may contain structured details in `errors.tags`.
 - Quick-tag sync resolves old CLOs and validates the final type before replacing presets. Invalid syncs preserve the old presets. GET catalogue/search/top-tags excludes retired objects.
 
-For **active** object-only submissions, prefer an existing `other` CLO; otherwise use the object's sole category. If several categories remain, return 422 asking the caller to choose a category. No CLO is created. Editors should always send the recorded category or CLO to preserve it. Unrelated unresolved observations remain uneditable: a full-photo replacement containing one still fails atomically.
+For **active** objects submitted by key or ID, POST and PUT preserve `litter_object_type_id`. An explicit category must support the object and its supplied type. Without a category, filter the existing links by the supplied type first. Prefer `other` among compatible links, then accept a single remaining link. Incompatible or ambiguous choices return 422. No link is created.
+
+For example, a bottle with the water type resolves to `softdrinks/bottle`. An untyped bottle defaults to `other/bottle` when that link exists. A bottle with type `unknown` requires a category because both Alcohol and Softdrinks support it. Editors should send the recorded category or CLO to preserve it. A rejected PUT leaves the original observations and summary intact.
 
 ### PUT /api/v3/tags — Replace All Tags on Photo
 

@@ -44,3 +44,7 @@ We’ve added tools to help reviewers spot and correct older litter tags. They c
 ## Release
 
 - Added the admin tag catalogue, photo previews and local migration workflow, verified 71 mappings locally and updated the migration guidance and project skills (v5.22.0)
+
+## Typed bottle submissions
+
+- Preserved types on object-format submissions, checked category compatibility before choosing a default and added POST and PUT regression tests for typed bottles and rejected edits (v5.22.0)

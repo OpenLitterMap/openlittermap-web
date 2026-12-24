@@ -40,7 +40,7 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 ## Catalogue repairs and object retirement
 
 - Use snake_case for new multiword keys. Declare category links and allowed types in `TagsConfig`. Record approved changes to existing observations in `config/tag_migrations.php` and the ordered register in `readme/audit/RemainingTagMigrations.md`.
-- Keep explicit categories on shared objects. Without a category, prefer Other, then a sole link. Reject ambiguous submissions.
+- Keep explicit categories on shared objects. Without a category, filter links by the effective type first, prefer a compatible Other link, then accept a sole link. Persist the resolved type. Reject incompatible or ambiguous submissions.
 - Pair `--from-category` and `--to-category` for a scoped move. Use `--repair-link=CATEGORY` to update only unlinked observations and keep the source available. For example, `oil oil_container --repair-link=industrial` preserves linked oil observations.
 - Check the exact type or material in the register. `glass_jar jar --material=glass` adds glass only where absent. Verify photo summaries, stored XP and remaining records after each run.
 
