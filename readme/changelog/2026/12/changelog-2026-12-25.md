@@ -61,3 +61,4 @@ If the location service is busy, you can retry your upload without leaving extra
 - Added an EU Presidency section to Update 29 covering the Parliamentary Question campaign and The Democracy Gap (v5.22.1)
 - Matched the Update 29 email to the edited website version, word for word (v5.22.1)
 - Fixed typos and missing full stops in the Update 29 email and web page (v5.22.1)
+- Italicised the litter monitoring paragraph in Update 29 and added "produces no maps" to the email to match the web page (v5.22.1)

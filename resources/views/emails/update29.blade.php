@@ -81,7 +81,7 @@
 
                         <p>On 1st July 2026, the first day of Ireland's EU Presidency, I began a Parliamentary Question campaign to create a citizen audit of the national litter monitoring scam and to investigate Ireland's lack of pathways for postgraduate research. You can read the <a href="https://www.oireachtas.ie/en/debates/question/2026-07-01/96/" target="_blank">first question and reply</a> on the Oireachtas website.</p>
 
-                        <p>The National Litter Monitoring Scam is a fraudulent clipboard "analysis" conducted by all of Ireland's 31 Local Authorities every year. The official system, which collects no data on producers, shares no data, has never been updated since its inception in 1999, requires no innovation, excludes citizens from participating and has never been independently evaluated... until now.</p>
+                        <p><em>The National Litter Monitoring Scam is a fraudulent clipboard "analysis" conducted by all of Ireland's 31 Local Authorities every year. The official system, which collects no data on producers, shares no data, produces no maps, has never been updated since its inception in 1999, requires no innovation, excludes citizens from participating and has never been independently evaluated... until now.</em></p>
 
                         <p>So far, I have submitted more than 100 Parliamentary Questions via 4 supporting parties in Sinn F&eacute;in, Fianna F&aacute;il, Social Democrats &amp; Labour which I think might be the most sophisticated citizen audit of a state system ever. I look forward to sharing the results in a new paper next year: Evaluating Vague Answers to D&aacute;il Enquiries (EVADE).</p>
 

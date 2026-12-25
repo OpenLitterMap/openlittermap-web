@@ -45,12 +45,15 @@
             on the Oireachtas website.
         </p>
 
-        <p>
+        <i>
             The National Litter Monitoring Scam is a fraudulent clipboard "analysis" conducted by all of Ireland's 31
-            Local Authorities every year. The official system, which collects no data on producers, shares no data, has
-            never been updated since its inception in 1999, requires no innovation, excludes citizens from participating
-            has never been independently evaluated... until now.
-        </p>
+            Local Authorities every year. The official system, which collects no data on producers, shares no data,
+            produces no maps, has never been updated since its inception in 1999, requires no innovation, excludes
+            citizens from participating and has never been independently evaluated... until now.
+        </i>
+
+        <br />
+        <br />
 
         <p>
             So far, I have submitted more than 100 Parliamentary Questions via 4 supporting parties in Sinn Féin, Fianna
