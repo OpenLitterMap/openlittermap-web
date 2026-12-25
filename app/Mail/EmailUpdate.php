@@ -20,7 +20,7 @@ class EmailUpdate extends Mailable
     public function build(): static
     {
         return $this->from('info@openlittermap.com', 'Seán @ OpenLitterMap')
-            ->subject('Update 29 - OpenLitterAI is coming & updates')
+            ->subject('Update 29 - Winter 2026 Updates, OpenLitterAI is coming')
             ->view('emails.update29');
     }
 }

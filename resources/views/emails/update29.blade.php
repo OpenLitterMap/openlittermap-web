@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-    <title>Update 29 - OpenLitterAI is coming &amp; updates</title>
+    <title>Update 29 - Winter 2026 Updates, OpenLitterAI is coming</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <!--[if !mso]><!-->
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
@@ -37,7 +37,7 @@
                     <td align="center" bgcolor="#2ecc71" style="padding: 40px 30px;">
                         <img src="https://openlittermap.com/assets/logo_small.png" width="200" height="100" alt="OpenLitterMap" style="display: block; font-family: Arial, Helvetica, sans-serif; font-size: 24px; color: #ffffff; font-weight: bold;" />
                         <h1 style="color: #ffffff; font-family: Arial, Helvetica, sans-serif; font-size: 26px; margin: 20px 0 0 0; font-weight: bold;">
-                            Update 29: OpenLitterAI is coming &amp; updates
+                            Update 29: Winter 2026 Updates, OpenLitterAI is coming
                         </h1>
                     </td>
                 </tr>
@@ -50,12 +50,14 @@
 
                         <p>It's been six months since my last email. Most of that time went into the global map, the tagging pages and the tools we use to review photos. I'm also about to start on something I've wanted to build for years: OpenLitterAI. More on that further down.</p>
 
+                        <p>Since then, 303 of you have uploaded 19,464 photos and added 35,654 tags across 31 countries. Thank you.</p>
+
                         <!-- ═══════════════════════════════════════════ -->
                         <!-- Global map                                 -->
                         <!-- ═══════════════════════════════════════════ -->
-                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Global map improvements</h2>
+                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Global Map Improvements</h2>
 
-                        <p>I've wanted to build this for a long time. You can now look at OpenLitterMap one year at a time, or all years together.</p>
+                        <p>You can now look at OpenLitterMap one year at a time, or all years together.</p>
 
                         <p>Zoom into your town or your country and the map tells you how many photos are in view, how many different brands were recorded, and how many people and teams contributed. There's also a chart of global uploads for each year, and you can share a link to whatever year and place you're looking at.</p>
 
@@ -169,6 +171,15 @@
                                 <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">The platform now runs on PHP 8.5 and Laravel 13. It was on Laravel 11.</td>
                             </tr>
                         </table>
+
+                        <!-- ═══════════════════════════════════════════ -->
+                        <!-- EU Presidency                              -->
+                        <!-- ═══════════════════════════════════════════ -->
+                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Ireland's EU Presidency</h2>
+
+                        <p>On 1st July 2026, the first day of Ireland's EU Presidency, we began a Parliamentary Question campaign to create a citizen audit of the national litter monitoring scam and to investigate the lack of pathways for postgraduate research. You can read the <a href="https://www.oireachtas.ie/en/debates/question/2026-07-01/96/" target="_blank">first question and reply</a> on the Oireachtas website.</p>
+
+                        <p>You can find more in <a href="https://litterweek.org/tdg" target="_blank">The Democracy Gap</a>, the policy dossier I submitted to UNESCO and OECD headquarters in Paris on 1st January 2026.</p>
 
                         <!-- ═══════════════════════════════════════════ -->
                         <!-- OpenLitterAI                               -->

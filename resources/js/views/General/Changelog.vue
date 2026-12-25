@@ -264,7 +264,7 @@ const updatesList = [
     {
         id: 29,
         number: 'Update #29',
-        title: 'OpenLitterAI is coming & updates',
+        title: 'Winter 2026 Updates, OpenLitterAI is coming',
         date: '25th December 2026',
         component: 'update29',
     },

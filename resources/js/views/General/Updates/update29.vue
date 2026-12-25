@@ -8,12 +8,11 @@
             OpenLitterAI. More on that further down.
         </p>
 
-        <h3>Global map improvements</h3>
+        <p>Since then, 303 of you have uploaded 19,464 photos and added 35,654 tags across 31 countries. Thank you.</p>
 
-        <p>
-            I've wanted to build this for a long time. You can now look at OpenLitterMap one year at a time, or all
-            years together.
-        </p>
+        <h3>Global Map Improvements</h3>
+
+        <p>You can now look at OpenLitterMap one year at a time, or all years together.</p>
 
         <p>
             Zoom into your town or your country and the map tells you how many photos are in view, how many different
@@ -102,6 +101,23 @@
             <li>Someone was creating fake accounts in bulk, so sign-up now has a reCAPTCHA check.</li>
             <li>The platform now runs on PHP 8.5 and Laravel 13. It was on Laravel 11.</li>
         </ul>
+
+        <h3>Ireland's EU Presidency</h3>
+
+        <p>
+            On 1st July 2026, the first day of Ireland's EU Presidency, we began a Parliamentary Question campaign to
+            create a citizen audit of the national litter monitoring scam and to investigate the lack of pathways for
+            postgraduate research. You can read the
+            <a href="https://www.oireachtas.ie/en/debates/question/2026-07-01/96/" target="_blank"
+                >first question and reply</a
+            >
+            on the Oireachtas website.
+        </p>
+
+        <p>
+            You can find more in <a href="https://litterweek.org/tdg" target="_blank">The Democracy Gap</a>, the policy
+            dossier I submitted to UNESCO and OECD headquarters in Paris on 1st January 2026.
+        </p>
 
         <h3>OpenLitterAI</h3>
 

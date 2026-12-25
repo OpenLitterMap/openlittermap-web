@@ -28,7 +28,7 @@ class EmailUpdateTest extends TestCase
     {
         $mailable = new EmailUpdate(User::factory()->create());
 
-        $mailable->assertHasSubject('Update 29 - OpenLitterAI is coming & updates');
+        $mailable->assertHasSubject('Update 29 - Winter 2026 Updates, OpenLitterAI is coming');
     }
 
     public function test_email_update_renders_with_user(): void

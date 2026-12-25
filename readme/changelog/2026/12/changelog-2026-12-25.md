@@ -55,3 +55,7 @@ If the location service is busy, you can retry your upload without leaving extra
 - Rewrote the Update 29 email in a plain first-person voice with bullet lists, fewer emojis and the tenth anniversary in the sign-off (v5.22.1)
 - Renamed the map section of the Update 29 email to "Global map improvements" (v5.22.1)
 - Added the Update 29 page to the website changelog, matching the email (v5.22.1)
+- Renamed Update 29 to "Winter 2026 Updates, OpenLitterAI is coming" in the email and on the website changelog (v5.22.1)
+- Capitalised the "Global Map Improvements" heading and removed the opening line of the map section in Update 29 (v5.22.1)
+- Added the photos, tags, contributors and countries since Update 28 to the intro of Update 29 (v5.22.1)
+- Added an EU Presidency section to Update 29 covering the Parliamentary Question campaign and The Democracy Gap (v5.22.1)
