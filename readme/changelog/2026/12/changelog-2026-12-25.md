@@ -62,3 +62,4 @@ If the location service is busy, you can retry your upload without leaving extra
 - Matched the Update 29 email to the edited website version, word for word (v5.22.1)
 - Fixed typos and missing full stops in the Update 29 email and web page (v5.22.1)
 - Italicised the litter monitoring paragraph in Update 29 and added "produces no maps" to the email to match the web page (v5.22.1)
+- Matched the closing section of the Update 29 email to the edited web page and fixed two typos in both (v5.22.1)

@@ -148,9 +148,9 @@
             opportunity to develop research methods in citizen science with the defining technology of our generation.
             In 2014 I took out a €20,000 loan to do a second masters wrongly thinking that plastic pollution and
             untrained technology adoption was important. Unfortunately, my biggest learning is that Ireland's broken
-            systems stucturally exclude postgraduate research and the people earning €250,000 a year calling themselves
+            systems structurally exclude postgraduate research and the people earning €250,000 a year calling themselves
             "experts" at the top of our systems couldn't care less about untrained technology adoption, citizen data,
-            not are they even remotely capable of showing an interest in this field.
+            nor are they even remotely capable of showing an interest in this field.
         </p>
 
         <p>

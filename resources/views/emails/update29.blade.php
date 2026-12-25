@@ -158,11 +158,13 @@
                         <!-- ═══════════════════════════════════════════ -->
                         <!-- Here's to 2027                             -->
                         <!-- ═══════════════════════════════════════════ -->
-                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Here's to 2027 - the year that OpenLitterMap turns 10 years old! I thought there would be funding but unfortunately our systems exclude postgraduate research.</h2>
+                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Here's to 2027 - the year that OpenLitterMap turns 10 years old!</h2>
 
-                        <p>In 2008 I was wondering how a handheld GPS and a digital camera could empower people to tell their story. Today 1000s of people in more than 110 countries have added over half a million data points creating one of the largest, oldest and most sophisticated platforms for citizen science in the world.</p>
+                        <p>When I started this work I genuinely thought our Universities could be capable of providing a single opportunity to develop research methods in citizen science with the defining technology of our generation. In 2014 I took out a &euro;20,000 loan to do a second masters wrongly thinking that plastic pollution and untrained technology adoption was important. Unfortunately, my biggest learning is that Ireland's broken systems structurally exclude postgraduate research and the people earning &euro;250,000 a year calling themselves "experts" at the top of our systems couldn't care less about untrained technology adoption, citizen data, nor are they even remotely capable of showing an interest in this field.</p>
 
-                        <p>Thank you for being part of it. Happy new year.</p>
+                        <p>In 2008 before most of the world had a smartphone I was wondering how a handheld GPS and a digital camera could empower people to tell their story. Today 1000s of people in more than 110 countries have added over half a million data points creating one of the largest, oldest and most sophisticated platforms for citizen science in the world. All done by citizens, with 0 help from our institutions.</p>
+
+                        <p>Thank you for being part of it. I am excited for 2027 - the year of the citizen.</p>
 
                         <p>Se&aacute;n</p>
 
