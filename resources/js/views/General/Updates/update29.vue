@@ -141,23 +141,31 @@
 
         <p>The 500,000+ images and 1.5m tags uploaded so far will be used to help train the OpenLitterAI!</p>
 
-        <h3>
-            Here's to 2027 - the year that OpenLitterMap turns 10 years old! I thought there would be funding but
-            unfortunately our systems exclude postgraduate research.
-        </h3>
+        <h3>Here's to 2027 - the year that OpenLitterMap turns 10 years old!</h3>
 
         <p>
-            In 2008 I was wondering how a handheld GPS and a digital camera could empower people to tell their story.
-            Today 1000s of people in more than 110 countries have added over half a million data points creating one of
-            the largest, oldest and most sophisticated platforms for citizen science in the world.
+            When I started this work I genuinely thought our Universities could be capable of providing a single
+            opportunity to develop research methods in citizen science with the defining technology of our generation.
+            In 2014 I took out a €20,000 loan to do a second masters wrongly thinking that plastic pollution and
+            untrained technology adoption was important. Unfortunately, my biggest learning is that Ireland's broken
+            systems stucturally exclude postgraduate research and the people earning €250,000 a year calling themselves
+            "experts" at the top of our systems couldn't care less about untrained technology adoption, citizen data,
+            not are they even remotely capable of showing an interest in this field.
         </p>
 
-        <p>Thank you for being part of it. Happy new year.</p>
+        <p>
+            In 2008 before most of the world had a smartphone I was wondering how a handheld GPS and a digital camera
+            could empower people to tell their story. Today 1000s of people in more than 110 countries have added over
+            half a million data points creating one of the largest, oldest and most sophisticated platforms for citizen
+            science in the world. All done by citizens, with 0 help from our institutions.
+        </p>
+
+        <p>Thank you for being part of it. I am excited for 2027 - the year of the citizen.</p>
 
         <p>Seán</p>
 
         <p class="app-links">
-            Don't have the app yet? Get OpenLitterMap on the
+            Get OpenLitterMap on the
             <a href="https://apps.apple.com/ie/app/openlittermap/id1475982147" target="_blank">App Store</a> or
             <a href="https://play.google.com/store/apps/details?id=com.geotech.openlittermap" target="_blank"
                 >Google Play</a
