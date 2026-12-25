@@ -8,7 +8,6 @@ use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\CustomTagNew;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\Materials;
-use Illuminate\Support\Facades\Schema;
 
 class ClassifyTagsService
 {
@@ -18,25 +17,28 @@ class ClassifyTagsService
     protected array $brands     = [];
     protected array $customTags = [];
 
-    public function __construct()
-    {
-        if (Schema::hasTable('categories')) {
-            $this->preloadCaches();
-        }
-    }
+    private bool $loaded = false;
 
-    protected function preloadCaches(): void
+    // Artisan resolves command dependencies even when no tag migration is running.
+    private function loadCatalogue(): void
     {
+        if ($this->loaded) {
+            return;
+        }
+
         $this->categories = Category::pluck('id', 'key')->all();
         $this->objects    = LitterObject::pluck('id', 'key')->all();
         $this->materials  = Materials::pluck('id', 'key')->all();
         $this->brands     = BrandList::pluck('id', 'key')->all();
         $this->customTags = CustomTagNew::pluck('id', 'key')->all();
+        $this->loaded = true;
     }
 
     public function materialMap(): array
     {
-        return $this->materials; // [key => id] pre‑hydrated in constructor
+        $this->loadCatalogue();
+
+        return $this->materials;
     }
 
     /**
@@ -89,6 +91,8 @@ class ClassifyTagsService
      */
     public function classifyNewKey(string $key): array
     {
+        $this->loadCatalogue();
+
         if (isset($this->brands[$key])) {
             return ['type' => Dimension::BRAND->value, 'id' => $this->brands[$key], 'key'  => $key];
         }
@@ -251,6 +255,8 @@ class ClassifyTagsService
 
     public function normalizeCustomTag(string $rawTag): array
     {
+        $this->loadCatalogue();
+
         $tag = trim($rawTag);
         $typeHint = null;
         $quantity = 1;
@@ -333,6 +339,8 @@ class ClassifyTagsService
      */
     public function getCategory(string $rawKey): ?Category
     {
+        $this->loadCatalogue();
+
         $key = $this->normalize($rawKey);
         $key = self::CATEGORY_ALIASES[$key] ?? $key;
 

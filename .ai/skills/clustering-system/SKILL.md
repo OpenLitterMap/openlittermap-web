@@ -14,6 +14,8 @@ Team clustering is unified into the same `clusters` table via `team_id` column (
 
 ## Key Files
 
+- `app/Services/Points/Builders/QueryBuilder.php` — Share `applyBounds()` across points, statistics and point summaries. Use inclusive latitude and longitude ranges with the exact request bounds. Preserve the same precision in cache keys and frontend request deduplication.
+- `app/Http/Controllers/Points/PointsController.php` — Scope the approval check to `CustomTagNew` with `whereHasMorph` when filtering mixed extra tags.
 - `config/clustering.php` — Grid sizes, zoom levels, tile size, TTL, limits
 - `app/Services/Clustering/ClusteringService.php` — Core clustering logic (raw SQL, not Eloquent)
 - `app/Http/Controllers/Clusters/ClusterController.php` — Public API endpoint (GeoJSON + ETag)
@@ -69,7 +71,7 @@ Scope public reads and writes to both `team_id = 0` and the selected `year`. Yea
 
 1. **Global clustering counts every photo on the public map.** `ClusteringService::ON_PUBLIC_MAP_SQL` (`is_public = 1 AND deleted_at IS NULL`), at any verification level. Keep `deleted_at IS NULL` in every raw query that feeds the public map. Team clustering uses `verified >= 1` (tagged, so school students see their uploads on the team map before teacher approval).
 2. **Track public-map membership before and after each change.** `PhotoObserver` marks a tile when a public photo is created, deleted, moved or changes capture year, and the previous and current tiles when `is_public` changes; verification changes mark nothing. `ApprovePhotosAction` marks a tile only when the call publishes the photo or moves its tile. School revocations call `markTilesDirty()` directly.
-2a. **Cache generation.** `PublicMapCache::version()` is embedded in `pts:v2:g{v}:`, `pts:stats:v1:g{v}:` and `clusters:v5:g{v}:` keys. `invalidate()` runs after commit when a photo is made private, deleted or loses verification, and on teacher revoke. Withdrawals refresh affected public cells before invalidation. Direct photo links revalidate points and stats.
+2a. **Cache generation.** `PublicMapCache::version()` is embedded in `pts:v2:g{v}:`, `pts:stats:v1:g{v}:` and `clusters:v5:g{v}:` keys. `invalidate()` runs after commit when a photo is made private, deleted or loses verification, and on teacher revoke. Withdrawals refresh affected public cells before invalidation. Pass the affected photos or original location IDs to `invalidate()` so their location tag caches expire too. Direct photo links revalidate points and stats.
 3. **ClusteringService uses raw SQL, not Eloquent.** All clustering queries use `DB::statement()` with `INSERT...SELECT`. The Cluster model exists but is not used by the pipeline.
 4. **Team clusters are in the same table as global clusters.** `team_id = 0` for global, `team_id = N` for team-specific. All global queries MUST filter `WHERE team_id = 0`.
 5. **`tile_key` must be populated before per-tile clustering works.** Always run `--populate` before `--all`.

@@ -6,7 +6,6 @@ use App\Exceptions\GeocodingException;
 use App\Models\Location\City;
 use App\Models\Location\Country;
 use App\Models\Location\State;
-use GuzzleHttp\Exception\GuzzleException;
 
 class ResolveLocationAction
 {
@@ -47,8 +46,7 @@ class ResolveLocationAction
      * Only country is required. State and city are best-effort — the photo
      * is still uploaded if they can't be resolved. Location can be fixed later.
      *
-     * @throws GeocodingException only if country_code is missing (minimum requirement)
-     * @throws GuzzleException
+     * @throws GeocodingException if the provider is unavailable or the country cannot be resolved
      */
     public function run(float $lat, float $lon): LocationResult
     {

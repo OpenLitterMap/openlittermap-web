@@ -3,8 +3,10 @@
 namespace Tests\Feature\User;
 
 use App\Enums\CategoryKey;
+use App\Models\Litter\Tags\BrandList;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\CategoryObject;
+use App\Models\Litter\Tags\CustomTagNew;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
@@ -29,6 +31,19 @@ class UsersUploadsControllerTest extends TestCase
         $this->imageAndAttributes = $this->getImageAndAttributes();
 
         $this->user = User::factory()->create();
+    }
+
+    public function test_custom_tag_search_matches_own_pending_tags_and_ignores_brand_keys(): void
+    {
+        $custom = CustomTagNew::create(['key' => 'coast-survey', 'approved' => false]);
+        $brand = BrandList::create(['key' => 'coast-brand']);
+        $photos = Photo::factory()->state(['user_id' => $this->user->id]);
+        $match = $photos->create();
+        $match->photoTags()->create(['quantity' => 1])->attachExtraTags([['id' => $custom->id]], 'custom_tag');
+        $photos->create()->photoTags()->create(['quantity' => 1])->attachExtraTags([['id' => $brand->id]], 'brand');
+
+        $this->actingAs($this->user)->getJson('/api/v3/user/photos?custom_tag=coast')
+            ->assertOk()->assertJsonCount(1, 'photos')->assertJsonPath('photos.0.id', $match->id);
     }
 
     /** @test */

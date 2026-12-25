@@ -2,6 +2,7 @@
 
 namespace App\Services\Points;
 
+use App\Enums\LocationType;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
@@ -62,6 +63,18 @@ class PublicMapCache
         return self::generation(self::KEY);
     }
 
+    public static function locationTagPrefix(LocationType $type, int $id): string
+    {
+        $key = self::locationTagKey($type, $id);
+
+        return $key.':g'.self::generation($key, 3600);
+    }
+
+    private static function locationTagKey(LocationType $type, int $id): string
+    {
+        return 'tags:public:'.$type->scopePrefix($id);
+    }
+
     public static function clusterVersion(): string
     {
         return self::version().':r'.self::generation(self::CLUSTER_KEY);
@@ -74,17 +87,16 @@ class PublicMapCache
         }
     }
 
-    private static function generation(string $key): string
+    private static function generation(string $key, int $ttl = 30 * 86400): string
     {
         $version = Cache::get($key);
         if ($version !== null) {
             return $version;
         }
 
-        // A positive TTL selects Laravel's atomic add on Redis. Only a cold key
-        // needs this expiry. Invalidation replaces it with a fresh permanent UUID.
+        // Atomic add gives concurrent cold reads the same UUID.
         $candidate = (string) Str::uuid();
-        Cache::add($key, $candidate, 30 * 86400);
+        Cache::add($key, $candidate, $ttl);
 
         return Cache::get($key) ?? $candidate;
     }
@@ -92,8 +104,24 @@ class PublicMapCache
     /**
      * Start a new generation so responses cached before a withdrawal are never read again.
      */
-    public static function invalidate(): void
+    public static function invalidate(iterable $withdrawnPhotos = []): void
     {
         Cache::forever(self::KEY, (string) Str::uuid());
+
+        // Identity-only changes affect the map but leave all location counts intact.
+        $keys = [];
+        foreach ($withdrawnPhotos as $photo) {
+            foreach ([LocationType::Country, LocationType::State, LocationType::City] as $type) {
+                $id = $photo[$type->dbColumn()] ?? null;
+                if ($id) {
+                    $keys[self::locationTagKey($type, $id)] = true;
+                }
+            }
+        }
+
+        // A subsequent read creates a fresh UUID even if a stale build is in flight.
+        foreach (array_keys($keys) as $key) {
+            Cache::forget($key);
+        }
     }
 }

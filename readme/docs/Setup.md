@@ -36,6 +36,10 @@ php artisan db:seed
 
 This will run migrations and seed the database with 3 test users.
 
+### Frontend test dependencies
+
+Use `npm ci` to reproduce the lockfile and `npm test` to run Vitest. The component tests use jsdom 27 and Vue Test Utils 2.6. The overrides for `js-beautify@2.0.3` select patched versions of glob and editorconfig. When upgrading the formatter, check whether its own dependencies pass `npm audit` before removing the overrides.
+
 ## Running the App
 
 The app requires several processes running simultaneously. One command starts them all:

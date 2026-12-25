@@ -281,13 +281,7 @@ class UsersUploadsController extends Controller
         }
 
         if ($request->filled('custom_tag')) {
-            $customTag = $request->input('custom_tag');
-            $query->whereHas('photoTags.extraTags', function ($q) use ($customTag) {
-                $q->where('tag_type', 'custom_tag')
-                    ->whereHas('extraTag', function ($q2) use ($customTag) {
-                        $q2->where('key', 'like', "%{$customTag}%");
-                    });
-            });
+            $query->withCustomTag($request->input('custom_tag'));
         }
 
         if ($request->has('picked_up')) {

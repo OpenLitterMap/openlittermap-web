@@ -6,7 +6,6 @@ namespace App\Console\Commands\Twitter;
 
 use App\Helpers\Social;
 use Illuminate\Console\Command;
-use Illuminate\Support\Carbon;
 use Spatie\Browsershot\Browsershot;
 
 class WeeklyImpactReportTweet extends Command
@@ -40,6 +39,7 @@ class WeeklyImpactReportTweet extends Command
                 ->setChromePath(config('services.browsershot.chrome_path'))
                 ->save($path);
         } catch (\Throwable $e) {
+            report($e);
             $this->error("Browsershot failed: {$e->getMessage()}");
             return self::FAILURE;
         }

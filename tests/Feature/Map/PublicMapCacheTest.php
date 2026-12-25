@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Map;
 
+use App\Enums\LocationType;
 use App\Enums\VerificationStatus;
 use App\Events\SchoolDataApproved;
 use App\Events\TagsVerifiedByAdmin;
@@ -346,6 +347,7 @@ class PublicMapCacheTest extends TestCase
         $this->artisan('clustering:process-dirty')->assertSuccessful();
         $this->assertDatabaseHas('clusters', ['year' => 2019, 'zoom' => 6, 'point_count' => 1]);
         $this->assertDatabaseHas('clusters', ['year' => 2019, 'zoom' => 16, 'point_count' => 1]);
+        $tagPrefix = PublicMapCache::locationTagPrefix(LocationType::Country, $photo->country_id);
         $before = PublicMapCache::version();
 
         $this->actingAs($teacher)
@@ -355,6 +357,7 @@ class PublicMapCacheTest extends TestCase
 
         $this->assertDatabaseCount('clusters', 0);
         $this->assertNotSame($before, PublicMapCache::version());
+        $this->assertNotSame($tagPrefix, PublicMapCache::locationTagPrefix(LocationType::Country, $photo->country_id));
     }
 
     public function test_a_photo_made_private_leaves_the_cached_stats_response(): void
@@ -375,14 +378,15 @@ class PublicMapCacheTest extends TestCase
     {
         $photo = $this->publicPhoto();
         $before = PublicMapCache::version();
-        $duringTransaction = null;
+        $prefix = PublicMapCache::locationTagPrefix(LocationType::Country, $photo->country_id);
 
-        DB::transaction(function () use ($photo, &$duringTransaction) {
+        DB::transaction(function () use ($photo, $before, $prefix): void {
             $photo->update(['is_public' => false]);
-            $duringTransaction = PublicMapCache::version();
+            $this->assertSame($before, PublicMapCache::version());
+            $this->assertSame($prefix, PublicMapCache::locationTagPrefix(LocationType::Country, $photo->country_id));
         });
 
-        $this->assertSame($before, $duringTransaction);
+        $this->assertNotSame($prefix, PublicMapCache::locationTagPrefix(LocationType::Country, $photo->country_id));
         $this->assertNotSame($before, PublicMapCache::version());
     }
 

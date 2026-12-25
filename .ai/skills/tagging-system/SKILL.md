@@ -21,7 +21,7 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 - `app/Models/Litter/Tags/CategoryObject.php` — Pivot: `category_litter_object` + `types()` BelongsToMany
 - `app/Models/Litter/Tags/LitterObjectType.php` — Type lookup: "what was in the container" (beer, water, etc.)
 - `database/seeds/Tags/GenerateTagsSeeder.php` — Seeds all categories, objects, CLO pivots, materials, and types from TagsConfig. Also ensures `unclassified` system category exists.
-- `app/Services/Tags/ClassifyTagsService.php` — Tag classification + deprecated key mapping
+- `app/Services/Tags/ClassifyTagsService.php` — Load the catalogue on first use. Artisan resolves this service during command discovery, so keep its constructor free of database queries.
 - `app/Services/Tags/UpdateTagsService.php` — V4->V5 migration per photo
 - `app/Services/Tags/GeneratePhotoSummaryService.php` — Summary JSON + XP from PhotoTags
 - `app/Enums/Dimension.php` — Tag type enum (object, category, material, brand, custom_tag)
@@ -29,7 +29,7 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 ## Invariants
 
 1. **`photo_tags` uses FK columns:** `category_id` and `litter_object_id` (not string columns). Tests must create Category/LitterObject records and use their IDs. **These columns are now NULLABLE** — extra-tag-only tags (brands, materials, custom tags) can exist without a litter object.
-2. **`photo_tag_extra_tags` is polymorphic:** `tag_type` is `'material'|'brand'|'custom_tag'`, `tag_type_id` is the FK to the respective table.
+2. **`photo_tag_extra_tags` is polymorphic:** `tag_type` is `'material'|'brand'|'custom_tag'`, `tag_type_id` is the FK to the respective table. Use `Photo::withCustomTag()` for partial key searches in uploads, team photos and exports. The public map separately requires approved custom tags and exact keys.
 3. **Namespace is `App\Models\Litter\Tags\PhotoTag`**, not `App\Models\PhotoTag`.
 4. **Summary generation MUST follow any tag change.** Call `$photo->generateSummary()` after creating/updating/deleting PhotoTags.
 5. **Unknown tags are auto-created:** `LitterObject::firstOrCreate(['key' => $key], ['crowdsourced' => true])`.
@@ -44,6 +44,7 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 - Pair `--from-category` and `--to-category` for a scoped move. Use `--repair-link=CATEGORY` to update only unlinked observations and keep the source available. For example, `oil oil_container --repair-link=industrial` preserves linked oil observations.
 - Check the exact type or material in the register. `glass_jar jar --material=glass` adds glass only where absent. Verify photo summaries, stored XP and remaining records after each run.
 
+- `olm:migrate-approved-tags` previews the Ready rows in `TagCatalogue` in ascending record count order. Use `--limit=N` to cap the selection. With `--apply`, it holds the migration lock, confirms once and calls the single command sequentially with Redis enabled. Check any failure before proceeding and resolve Resume rows individually.
 - `olm:migrate-tag OLD NEW` previews one category-preserving object migration; `--apply` updates observations and records the replacement on the old object.
 - `ResolveLitterObject` follows `retired_at`, `merged_into_id` and `merged_into_type_id` before choosing the destination CLO. No source CLO or global seeder is required.
 - The latest recorded replacement type wins. Without a recorded type, invalid client types return 422. Explicit object-format categories are preserved or rejected.

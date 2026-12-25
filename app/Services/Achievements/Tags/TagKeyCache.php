@@ -163,7 +163,7 @@ final class TagKeyCache
         /* Redis */
         if ($redis = self::redis()) {
             $key = $redis->hget(self::key('rev', $dimension), $id);
-            if ($key !== null) {
+            if (is_string($key)) {
                 self::remember($dimension, $key, $id);
                 return $key;
             }

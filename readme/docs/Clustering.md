@@ -472,6 +472,12 @@ The compact readout shows distinct brands alongside clusters and data points. `u
 
 The clusters GeoJSON layer is ALWAYS added to the Leaflet map instance during initialization, even if the initial data fetch returns 0 features. This ensures that subsequent cluster loads (after panning/zooming) render correctly. Data is added to the layer only when features exist, but `mapInstance.addLayer(clusters)` is unconditional.
 
+### Point filters
+
+Points, point summaries and viewport statistics share `QueryBuilder::applyBounds()`. All three use the exact requested latitude and longitude ranges, including points on each edge. The public coordinate index supports these ranges at every latitude, including polar views and boxes ending at the antimeridian. Keep full precision in the response cache keys and in-flight statistics requests. A small pan can include or exclude a point even when both edges round to the same five decimals.
+
+Custom tag searches check approval only on `CustomTagNew`. Use `whereHasMorph` with that model so a photo with brand or material tags still matches its approved custom tags.
+
 ### Points pagination (`pointsHelper.js` + `points/requests.js`)
 
 Points store `GET_POINTS()` passes `page`, `year`, `fromDate`, `toDate`, `username` and abort `signal` to the backend `/api/points` endpoint. The API returns pagination at root level (`page`, `last_page`, `total`, `has_more_pages`) — note the key is `page` not `current_page`. `pointsHelper.getPaginationData()` normalizes this to `current_page` for Vue. It reads positions from `meta.from_item` and `meta.to_item`, falling back to root `from` and `to`. Page changes and filter changes use the same request cancellation and sequencing as map movement.

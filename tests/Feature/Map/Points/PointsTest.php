@@ -5,6 +5,7 @@ namespace Tests\Feature\Map\Points;
 use Tests\TestCase;
 use App\Services\Clustering\ClusteringService;
 use App\Enums\CategoryKey;
+use App\Enums\VerificationStatus;
 use App\Models\Photo;
 use App\Models\Users\User;
 use App\Models\Teams\Team;
@@ -830,6 +831,46 @@ class PointsTest extends TestCase
         $this->assertTrue($ids->contains($photo1->id));
     }
 
+    public function test_points_and_stats_include_exact_edges_and_exclude_nearby_outside_points(): void
+    {
+        $bbox = ['left' => 4.41, 'bottom' => 52.14, 'right' => 4.430003, 'top' => 52.15];
+        $photos = Photo::factory()->state(['verified' => VerificationStatus::ADMIN_APPROVED]);
+        $edge = $photos->create(['lat' => 52.14, 'lon' => 4.430003]);
+        $photos->create(['lat' => 52.145, 'lon' => 4.430005]);
+        $photos->create(['lat' => 52.150005, 'lon' => 4.42]);
+
+        $query = http_build_query(['zoom' => 17, 'bbox' => $bbox]);
+        $this->getJson("/api/points?$query")->assertOk()
+            ->assertJsonCount(1, 'features')->assertJsonPath('features.0.properties.id', $edge->id);
+        $this->getJson("/api/points/stats?$query")->assertOk()->assertJsonPath('data.counts.photos', 1);
+        $this->getJson($this->summaryUrl(17, $bbox))->assertOk()->assertJsonPath('photos', 1);
+
+        // Both right edges round to the same five-decimal value.
+        $bbox['right'] = 4.430002;
+        $query = http_build_query(['zoom' => 17, 'bbox' => $bbox]);
+        $this->getJson("/api/points?$query")->assertOk()->assertJsonCount(0, 'features');
+        $this->getJson("/api/points/stats?$query")->assertOk()->assertJsonPath('data.counts.photos', 0);
+        $this->getJson($this->summaryUrl(17, $bbox))->assertOk()->assertJsonPath('photos', 0);
+    }
+
+    public function test_points_and_stats_include_world_edges_without_invalid_spatial_coordinates(): void
+    {
+        foreach ([
+            ['left' => 179, 'bottom' => 89, 'right' => 180, 'top' => 90],
+            ['left' => -180, 'bottom' => -90, 'right' => -179, 'top' => -89],
+        ] as $bbox) {
+            $photo = Photo::factory()->create([
+                'verified' => VerificationStatus::ADMIN_APPROVED,
+                'lat' => $bbox['bottom'] + 0.5,
+                'lon' => $bbox['right'],
+            ]);
+            $query = http_build_query(['zoom' => 17, 'bbox' => $bbox]);
+            $this->getJson("/api/points?$query")->assertOk()
+                ->assertJsonCount(1, 'features')->assertJsonPath('features.0.properties.id', $photo->id);
+            $this->getJson("/api/points/stats?$query")->assertOk()->assertJsonPath('data.counts.photos', 1);
+        }
+    }
+
     /** @test */
     public function it_filters_photos_by_custom_tags()
     {
@@ -855,6 +896,10 @@ class PointsTest extends TestCase
             'tag_type_id' => $tag1->id,
             'quantity' => 1
         ]);
+
+        // The same extra-tags table also contains types without an approved column.
+        $photoTag1->attachExtraTags([['id' => BrandList::firstOrFail()->id]], 'brand');
+        $photoTag1->attachExtraTags([['id' => Materials::firstOrFail()->id]], 'material');
 
         // Create PhotoTag with different custom tag via extra_tags
         $photoTag2 = PhotoTag::create([
@@ -1468,7 +1513,6 @@ class PointsTest extends TestCase
     /** @test */
     public function it_includes_points_on_bbox_boundaries()
     {
-        // Use exactly 5 decimal places to match controller precision
         $leftEdge = Photo::factory()->create(['lat' => 52.14500, 'lon' => 4.41000]);
         $rightEdge = Photo::factory()->create(['lat' => 52.14500, 'lon' => 4.43000]);
         $bottomEdge = Photo::factory()->create(['lat' => 52.14000, 'lon' => 4.42000]);

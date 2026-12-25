@@ -101,6 +101,8 @@ POST  /api/v3/upload              →  Upload photo (web: EXIF; mobile: explicit
                                       On validation failure: { success: false, error: <code>, message, errors }
                                       Error codes: no_exif | no_gps | no_datetime |
                                                    invalid_coordinates | validation_error
+                                      geocoding_failed returns 422 for an unresolved location
+                                      or 503 with Retry-After in seconds for provider outages.
 GET   /api/v3/user/photos         →  List user's photos (paginated, filterable, per_page up to 100)
                                       Response includes `is_public` (boolean) and `school_team` (boolean)
                                       for each photo. Owner sees all photos including private ones.
@@ -112,6 +114,12 @@ PATCH /api/v3/photos/{id}/visibility →  Toggle is_public for a single photo (o
                                       PhotoObserver marks dirty tiles on change.
 POST  /api/profile/photos/delete  →  Permanently delete owned photo { "photoid": 123 }
 ```
+
+### Location category rankings
+
+The five location tag routes accept a country, state or city and a positive integer ID. Only verified public photos contribute. Summary and cleanup use `total_tags` for summed object quantity. See `readme/docs/API.md` for dimensions, limits and month-over-month changes.
+
+`GET /api/locations/{type}/{id}/tags/by-category` returns an object keyed by category. Each value is an array of `{id, name, count}` ranked by quantity. Accept `top_per_category` from 1 to 20, default 5. Return `{}` when empty.
 
 ### Leaderboard query parameters
 

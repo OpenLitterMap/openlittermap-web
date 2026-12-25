@@ -4,6 +4,9 @@ namespace Tests\Feature\Reports;
 
 use App\Enums\LocationType;
 use App\Enums\Timescale;
+use App\Enums\VerificationStatus;
+use App\Models\Litter\Tags\BrandList;
+use App\Models\Litter\Tags\LitterObject;
 use App\Models\Photo;
 use App\Models\Users\User;
 use Carbon\Carbon;
@@ -33,6 +36,25 @@ class GenerateImpactReportTest extends TestCase
         $response->assertViewHas('period', 'weekly');
         $response->assertViewHas('newPhotos', 25);
         $response->assertViewHas('newTags', 100);
+    }
+
+    public function test_report_handles_numeric_brand_and_object_keys(): void
+    {
+        $lastWeek = now()->subWeek();
+        $photo = Photo::factory()->create([
+            'created_at' => $lastWeek,
+            'verified' => VerificationStatus::ADMIN_APPROVED,
+        ]);
+        $tag = $photo->photoTags()->create([
+            'litter_object_id' => LitterObject::factory()->create(['key' => '123'])->id,
+            'quantity' => 3,
+        ]);
+        $brand = BrandList::create(['key' => '456']);
+        $tag->attachExtraTags([['id' => $brand->id, 'quantity' => 2]], 'brand');
+
+        $this->get('/impact/weekly/'.$lastWeek->format('o/W'))->assertOk()
+            ->assertViewHas('topTags', [123 => 3])
+            ->assertViewHas('topBrands', [456 => 2]);
     }
 
     // ─── Monthly ─────────────────────────────────────────────────────

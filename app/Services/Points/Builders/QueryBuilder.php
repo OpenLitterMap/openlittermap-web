@@ -19,7 +19,7 @@ class QueryBuilder
         $this->applyDateFilters($query, $params);
         $this->applyUserFilter($query, $params);
         $this->applyLocationFilters($query, $params);
-        $this->applySpatialFilter($query, $params);
+        $this->applyBounds($query, $params['bbox'] ?? []);
         $this->applyTagFilters($query, $params);
 
         return $query;
@@ -73,29 +73,16 @@ class QueryBuilder
     }
 
     /**
-     * Apply spatial bounding box filter using the SPATIAL index on geom
+     * Use inclusive latitude and longitude ranges, including at the poles and antimeridian.
      */
-    private function applySpatialFilter($query, array $params): void
+    public function applyBounds(Builder $query, array $bbox): void
     {
-        if (!empty($params['bbox'])) {
-            $bbox = $params['bbox'];
-            if (is_array($bbox) && isset($bbox['left'], $bbox['bottom'], $bbox['right'], $bbox['top'])) {
-                // SRID 4326 axis order: latitude first, longitude second
-                // Tiny epsilon expansion (~1m) so ST_Contains includes boundary points
-                $e = 0.00001;
-                $query->whereRaw(
-                    'ST_Contains(ST_GeomFromText(?, 4326), geom)',
-                    [sprintf(
-                        'POLYGON((%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F))',
-                        $bbox['bottom'] - $e, $bbox['left'] - $e,
-                        $bbox['bottom'] - $e, $bbox['right'] + $e,
-                        $bbox['top'] + $e, $bbox['right'] + $e,
-                        $bbox['top'] + $e, $bbox['left'] - $e,
-                        $bbox['bottom'] - $e, $bbox['left'] - $e
-                    )]
-                );
-            }
+        if (! isset($bbox['left'], $bbox['bottom'], $bbox['right'], $bbox['top'])) {
+            return;
         }
+
+        $query->whereBetween('lon', [$bbox['left'], $bbox['right']])
+            ->whereBetween('lat', [$bbox['bottom'], $bbox['top']]);
     }
 
     /**

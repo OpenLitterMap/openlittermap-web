@@ -42,6 +42,8 @@ Optional fields: `picked_up` (boolean, overrides user default), `model` (string,
 
 Date accepts Unix timestamp (seconds) or ISO 8601 string. `(0, 0)` coordinates rejected.
 
+For `geocoding_failed`, keep the upload queued on HTTP 503 and wait for `Retry-After` seconds. HTTP 422 means the location could not be resolved.
+
 ## User Photos: Configurable Pagination
 
 `GET /api/v3/user/photos?tagged=false&per_page=100` — fetches untagged photos. `per_page` default 8, max 100. The v3 list also supplies account-wide `leftToTag` and `totalUploads`. Existing clients may omit `revision`. When sending the photo’s revision with tag writes or single deletion, reload on HTTP 409 and compare changes before resubmitting.

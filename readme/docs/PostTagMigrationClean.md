@@ -4,6 +4,34 @@
 
 Use the [production rehearsal order](../audit/RemainingTagMigrations.md#production-rehearsal-order) for sequential previews, local completion evidence and pending approvals. The historical backlog records the original counts and proposals.
 
+## Sequential Ready migrations
+
+For a later approved window, use the terminal on one node. First rehearse the same selection on a fresh production copy and follow the [backup and write freeze procedure](#rehearsal-and-production-window). Keep the terminal attached for the entire run. No worker is needed.
+
+```bash
+php artisan olm:migrate-approved-tags
+php artisan olm:migrate-approved-tags --limit=3
+```
+
+Both commands are read-only. The first previews every **Ready** row in the live admin catalogue. The second selects the three smallest by affected record count, breaking ties by source key. The output lists skipped rows and shows the scope of each replacement, category move and repair. Check the planned quantities, saved tags, material additions and XP changes against the rehearsal. Use the individual command for a specific mapping.
+
+After confirming the scope, choose **one** of these commands. The first limits the run to three mappings. The second selects all currently Ready mappings.
+
+```bash
+php artisan olm:migrate-approved-tags --limit=3 --apply
+php artisan olm:migrate-approved-tags --apply
+```
+
+Each invocation reads the current backlog afresh. Apply holds the same MySQL lock as the single command, previews the entire selection before writing and asks once for confirmation. It checks the global processed photo count against Redis. Before each migration it checks the current recommendation, source category counts and object counters. It then invokes `olm:migrate-tag` synchronously, with Redis enabled. Each migration must clear its scoped source rows and applicable saved tags. The runner compares old and new object counter changes in the affected global, location and user scopes for processed, non-deleted photos. Same-object moves and repairs should leave those counts unchanged. Complete the other checks in the runbook before reopening writes.
+
+On failure the runner exits immediately. Earlier commits remain in place. Keep writes paused and reconcile the reported mapping before continuing, especially if SQL completed but a Redis check failed. A **Resume** row blocks batch apply. Use the original single command and mapping options for an interrupted migration. After verification, preview the remaining Ready rows again. Repeating a limited run selects the next smallest pending mappings.
+
+## Dumping sizes
+
+The catalogue migration adds `civic/dumping` alongside `dumping/dumping`. Both links share the same object and allow `small`, `medium` and `large`. Submit the category or CLO even when a size is supplied. The migration leaves existing photo tags, saved selections and scores unchanged.
+
+Keep the legacy `other/dump` move on hold until the original size fields have been reconciled. Preserve each original `photo_tags.id` and its extras. Treat `dumping.small`, `dumping.medium` and `dumping.large` as separate quantity fields. A photo can contain several sizes as well as a separate unsized `other.dump`. A quantity alone cannot identify a size. Review the [historical counts](../audit/RemainingTagMigrations.md#dumping-size-review) before any backfill.
+
 ## Local admin interface
 
 Install the `tag_migration_runs` and `tag_category_moves` schema migrations and open `/admin/tags` as a superadmin. The page reads the current database. Recommendations in `config/tag_migrations.php` list the reviewed categories, destination, optional type and any hold. For whole-object replacements, review every category on a shared object together. An unexpected category, existing source type or incompatible destination prevents a new confirmation.
@@ -150,7 +178,7 @@ The brand configuration and English translations have been updated for plastic b
 - **Fresh database:** `GenerateTagsSeeder` reads `TagsConfig`, which already declares `other/plastic_bag`. It creates the current object and CLO without needing to create or migrate `plasticBags`.
 - **Existing database:** run the reviewed `olm:migrate-tag OLD NEW --apply` command separately, with the write freeze and verification described here. The command records the old object's replacement and updates its existing observations.
 - **Normal seeding:** do not call data-migration commands automatically from `DatabaseSeeder` or `CreateAllTagsSeeder`. A seed would then change observations, summaries, XP and Redis, and a fresh database may not even contain the old object required by the command.
-- **Future automation:** if several approved runs need a runner, make it a separate explicit command with structured old/new/type arguments and failure handling. Listing a mapping must not automatically execute it during seeding. The individual runs above do not require a runner.
+- **Multiple mappings** can run through the explicit [sequential command](#sequential-ready-migrations) after review. Seeding never initiates a batch.
 
 ## Supported mappings and limits
 
@@ -232,7 +260,7 @@ The current PR already carries the single-object command, replacement-aware subm
 
 - Global historical-CLO preparation, `is_selectable` and production `GenerateTagsSeeder` runs belonged to the earlier rollout plan. They are not prerequisites for individual migrations.
 - Do not add the old CLO retirement schema or duplicate command alongside this command. Category-specific redirects require their own later design.
-- The approved-plan runner and bulk rehearsal scripts are optional tooling if the number of approved runs warrants them. Keep the first run manual and explicit.
+- Keep the first run manual and explicit. Use the sequential command for later reviewed batches.
 - Deprecated-column removal and broad resolver refactors remain separate architectural work. Neither is needed to rename plastic bags.
 - A mounted-browser automation harness was not delivered by the original branch. It remains separate new infrastructure, not missing coverage that can simply be copied.
 

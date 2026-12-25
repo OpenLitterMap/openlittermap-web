@@ -28,6 +28,15 @@ class TagKeyCacheZeroGuardTest extends TestCase
         // We want getOrCreateId() to exercise the full upsert path.
     }
 
+    public function test_reverse_lookup_falls_back_to_the_database_on_a_redis_miss(): void
+    {
+        $id = DB::table('categories')->insertGetId(['key' => 'cold_cache']);
+
+        $this->assertSame('cold_cache', TagKeyCache::keyFor('category', $id));
+        $this->assertSame('cold_cache', Redis::hget('ach:v1:rev:category', $id));
+        $this->assertNull(TagKeyCache::keyFor('category', $id + 1));
+    }
+
     /** @test */
     public function get_or_create_id_never_returns_zero_and_is_consistent(): void
     {

@@ -127,6 +127,51 @@ class TaggingArchitecturePhase1Test extends TestCase
         }
     }
 
+    public function test_dumping_is_available_in_both_categories_with_the_same_three_sizes(): void
+    {
+        $catalogue = $this->getJson('/api/tags/all')->assertOk()->json();
+        $object = collect($catalogue['objects'])->firstWhere('key', 'dumping');
+        $this->assertEqualsCanonicalizing(['civic', 'dumping'], array_column($object['categories'], 'key'));
+        $types = collect($catalogue['types'])->pluck('key', 'id');
+        foreach (['civic', 'dumping'] as $category) {
+            $link = $this->getClo($category, 'dumping');
+            $ids = collect($catalogue['category_object_types'])->where('category_litter_object_id', $link->id)
+                ->pluck('litter_object_type_id');
+            $this->assertEqualsCanonicalizing(['small', 'medium', 'large'], $types->only($ids)->values()->all());
+        }
+    }
+
+    public function test_civic_dumping_upgrade_preserves_typed_and_unsized_observations_on_replay(): void
+    {
+        $this->getClo('civic', 'dumping')->delete();
+        $original = $this->getClo('dumping', 'dumping');
+        $sizes = $original->types->pluck('id', 'key');
+        $photo = Photo::factory()->create();
+        foreach ([$sizes['small'], $sizes['medium'], $sizes['large'], null] as $index => $typeId) {
+            PhotoTag::create([
+                'photo_id' => $photo->id,
+                'category_id' => $original->category_id,
+                'litter_object_id' => $original->litter_object_id,
+                'category_litter_object_id' => $original->id,
+                'litter_object_type_id' => $typeId,
+                'quantity' => $index + 1,
+            ]);
+        }
+        $before = $photo->photoTags()->orderBy('id')->get()->toArray();
+        $migration = require database_path('migrations/2026_12_24_000001_add_dumping_to_civic.php');
+        $migration->up();
+        $civic = $this->getClo('civic', 'dumping');
+        $civic->types()->detach($sizes['medium']);
+        $migration->up();
+
+        $this->assertSame($civic->id, $this->getClo('civic', 'dumping')->id);
+        $this->assertSame($original->id, $this->getClo('dumping', 'dumping')->id);
+        foreach ([$original, $civic] as $link) {
+            $this->assertEqualsCanonicalizing($sizes->values()->all(), $link->fresh()->types->modelKeys());
+        }
+        $this->assertSame($before, $photo->photoTags()->orderBy('id')->get()->toArray());
+    }
+
     public function test_marine_medium_plastic_has_its_own_catalogue_entry(): void
     {
         $link = $this->getClo('marine', 'medium_plastic');

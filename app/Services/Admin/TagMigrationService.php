@@ -236,6 +236,21 @@ final class TagMigrationService
 
     private function command(array $row, bool $apply = false): array
     {
+        $args = self::migrationArguments($row);
+        if (app()->isLocal()) {
+            $args['--mysql-only'] = true;
+        }
+        if ($apply) {
+            $args['--apply'] = true;
+        }
+        $code = Artisan::call('olm:migrate-tag', $args);
+
+        return [$code === 0, Artisan::output()];
+    }
+
+    /** Both the admin page and the batch CLI use the exact catalogue recommendation. */
+    public static function migrationArguments(array $row): array
+    {
         $args = ['old' => $row['old'], 'new' => $row['new']];
         if ($row['material']) {
             $args['--material'] = $row['material'];
@@ -250,9 +265,6 @@ final class TagMigrationService
         } elseif ($row['prepare_type']) {
             $args['--prepare-type'] = true;
         }
-        if (app()->isLocal()) {
-            $args['--mysql-only'] = true;
-        }
         if ($row['source_category'] !== null && ! $row['repair_link']) {
             $args['--from-category'] = $row['source_category'];
             $args['--to-category'] = $row['destination_category'];
@@ -260,12 +272,8 @@ final class TagMigrationService
         if ($row['type'] !== null) {
             $args['--type'] = $row['type'];
         }
-        if ($apply) {
-            $args['--apply'] = true;
-        }
-        $code = Artisan::call('olm:migrate-tag', $args);
 
-        return [$code === 0, Artisan::output()];
+        return $args;
     }
 
     private function checked(int $id, string $revision, ?array $move): array

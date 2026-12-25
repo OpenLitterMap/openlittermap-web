@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Map;
 
+use App\Enums\VerificationStatus;
 use App\Models\Location\City;
 use App\Models\Photo;
 use App\Models\Teams\Team;
@@ -10,6 +11,19 @@ use Tests\TestCase;
 
 class CityMapDataTest extends TestCase
 {
+    public function test_tag_search_handles_a_photo_after_its_contributor_is_deleted(): void
+    {
+        $photo = Photo::factory()->create(['verified' => VerificationStatus::ADMIN_APPROVED]);
+        $photo->customTags()->create(['tag' => 'anonymous']);
+        $photo->user()->delete();
+
+        $this->getJson('/api/tags-search?custom_tag=anonymous')->assertOk()
+            ->assertJsonPath('features.0.properties.photo_id', $photo->id)
+            ->assertJsonPath('features.0.properties.name', null)
+            ->assertJsonPath('features.0.properties.username', null)
+            ->assertJsonPath('features.0.properties.social', null);
+    }
+
     public function test_both_legacy_maps_mask_safeguarded_contributors_after_approval(): void
     {
         $team = Team::factory()->create(['safeguarding' => true]);

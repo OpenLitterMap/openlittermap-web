@@ -74,6 +74,7 @@ These live in `tmp/` and are intended for the v5 migration period only.
 | Command | Purpose |
 |---------|---------|
 | `seed:tags` | Catalogue setup for a new local/test database; not a production migration step |
+| `olm:migrate-approved-tags` | Preview Ready catalogue mappings, smallest first. Optional `--limit=N` caps the number of mappings. Add `--apply` for one confirmation and sequential execution under the migration lock. Stops on failure or a counter mismatch. See the [batch runbook](PostTagMigrationClean.md#sequential-ready-migrations). |
 | `olm:migrate-tag OLD NEW` | Preview one object migration. Add `--apply` to update data and optionally `--type` to set a type. Include `--material=glass` for the approved glass jar replacement. Pair `--from-category` and `--to-category` to move only one unlinked source pair. Use `OLD NEW --repair-link=CATEGORY` to repair only unlinked records and keep the source available. Usually the keys match. The approved Industrial oil repair assigns `oil_container` to the unlinked records. Repeat `--prepare-link=CATEGORY` for approved destination links. A scoped move may prepare its reviewed category link and attach its exact configured type. It can also create a missing destination object when the mapping explicitly allows `prepare_object`. Use `--prepare-type` to enable an explicitly approved type on an existing destination. Local `--mysql-only` skips Redis metric updates. See [deployment guide](PostTagMigrationClean.md). |
 | `tags:verify-for-user-id {user_id}` | Verify remaining tags for a user |
 

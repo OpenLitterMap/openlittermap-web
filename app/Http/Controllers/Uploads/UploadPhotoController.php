@@ -113,7 +113,10 @@ class UploadPhotoController extends Controller
                 }
             }
 
-            // 3. Upload full image + bbox thumbnail to S3.
+            // 3. Resolve the location before writing files so a retry leaves no orphaned images.
+            $location = $this->resolveLocationAction->run($lat, $lon);
+
+            // 4. Upload full image + bbox thumbnail to S3.
             // Reuse the already-decoded image for the bbox (resized in-memory)
             // rather than re-running MakeImageAction — converts HEIC only once.
             // The full upload streams $image before the resize, so mutating it
@@ -130,9 +133,6 @@ class UploadPhotoController extends Controller
                 $file->hashName(),
                 'bbox'
             );
-
-            // 4. Resolve location from GPS coordinates
-            $location = $this->resolveLocationAction->run($lat, $lon);
 
             // 5. Determine remaining/picked_up and device model
             // At upload time: explicit request value wins, then user default, then true (remaining)
@@ -260,19 +260,21 @@ class UploadPhotoController extends Controller
                 'message' => "Sorry, we couldn't process this HEIC photo. Please try again, or set your iPhone to capture JPEGs (Settings → Camera → Formats → Most Compatible).",
             ], 422);
         } catch (\App\Exceptions\GeocodingException $e) {
-            Log::error('Upload failed: geocoding error', [
+            Log::warning('Upload failed: geocoding error', [
                 'user_id' => $user->id,
                 'platform' => $hasExplicit ? 'mobile' : 'web',
-                'lat' => $hasExplicit ? $request->input('lat') : 'exif',
-                'lon' => $hasExplicit ? $request->input('lon') : 'exif',
                 'message' => $e->getMessage(),
             ]);
+
+            $temporary = $e->retryAfter !== null;
 
             return response()->json([
                 'success' => false,
                 'error' => 'geocoding_failed',
-                'message' => 'Could not determine location from coordinates. Please try again.',
-            ], 422);
+                'message' => $temporary
+                    ? 'The location service is temporarily unavailable. Please try again later.'
+                    : 'Could not determine location from coordinates. Please try again.',
+            ], $temporary ? 503 : 422, $temporary ? ['Retry-After' => (string) $e->retryAfter] : []);
         } catch (\Throwable $e) {
             Log::error('Upload failed: unexpected error', [
                 'user_id' => $user->id,

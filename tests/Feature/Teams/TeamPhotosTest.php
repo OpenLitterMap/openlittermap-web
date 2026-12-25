@@ -341,6 +341,7 @@ class TeamPhotosTest extends TestCase
             'team_id' => $this->schoolTeam->id,
             'verified' => VerificationStatus::VERIFIED->value,
             'summary' => json_encode(['smoking' => ['cigarette_butt' => 1]]),
+            'datetime' => '2021-06-15 12:00:00',
             'lat' => 51.5, 'lon' => -0.1,
         ]);
         $tile = $photo->tile_key;
@@ -355,7 +356,9 @@ class TeamPhotosTest extends TestCase
 
         $this->assertDatabaseHas('dirty_tiles', ['tile_key' => $tile]);
         app(ClusteringService::class)->clusterTile($tile);
-        $this->assertEquals(1, DB::table('clusters')->where('zoom', 16)->where('team_id', 0)->sum('point_count'));
+        $clusters = DB::table('clusters')->where('zoom', 16)->where('team_id', 0);
+        $this->assertEquals(1, (clone $clusters)->where('year', 0)->sum('point_count'));
+        $this->assertEquals(1, (clone $clusters)->where('year', 2021)->sum('point_count'));
     }
 
     public function test_teacher_can_approve_all_pending()

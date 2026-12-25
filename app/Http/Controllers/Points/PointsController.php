@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Points\PointsRequest;
+use App\Models\Litter\Tags\CustomTagNew;
 use App\Models\Photo;
+use App\Services\Points\Builders\QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +24,8 @@ class PointsController extends Controller
     private const DEFAULT_PER_PAGE = 1000; // Default page size for gentler payloads
     private const HIGH_ZOOM_LIMIT = 2500; // Safety cap for high zoom
     private const HIGH_ZOOM_PER_PAGE = 250; // Tighter limit at high zoom
-    private const BBOX_PRECISION = 5; // ~1.1m precision at equator
+
+    public function __construct(private readonly QueryBuilder $queries) {}
 
     /**
      * Load a Photo by ID
@@ -85,9 +88,9 @@ class PointsController extends Controller
             $request->only(['from', 'to', 'year'])
         );
 
-        // Normalize bbox for better cache hit rates
+        // Preserve the exact viewport used by point statistics.
         if (isset($params['bbox'])) {
-            $params['bbox'] = $this->normalizeBbox($params['bbox']);
+            $params['bbox'] = array_map('floatval', $params['bbox']);
         }
 
         // Apply date normalization (modifies params by reference)
@@ -99,17 +102,6 @@ class PointsController extends Controller
         }
 
         return $params;
-    }
-
-    private function normalizeBbox(array $bbox): array
-    {
-        $round = fn($v) => round((float)$v, self::BBOX_PRECISION);
-        return [
-            'left'   => $round($bbox['left']),
-            'bottom' => $round($bbox['bottom']),
-            'right'  => $round($bbox['right']),
-            'top'    => $round($bbox['top']),
-        ];
     }
 
     private function normalizeDateParams(array &$params): void
@@ -166,25 +158,8 @@ class PointsController extends Controller
     /** The summary uses precisely the same selection, before pagination and the high-zoom cap. */
     private function matchingPhotos(array $params): Builder
     {
-        $bbox = $params['bbox'];
         $query = Photo::query()->public();
-
-        // Filter by bounding box using spatial index (photos_geom_sidx)
-        // SRID 4326 axis order: latitude first, longitude second
-        // Tiny epsilon expansion (~1m) so ST_Contains includes boundary points,
-        // matching the old inclusive whereBetween behavior.
-        $e = 0.00001;
-        $query->whereRaw(
-            'ST_Contains(ST_GeomFromText(?, 4326), geom)',
-            [sprintf(
-                'POLYGON((%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F))',
-                $bbox['bottom'] - $e, $bbox['left'] - $e,
-                $bbox['bottom'] - $e, $bbox['right'] + $e,
-                $bbox['top'] + $e, $bbox['right'] + $e,
-                $bbox['top'] + $e, $bbox['left'] - $e,
-                $bbox['bottom'] - $e, $bbox['left'] - $e
-            )]
-        );
+        $this->queries->applyBounds($query->getQuery(), $params['bbox']);
 
         // Apply all filters
         $this->applyFilters($query, $params);
@@ -324,10 +299,9 @@ class PointsController extends Controller
 
                 if (!empty($params['custom_tags'])) {
                     $row->whereHas('extraTags', function ($q) use ($params) {
-                        $q->where('tag_type', 'custom_tag')
-                            ->whereHas('extraTag', function ($inner) use ($params) {
-                                $inner->whereIn('key', $params['custom_tags'])->where('approved', true);
-                            });
+                        $q->whereHasMorph('extraTag', CustomTagNew::class, function (Builder $inner) use ($params) {
+                            $inner->whereIn('key', $params['custom_tags'])->where('approved', true);
+                        });
                     });
                 }
             });

@@ -797,13 +797,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
         }
 
         if (!empty($this->extraFilters['custom_tag'])) {
-            $customTag = $this->extraFilters['custom_tag'];
-            $query->whereHas('photoTags.extraTags', function ($q) use ($customTag) {
-                $q->where('tag_type', 'custom_tag')
-                    ->whereHas('extraTag', function ($q2) use ($customTag) {
-                        $q2->where('key', 'like', "%{$customTag}%");
-                    });
-            });
+            $query->withCustomTag($this->extraFilters['custom_tag']);
         }
 
         if (isset($this->extraFilters['picked_up'])) {

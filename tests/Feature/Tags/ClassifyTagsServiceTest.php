@@ -4,6 +4,7 @@ namespace Tests\Feature\Tags;
 
 use App\Services\Tags\ClassifyTagsService;
 use Database\Seeders\Tags\GenerateTagsSeeder;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ClassifyTagsServiceTest extends TestCase
@@ -16,6 +17,21 @@ class ClassifyTagsServiceTest extends TestCase
 
         $this->seed(GenerateTagsSeeder::class);
         $this->service = app(ClassifyTagsService::class);
+    }
+
+    public function test_constructing_a_command_dependency_does_not_query_the_catalogue(): void
+    {
+        DB::enableQueryLog();
+        try {
+            $service = new ClassifyTagsService();
+            $this->assertSame([], DB::getQueryLog());
+            $this->assertArrayHasKey('plastic', $service->materialMap());
+            DB::flushQueryLog();
+            $service->classifyNewKey('plastic');
+            $this->assertSame([], DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+        }
     }
 
     /** @test */

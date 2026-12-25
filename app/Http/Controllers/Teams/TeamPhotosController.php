@@ -34,6 +34,7 @@ class TeamPhotosController extends Controller
         $request->validate([
             'team_id' => 'required|exists:teams,id',
             'status' => 'nullable|in:pending,approved,all',
+            'custom_tag' => 'nullable|string',
             'date_from' => 'nullable|date',
             'date_to' => 'nullable|date',
             'per_page' => 'nullable|integer|min:1|max:100',
@@ -519,7 +520,7 @@ class TeamPhotosController extends Controller
 
             if ($count) {
                 $clustering->refreshWithdrawnLocations($photos);
-                DB::afterCommit(fn () => PublicMapCache::invalidate());
+                DB::afterCommit(fn () => PublicMapCache::invalidate($photos));
             }
 
             return $count;
@@ -605,13 +606,7 @@ class TeamPhotosController extends Controller
         }
 
         if ($request->filled('custom_tag')) {
-            $customTag = $request->input('custom_tag');
-            $query->whereHas('photoTags.extraTags', function ($q) use ($customTag) {
-                $q->where('tag_type', 'custom_tag')
-                    ->whereHas('extraTag', function ($q2) use ($customTag) {
-                        $q2->where('key', 'like', "%{$customTag}%");
-                    });
-            });
+            $query->withCustomTag($request->input('custom_tag'));
         }
 
         if ($request->has('picked_up')) {

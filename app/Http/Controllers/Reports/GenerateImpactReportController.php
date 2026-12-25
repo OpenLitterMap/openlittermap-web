@@ -212,9 +212,9 @@ class GenerateImpactReportController extends Controller
     /**
      * beer_bottle → Beer Bottle, coca-cola → Coca Cola
      */
-    private static function formatKey(string $key): string
+    private static function formatKey(string|int $key): string
     {
-        return ucwords(str_replace(['_', '-'], ' ', $key));
+        return ucwords(str_replace(['_', '-'], ' ', (string) $key));
     }
 
     /* ------------------------------------------------------------------

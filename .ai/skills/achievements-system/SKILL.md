@@ -20,7 +20,7 @@ Milestone-based achievements unlocked when users hit thresholds for uploads, str
 - `app/Services/Achievements/Checkers/BrandsChecker.php` — Brands (extends OptimizedTagBasedChecker)
 - `app/Services/Achievements/Checkers/CustomTagChecker.php` — Custom tags (extends OptimizedTagBasedChecker)
 - `app/Services/Achievements/Checkers/OptimizedTagBasedChecker.php` — Abstract base for tag-based checkers
-- `app/Services/Achievements/Tags/TagKeyCache.php` — Tag key-to-ID resolution cache
+- `app/Services/Achievements/Tags/TagKeyCache.php` — `keyFor()` accepts only strings from Redis. Treat PhpRedis `false` as a cache miss and fall back to the database.
 - `app/Providers/AchievementServiceProvider.php` — DI wiring (engine, repository, checkers)
 - `app/Models/Achievements/Achievement.php` — Eloquent model
 - `app/Events/AchievementsUnlocked.php` — Event fired when achievements unlock

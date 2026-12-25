@@ -323,6 +323,8 @@ facilitator's `user_id`.)
 | `geocoding_failed` | Reverse geocoding failed for the coordinates (controller-emitted) |
 | `heic_conversion_failed` | Server could not decode/convert the HEIC to JPEG via `heif-convert` (controller-emitted; unconvertible variant or multi-image HEIC — the source is preserved in `heic_failed/`; see Upload.md). **INTERIM:** target behaviour is accept-on-failure, not a 422 |
 
+**Temporary geocoding failure (503)** — If the provider is unavailable or rate-limits the request, the upload returns `success: false`, `error: "geocoding_failed"` and a user-facing `message`. Wait for the number of seconds in the `Retry-After` header before retrying. No photo or images are saved. An unresolvable location still returns 422.
+
 **Note:** `geocoding_failed` and `heic_conversion_failed` are emitted by `UploadPhotoController` during processing (same envelope shape), not by `UploadPhotoRequest::failedValidation()`.
 
 **Note:** `PhotoTagsRequest` (POST) and `ReplacePhotoTagsRequest` (PUT) for `/api/v3/tags` use Laravel's default validation response format (`{ message, errors }`), not the structured envelope above.
@@ -1616,13 +1618,17 @@ Same query params as index. Returns `location`, `stats`, `meta`, `activity`, `lo
 
 ### Location Tag Endpoints (all under `/api/locations/{type}/{id}/tags/`)
 
-| Endpoint | Description |
-|----------|-------------|
-| `/top` | Top tags at this location |
-| `/summary` | Tag summary |
-| `/by-category` | Tags grouped by category |
-| `/cleanup` | Cleanup data |
-| `/trending` | Trending tags |
+All five GET routes accept `country`, `state` or `city` and a positive integer ID. Invalid types and malformed IDs return 404. Only verified public photos contribute. Object rankings exclude retired objects. Each location caches its results for ten minutes. Withdrawing a photo refreshes the affected country, state and city after commit.
+
+| Endpoint | Parameters and response |
+|----------|-------------------------|
+| `/top` | `dimension` accepts `objects` (default), `categories`, `brands`, `materials` or `custom` (approved only). `limit` is 1–100, default 20. Returns `items` with `id`, `name`, `count` and `percentage`, plus `total` (objects), `dimension_total` and `other` (remaining count and percentage). |
+| `/summary` | Returns `total_tags` and up to ten entries each in `top_objects`, `top_brands` and `top_materials`. |
+| `/by-category` | `top_per_category` is 1–20, default 5. Returns a map keyed by the category recorded on each observation, or `{}` when empty. |
+| `/cleanup` | Returns `total_tags`, `total_picked_up` and `cleanup_rate` as a percentage. Counts object quantities with `picked_up=true` on each tag. |
+| `/trending` | `dimension` accepts `objects` (default), `brands` or `materials`. `limit` is 1–50, default 10. Returns positive increases in quantity from the previous UTC calendar month to the current month so far, by upload date. |
+
+In these breakdowns, `total_tags` is the summed object quantity. Rankings use quantity, with ties ordered by ID. Brands use the brand quantity. Materials and custom tags use the parent tag quantity. For example, `/by-category` may return `{"food":[{"id":42,"name":"wrapper","count":7}]}`. Trending ranks by largest increase first, as in `{"items":[{"id":42,"name":"wrapper","count":7,"previous_count":4,"change":3}]}`.
 
 ---
 
@@ -1893,6 +1899,7 @@ Use `"all": true` instead of `team_id` to apply to all user's teams.
 |-------|------|-------------|
 | `team_id` | int | required |
 | `status` | string | `pending`, `approved`, `all` (default) |
+| `custom_tag` | string | Optional partial match on a custom tag key. Arrays return 422. |
 | `page` | int | page number |
 
 **Response:**

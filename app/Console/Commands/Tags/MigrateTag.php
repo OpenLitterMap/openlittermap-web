@@ -71,10 +71,8 @@ class MigrateTag extends Command
                 throw new RuntimeException('Apply the pending object-retirement schema migrations first.');
             }
             if ($this->option('apply')) {
-                $locked = (int) DB::selectOne('SELECT GET_LOCK(?, 0) AS acquired', [self::LOCK_NAME])->acquired === 1;
-                if (! $locked) {
-                    throw new RuntimeException('Another tag migration is running.');
-                }
+                self::acquireLock();
+                $locked = true;
             }
 
             $source = LitterObject::where('key', $this->argument('old'))->first();
@@ -251,7 +249,7 @@ class MigrateTag extends Command
             return self::FAILURE;
         } finally {
             if ($locked) {
-                DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [self::LOCK_NAME]);
+                self::releaseLock();
             }
         }
     }
@@ -571,12 +569,30 @@ class MigrateTag extends Command
         $this->line('Source object is retired; its recorded replacement remains available for old submissions.');
     }
 
-    private function checkConnections(): void
+    /** MySQL counts nested acquisitions on the same connection, including the batch runner. */
+    public static function acquireLock(): void
+    {
+        if ((int) DB::selectOne('SELECT GET_LOCK(?, 0) AS acquired', [self::LOCK_NAME])->acquired !== 1) {
+            throw new RuntimeException('Another tag migration is running.');
+        }
+    }
+
+    public static function releaseLock(): void
+    {
+        DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [self::LOCK_NAME]);
+    }
+
+    public static function assertLockOwned(): void
     {
         $lock = DB::selectOne('SELECT IS_USED_LOCK(?) AS owner, CONNECTION_ID() AS connection_id', [self::LOCK_NAME]);
         if ($lock->owner === null || (int) $lock->owner !== (int) $lock->connection_id) {
             throw new RuntimeException('The migration database lock was lost.');
         }
+    }
+
+    private function checkConnections(): void
+    {
+        self::assertLockOwned();
         if (! $this->option('mysql-only') && Redis::connection()->ping() === false) {
             throw new RuntimeException('Redis is unreachable.');
         }

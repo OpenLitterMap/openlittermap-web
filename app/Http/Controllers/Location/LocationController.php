@@ -88,21 +88,20 @@ class LocationController extends Controller
      *
      * Location detail + stats + children with stats + breadcrumbs.
      */
-    public function show(string $type, int $id): JsonResponse
+    public function show(LocationType $locationType, int $locationId): JsonResponse
     {
-        $locationType = $this->resolveType($type);
         $time = $this->resolveTimeFilter();
 
-        $stats = $this->getStats($locationType, $id, $time);
-        $stats['contributors'] = $this->countContributors($locationType, $id);
+        $stats = $this->getStats($locationType, $locationId, $time);
+        $stats['contributors'] = $this->countContributors($locationType, $locationId);
 
         [$location, $children, $childrenType, $breadcrumbs] = match ($locationType) {
-            LocationType::Country => $this->loadCountry($id, $time),
-            LocationType::State   => $this->loadState($id, $time),
-            LocationType::City    => $this->loadCity($id),
+            LocationType::Country => $this->loadCountry($locationId, $time),
+            LocationType::State   => $this->loadState($locationId, $time),
+            LocationType::City    => $this->loadCity($locationId),
         };
 
-        $meta = $this->getLocationMeta($locationType, $id, $stats);
+        $meta = $this->getLocationMeta($locationType, $locationId, $stats);
 
         // Enrich children with meta
         if ($children && $childrenType) {
@@ -125,7 +124,7 @@ class LocationController extends Controller
             'location' => $location,
             'stats' => $stats,
             'meta' => $meta,
-            'activity' => $this->getActivity($locationType, $id),
+            'activity' => $this->getActivity($locationType, $locationId),
             'locations' => $children,
             'location_type' => $childrenType,
             'breadcrumbs' => $breadcrumbs,
@@ -418,16 +417,6 @@ class LocationController extends Controller
             'avg_tags_per_person' => $stats['contributors'] > 0
                 ? round($stats['tags'] / $stats['contributors'], 1) : 0,
         ];
-    }
-
-    private function resolveType(string $type): LocationType
-    {
-        return match ($type) {
-            'country' => LocationType::Country,
-            'state'   => LocationType::State,
-            'city'    => LocationType::City,
-            default   => abort(404, "Invalid location type: {$type}"),
-        };
     }
 
     /**
