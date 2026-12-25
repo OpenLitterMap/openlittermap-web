@@ -2,7 +2,7 @@
 
 ## Public
 
-If the location service is busy, you can retry your upload without leaving extra copies of your photo behind. We also fixed custom tag searches on the map and a bug that stopped impact reports from loading when a brand name was a number.
+Update 29 is on the site: the year's map and tagging improvements, a call for LitterWeek school pilots and what's next with OpenLitterAI. Also today: upload retries no longer leave extra copies of your photo, and custom tag searches on the map work again. #openlittermap
 
 ## Sentry investigation
 
@@ -63,3 +63,7 @@ If the location service is busy, you can retry your upload without leaving extra
 - Fixed typos and missing full stops in the Update 29 email and web page (v5.22.1)
 - Italicised the litter monitoring paragraph in Update 29 and added "produces no maps" to the email to match the web page (v5.22.1)
 - Matched the closing section of the Update 29 email to the edited web page and fixed two typos in both (v5.22.1)
+
+## Release
+
+- Released Update 29 as an email campaign and a website changelog page, and documented the steps for sending a new update (v5.22.2)
