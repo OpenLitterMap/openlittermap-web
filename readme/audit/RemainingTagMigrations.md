@@ -8,6 +8,12 @@ Each line is a **read-only preview**. Use this sequence to rehearse on a fresh p
 
 For each approved step, preview, compare the affected categories, quantities, saved tags and XP with the rehearsal, then append `--apply` to that exact command. Omit the local-only `--mysql-only` flag. Verify the result before continuing. Stop on failure or unexpected differences. After resolving an interruption, repeat the same preview and resume with the same arguments. Skip a completed step only after verifying its destination and remaining counts.
 
+### Dumping size review
+
+Keep `other/dump` out of the Ready batch. A local comparison on 24 December found 1,744 photos with positive legacy size quantities and untyped v5 observations. The 1,760 size entries include 928 small (2,694 items), 508 medium (3,453 items) and 324 large (14,333 items). Fourteen photos have multiple sizes. On 69 photos, a separate `other.dump` has the same quantity as a sized entry. Preserve source identifiers before combining categories. Recheck each database independently.
+
+The old size columns are still present. Restoring those quantities at the current 10, 25 and 50 XP rates would increase base object XP by 809,435 on this copy, before whole-photo and credit checks. Review that separately. The Civic catalogue link leaves the observations untouched.
+
 ### Earlier local replacements
 
 These 34 replacements predate the admin run history. The recorded destination and type agree with the catalogue rules. No source observations or saved quick tags remain locally.
@@ -59,7 +65,8 @@ php artisan olm:migrate-tag facemask face_mask --from-category=sanitary --to-cat
 php artisan olm:migrate-tag straws straw --prepare-link=marine --prepare-link=alcohol
 php artisan olm:migrate-tag crisp_small crisp_packet --type=small --prepare-type
 php artisan olm:migrate-tag gloves gloves --from-category=sanitary --to-category=medical
-php artisan olm:migrate-tag dump dumping --from-category=other --to-category=dumping
+# Historical only. Reconcile dumping sizes before moving other/dump.
+# php artisan olm:migrate-tag dump dumping --from-category=other --to-category=dumping
 php artisan olm:migrate-tag balloons balloon --prepare-link=marine
 php artisan olm:migrate-tag mediumplastics medium_plastic --prepare-link=marine
 php artisan olm:migrate-tag bag bag --repair-link=marine

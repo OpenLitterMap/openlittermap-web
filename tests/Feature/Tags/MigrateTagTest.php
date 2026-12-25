@@ -73,6 +73,197 @@ class MigrateTagTest extends TestCase
         return $type;
     }
 
+    private const BATCH_CONFIRM = 'Backup verified and writes paused across all nodes. Apply the previewed mappings?';
+
+    public function test_batch_previews_only_ready_rows_and_requires_one_confirmation(): void
+    {
+        $tag = $this->observation();
+        $unknown = LitterObject::factory()->create(['key' => 'unknown']);
+        $this->observation(attributes: ['litter_object_id' => $unknown->id]);
+        $dump = LitterObject::factory()->create(['key' => 'dump']);
+        $dumping = LitterObject::factory()->create(['key' => 'dumping']);
+        $this->getCloId(Category::factory()->create(['key' => 'dumping'])->id, $dumping->id);
+        $held = $this->observation(attributes: ['litter_object_id' => $dump->id]);
+
+        $this->artisan('olm:migrate-approved-tags')
+            ->expectsOutputToContain('Skipping dump (needs_category_move)')
+            ->expectsOutputToContain('Skipping unknown (review)')
+            ->expectsOutputToContain('DRY RUN: plasticBags')
+            ->assertSuccessful();
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'no')->assertFailed();
+        $this->assertSame($this->old->id, $tag->fresh()->litter_object_id);
+        $this->assertNull($this->old->fresh()->retired_at);
+
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'yes')->assertSuccessful();
+        $this->assertSame($this->new->id, $tag->fresh()->litter_object_id);
+        $this->assertSame($dump->id, $held->fresh()->litter_object_id);
+        $this->assertNull($unknown->fresh()->retired_at);
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsOutputToContain('Selected 0 of 0')->assertSuccessful();
+        $this->assertEquals(1, DB::selectOne('SELECT IS_FREE_LOCK(?) AS available', [MigrateTag::LOCK_NAME])->available);
+    }
+
+    public function test_batch_handles_typed_replacements_moves_and_repairs_in_one_process(): void
+    {
+        $photo = Photo::factory()->create();
+        $softdrinks = Category::factory()->create(['key' => 'softdrinks']);
+        $electronics = Category::factory()->create(['key' => 'electronics']);
+        $art = Category::factory()->create(['key' => 'art']);
+        $item = LitterObject::factory()->create(['key' => 'item']);
+        $can = LitterObject::factory()->create(['key' => 'can']);
+        $link = CategoryObject::create(['category_id' => $softdrinks->id, 'litter_object_id' => $can->id]);
+        $energy = $this->allowType($link, 'energy');
+        $tags = [];
+        foreach (['elec_small', 'elec_large', 'energy_can'] as $key) {
+            $tags[$key] = $this->observation($photo, [
+                'litter_object_id' => LitterObject::factory()->create(['key' => $key])->id,
+                'category_id' => $key === 'energy_can' ? $softdrinks->id : $this->category->id,
+            ]);
+        }
+        $artTag = $this->observation($photo, ['litter_object_id' => $item->id, 'category_id' => $art->id]);
+        $tag = $this->observation($photo);
+        app(GeneratePhotoSummaryService::class)->run($photo);
+        app(MetricsService::class)->processPhoto($photo);
+
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'yes')
+            ->expectsOutputToContain('Completed 5 mappings')->assertSuccessful();
+
+        foreach (['small', 'large'] as $size) {
+            $moved = $tags['elec_'.$size]->fresh();
+            $this->assertSame($electronics->id, $moved->category_id);
+            $this->assertSame($item->id, $moved->litter_object_id);
+            $this->assertSame($size, $moved->type->key);
+        }
+        $this->assertNotNull($artTag->fresh()->category_litter_object_id);
+        $this->assertNull($artTag->fresh()->litter_object_type_id);
+        $this->assertSame($energy->id, $tags['energy_can']->fresh()->litter_object_type_id);
+        $this->assertSame($this->new->id, $tag->fresh()->litter_object_id);
+        $this->assertEquals(6, Redis::hget(RedisKeys::objects(RedisKeys::global()), $item->id));
+        $this->assertEquals(2, Redis::hget(RedisKeys::user($photo->user_id).':tags', 'obj:'.$can->id));
+    }
+
+    public function test_batch_migrates_all_ready_recommendations_and_leaves_every_hold_untouched(): void
+    {
+        $this->seed(\Database\Seeders\Tags\GenerateTagsSeeder::class);
+        $categories = Category::pluck('id', 'key');
+        $expected = [];
+        foreach (config('tag_migrations.recommended') as $key => $rule) {
+            $source = LitterObject::firstOrCreate(['key' => $key]);
+            foreach ($rule['categories'] as $category) {
+                $photo = Photo::factory()->create();
+                $tag = $this->observation($photo, [
+                    'category_id' => $categories[$category], 'litter_object_id' => $source->id,
+                ]);
+                app(GeneratePhotoSummaryService::class)->run($photo);
+                app(MetricsService::class)->processPhoto($photo);
+                $expected[] = [$tag, $rule, $category];
+            }
+        }
+
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'yes')->assertSuccessful();
+
+        foreach ($expected as [$tag, $rule, $category]) {
+            if (isset($rule['hold'])) {
+                $this->assertSame($tag->getRawOriginal(), $tag->fresh()->getRawOriginal());
+                continue;
+            }
+            $updated = $tag->fresh();
+            $this->assertSame($rule['object'], $updated->object->key);
+            $this->assertSame($rule['category'] ?? $category, $updated->category->key);
+            $this->assertSame($rule['type'] ?? null, $updated->type?->key);
+            $this->assertNotNull($updated->category_litter_object_id);
+            $this->assertSame($tag->quantity, $updated->quantity);
+            if (isset($rule['material'])) {
+                $this->assertContains($rule['material'], $updated->photo->summary['keys']['materials']);
+            }
+        }
+        $this->artisan('olm:migrate-approved-tags')->expectsOutputToContain('Selected 0 of 0')->assertSuccessful();
+    }
+
+    public function test_batch_stops_on_a_missing_redis_delta_before_starting_the_next_mapping(): void
+    {
+        $this->observation();
+        $book = LitterObject::factory()->create(['key' => 'books']);
+        $photo = Photo::factory()->create();
+        $this->observation($photo, ['litter_object_id' => $book->id]);
+        app(GeneratePhotoSummaryService::class)->run($photo);
+        app(MetricsService::class)->processPhoto($photo);
+        $this->mock(GeneratePhotoSummaryService::class)->shouldReceive('run')->once()->andReturnArg(0);
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'yes')
+            ->expectsOutputToContain('Redis object counts did not reconcile')->assertFailed();
+        $this->assertNotNull($book->fresh()->retired_at);
+        $this->assertNull($this->old->fresh()->retired_at);
+    }
+
+    public function test_batch_limit_processes_smallest_first_and_rejects_invalid_values(): void
+    {
+        $this->observation();
+        $this->observation();
+        $book = LitterObject::factory()->create(['key' => 'books']);
+        $tag = $this->observation(attributes: ['litter_object_id' => $book->id]);
+        foreach (['0', '-1', '1.5', 'none'] as $limit) {
+            $this->artisan('olm:migrate-approved-tags', ['--limit' => $limit])->assertExitCode(2);
+        }
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true, '--limit' => '1'])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'yes')
+            ->expectsOutputToContain('Selected 1 of 2')->assertSuccessful();
+        $this->assertSame('book', $tag->fresh()->object->key);
+        $this->assertNull($this->old->fresh()->retired_at);
+    }
+
+    public function test_batch_preflights_every_mapping_before_any_writes(): void
+    {
+        $this->observation();
+        $this->observation();
+        $book = LitterObject::factory()->create(['key' => 'books']);
+        $this->observation(attributes: ['litter_object_id' => $book->id]);
+        config(['tag_migrations.recommended.plasticBags.material' => 'unknown_material']);
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsOutputToContain('Preview failed for plasticBags')->assertFailed();
+        $this->assertNull($book->fresh()->retired_at);
+        $this->assertNull($this->old->fresh()->retired_at);
+    }
+
+    public function test_batch_blocks_interrupted_replacements_and_redis_drift(): void
+    {
+        $photo = Photo::factory()->create();
+        $this->observation($photo);
+        app(GeneratePhotoSummaryService::class)->run($photo);
+        app(MetricsService::class)->processPhoto($photo);
+        Redis::hdel(RedisKeys::user($photo->user_id).':tags', 'obj:'.$this->old->id);
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'yes')
+            ->expectsOutputToContain('Invalid Redis object baseline')->assertFailed();
+        $this->assertNull($this->old->fresh()->retired_at);
+        Redis::hdel(RedisKeys::stats(RedisKeys::global()), 'photos');
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'yes')
+            ->expectsOutputToContain('Redis and MySQL processed photo counts differ')->assertFailed();
+        $this->old->update(['retired_at' => now(), 'merged_into_id' => $this->new->id]);
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsOutputToContain('Finish interrupted migrations individually')->assertFailed();
+    }
+
+    public function test_batch_stops_after_first_apply_failure_and_releases_lock(): void
+    {
+        $this->observation();
+        $book = LitterObject::factory()->create(['key' => 'books']);
+        $this->observation(attributes: ['litter_object_id' => $book->id]);
+        $this->mock(GeneratePhotoSummaryService::class)->shouldReceive('run')->once()
+            ->andThrow(new \RuntimeException('Interrupted'));
+        $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+            ->expectsConfirmation(self::BATCH_CONFIRM, 'yes')
+            ->expectsOutputToContain('Apply failed for books')->assertFailed();
+        $this->assertNotNull($book->fresh()->retired_at);
+        $this->assertNull($this->old->fresh()->retired_at);
+        $this->assertEquals(1, DB::selectOne('SELECT IS_FREE_LOCK(?) AS available', [MigrateTag::LOCK_NAME])->available);
+    }
+
     public function test_missing_retirement_schema_is_refused_even_in_preview(): void
     {
         $schema = \Mockery::mock(\Illuminate\Support\Facades\Schema::getFacadeRoot());
@@ -620,6 +811,8 @@ class MigrateTagTest extends TestCase
             $this->assertEquals(1, $connection->selectOne('SELECT GET_LOCK(?, 0) AS acquired', [MigrateTag::LOCK_NAME])->acquired);
             $this->observation();
             $this->migrate([], 1);
+            $this->artisan('olm:migrate-approved-tags', ['--apply' => true])
+                ->expectsOutput('Another tag migration is running.')->assertFailed();
             $this->assertNull($this->old->fresh()->retired_at);
         } finally {
             $connection->selectOne('SELECT RELEASE_LOCK(?)', [MigrateTag::LOCK_NAME]);

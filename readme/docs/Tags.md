@@ -304,6 +304,7 @@ Each category and object pair has its own CLO. These examples come from `TagsCon
 | broken_glass | alcohol, softdrinks |
 | can | alcohol, food, softdrinks |
 | cup | alcohol, coffee, softdrinks |
+| dumping | civic, dumping |
 | item | art, electronics |
 | lid | coffee, food, softdrinks |
 | lighters | marine, smoking |
@@ -338,8 +339,8 @@ Each observation can have one optional type. For containers it usually describes
 | sparkling_water | Sparkling Water | softdrinks/can |
 | plant_milk | Plant Milk | softdrinks/carton |
 | unknown | Unknown | available on selected containers when contents are unidentifiable |
-| small, large | Small, Large | food/crisp_packet, electronics/item, marine/rope, dumping/dumping |
-| medium | Medium | marine/rope, dumping/dumping |
+| small, large | Small, Large | food/crisp_packet, electronics/item, marine/rope, civic/dumping, dumping/dumping |
+| medium | Medium | marine/rope, civic/dumping, dumping/dumping |
 
 The editor offers only the types allowed for the selected category and object. A crisp packet with no recorded size keeps a null type. Small and large packets have the same per-item XP.
 

@@ -52,3 +52,11 @@ We’ve added tools to help reviewers spot and correct older litter tags. They c
 ## Tag migration previews
 
 - Removed stale review holds on energy cans, beer cans and plastic bags so each database can preview the reviewed mappings after catalogue checks, with production kept read-only (v5.22.0)
+
+## Sequential tag migrations
+
+- Added a terminal command to preview Ready tag mappings and apply them one at a time with a shared lock, optional limit, Redis checks and stop-on-failure tests (v5.22.0)
+
+## Civic dumping
+
+- Shared Dumping and its three size options with Civic, tested preservation of existing observations and audited the legacy size fields separately (v5.22.0)

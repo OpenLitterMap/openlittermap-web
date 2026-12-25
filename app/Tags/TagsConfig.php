@@ -69,6 +69,9 @@ class TagsConfig
             CategoryKey::Civic->value => [
                 'bags_litter' => [],
                 'blocked_drain' => [],
+                'dumping' => [
+                    'types' => ['small', 'medium', 'large'],
+                ],
                 'fallen_tree' => [],
                 'loose_cables' => [],
                 'overflowing_bin' => [],

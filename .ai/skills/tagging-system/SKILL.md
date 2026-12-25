@@ -44,6 +44,7 @@ V5 uses a normalized hierarchy: Photo -> PhotoTag (category + object + quantity)
 - Pair `--from-category` and `--to-category` for a scoped move. Use `--repair-link=CATEGORY` to update only unlinked observations and keep the source available. For example, `oil oil_container --repair-link=industrial` preserves linked oil observations.
 - Check the exact type or material in the register. `glass_jar jar --material=glass` adds glass only where absent. Verify photo summaries, stored XP and remaining records after each run.
 
+- `olm:migrate-approved-tags` previews the Ready rows in `TagCatalogue` in ascending record count order. Use `--limit=N` to cap the selection. With `--apply`, it holds the migration lock, confirms once and calls the single command sequentially with Redis enabled. Check any failure before proceeding and resolve Resume rows individually.
 - `olm:migrate-tag OLD NEW` previews one category-preserving object migration; `--apply` updates observations and records the replacement on the old object.
 - `ResolveLitterObject` follows `retired_at`, `merged_into_id` and `merged_into_type_id` before choosing the destination CLO. No source CLO or global seeder is required.
 - The latest recorded replacement type wins. Without a recorded type, invalid client types return 422. Explicit object-format categories are preserved or rejected.
