@@ -9,11 +9,16 @@ description: Writing and fixing tests, test factories, Event::fake patterns, aut
 
 ## Key Files
 
+- `package.json` — Run `npm test` for Vue Test Utils and jsdom. After updating the scoped `js-beautify` overrides, verify a clean `npm ci`, `npm audit` and the component tests.
+- `tests/Feature/Api/Photos/UploadPhotoTest.php` — Mock the provider rate limit and a successful retry. Check both timeouts, the retry interval, both storage disks and the photo count. An unresolved location returns 422 without a retry header.
+- `tests/Feature/Locations/LocationControllerTest.php` — Cover all five tag routes, cache reuse across limits, location-specific withdrawals and month boundaries. Seed verified public observations for service tests and check that private Redis credit cannot affect the response.
+- `tests/Feature/Twitter/ImpactReportTweetTest.php` — Use a missing Chromium path and fake exception reporting for all three impact periods.
 - `phpunit.xml` — Config: excludes `deprecated` group, uses `olm_test` DB, Redis DB 2
 - `tests/TestCase.php` — Base class: `RefreshDatabase` + Redis flush + `TagKeyCache::forgetAll()`
 - `tests/Feature/Admin/AdminQueueTest.php` — Queue filters, pagination, exclusions, permissions and revision conflicts
 - `tests/Feature/Admin/AdminReviewOverviewTest.php` — Compare dashboard totals with queue results, including UTC age boundaries, contributor rankings and unknown locations
 - `tests/js/reviewQueue.test.js` — Review shortcuts, drafts, filters, dashboard selections and bulk approval
+- For public cluster counts, set the capture date explicitly and check `year = 0` and the capture year separately. Summing both counts the same photo twice.
 - `tests/Feature/Map/Points/PointsTest.php` — Check uncapped totals, verified-only tag matches and distinct summary counts for clusters and points, including empty views
 - `tests/Feature/Map/Clusters/AnnualClustersTest.php` — Cover year filtering, year boundaries, historical updates, backfill, comparison and repair
 - `tests/Feature/Map/Clusters/WorldClusterConcurrencyTest.php` — Keep the test database guard. This class uses fresh migrations and real commits so a second MySQL session can see fixtures and race withdrawals
@@ -38,7 +43,7 @@ description: Writing and fixing tests, test factories, Event::fake patterns, aut
 - `tests/Feature/Leaderboard/LeaderboardTest.php` — 18 tests (all paths: global, country, state, city scopes)
 - `tests/Feature/Auth/SanctumTokenAuthTest.php` — Mobile token auth tests
 - `tests/Feature/Signup/CreateNewUserTest.php` — Registration flow tests
-- `tests/Feature/Tags/ClassifyTagsServiceTest.php` — 12 tests (category aliases, deprecated tag mapping, unknown tags, getCategory)
+- `tests/Feature/Tags/ClassifyTagsServiceTest.php` — Check lazy catalogue loading, category aliases, deprecated tag mapping and unknown tags.
 - `tests/Feature/User/UsersUploadsControllerTest.php` — 9 tests (picked_up filter, pagination, tagged/untagged filters)
 - `tests/Feature/User/UploadNavigationTest.php` — owner views, approval dates, anchors and stable pagination
 - `tests/Feature/Photos/WebDeletePhotoTest.php` — owner revision checks, rollback and storage retries

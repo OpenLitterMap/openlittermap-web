@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\VerificationStatus;
 use App\Models\AI\Annotation;
 use App\Models\Litter\Categories\Brand;
+use App\Models\Litter\Tags\CustomTagNew;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Location\City;
 use App\Models\Location\Country;
@@ -119,6 +120,15 @@ class Photo extends Model
     public function scopePublicReady(Builder $query): Builder
     {
         return $query->where('verified', '>=', VerificationStatus::ADMIN_APPROVED->value);
+    }
+
+    public function scopeWithCustomTag(Builder $query, string $key): Builder
+    {
+        return $query->whereHas('photoTags.extraTags', static fn (Builder $extra): Builder =>
+            $extra->whereHasMorph('extraTag', CustomTagNew::class, static fn (Builder $tag): Builder =>
+                $tag->where('key', 'like', "%{$key}%")
+            )
+        );
     }
 
     /**

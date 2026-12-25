@@ -7,10 +7,13 @@ use App\Models\Photo;
 use App\Models\Teams\Team;
 use App\Services\Clustering\ClusteringService;
 use App\Services\Points\PublicMapCache;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class PhotoObserver
 {
+    private const LOCATION_COLUMNS = ['country_id', 'state_id', 'city_id'];
+
     private ClusteringService $clustering;
 
     public function __construct(ClusteringService $clustering)
@@ -98,8 +101,13 @@ class PhotoObserver
         } finally {
             // An autocommit save is durable even if the derived cluster write failed.
             // Inside a transaction Laravel discards this callback on rollback.
-            if ($withdrawn || $lostVerification) {
-                DB::afterCommit(fn () => PublicMapCache::invalidate());
+            $relocated = $photo->wasChanged(self::LOCATION_COLUMNS) && $photo->getOriginal('is_public');
+            if ($withdrawn || $lostVerification || $relocated) {
+                $locations = [Arr::only($photo->getRawOriginal(), self::LOCATION_COLUMNS)];
+                if ($relocated && $photo->is_public) {
+                    $locations[] = $photo->only(self::LOCATION_COLUMNS);
+                }
+                DB::afterCommit(fn () => PublicMapCache::invalidate($locations));
             }
         }
     }
@@ -124,7 +132,8 @@ class PhotoObserver
             try {
                 $this->repairWithdrawal($photo->getAttributes());
             } finally {
-                DB::afterCommit(fn () => PublicMapCache::invalidate());
+                $location = $photo->only(self::LOCATION_COLUMNS);
+                DB::afterCommit(fn () => PublicMapCache::invalidate([$location]));
             }
         }
     }

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\LocationType;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
 
@@ -28,9 +29,22 @@ class RouteServiceProvider extends ServiceProvider
      *
      * @return void
      */
-    public function boot()
+    public function boot(): void
     {
-        //
+        Route::bind('locationType', static function (string $value): LocationType {
+            $type = LocationType::fromString($value);
+            abort_if(! $type?->dbColumn(), 404);
+
+            return $type;
+        });
+
+        // A route constraint alone would send malformed IDs to the SPA catch-all.
+        Route::bind('locationId', static function (string $value): int {
+            $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($id === false, 404);
+
+            return $id;
+        });
 
         parent::boot();
     }

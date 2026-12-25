@@ -120,6 +120,21 @@ it.each([
     }
 });
 
+it('deduplicates identical stats requests while keeping distinct sub-metre edges', async () => {
+    const fetchStats = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ data: {} }) });
+    const load = (east) =>
+        pointsHelper.loadPointsStats({
+            zoom: 17,
+            mapInstance: { getBounds: () => L.latLngBounds([52.14, 4.41], [52.15, east]) },
+        });
+
+    await Promise.all([load(4.430002), load(4.430002), load(4.430003)]);
+
+    expect(fetchStats).toHaveBeenCalledTimes(2);
+    expect(fetchStats.mock.calls[0][0]).toContain('4.430002');
+    expect(fetchStats.mock.calls[1][0]).toContain('4.430003');
+});
+
 it('treats a 40 px pan at zoom 19 as a new view', async () => {
     await update({ zoom: 19, box: [53.3498, -6.2603, 53.3502, -6.2597] });
     await update({ zoom: 19, box: [53.3498, -6.26025, 53.3502, -6.25965] });

@@ -10,7 +10,7 @@ School teams enforce a private-by-default pipeline. Photos are invisible to the 
 ## Key Files
 
 ### Backend
-- `app/Http/Controllers/Teams/TeamPhotosController.php` — Photo listing (with `new_tags`), approval, CLO-based tag editing, map points, delete, revoke, member stats
+- `app/Http/Controllers/Teams/TeamPhotosController.php` — Photo listing (with `new_tags`), approval, CLO-based tag editing, map points, delete, revoke, member stats. The optional `custom_tag` filter accepts a string and uses `Photo::withCustomTag()` within the member’s team query.
 - `app/Observers/PhotoObserver.php` — Sets `is_public = false` on school team photo creation
 - `app/Traits/MasksStudentIdentity.php` — Masks student names as "Student N"
 - `app/Models/Teams/Team.php` — `isSchool()`, `isLeader()`, `hasSafeguarding()`, `hasParticipantSessions()`

@@ -250,15 +250,13 @@ UploadPhotoController::__invoke()
 ```
 UploadPhotoController::__invoke()
 ├── MakeImageAction::run()              → image + EXIF
-├── UploadPhotoAction::run() × 2        → S3 + bbox  
-├── getCoordinatesFromPhoto()           → lat/lon
-├── ResolveLocationAction::run()        → country, state, city (replaces UploadHelper)
-├── Photo::create()                     → slim columns (FKs only, no string duplication)
-├── MetricsService::processPhoto()      → MySQL metrics + Redis (replaces leaderboards action)
-├── event(ImageUploaded)                → broadcast to real-time map
-├── event(NewCountryAdded)              → notification (if wasRecentlyCreated)
-├── event(NewStateAdded)                → notification (if wasRecentlyCreated)
-└── event(NewCityAdded)                 → notification (if wasRecentlyCreated)
+├── Read coordinates and date from EXIF or the mobile request
+├── Check for a duplicate upload unless this is a participant upload
+├── ResolveLocationAction::run()        → country and optional state and city
+├── UploadPhotoAction::run() × 2        → S3 + bbox
+├── Photo::create()                     → location IDs and address_array
+├── Public photos only                  → broadcast upload and announce new locations
+└── Non-school photos only              → award upload XP and call recordUploadMetrics()
 ```
 
 **Removed:**
@@ -267,9 +265,13 @@ UploadPhotoController::__invoke()
 - String location columns from `Photo::create()`
 - `UploadHelper` class — replaced by `ResolveLocationAction`
 
-### New `ResolveLocationAction`
+### Location resolution during upload
 
-Replaces `UploadHelper` with cleaner error handling:
+Only the country is required. LocationIQ rate limits and outages return HTTP 503 with a retry interval before either image is stored. See [Upload.md](Upload.md) for the current flow and [API.md](API.md) for the response contract.
+
+### Original migration example for `ResolveLocationAction`
+
+The three code samples below show the initial v5 design for replacing `UploadHelper`. They predate optional state and city lookups and the change to storage order.
 
 ```php
 namespace App\Actions\Locations;
@@ -355,7 +357,7 @@ class ResolveLocationAction
 }
 ```
 
-### New `LocationResult` DTO
+### Original migration example for `LocationResult`
 
 ```php
 namespace App\Actions\Locations;
@@ -374,7 +376,7 @@ class LocationResult
 }
 ```
 
-### New `UploadPhotoController` (v5)
+### Original migration example for `UploadPhotoController`
 
 ```php
 namespace App\Http\Controllers\Uploads;
@@ -476,12 +478,7 @@ class UploadPhotoController extends Controller
 
 ## When MetricsService Runs
 
-Important distinction: **photo upload ≠ photo tagging**.
-
-1. **Upload** — the controller above creates the photo with coordinates, image, and location FKs. No tags yet.
-2. **Tagging** — the user adds tags (litter categories, materials, brands) in a separate request. This is when `MetricsService::processPhoto()` should run, because that's when tags, XP, and litter counts exist.
-
-If tags are submitted at upload time (e.g. pre-tagged uploads), then `MetricsService::processPhoto()` can be called at the end of the upload controller. But for the typical web flow where tagging is separate, the metrics call belongs in the tagging controller.
+For non-school photos, `MetricsService::recordUploadMetrics()` records the upload and its XP immediately, including when a contributor chooses to keep a photo private. Tagging then updates the totals against that baseline. School photos receive their first metrics on teacher approval. See [Metrics.md](Metrics.md) for the processing sequence.
 
 ---
 
@@ -513,6 +510,18 @@ If tags are submitted at upload time (e.g. pre-tagged uploads), then `MetricsSer
 ---
 
 ## API Endpoints (Location Data)
+
+### Public tag rankings
+
+Location details and the five tag routes share separate bindings for the location type and positive integer ID. Public tag counts come from verified public observations. Redis metrics also credit private uploads, so those totals can differ.
+
+`PublicMapCache::locationTagPrefix()` gives each country, state and city its own cache generation. A withdrawal expires the affected locations after commit, including bulk teacher revocation. A location correction expires both the old and new locations. Identity changes leave tag counts cached.
+
+The service caches plain arrays for ten minutes, counts the whole dimension and keeps up to 100 ranked entries for `/top`. The summary reads objects, brands and materials once each. Apply request limits after the cache lookup. The MySQL join hint starts with photos in the location to avoid scanning tags from every country.
+
+`/trending` ranks increases between the previous calendar month and this month to date by UTC upload time. `/cleanup` uses object quantities and the pickup flag on each tag.
+
+`GET /api/locations/{type}/{id}/tags/by-category` ranks active objects by quantity within the category recorded on each verified public photo tag. The default is five objects per category. Pass `top_per_category` from 1 to 20 to change it. See [API.md](API.md) for the response shape.
 
 ### LocationController (v1) — Browsing UI
 

@@ -46,7 +46,7 @@ All location listeners removed (wrote to dead Redis keys). `ImageUploaded` now h
 
 ### Upload Validation Error Contract
 
-Location resolution runs before storage. Provider rate limits and outages return HTTP 503 with `geocoding_failed` and a `Retry-After` header in seconds. A location without a resolvable country returns HTTP 422. Provider URLs contain credentials and coordinates, so the action discards transport exceptions and reports only a short reason or HTTP status.
+Location resolution runs before storage. LocationIQ requests allow three seconds to connect and ten seconds overall. The default retry interval is 30 seconds unless the provider supplies a positive interval in seconds. Provider rate limits and outages return HTTP 503 with `geocoding_failed` and a `Retry-After` header in seconds. A location without a resolvable country returns HTTP 422. Provider URLs contain credentials and coordinates, so the action discards transport exceptions and reports only a short reason or HTTP status.
 
 `UploadPhotoRequest::failedValidation()` returns a structured error envelope instead of Laravel's default format:
 

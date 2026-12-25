@@ -24,7 +24,8 @@ class PointsController extends Controller
     private const DEFAULT_PER_PAGE = 1000; // Default page size for gentler payloads
     private const HIGH_ZOOM_LIMIT = 2500; // Safety cap for high zoom
     private const HIGH_ZOOM_PER_PAGE = 250; // Tighter limit at high zoom
-    private const BBOX_PRECISION = 5; // ~1.1m precision at equator
+
+    public function __construct(private readonly QueryBuilder $queries) {}
 
     /**
      * Load a Photo by ID
@@ -87,9 +88,9 @@ class PointsController extends Controller
             $request->only(['from', 'to', 'year'])
         );
 
-        // Normalize bbox for better cache hit rates
+        // Preserve the exact viewport used by point statistics.
         if (isset($params['bbox'])) {
-            $params['bbox'] = $this->normalizeBbox($params['bbox']);
+            $params['bbox'] = array_map('floatval', $params['bbox']);
         }
 
         // Apply date normalization (modifies params by reference)
@@ -101,17 +102,6 @@ class PointsController extends Controller
         }
 
         return $params;
-    }
-
-    private function normalizeBbox(array $bbox): array
-    {
-        $round = fn($v) => round((float)$v, self::BBOX_PRECISION);
-        return [
-            'left'   => $round($bbox['left']),
-            'bottom' => $round($bbox['bottom']),
-            'right'  => $round($bbox['right']),
-            'top'    => $round($bbox['top']),
-        ];
     }
 
     private function normalizeDateParams(array &$params): void
@@ -169,7 +159,7 @@ class PointsController extends Controller
     private function matchingPhotos(array $params): Builder
     {
         $query = Photo::query()->public();
-        QueryBuilder::applySpatialFilter($query->getQuery(), $params['bbox']);
+        $this->queries->applyBounds($query->getQuery(), $params['bbox']);
 
         // Apply all filters
         $this->applyFilters($query, $params);

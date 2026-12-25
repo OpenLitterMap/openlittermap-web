@@ -71,6 +71,19 @@ class UploadPhotoTest extends TestCase
         $this->assertDatabaseCount('photos', 1);
     }
 
+    public function test_geocoding_no_match_does_not_request_a_retry(): void
+    {
+        $handler = new MockHandler([new Response(404)]);
+        $this->swap(ReverseGeocodeLocationAction::class, new ReverseGeocodeLocationAction(
+            new Client(['handler' => HandlerStack::create($handler)])
+        ));
+
+        $this->actingAs(User::factory()->create())->postJson('/api/v3/upload', [
+            'photo' => UploadedFile::fake()->image('photo.jpg'),
+            'lat' => 51.9, 'lon' => -8.5, 'date' => '2026-03-01 12:00:00',
+        ])->assertStatus(422)->assertHeaderMissing('Retry-After')->assertJsonPath('error', 'geocoding_failed');
+    }
+
     public function test_geocoding_provider_connection_error_does_not_expose_the_request_url(): void
     {
         $url = 'https://example.test/?key=test-only-geocode-key';
@@ -83,7 +96,9 @@ class UploadPhotoTest extends TestCase
         } catch (GeocodingException $e) {
             $this->assertStringNotContainsString('test-only-geocode-key', $e->getMessage());
             $this->assertNull($e->getPrevious());
-            $this->assertGreaterThan(0, $e->retryAfter);
+            $this->assertSame(30, $e->retryAfter);
+            $this->assertSame(3, $handler->getLastOptions()['connect_timeout']);
+            $this->assertSame(10, $handler->getLastOptions()['timeout']);
         }
     }
 

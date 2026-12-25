@@ -107,7 +107,7 @@ The commented-out line 37 has the correct call. This means the achievements API 
 | `app/Services/Achievements/Checkers/BrandsChecker.php` | Brands (extends OptimizedTagBasedChecker) |
 | `app/Services/Achievements/Checkers/CustomTagChecker.php` | Custom tags — **NOT REGISTERED** |
 | `app/Services/Achievements/Checkers/OptimizedTagBasedChecker.php` | Abstract base for tag-based checkers |
-| `app/Services/Achievements/Tags/TagKeyCache.php` | Tag key-to-ID resolution cache |
+| `app/Services/Achievements/Tags/TagKeyCache.php` | Maps keys to IDs and back. On a Redis miss, `keyFor()` checks the database, caches a match or returns `null`. |
 | `app/Services/Achievements/DslHelpers.php` | DSL helpers (legacy, from old config approach) |
 | `app/Providers/AchievementServiceProvider.php` | DI wiring (engine, repository, checkers) |
 | `app/Models/Achievements/Achievement.php` | Eloquent model |

@@ -39,6 +39,13 @@ class TeamPhotosFilterTest extends TestCase
         ]);
     }
 
+    public function test_custom_tag_filter_requires_a_string(): void
+    {
+        $this->actingAs($this->leader)
+            ->getJson("/api/teams/photos?team_id={$this->team->id}&custom_tag[]=coast")
+            ->assertUnprocessable()->assertJsonValidationErrors('custom_tag');
+    }
+
     public function test_filter_by_tagged_state_tagged(): void
     {
         // Tagged photo (has summary)

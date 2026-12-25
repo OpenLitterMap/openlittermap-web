@@ -122,13 +122,13 @@ Route::get('/levels', fn () => response()->json(config('levels.thresholds')));
 Route::get('/locations/global', [LocationController::class, 'global']);
 Route::get('/locations/world-cup', GetDataForWorldCupController::class);
 Route::get('/locations/{type}', [LocationController::class, 'index']);
-Route::get('/locations/{type}/{id}', [LocationController::class, 'show']);
+Route::get('/locations/{locationType}/{locationId}', [LocationController::class, 'show']);
 // TODO: implement these LocationController methods
 // Route::get('/locations/{type}/{id}/categories', [LocationController::class, 'categories']);
 // Route::get('/locations/{type}/{id}/timeseries', [LocationController::class, 'timeseries']);
 // Route::get('/locations/{type}/{id}/leaderboard', [LocationController::class, 'leaderboard']);
 
-Route::prefix('locations/{type}/{id}/tags')->group(function () {
+Route::prefix('locations/{locationType}/{locationId}/tags')->group(function () {
     Route::get('/top', [TagController::class, 'top']);
     Route::get('/summary', [TagController::class, 'summary']);
     Route::get('/by-category', [TagController::class, 'byCategory']);
@@ -145,9 +145,7 @@ Route::prefix('clusters')->group(function () {
 // Legacy location routes (v1)
 Route::prefix('v1')->group(function () {
     Route::get('locations', [LocationController::class, 'index']);
-    Route::get('locations/{type}/{id}', [LocationController::class, 'show'])
-        ->where('type', 'country|state|city')
-        ->where('id', '[0-9]+');
+    Route::get('locations/{locationType}/{locationId}', [LocationController::class, 'show']);
 });
 
 /*

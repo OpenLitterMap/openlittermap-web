@@ -2,11 +2,14 @@
 
 namespace App\Services\Locations;
 
+use App\Enums\Dimension;
 use App\Enums\LocationType;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Photo;
 use App\Services\Achievements\Tags\TagKeyCache;
+use App\Services\Points\PublicMapCache;
 use App\Services\Redis\RedisKeys;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -121,96 +124,167 @@ class LocationService
         });
     }
 
-    /**
-     * Get top tags
-     */
-    public function getTopTags(LocationType $type, int $id, string $dimension = 'objects', int $limit = 20): array
+    // Redis metrics also credit private photos. Public breakdowns need the observation's visibility.
+    private function publicTagQuery(LocationType $type, int $id, string $dimension): Builder
     {
-        $scope = $type->scopePrefix($id);
-        $cacheKey = "tags:{$type->value}:{$id}:{$dimension}:{$limit}:v5";
+        $query = Photo::query()->public()->publicReady()
+            ->where('photos.'.$type->dbColumn(), $id)
+            ->join('photo_tags as pt', 'pt.photo_id', '=', 'photos.id')->toBase()
+            // Starting at the catalogue can scan tags worldwide before testing the location.
+            ->selectRaw('/*+ JOIN_PREFIX(photos, pt) */ tag.id, tag.`key` as name');
 
-        return Cache::remember($cacheKey, 600, function () use ($scope, $dimension, $limit) {
-            // Try ZSET first (fast path)
-            $rankKey = RedisKeys::ranking($scope, $dimension);
-            $topItems = $this->safeRedis(
-                fn() => $this->zrangeWithScores($rankKey, 0, $limit - 1, true),
-                []
-            );
+        if ($dimension === 'objects') {
+            return $query->joinSub(LitterObject::active()->select('id', 'key'), 'tag', 'tag.id', '=', 'pt.litter_object_id');
+        }
 
-            if (empty($topItems)) {
-                return $this->getTopTagsFromHash($scope, $dimension, $limit);
+        if ($dimension === 'categories') {
+            return $query->join('categories as tag', 'tag.id', '=', 'pt.category_id');
+        }
+
+        $kind = match ($dimension) {
+            'materials' => Dimension::MATERIAL,
+            'brands' => Dimension::BRAND,
+            'custom' => Dimension::CUSTOM_TAG,
+        };
+
+        $query->join('photo_tag_extra_tags as extra', 'extra.photo_tag_id', '=', 'pt.id')
+            ->where('extra.tag_type', $kind->value)
+            ->join($kind->table().' as tag', 'tag.id', '=', 'extra.tag_type_id');
+
+        if ($kind === Dimension::CUSTOM_TAG) {
+            $query->where('tag.approved', true);
+        }
+
+        return $query;
+    }
+
+    private function publicTagCounts(LocationType $type, int $id, string $dimension, string $prefix): array
+    {
+        return Cache::remember("$prefix:$dimension", 600, function () use ($type, $id, $dimension): array {
+            $quantity = $dimension === 'brands' ? 'extra.quantity' : 'pt.quantity';
+            $query = $this->publicTagQuery($type, $id, $dimension)
+                ->selectRaw("SUM($quantity) as total")
+                ->groupBy('tag.id', 'tag.key')
+                ->orderByDesc('total')->orderBy('tag.id');
+
+            if ($dimension === 'objects') {
+                $query->selectRaw('SUM(CASE WHEN pt.picked_up THEN pt.quantity ELSE 0 END) as picked_up');
             }
 
-            // Get totals from metrics table or Redis
-            $totalLitter = $this->getTotalLitterForScope($type, $id);
-            $dimensionTotal = $this->calculateDimensionTotal($scope, $dimension);
-            $denominator = ($dimension === 'objects') ? $totalLitter : $dimensionTotal;
-
-            if ($denominator === 0) {
-                return $this->emptyTagsResponse();
-            }
-
-            // Build result
-            $items = [];
-            $sumOfTop = 0;
-            $names = $this->resolveTagNames($dimension, array_keys($topItems));
-
-            foreach ($topItems as $tagId => $count) {
-                if (!isset($names[$tagId])) continue;
-
-                $count = (int) $count;
-                $sumOfTop += $count;
-
-                $items[] = [
-                    'id' => (int) $tagId,
-                    'name' => $names[$tagId],
-                    'count' => $count,
-                    'percentage' => round(($count / $denominator) * 100, 2)
-                ];
-            }
-
-            $other = max(0, $dimensionTotal - $sumOfTop);
+            // Count the whole dimension before caching the largest supported page.
+            $rows = $query->get();
+            $total = (int) $rows->sum('total');
 
             return [
-                'items' => $items,
-                'total' => $totalLitter,
-                'dimension_total' => $dimensionTotal,
-                'other' => [
-                    'count' => $other,
-                    'percentage' => $denominator > 0 ? round(($other / $denominator) * 100, 2) : 0
-                ]
+                'total' => $total,
+                'picked_up' => $dimension === 'objects' ? (int) $rows->sum('picked_up') : 0,
+                'items' => $rows->take(100)->map(static fn (object $row): array => [
+                    'id' => (int) $row->id,
+                    'name' => $row->name,
+                    'count' => (int) $row->total,
+                    'percentage' => $total > 0 ? round($row->total / $total * 100, 2) : 0,
+                ])->all(),
             ];
         });
     }
 
+    public function getPublicTopTags(LocationType $type, int $id, string $dimension = 'objects', int $limit = 20): array
+    {
+        $prefix = PublicMapCache::locationTagPrefix($type, $id);
+        $counts = $this->publicTagCounts($type, $id, $dimension, $prefix);
+        $objects = $dimension === 'objects' ? $counts : $this->publicTagCounts($type, $id, 'objects', $prefix);
+        $items = array_slice($counts['items'], 0, $limit);
+        $other = $counts['total'] - array_sum(array_column($items, 'count'));
+
+        return [
+            'items' => $items,
+            'total' => $objects['total'],
+            'dimension_total' => $counts['total'],
+            'other' => [
+                'count' => $other,
+                'percentage' => $counts['total'] > 0 ? round($other / $counts['total'] * 100, 2) : 0,
+            ],
+        ];
+    }
+
+    public function getPublicTagSummary(LocationType $type, int $id): array
+    {
+        $prefix = PublicMapCache::locationTagPrefix($type, $id);
+        $objects = $this->publicTagCounts($type, $id, 'objects', $prefix);
+        $brands = $this->publicTagCounts($type, $id, 'brands', $prefix);
+        $materials = $this->publicTagCounts($type, $id, 'materials', $prefix);
+
+        return [
+            'total_tags' => $objects['total'],
+            'top_objects' => array_slice($objects['items'], 0, 10),
+            'top_brands' => array_slice($brands['items'], 0, 10),
+            'top_materials' => array_slice($materials['items'], 0, 10),
+        ];
+    }
+
+    public function getPublicCleanupStats(LocationType $type, int $id): array
+    {
+        $counts = $this->publicTagCounts($type, $id, 'objects', PublicMapCache::locationTagPrefix($type, $id));
+
+        return [
+            'total_tags' => $counts['total'],
+            'total_picked_up' => $counts['picked_up'],
+            'cleanup_rate' => $counts['total'] > 0 ? round($counts['picked_up'] / $counts['total'] * 100, 2) : 0,
+        ];
+    }
+
     public function getTagsByCategory(LocationType $type, int $id, int $topPerCategory): array
     {
-        $photos = Photo::query()->public()->publicReady()
-            ->where($type->dbColumn(), $id)->select('photos.id');
+        $key = PublicMapCache::locationTagPrefix($type, $id).':by-category';
+        $groups = Cache::remember($key, 600, function () use ($type, $id): array {
+            // Use the category on the observation, since one object can belong to several.
+            $rows = $this->publicTagQuery($type, $id, 'objects')
+                ->join('categories as c', 'c.id', '=', 'pt.category_id')
+                ->addSelect('c.key as category')
+                ->selectRaw('SUM(pt.quantity) as total')
+                ->groupBy('c.key', 'tag.id', 'tag.key')
+                ->orderBy('c.key')->orderByDesc('total')->orderBy('tag.id')->get();
 
-        // A single object can belong to several categories. Use the one on the observation.
-        $rows = LitterObject::active()
-            ->join('photo_tags as pt', 'pt.litter_object_id', '=', 'litter_objects.id')
-            ->join('categories as c', 'c.id', '=', 'pt.category_id')
-            ->whereIn('pt.photo_id', $photos)
-            ->select('c.key as category', 'litter_objects.id', 'litter_objects.key as name')
-            ->selectRaw('SUM(pt.quantity) as total')
-            ->groupBy('c.key', 'litter_objects.id', 'litter_objects.key')
-            ->orderBy('c.key')->orderByDesc('total')->orderBy('litter_objects.id')
-            ->toBase()->get();
-
-        $groups = [];
-        foreach ($rows as $row) {
-            if (count($groups[$row->category] ?? []) < $topPerCategory) {
+            $groups = [];
+            foreach ($rows as $row) {
                 $groups[$row->category][] = [
                     'id' => (int) $row->id,
                     'name' => $row->name,
                     'count' => (int) $row->total,
                 ];
             }
-        }
 
-        return $groups;
+            return $groups;
+        });
+
+        return array_map(static fn (array $items): array => array_slice($items, 0, $topPerCategory), $groups);
+    }
+
+    public function getTrendingTags(LocationType $type, int $id, string $dimension, int $limit): array
+    {
+        $month = now('UTC')->toImmutable()->startOfMonth();
+        $key = PublicMapCache::locationTagPrefix($type, $id).":trending:$dimension:".$month->format('Y-m');
+        $items = Cache::remember($key, 600, function () use ($type, $id, $dimension, $month): array {
+            $quantity = $dimension === 'brands' ? 'extra.quantity' : 'pt.quantity';
+
+            return $this->publicTagQuery($type, $id, $dimension)
+                ->where('photos.created_at', '>=', $month->subMonth())
+                ->where('photos.created_at', '<', $month->addMonth())
+                ->selectRaw("SUM(CASE WHEN photos.created_at >= ? THEN $quantity ELSE 0 END) as current_total", [$month])
+                ->selectRaw("SUM(CASE WHEN photos.created_at < ? THEN $quantity ELSE 0 END) as previous_total", [$month])
+                ->groupBy('tag.id', 'tag.key')
+                ->havingRaw('current_total > previous_total')
+                ->orderByRaw('current_total - previous_total DESC')->orderBy('tag.id')
+                ->limit(50)->get()->map(static fn (object $row): array => [
+                    'id' => (int) $row->id,
+                    'name' => $row->name,
+                    'count' => (int) $row->current_total,
+                    'previous_count' => (int) $row->previous_total,
+                    'change' => (int) $row->current_total - (int) $row->previous_total,
+                ])->all();
+        });
+
+        return ['items' => array_slice($items, 0, $limit)];
     }
 
     // ===== PRIVATE METHODS =====
@@ -672,127 +746,12 @@ class LocationService
     }
 
     /**
-     * Get total litter for a scope
-     */
-    private function getTotalLitterForScope(LocationType $type, int $locationId): int
-    {
-        // Try metrics table first
-        $metricsData = DB::table('metrics')
-            ->where('timescale', 0)
-            ->where('location_type', $type->value)
-            ->where('location_id', $locationId)
-            ->where('user_id', 0)
-            ->value('litter');
-
-        if ($metricsData !== null) {
-            return (int) $metricsData;
-        }
-
-        // Fallback to Redis
-        $scope = $type->scopePrefix($locationId);
-        $stats = $this->safeRedis(fn() => Redis::hgetall(RedisKeys::stats($scope)), []);
-        $litter = (int) ($stats['litter'] ?? 0);
-
-        if ($litter === 0) {
-            $litter = $this->calculateTotalFromHash(RedisKeys::objects($scope));
-        }
-
-        return $litter;
-    }
-
-    /**
      * Calculate total from hash
      */
     private function calculateTotalFromHash(string $hashKey): int
     {
         $items = $this->safeRedis(fn() => Redis::hgetall($hashKey), []);
         return array_sum(array_map('intval', $items));
-    }
-
-    /**
-     * Calculate dimension total
-     */
-    private function calculateDimensionTotal(string $scope, string $dimension): int
-    {
-        $hashKey = match($dimension) {
-            'objects' => RedisKeys::objects($scope),
-            'categories' => RedisKeys::categories($scope),
-            'materials' => RedisKeys::materials($scope),
-            'brands' => RedisKeys::brands($scope),
-            'custom_tags' => RedisKeys::customTags($scope),
-            default => RedisKeys::objects($scope)
-        };
-
-        return $this->calculateTotalFromHash($hashKey);
-    }
-
-    /**
-     * Get top tags from hash (fallback when ZSET is empty)
-     */
-    private function getTopTagsFromHash(string $scope, string $dimension, int $limit): array
-    {
-        $hashKey = match($dimension) {
-            'objects' => RedisKeys::objects($scope),
-            'categories' => RedisKeys::categories($scope),
-            'materials' => RedisKeys::materials($scope),
-            'brands' => RedisKeys::brands($scope),
-            'custom_tags' => RedisKeys::customTags($scope),
-            default => RedisKeys::objects($scope)
-        };
-
-        $allItems = $this->safeRedis(fn() => Redis::hgetall($hashKey), []);
-        if (empty($allItems)) {
-            return $this->emptyTagsResponse();
-        }
-
-        arsort($allItems);
-        $topItems = array_slice($allItems, 0, $limit, true);
-
-        $stats = $this->safeRedis(fn() => Redis::hgetall(RedisKeys::stats($scope)), []);
-        $totalLitter = (int) ($stats['litter'] ?? 0);
-
-        if ($totalLitter === 0) {
-            $totalLitter = $this->calculateTotalFromHash(RedisKeys::objects($scope));
-        }
-
-        $dimensionTotal = array_sum(array_map('intval', $allItems));
-        $denominator = ($dimension === 'objects') ? $totalLitter : $dimensionTotal;
-
-        if ($denominator === 0) {
-            return $this->emptyTagsResponse();
-        }
-
-        $ids = array_map('intval', array_keys($topItems));
-        $names = $this->resolveTagNames($dimension, $ids);
-
-        $items = [];
-        $sumOfTop = 0;
-
-        foreach ($topItems as $id => $count) {
-            if (!isset($names[(int)$id])) continue;
-
-            $count = (int) $count;
-            $sumOfTop += $count;
-
-            $items[] = [
-                'id' => (int) $id,
-                'name' => $names[(int)$id],
-                'count' => $count,
-                'percentage' => round(($count / $denominator) * 100, 2)
-            ];
-        }
-
-        $other = max(0, $dimensionTotal - $sumOfTop);
-
-        return [
-            'items' => $items,
-            'total' => $totalLitter,
-            'dimension_total' => $dimensionTotal,
-            'other' => [
-                'count' => $other,
-                'percentage' => $denominator > 0 ? round(($other / $denominator) * 100, 2) : 0
-            ]
-        ];
     }
 
     /**
@@ -978,55 +937,6 @@ class LocationService
                 'per_page' => $perPage,
             ],
             'totals' => ['photos' => 0, 'litter' => 0],
-        ];
-    }
-
-    private function emptyTagsResponse(): array
-    {
-        return [
-            'items' => [],
-            'total' => 0,
-            'dimension_total' => 0,
-            'other' => ['count' => 0, 'percentage' => 0]
-        ];
-    }
-
-    /**
-     * Get cleanup statistics for a location
-     */
-    public function getCleanupStats(LocationType $type, int $id): array
-    {
-        $scope = $type->scopePrefix($id);
-        $stats = $this->safeRedis(fn() => Redis::hgetall(RedisKeys::stats($scope)), []);
-
-        $totalLitter = (int) ($stats['litter'] ?? 0);
-        $totalPickedUp = (int) ($stats['picked_up'] ?? 0);
-
-        $cleanupRate = $totalLitter > 0
-            ? round(($totalPickedUp / $totalLitter) * 100, 2)
-            : 0.0;
-
-        return [
-            'total_litter' => $totalLitter,
-            'total_picked_up' => $totalPickedUp,
-            'cleanup_rate' => $cleanupRate,
-        ];
-    }
-
-    /**
-     * Get tag summary for a location
-     */
-    public function getTagSummary(LocationType $type, int $id): array
-    {
-        $scope = $type->scopePrefix($id);
-        $stats = $this->safeRedis(fn() => Redis::hgetall(RedisKeys::stats($scope)), []);
-        $totalLitter = (int) ($stats['litter'] ?? 0);
-
-        return [
-            'total_litter' => $totalLitter,
-            'top_objects' => $this->getTopTags($type, $id, 'objects', 10)['items'] ?? [],
-            'top_brands' => $this->getTopTags($type, $id, 'brands', 10)['items'] ?? [],
-            'top_materials' => $this->getTopTags($type, $id, 'materials', 10)['items'] ?? [],
         ];
     }
 }

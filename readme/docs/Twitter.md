@@ -225,7 +225,7 @@ Weekly Impact Report for week 12 of 2026. Join us at openlittermap.com #litter #
 Monthly Impact Report for February 2026. Join us at openlittermap.com #litter #citizenscience #impact #openlittermap
 ```
 
-**No data:** Same as weekly — no data check, always screenshots and tweets.
+The command captures the page even when it has no data. If capture fails, it reports the exception through Laravel, exits with failure and skips posting.
 
 **External dependencies:**
 - Browsershot (`spatie/browsershot`)
@@ -254,7 +254,7 @@ Monthly Impact Report for February 2026. Join us at openlittermap.com #litter #c
 Annual Impact Report for 2025. Join us at openlittermap.com #litter #citizenscience #impact #openlittermap
 ```
 
-**No data:** Same as weekly/monthly — no data check, always screenshots and tweets.
+The command captures the page even when it has no data. If capture fails, it reports the exception through Laravel, exits with failure and skips posting.
 
 **External dependencies:**
 - Browsershot (`spatie/browsershot`)

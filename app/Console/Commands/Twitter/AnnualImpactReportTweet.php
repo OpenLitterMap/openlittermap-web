@@ -38,6 +38,7 @@ class AnnualImpactReportTweet extends Command
                 ->setChromePath(config('services.browsershot.chrome_path'))
                 ->save($path);
         } catch (\Throwable $e) {
+            report($e);
             $this->error("Browsershot failed: {$e->getMessage()}");
             return self::FAILURE;
         }

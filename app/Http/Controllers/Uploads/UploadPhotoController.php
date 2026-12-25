@@ -266,19 +266,15 @@ class UploadPhotoController extends Controller
                 'message' => $e->getMessage(),
             ]);
 
-            if ($e->retryAfter !== null) {
-                return response()->json([
-                    'success' => false,
-                    'error' => 'geocoding_failed',
-                    'message' => 'The location service is temporarily unavailable. Please try again later.',
-                ], 503, ['Retry-After' => (string) $e->retryAfter]);
-            }
+            $temporary = $e->retryAfter !== null;
 
             return response()->json([
                 'success' => false,
                 'error' => 'geocoding_failed',
-                'message' => 'Could not determine location from coordinates. Please try again.',
-            ], 422);
+                'message' => $temporary
+                    ? 'The location service is temporarily unavailable. Please try again later.'
+                    : 'Could not determine location from coordinates. Please try again.',
+            ], $temporary ? 503 : 422, $temporary ? ['Retry-After' => (string) $e->retryAfter] : []);
         } catch (\Throwable $e) {
             Log::error('Upload failed: unexpected error', [
                 'user_id' => $user->id,

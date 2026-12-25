@@ -31,21 +31,24 @@ Location tables store identity only (name, shortcode, FKs). All aggregates live 
 
 ### ResolveLocationAction
 
+Resolve the country before storing either image. Keep the provider URL out of errors because it includes coordinates and the API key. A `GeocodingException` with `retryAfter` gives the client a retry interval in seconds.
+
 ```php
 // app/Actions/Locations/ResolveLocationAction.php
 public function run(float $lat, float $lon): LocationResult
 {
-    $address = $this->reverseGeocode->run($lat, $lon);
+    $result = app(ReverseGeocodeLocationAction::class)->run($lat, $lon);
+    $address = $result['address'];
 
     $country = $this->resolveCountry($address);  // firstOrCreate by country_code
     $state   = $this->resolveState($country, $address);
-    $city    = $this->resolveCity($country, $state, $address);
+    $city    = $state ? $this->resolveCity($country, $state, $address) : null;
 
-    return new LocationResult($country, $state, $city, $address, $displayName);
+    return new LocationResult($country, $state, $city, $address, $result['display_name']);
 }
 ```
 
-**Lookup strategy for city:** Searches keys in order: `city`, `town`, `city_district`, `village`, `hamlet`, `locality`, `county`.
+Use `ResolveLocationAction::CITY_KEYS` for the lookup order. The last two fallbacks are `suburb` and `county`.
 
 ### LocationResult DTO
 
@@ -54,8 +57,8 @@ readonly class LocationResult
 {
     public function __construct(
         public Country $country,
-        public State   $state,
-        public City    $city,
+        public ?State  $state,
+        public ?City   $city,
         public array   $addressArray,
         public string  $displayName,
     ) {}
@@ -139,6 +142,12 @@ cities    (id, city, country_id, state_id, created_by, timestamps, UNIQUE(countr
 ```
 
 **Key naming:** Response uses `locations` (not `children`) and `location_type` (not `children_type`). Children use `total_tags`, `total_images`, `total_members` (not `tags`, `photos`, `contributors`). The Pinia store `useLocationsStore` reads these exact keys.
+
+### Public location tags
+
+Location details and tag routes share `locationType` and `locationId` bindings. Public rankings use verified public observations because Redis metrics include private contributions. Cache plain arrays for ten minutes under `PublicMapCache::locationTagPrefix()` and apply request limits after retrieval. Each summary uses one generation and reads each dimension once. Trends compare UTC upload months.
+
+`LocationService::getTagsByCategory()` uses the category recorded on each observation. Keep `Photo::public()->publicReady()` and `LitterObject::active()` in the query. Rank by summed quantity and break ties by object ID before applying the per-category limit.
 
 ### Time filtering
 Supports `?period=today|yesterday|this_month|last_month|this_year` and `?year=2024` query params. Mutually exclusive — year clears period and vice versa.

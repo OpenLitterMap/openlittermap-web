@@ -360,6 +360,8 @@ Display names are resolved client-side from translation files (`lang/{locale}/ta
 
 ### ClassifyTagsService — deprecated key mapping
 
+`ClassifyTagsService` loads the catalogue once per instance on the first lookup. Constructing the service during Artisan command discovery and calling the static normalization method both work without a database connection.
+
 `ClassifyTagsService::normalizeDeprecatedTag()` maps legacy v4 object keys to canonical objects, auto-adding implied materials:
 
 | Old tag | New object | Materials added |

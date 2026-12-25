@@ -4,6 +4,7 @@ namespace Tests\Feature\Twitter;
 
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Exceptions;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -160,26 +161,16 @@ class ImpactReportTweetTest extends TestCase
 
     // ─── Browsershot failure ─────────────────────────────────────────
 
-    public function test_weekly_returns_failure_when_browsershot_fails(): void
+    #[TestWith(['weekly'])]
+    #[TestWith(['monthly'])]
+    #[TestWith(['annual'])]
+    public function test_screenshot_failure_is_reported_once(string $period): void
     {
         Exceptions::fake();
         config(['services.browsershot.chrome_path' => '/missing/chromium-for-test']);
 
-        $this->artisan('twitter:weekly-impact-report-tweet')
-            ->assertFailed();
+        $this->artisan("twitter:{$period}-impact-report-tweet")->assertFailed();
         Exceptions::assertReportedCount(1);
-    }
-
-    public function test_monthly_returns_failure_when_browsershot_fails(): void
-    {
-        $this->artisan('twitter:monthly-impact-report-tweet')
-            ->assertFailed();
-    }
-
-    public function test_annual_returns_failure_when_browsershot_fails(): void
-    {
-        $this->artisan('twitter:annual-impact-report-tweet')
-            ->assertFailed();
     }
 
     // ─── Config ──────────────────────────────────────────────────────

@@ -84,9 +84,9 @@ Mobile clients should read the `error` field for programmatic handling. Note: `H
 
 `UploadPhotoController::__invoke()` flow:
 1. `MakeImageAction::run($file)` — extract EXIF
-2. `getDateTimeForPhoto($exif) ?? Carbon::now()` — EXIF datetime with safety fallback
-3. `UploadPhotoAction::run()` x2 — S3 full image + bbox thumbnail
-4. `getCoordinatesFromPhoto($exif)` → `ResolveLocationAction::run($lat, $lon)` — Country/State/City FKs
+2. Read date and coordinates from EXIF or the explicit mobile fields, then check for duplicates.
+3. Call `ResolveLocationAction::run($lat, $lon)` before storage. Keep the 3-second connection and 10-second total timeouts on LocationIQ. On a temporary geocoding failure, return HTTP 503 with `Retry-After` and leave both disks untouched.
+4. `UploadPhotoAction::run()` x2 — S3 full image + bbox thumbnail
 5. `Photo::create()` — observation record with FKs only. For participant uploads: `team_id` from participant's team, `participant_id` from participant slot
 6. `event(new ImageUploaded(...))` — real-time broadcast, dispatched only for public photos
 

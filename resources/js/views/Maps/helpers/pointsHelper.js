@@ -54,28 +54,6 @@ class RequestManager {
     }
 
     /**
-     * Generate a hash for request deduplication
-     */
-    generateRequestHash(params) {
-        const { zoom, bbox, year, fromDate, toDate, username, tagFilter, page } = params;
-        return JSON.stringify({
-            z: Math.round(zoom),
-            b: [
-                Math.round(bbox.left * 1e5),
-                Math.round(bbox.bottom * 1e5),
-                Math.round(bbox.right * 1e5),
-                Math.round(bbox.top * 1e5),
-            ],
-            y: year,
-            f: fromDate,
-            t: toDate,
-            u: username,
-            tf: tagFilter ? `${tagFilter.type}:${tagFilter.id}` : null,
-            p: page,
-        });
-    }
-
-    /**
      * Check if we should skip this request (duplicate in flight)
      */
     shouldSkipRequest(hash) {
@@ -198,31 +176,20 @@ export const pointsHelper = {
     }) {
         const bbox = mapBounds(mapInstance.getBounds());
 
-        // Generate hash for stats request
-        const requestHash = requestManager.generateRequestHash({
-            zoom,
-            bbox,
-            year,
-            fromDate,
-            toDate,
-            username,
-            tagFilter,
-            page: 0, // Stats don't have pages
-        });
+        const params = mapViewParams(zoom, bbox, { year, fromDate, toDate, username, tagFilter });
+        const requestKey = params.toString();
 
-        if (requestManager.shouldSkipRequest(requestHash)) {
+        if (requestManager.shouldSkipRequest(requestKey)) {
             return null;
         }
 
         const controller = abortSignal ? { signal: abortSignal } : new AbortController();
         const signal = controller.signal || controller;
 
-        requestManager.registerRequest(requestHash, controller);
-
-        const params = mapViewParams(zoom, bbox, { year, fromDate, toDate, username, tagFilter });
+        requestManager.registerRequest(requestKey, controller);
 
         try {
-            const response = await fetch(`/api/points/stats?${params.toString()}`, {
+            const response = await fetch(`/api/points/stats?${requestKey}`, {
                 method: 'GET',
                 headers: mapRequestHeaders(),
                 signal,
@@ -246,7 +213,7 @@ export const pointsHelper = {
             console.error('Error loading points stats:', error);
             return null;
         } finally {
-            requestManager.clearRequest(requestHash, controller);
+            requestManager.clearRequest(requestKey, controller);
         }
     },
 
