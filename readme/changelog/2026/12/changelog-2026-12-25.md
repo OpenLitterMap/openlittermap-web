@@ -10,3 +10,7 @@
 - Handled geocoding outages before writing images and kept provider URLs out of upload errors, with retry timing for clients (v5.22.0)
 - Covered geocoding connection failures and legacy tag searches after account deletion (v5.22.0)
 - Reported the original weekly screenshot exception, tested the failure path and documented location rankings and upload retries (v5.22.0)
+
+## Frontend test dependencies
+
+- Updated jsdom and scoped the editorconfig and glob overrides to js-beautify to address npm audit findings while keeping Vue Test Utils 2.6 (v5.22.0)
