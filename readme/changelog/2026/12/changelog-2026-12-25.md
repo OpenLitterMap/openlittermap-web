@@ -41,3 +41,17 @@ If the location service is busy, you can retry your upload without leaving extra
 ## Release
 
 - Fixed map bounds, custom tag searches, impact reports, location rankings and upload retries, updated PHP and frontend test dependencies, and refreshed the affected docs and skills (v5.22.1)
+
+## Update 29 email
+
+- Rewrote the Update 29 email around map brand and contributor totals, tag corrections, tagging improvements, Bluesky and OpenLitterAI, and pointed the campaign mailable at it (v5.22.1)
+- Added photo review, sign-up protection, platform upgrade and LitterWeek 2027 pilot sections to the Update 29 email (v5.22.1)
+- Added amber pending points, web HEIC uploads and the Timeline page to the Update 29 email (v5.22.1)
+- Kept the App Store and Google Play buttons on one line on phones in the Update 29 email (v5.22.1)
+- Corrected the Update 29 email after review: timeline start year, map year and team totals, tagging list, softer tag, review and security wording, and no overflow at 320px (v5.22.1)
+- Restructured the Update 29 email to lead with the global map and a button, added a schools section and a LitterWeek panel, and trimmed it to about 650 words (v5.22.1)
+- Renamed the Update 29 email to "OpenLitterAI is coming & updates" (v5.22.1)
+- Mentioned OpenLitterAI in the intro and inbox preview text of the Update 29 email (v5.22.1)
+- Rewrote the Update 29 email in a plain first-person voice with bullet lists, fewer emojis and the tenth anniversary in the sign-off (v5.22.1)
+- Renamed the map section of the Update 29 email to "Global map improvements" (v5.22.1)
+- Added the Update 29 page to the website changelog, matching the email (v5.22.1)

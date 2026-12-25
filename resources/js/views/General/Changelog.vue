@@ -261,6 +261,13 @@ const updatesList = [
         date: '7th June 2026',
         component: 'update28',
     },
+    {
+        id: 29,
+        number: 'Update #29',
+        title: 'OpenLitterAI is coming & updates',
+        date: '25th December 2026',
+        component: 'update29',
+    },
 ];
 const changelogs = ref([...updatesList].reverse());
 const selectedId = ref(updatesList[updatesList.length - 1]?.id || null);
