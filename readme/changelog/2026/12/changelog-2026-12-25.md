@@ -59,3 +59,5 @@ If the location service is busy, you can retry your upload without leaving extra
 - Capitalised the "Global Map Improvements" heading and removed the opening line of the map section in Update 29 (v5.22.1)
 - Added the photos, tags, contributors and countries since Update 28 to the intro of Update 29 (v5.22.1)
 - Added an EU Presidency section to Update 29 covering the Parliamentary Question campaign and The Democracy Gap (v5.22.1)
+- Matched the Update 29 email to the edited website version, word for word (v5.22.1)
+- Fixed typos and missing full stops in the Update 29 email and web page (v5.22.1)

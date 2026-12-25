@@ -48,87 +48,59 @@
 
                         <p>Hi everyone,</p>
 
-                        <p>It's been six months since my last email. Most of that time went into the global map, the tagging pages and the tools we use to review photos. I'm also about to start on something I've wanted to build for years: OpenLitterAI. More on that further down.</p>
+                        <p>It's been six months since my last email.</p>
 
-                        <p>Since then, 303 of you have uploaded 19,464 photos and added 35,654 tags across 31 countries. Thank you.</p>
+                        <p>Since then, 303 of you have uploaded 19,464 photos and added 35,654 tags across 31 countries.</p>
+
+                        <p>That is incredible - thank you!</p>
 
                         <!-- ═══════════════════════════════════════════ -->
                         <!-- Global map                                 -->
                         <!-- ═══════════════════════════════════════════ -->
                         <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Global Map Improvements</h2>
 
-                        <p>You can now look at OpenLitterMap one year at a time, or all years together.</p>
+                        <p>The Global Map now supports multi-year filtering again.</p>
 
-                        <p>Zoom into your town or your country and the map tells you how many photos are in view, how many different brands were recorded, and how many people and teams contributed. There's also a chart of global uploads for each year, and you can share a link to whatever year and place you're looking at.</p>
+                        <p>The latest improvement now shows how many different brands were recorded, by how many people and teams.</p>
 
-                        <p>Public photos that haven't been verified yet now show up as amber points. Their images and tags stay hidden until they've been checked.</p>
-
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 22px 0 6px 0;">
-                            <tr>
-                                <td align="center">
-                                    <table border="0" cellpadding="0" cellspacing="0">
-                                        <tr>
-                                            <td align="center" bgcolor="#2ecc71" style="border-radius: 6px;">
-                                                <a class="cta-button" href="https://openlittermap.com/global" target="_blank" style="display: inline-block; padding: 14px 30px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; color: #ffffff; text-decoration: none; font-weight: bold;">
-                                                    Explore the global map
-                                                </a>
-                                            </td>
-                                        </tr>
-                                    </table>
-                                </td>
-                            </tr>
-                        </table>
+                        <p>Public photos from new contributors that haven't been verified yet now show up as amber points. Their images and tags stay hidden until they've been checked. The AI (below) will help improve verification.</p>
 
                         <!-- ═══════════════════════════════════════════ -->
                         <!-- Tagging                                    -->
                         <!-- ═══════════════════════════════════════════ -->
                         <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Tagging</h2>
 
-                        <p>On the website you can now:</p>
+                        <p>We have made several small but noticeable improvements to tagging on web &amp; mobile.</p>
 
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 0 0 14px 0;">
-                            <tr>
-                                <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">See how much XP a photo will earn before you save your tags.</td>
-                            </tr>
-                            <tr>
-                                <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">Move between photos without losing your edits.</td>
-                            </tr>
-                            <tr>
-                                <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">Come back to the same page and filters in My uploads.</td>
-                            </tr>
-                            <tr>
-                                <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">Zoom in on a photo to pick out smaller items.</td>
-                            </tr>
-                            <tr>
-                                <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">See which photos are verified and how many you have left to tag.</td>
-                            </tr>
-                            <tr>
-                                <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">Upload iPhone .HEIC photos at <a href="https://openlittermap.com/upload" target="_blank">openlittermap.com/upload</a>, with their GPS location intact.</td>
-                            </tr>
-                        </table>
+                        <p><strong>Fixing older tags.</strong> In March, an upgrade to OLM v5 introduced a new tagging schema and we (tried to) move all tags to the new format. Unfortunately, some tags did not update properly. No data was lost, but some of the older tags didn't migrate correctly. It's been a painstaking effort but I've been going through them and building tools to correct them properly, along with the counts and XP that depend on them. The good news: it's nearly done. I was even working on it at 11pm on xmas eve to try and get it out of the way for next year.</p>
 
-                        <p><strong>Fixing older tags.</strong> In March I moved 521,000 photos to the new tagging system. Some of the older tags ended up duplicated or in the wrong category. I've been going through them and building tools to correct them properly, along with the counts and XP that depend on them. That work isn't finished. If something looks wrong on your own photos, reply to this email and tell me.</p>
+                        <!-- ═══════════════════════════════════════════ -->
+                        <!-- EU Presidency                              -->
+                        <!-- ═══════════════════════════════════════════ -->
+                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Ireland's EU Presidency</h2>
+
+                        <p>On 1st July 2026, the first day of Ireland's EU Presidency, I began a Parliamentary Question campaign to create a citizen audit of the national litter monitoring scam and to investigate Ireland's lack of pathways for postgraduate research. You can read the <a href="https://www.oireachtas.ie/en/debates/question/2026-07-01/96/" target="_blank">first question and reply</a> on the Oireachtas website.</p>
+
+                        <p>The National Litter Monitoring Scam is a fraudulent clipboard "analysis" conducted by all of Ireland's 31 Local Authorities every year. The official system, which collects no data on producers, shares no data, has never been updated since its inception in 1999, requires no innovation, excludes citizens from participating and has never been independently evaluated... until now.</p>
+
+                        <p>So far, I have submitted more than 100 Parliamentary Questions via 4 supporting parties in Sinn F&eacute;in, Fianna F&aacute;il, Social Democrats &amp; Labour which I think might be the most sophisticated citizen audit of a state system ever. I look forward to sharing the results in a new paper next year: Evaluating Vague Answers to D&aacute;il Enquiries (EVADE).</p>
+
+                        <p>You can find the most recent questions I sent to senior government officials <a href="https://x.com/OpenLitterMap/status/2133589283906769175" target="_blank">here</a>.</p>
+
+                        <p>You can find more information in <a href="https://litterweek.org/tdg" target="_blank">The Democracy Gap</a> policy dossier I submitted to UNESCO and OECD headquarters in Paris on 1st January 2026 which examines Ireland's structural barriers and corporate capture of litter education and political contempt for domestic citizen and postgraduate innovation.</p>
+
+                        <p>Reluctantly, I have no choice but to write a letter of <a href="https://drive.google.com/file/d/1MxQ126HBc1F-p_LKfXxAlST2pA2Qjp2i/view" target="_blank">No Confidence in Research Ireland</a> who are not capable of doing anything to support the development of citizen science following the launch of the iPhone. Unfortunately I won't be applying to them again.</p>
 
                         <!-- ═══════════════════════════════════════════ -->
                         <!-- Schools and LitterWeek                     -->
                         <!-- ═══════════════════════════════════════════ -->
                         <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Schools and LitterWeek</h2>
 
-                        <p>Photos uploaded to a school team stay private until they've been tagged and a teacher has approved them. Teachers can correct the tags first, and a school can keep student names off the public map.</p>
-
-                        <p>I've also rebuilt the tools our reviewers use to verify photos. It's now easier to work through the oldest uploads, filter by country or contributor, and approve several at once. Teams and teachers will get the same tools soon.</p>
-
                         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 24px 0 6px 0;">
                             <tr><td bgcolor="#effbf4" style="padding: 22px 22px 16px 22px; border-radius: 6px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">
                                 <p style="margin: 0 0 10px 0; font-size: 20px; font-weight: bold; color: #1a1a2e;">LitterWeek: call for pilots in 2027</p>
-                                <p><a href="https://litterweek.org" target="_blank">LitterWeek</a> is our five-day digital skills programme for schools. Students learn about citizen science and data, then go out and map the litter around them.</p>
-                                <p>I'm looking for schools, councils and community groups to run one in 2027. If that's you, or someone you know, reply to this email and tell me where you're based.</p>
+                                <p><a href="https://litterweek.org" target="_blank">LitterWeek</a> is our five-day digital skills programme for schools to learn how and why to collect data about litter, before social media companies start collecting data about you.</p>
+                                <p>I'm looking to work with 10 schools to run the first pilots in 2027. If that's you, or someone you know, email <a href="mailto:sean&#64;litterweek.org">sean&#64;litterweek.org</a></p>
                                 <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 14px 0 6px 0;">
                                     <tr>
                                         <td align="center">
@@ -156,52 +128,39 @@
                         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 0 0 14px 0;">
                             <tr>
                                 <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">I put together a <a href="https://openlittermap.com/timeline" target="_blank">timeline of OpenLitterMap</a>, going back to 2008 when I started mapping litter as a student at UCC.</td>
+                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">I put together a <a href="https://openlittermap.com/timeline" target="_blank">timeline of OpenLitterMap</a>, going back to 2008 when I started my work as a 1st year Geography undergraduate when the iPhone came out. To this day they have not done anything to support research in this field.</td>
                             </tr>
                             <tr>
                                 <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">We're on Bluesky: <a href="https://bsky.app/profile/openlittermap.bsky.social" target="_blank">&#64;openlittermap.bsky.social</a> for news and <a href="https://bsky.app/profile/olmbot.bsky.social" target="_blank">&#64;olmbot.bsky.social</a> for daily stats.</td>
+                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">OpenLitterMap and our previous-twitter bot is now on Bluesky: <a href="https://bsky.app/profile/openlittermap.bsky.social" target="_blank">&#64;openlittermap.bsky.social</a> for news and <a href="https://bsky.app/profile/olmbot.bsky.social" target="_blank">&#64;olmbot.bsky.social</a> for daily stats.</td>
                             </tr>
                             <tr>
                                 <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">Someone was creating fake accounts in bulk, so sign-up now has a reCAPTCHA check.</td>
+                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">An attacker was creating fake accounts every day, so sign-up now has a reCAPTCHA check which prevents them.</td>
                             </tr>
                             <tr>
                                 <td width="22" valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #2ecc71;">&bull;</td>
-                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">The platform now runs on PHP 8.5 and Laravel 13. It was on Laravel 11.</td>
+                                <td valign="top" style="padding: 4px 0; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.6; color: #333333;">The platform now runs on PHP 8.5 and Laravel 13 with security fixes and performance improvements.</td>
                             </tr>
                         </table>
-
-                        <!-- ═══════════════════════════════════════════ -->
-                        <!-- EU Presidency                              -->
-                        <!-- ═══════════════════════════════════════════ -->
-                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Ireland's EU Presidency</h2>
-
-                        <p>On 1st July 2026, the first day of Ireland's EU Presidency, we began a Parliamentary Question campaign to create a citizen audit of the national litter monitoring scam and to investigate the lack of pathways for postgraduate research. You can read the <a href="https://www.oireachtas.ie/en/debates/question/2026-07-01/96/" target="_blank">first question and reply</a> on the Oireachtas website.</p>
-
-                        <p>You can find more in <a href="https://litterweek.org/tdg" target="_blank">The Democracy Gap</a>, the policy dossier I submitted to UNESCO and OECD headquarters in Paris on 1st January 2026.</p>
 
                         <!-- ═══════════════════════════════════════════ -->
                         <!-- OpenLitterAI                               -->
                         <!-- ═══════════════════════════════════════════ -->
                         <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">OpenLitterAI</h2>
 
-                        <p>The slowest part of OpenLitterMap is tagging, especially if you come home with a few hundred photos.</p>
+                        <p>The slowest part of OpenLitterMap is tagging. It requires a lot of work, time and patience, and it's something we need to make easier to make this more fun and inclusive.</p>
 
-                        <p>In 2027 I'm starting work on <strong>OpenLitterAI</strong>, open-source image recognition that suggests tags for your photos. You upload a photo, check what the model found, fix anything it got wrong and save.</p>
+                        <p>After this email goes out, my next mission in 2027 is to start working on the <strong>OpenLitterAI</strong>, an open-source non-human image recognition that will (hopefully) suggest (the right) tags for your photos.</p>
 
-                        <p>Between us we've tagged more than half a million photos by hand. That is what makes this possible, and it's why I spent so much of this year getting the tags right.</p>
-
-                        <p>I'll write more once it's under way.</p>
+                        <p>The 500,000+ images and 1.5m tags uploaded so far will be used to help train the OpenLitterAI!</p>
 
                         <!-- ═══════════════════════════════════════════ -->
                         <!-- Here's to 2027                             -->
                         <!-- ═══════════════════════════════════════════ -->
-                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Here's to 2027</h2>
+                        <h2 style="color: #1a1a2e; font-size: 22px; margin: 34px 0 18px 0; border-bottom: 2px solid #2ecc71; padding-bottom: 8px;">Here's to 2027 - the year that OpenLitterMap turns 10 years old! I thought there would be funding but unfortunately our systems exclude postgraduate research.</h2>
 
-                        <p>OpenLitterMap turns 10 in April.</p>
-
-                        <p>In 2008 I was walking around Cork with a handheld GPS and a digital camera. Today people in more than 110 countries have added over half a million photos.</p>
+                        <p>In 2008 I was wondering how a handheld GPS and a digital camera could empower people to tell their story. Today 1000s of people in more than 110 countries have added over half a million data points creating one of the largest, oldest and most sophisticated platforms for citizen science in the world.</p>
 
                         <p>Thank you for being part of it. Happy new year.</p>
 
