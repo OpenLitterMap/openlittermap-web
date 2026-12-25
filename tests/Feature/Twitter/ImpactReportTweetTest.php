@@ -3,6 +3,7 @@
 namespace Tests\Feature\Twitter;
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\TestCase;
 
 /**
@@ -161,9 +162,12 @@ class ImpactReportTweetTest extends TestCase
 
     public function test_weekly_returns_failure_when_browsershot_fails(): void
     {
-        // No Chromium locally — Browsershot will throw, command should return FAILURE
+        Exceptions::fake();
+        config(['services.browsershot.chrome_path' => '/missing/chromium-for-test']);
+
         $this->artisan('twitter:weekly-impact-report-tweet')
             ->assertFailed();
+        Exceptions::assertReportedCount(1);
     }
 
     public function test_monthly_returns_failure_when_browsershot_fails(): void

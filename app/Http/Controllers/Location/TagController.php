@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Location;
 
+use App\Enums\LocationType;
 use App\Http\Controllers\Controller;
 use App\Services\Locations\LocationService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class TagController extends Controller
@@ -49,17 +51,20 @@ class TagController extends Controller
      * Get tags grouped by category
      * GET /api/locations/{type}/{id}/tags/by-category
      */
-    public function byCategory(Request $request, string $type, int $id)
+    public function byCategory(Request $request, string $type, int $id): JsonResponse
     {
+        $location = LocationType::fromString($type);
+        abort_if(! $location?->dbColumn(), 404);
+
         $validated = $request->validate([
             'top_per_category' => 'integer|min:1|max:20'
         ]);
 
         $topPerCategory = $validated['top_per_category'] ?? 5;
 
-        $data = $this->service->getTagsByCategory($type, $id, $topPerCategory);
+        $data = $this->service->getTagsByCategory($location, $id, $topPerCategory);
 
-        return response()->json($data);
+        return response()->json((object) $data);
     }
 
     /**

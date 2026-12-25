@@ -3,6 +3,8 @@
 namespace App\Services\Locations;
 
 use App\Enums\LocationType;
+use App\Models\Litter\Tags\LitterObject;
+use App\Models\Photo;
 use App\Services\Achievements\Tags\TagKeyCache;
 use App\Services\Redis\RedisKeys;
 use Illuminate\Support\Collection;
@@ -179,6 +181,36 @@ class LocationService
                 ]
             ];
         });
+    }
+
+    public function getTagsByCategory(LocationType $type, int $id, int $topPerCategory): array
+    {
+        $photos = Photo::query()->public()->publicReady()
+            ->where($type->dbColumn(), $id)->select('photos.id');
+
+        // A single object can belong to several categories. Use the one on the observation.
+        $rows = LitterObject::active()
+            ->join('photo_tags as pt', 'pt.litter_object_id', '=', 'litter_objects.id')
+            ->join('categories as c', 'c.id', '=', 'pt.category_id')
+            ->whereIn('pt.photo_id', $photos)
+            ->select('c.key as category', 'litter_objects.id', 'litter_objects.key as name')
+            ->selectRaw('SUM(pt.quantity) as total')
+            ->groupBy('c.key', 'litter_objects.id', 'litter_objects.key')
+            ->orderBy('c.key')->orderByDesc('total')->orderBy('litter_objects.id')
+            ->toBase()->get();
+
+        $groups = [];
+        foreach ($rows as $row) {
+            if (count($groups[$row->category] ?? []) < $topPerCategory) {
+                $groups[$row->category][] = [
+                    'id' => (int) $row->id,
+                    'name' => $row->name,
+                    'count' => (int) $row->total,
+                ];
+            }
+        }
+
+        return $groups;
     }
 
     // ===== PRIVATE METHODS =====

@@ -19,7 +19,7 @@ class QueryBuilder
         $this->applyDateFilters($query, $params);
         $this->applyUserFilter($query, $params);
         $this->applyLocationFilters($query, $params);
-        $this->applySpatialFilter($query, $params);
+        self::applySpatialFilter($query, $params['bbox'] ?? []);
         $this->applyTagFilters($query, $params);
 
         return $query;
@@ -75,27 +75,38 @@ class QueryBuilder
     /**
      * Apply spatial bounding box filter using the SPATIAL index on geom
      */
-    private function applySpatialFilter($query, array $params): void
+    public static function applySpatialFilter(Builder $query, array $bbox): void
     {
-        if (!empty($params['bbox'])) {
-            $bbox = $params['bbox'];
-            if (is_array($bbox) && isset($bbox['left'], $bbox['bottom'], $bbox['right'], $bbox['top'])) {
-                // SRID 4326 axis order: latitude first, longitude second
-                // Tiny epsilon expansion (~1m) so ST_Contains includes boundary points
-                $e = 0.00001;
-                $query->whereRaw(
-                    'ST_Contains(ST_GeomFromText(?, 4326), geom)',
-                    [sprintf(
-                        'POLYGON((%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F))',
-                        $bbox['bottom'] - $e, $bbox['left'] - $e,
-                        $bbox['bottom'] - $e, $bbox['right'] + $e,
-                        $bbox['top'] + $e, $bbox['right'] + $e,
-                        $bbox['top'] + $e, $bbox['left'] - $e,
-                        $bbox['bottom'] - $e, $bbox['left'] - $e
-                    )]
-                );
-            }
+        if (! isset($bbox['left'], $bbox['bottom'], $bbox['right'], $bbox['top'])) {
+            return;
         }
+
+        // Filter by bounding box using spatial index (photos_geom_sidx)
+        // SRID 4326 axis order: latitude first, longitude second
+        // Tiny epsilon expansion (~1m) so ST_Contains includes boundary points,
+        // matching the old inclusive whereBetween behavior.
+        $e = 0.00001;
+        // Padding at a pole or the antimeridian can exceed MySQL's SRID 4326 limits.
+        // Use inclusive coordinate ranges there, including points exactly on the edge.
+        if ($bbox['bottom'] - $e <= -90 || $bbox['top'] + $e >= 90
+            || $bbox['left'] - $e <= -180 || $bbox['right'] + $e >= 180) {
+            $query->whereBetween('lat', [$bbox['bottom'], $bbox['top']])
+                ->whereBetween('lon', [$bbox['left'], $bbox['right']]);
+
+            return;
+        }
+
+        $query->whereRaw(
+            'ST_Contains(ST_GeomFromText(?, 4326), geom)',
+            [sprintf(
+                'POLYGON((%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F))',
+                $bbox['bottom'] - $e, $bbox['left'] - $e,
+                $bbox['bottom'] - $e, $bbox['right'] + $e,
+                $bbox['top'] + $e, $bbox['right'] + $e,
+                $bbox['top'] + $e, $bbox['left'] - $e,
+                $bbox['bottom'] - $e, $bbox['left'] - $e
+            )]
+        );
     }
 
     /**

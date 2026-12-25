@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Points\PointsRequest;
+use App\Models\Litter\Tags\CustomTagNew;
 use App\Models\Photo;
+use App\Services\Points\Builders\QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -166,25 +168,8 @@ class PointsController extends Controller
     /** The summary uses precisely the same selection, before pagination and the high-zoom cap. */
     private function matchingPhotos(array $params): Builder
     {
-        $bbox = $params['bbox'];
         $query = Photo::query()->public();
-
-        // Filter by bounding box using spatial index (photos_geom_sidx)
-        // SRID 4326 axis order: latitude first, longitude second
-        // Tiny epsilon expansion (~1m) so ST_Contains includes boundary points,
-        // matching the old inclusive whereBetween behavior.
-        $e = 0.00001;
-        $query->whereRaw(
-            'ST_Contains(ST_GeomFromText(?, 4326), geom)',
-            [sprintf(
-                'POLYGON((%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F,%.8F %.8F))',
-                $bbox['bottom'] - $e, $bbox['left'] - $e,
-                $bbox['bottom'] - $e, $bbox['right'] + $e,
-                $bbox['top'] + $e, $bbox['right'] + $e,
-                $bbox['top'] + $e, $bbox['left'] - $e,
-                $bbox['bottom'] - $e, $bbox['left'] - $e
-            )]
-        );
+        QueryBuilder::applySpatialFilter($query->getQuery(), $params['bbox']);
 
         // Apply all filters
         $this->applyFilters($query, $params);
@@ -324,10 +309,9 @@ class PointsController extends Controller
 
                 if (!empty($params['custom_tags'])) {
                     $row->whereHas('extraTags', function ($q) use ($params) {
-                        $q->where('tag_type', 'custom_tag')
-                            ->whereHas('extraTag', function ($inner) use ($params) {
-                                $inner->whereIn('key', $params['custom_tags'])->where('approved', true);
-                            });
+                        $q->whereHasMorph('extraTag', CustomTagNew::class, function (Builder $inner) use ($params) {
+                            $inner->whereIn('key', $params['custom_tags'])->where('approved', true);
+                        });
                     });
                 }
             });

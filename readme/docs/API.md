@@ -323,6 +323,8 @@ facilitator's `user_id`.)
 | `geocoding_failed` | Reverse geocoding failed for the coordinates (controller-emitted) |
 | `heic_conversion_failed` | Server could not decode/convert the HEIC to JPEG via `heif-convert` (controller-emitted; unconvertible variant or multi-image HEIC — the source is preserved in `heic_failed/`; see Upload.md). **INTERIM:** target behaviour is accept-on-failure, not a 422 |
 
+**Temporary geocoding failure (503)** — If the provider is unavailable or rate-limits the request, the upload returns `success: false`, `error: "geocoding_failed"` and a user-facing `message`. Wait for the number of seconds in the `Retry-After` header before retrying. No photo or images are saved. An unresolvable location still returns 422.
+
 **Note:** `geocoding_failed` and `heic_conversion_failed` are emitted by `UploadPhotoController` during processing (same envelope shape), not by `UploadPhotoRequest::failedValidation()`.
 
 **Note:** `PhotoTagsRequest` (POST) and `ReplacePhotoTagsRequest` (PUT) for `/api/v3/tags` use Laravel's default validation response format (`{ message, errors }`), not the structured envelope above.
@@ -1623,6 +1625,8 @@ Same query params as index. Returns `location`, `stats`, `meta`, `activity`, `lo
 | `/by-category` | Tags grouped by category |
 | `/cleanup` | Cleanup data |
 | `/trending` | Trending tags |
+
+`/by-category` accepts `country`, `state` or `city` and an optional `top_per_category` from 1 to 20 (default 5). It returns an object keyed by the category recorded on each observation, for example `{"food":[{"id":42,"name":"wrapper","count":7}]}`. Each list ranks active objects by summed quantity on verified public photos, with ties ordered by object ID. An empty result is `{}`.
 
 ---
 

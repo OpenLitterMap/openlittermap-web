@@ -196,7 +196,7 @@ OpenLitterMap update 🔒 Data exports now require a free account, and we fixed 
 Weekly Impact Report for week 12 of 2026. Join us at openlittermap.com #litter #citizenscience #impact #openlittermap
 ```
 
-**No data:** No data check. Always screenshots and tweets whatever the page shows. If Browsershot fails (e.g. Chromium missing), returns FAILURE.
+**No data:** The command captures the page even when it has no data. If Browsershot fails, the command reports the original exception through Laravel, exits with failure and skips posting.
 
 **External dependencies:**
 - Browsershot (`spatie/browsershot`)

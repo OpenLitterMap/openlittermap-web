@@ -17,9 +17,9 @@ Two distinct phases, one metrics writer:
 ```
 UploadPhotoController::__invoke()
 ├── MakeImageAction::run($file)              → image + EXIF
-├── UploadPhotoAction::run() × 2             → S3 full + bbox
 ├── getCoordinatesFromPhoto($exif)           → lat, lon
 ├── ResolveLocationAction::run($lat, $lon)   → LocationResult DTO
+├── UploadPhotoAction::run() × 2             → S3 full + bbox
 ├── Photo::create()                          → FKs only, no tags, no XP
 ├── IF NOT school team photo:                → school photos skip this block
 │   ├── user.increment('xp', 5)             → MySQL users.xp += 5
@@ -45,6 +45,8 @@ All location listeners removed (wrote to dead Redis keys). `ImageUploaded` now h
 ~~Note: `ImageUploaded` still has `ShouldQueue` on the event.~~ **Fixed** — `ShouldQueue` removed from event class. Only `ShouldBroadcast` remains.
 
 ### Upload Validation Error Contract
+
+Location resolution runs before storage. Provider rate limits and outages return HTTP 503 with `geocoding_failed` and a `Retry-After` header in seconds. A location without a resolvable country returns HTTP 422. Provider URLs contain credentials and coordinates, so the action discards transport exceptions and reports only a short reason or HTTP status.
 
 `UploadPhotoRequest::failedValidation()` returns a structured error envelope instead of Laravel's default format:
 

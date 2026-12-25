@@ -4,11 +4,18 @@ namespace Tests\Feature\Api\Photos;
 
 use App\Actions\Locations\ReverseGeocodeLocationAction;
 use App\Enums\XpScore;
+use App\Exceptions\GeocodingException;
 use App\Models\Photo;
 use App\Models\Teams\Team;
 use App\Models\Teams\TeamType;
 use App\Models\Users\User;
 use App\Services\Redis\RedisKeys;
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
@@ -35,6 +42,49 @@ class UploadPhotoTest extends TestCase
                 'suburb' => 'unknown',
             ])
         );
+    }
+
+    public function test_geocoding_provider_rate_limit_allows_retry_without_orphaned_uploads(): void
+    {
+        Storage::fake('s3');
+        Storage::fake('bbox');
+        config(['services.location.secret' => 'test-only-geocode-key']);
+        $handler = new MockHandler([
+            new Response(429, ['Retry-After' => '12'], 'Too many requests'),
+            new Response(200, [], '{"address":{"country_code":"ie","country":"Ireland"},"display_name":"Ireland"}'),
+        ]);
+        $this->swap(ReverseGeocodeLocationAction::class, new ReverseGeocodeLocationAction(
+            new Client(['handler' => HandlerStack::create($handler)])
+        ));
+        $this->actingAs(User::factory()->create());
+        $upload = fn () => $this->postJson('/api/v3/upload', [
+            'photo' => UploadedFile::fake()->image('photo.jpg'),
+            'lat' => 51.9, 'lon' => -8.5, 'date' => '2026-03-01 12:00:00',
+        ]);
+
+        $upload()->assertStatus(503)->assertHeader('Retry-After', '12')
+            ->assertJsonPath('error', 'geocoding_failed')->assertDontSee('test-only-geocode-key');
+        Storage::disk('s3')->assertDirectoryEmpty('/');
+        Storage::disk('bbox')->assertDirectoryEmpty('/');
+        $this->assertDatabaseCount('photos', 0);
+        $upload()->assertOk()->assertJsonPath('country', 'Ireland');
+        $this->assertDatabaseCount('photos', 1);
+    }
+
+    public function test_geocoding_provider_connection_error_does_not_expose_the_request_url(): void
+    {
+        $url = 'https://example.test/?key=test-only-geocode-key';
+        $handler = new MockHandler([new ConnectException("Connection failed for $url", new Request('GET', $url))]);
+        $action = new ReverseGeocodeLocationAction(new Client(['handler' => HandlerStack::create($handler)]));
+
+        try {
+            $action->run(51.9, -8.5);
+            $this->fail('The failed request must not be cached as a location.');
+        } catch (GeocodingException $e) {
+            $this->assertStringNotContainsString('test-only-geocode-key', $e->getMessage());
+            $this->assertNull($e->getPrevious());
+            $this->assertGreaterThan(0, $e->retryAfter);
+        }
     }
 
     public function test_web_upload_returns_photo_id()
