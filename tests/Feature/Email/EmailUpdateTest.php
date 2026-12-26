@@ -28,7 +28,7 @@ class EmailUpdateTest extends TestCase
     {
         $mailable = new EmailUpdate(User::factory()->create());
 
-        $mailable->assertHasSubject('Update 28 - 1st TidyTowns Webinar, 1 Million Hours & EU Presidency');
+        $mailable->assertHasSubject('Update 29 - Winter 2026 Updates, OpenLitterAI is coming');
     }
 
     public function test_email_update_renders_with_user(): void
@@ -37,7 +37,7 @@ class EmailUpdateTest extends TestCase
 
         $html = (new EmailUpdate($user))->render();
 
-        $this->assertStringContainsString('1st TidyTowns Webinar', $html);
+        $this->assertStringContainsString('LitterWeek: call for pilots in 2027', $html);
         $this->assertStringContainsString($user->sub_token, $html);
         $this->assertStringContainsString('unsubscribe', $html);
     }
@@ -48,7 +48,7 @@ class EmailUpdateTest extends TestCase
 
         $html = (new EmailUpdate($subscriber))->render();
 
-        $this->assertStringContainsString('1st TidyTowns Webinar', $html);
+        $this->assertStringContainsString('LitterWeek: call for pilots in 2027', $html);
         $this->assertStringContainsString($subscriber->sub_token, $html);
     }
 

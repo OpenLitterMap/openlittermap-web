@@ -72,6 +72,17 @@ Each chunk batch-loads its ledger rows in one `whereIn` query (no N+1). The supp
 
 **`DispatchEmail` job** (`App\Jobs\Emails\DispatchEmail`): one job per recipient — the blast radius of a bad address is exactly one job. Throttled by `RateLimited('ses-emails')`. Attempts are **time-based** (`retryUntil = now()+6h`) not a fixed `$tries`, because a throttle release increments the attempt count — a fixed `$tries` would burn attempts and strand valid recipients as `failed` during a bulk run. Genuine failures are bounded by `$maxExceptions = 3` (`backoff = [10, 60, 300]`). Ledger writes happen in the **terminal hooks**: `accepted` (+ `provider_message_id`) in `handle()`, `failed` (+ truncated reason) only in `failed()` — never on the first throw. The mailable is `App\Mail\EmailUpdate`.
 
+### Sending a new update
+
+Each "Update N" is one Blade template plus a matching page on the website changelog.
+
+1. Add `resources/views/emails/updateN.blade.php`, then set the subject and view in `App\Mail\EmailUpdate`. Update the subject and render assertions in `EmailUpdateTest`.
+2. Add `resources/js/views/General/Updates/updateN.vue` and register it in the `updatesList` array in `Changelog.vue`. Keep its wording in step with the email.
+3. Deploy, then restart the queue workers (`php artisan horizon:terminate`). `DispatchEmail` builds the mailable when the job runs, so a worker still on the old code sends the previous update.
+4. Send a preview with `--only-email=`, then run `--campaign=updateN --dry-run`, then a small `--limit=` batch, then the full send.
+
+Use a new campaign key for every update. The ledger is keyed on `(campaign, email)`, so reusing an old key skips everyone who received that earlier campaign.
+
 ## Inbound: Suppression Feedback Loop
 
 ### SNS webhook — `POST /webhooks/aws/ses/sns`
