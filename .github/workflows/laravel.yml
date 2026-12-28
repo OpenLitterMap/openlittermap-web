@@ -102,6 +102,7 @@ jobs:
         with:
           php-version: 8.5
           extensions: mbstring, dom, fileinfo, mysql, pdo_mysql
+          coverage: none
 
       - name: Prepare .env
         run: cp .env.testing .env
