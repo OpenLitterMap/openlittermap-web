@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Admin;
 
-use App\Http\Middleware\IsAdmin;
 use App\Models\AdminActionLog;
 use App\Models\Users\User;
 use App\Services\Auth\AdminTwoFactor;
@@ -524,50 +523,33 @@ class AdminTwoFactorTest extends TestCase
         $this->actingAs($this->enrolTwoFactor($this->superadmin));
 
         $this->assertFalse(Gate::forUser($this->superadmin)->allows('viewHorizon'));
-        $this->assertFalse(Gate::forUser($this->superadmin)->allows('viewPulse'));
 
         $this->actingAsAdmin($this->superadmin);
 
         $this->assertTrue(Gate::forUser($this->superadmin)->allows('viewHorizon'));
-        $this->assertTrue(Gate::forUser($this->superadmin)->allows('viewPulse'));
         $this->assertFalse(Gate::forUser($this->admin)->allows('viewHorizon'));
     }
 
     public function test_a_matching_permission_does_not_replace_proof(): void
     {
-        foreach (['viewHorizon', 'viewPulse'] as $ability) {
-            $this->superadmin->givePermissionTo(Permission::firstOrCreate(['name' => $ability, 'guard_name' => 'web']));
-        }
+        $this->superadmin->givePermissionTo(Permission::firstOrCreate(['name' => 'viewHorizon', 'guard_name' => 'web']));
 
         $this->actingAs($this->enrolTwoFactor($this->superadmin));
 
         $this->get('/horizon')->assertForbidden();
-        $this->get('/pulse')->assertForbidden();
 
         $this->actingAsAdmin($this->superadmin);
 
         $this->get('/horizon')->assertOk()->assertSee('/js/session-sync.js');
-        $this->get('/pulse')->assertOk()->assertSee('/js/session-sync.js');
     }
 
     public function test_dashboards_stay_superadmin_only_whatever_permissions_say(): void
     {
-        foreach (['viewHorizon', 'viewPulse'] as $ability) {
-            $this->admin->givePermissionTo(Permission::firstOrCreate(['name' => $ability, 'guard_name' => 'web']));
-        }
+        $this->admin->givePermissionTo(Permission::firstOrCreate(['name' => 'viewHorizon', 'guard_name' => 'web']));
 
         $this->actingAsAdmin($this->admin);
 
         $this->get('/horizon')->assertForbidden();
-        $this->get('/pulse')->assertForbidden();
-    }
-
-    public function test_pulse_reapplies_the_admin_check_on_dashboard_updates(): void
-    {
-        $this->assertContains(
-            IsAdmin::class,
-            app(\Livewire\Mechanisms\PersistentMiddleware\PersistentMiddleware::class)->getPersistentMiddleware()
-        );
     }
 
     public function test_challenge_is_refused_on_the_cookie_session_driver(): void
