@@ -20,7 +20,6 @@
         "laravel/framework": "^13.0",
         "laravel/helpers": "^1.2",
         "laravel/horizon": "^5.0",
-        "laravel/pulse": "^1.2",
         "laravel/reverb": "^1.0",
         "laravel/sanctum": "^4.1",
         "laravel/slack-notification-channel": "^3.3",

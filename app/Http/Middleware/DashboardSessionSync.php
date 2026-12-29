@@ -12,7 +12,7 @@ class DashboardSessionSync
     {
         $response = $next($request);
 
-        // Horizon and Pulse render their own HTML layouts outside the Vue app.
+        // Horizon renders its own HTML layout outside the Vue app.
         if ($response->isOk() && str_starts_with($response->headers->get('Content-Type', ''), 'text/html')) {
             $response->setContent(str_replace(
                 '</head>',

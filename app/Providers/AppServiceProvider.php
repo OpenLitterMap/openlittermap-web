@@ -8,10 +8,8 @@ use App\Models\Litter\Tags\Materials;
 use App\Models\Photo;
 use App\Models\Users\User;
 use App\Observers\PhotoObserver;
-use App\Services\Auth\AdminTwoFactor;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Cashier\Cashier;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -45,10 +43,6 @@ class AppServiceProvider extends ServiceProvider
         Photo::observe(PhotoObserver::class);
 
         Cashier::useCustomerModel(User::class);
-
-        Gate::define('viewPulse', function (User $user) {
-            return $user->hasRole('superadmin') && app(AdminTwoFactor::class)->passes($user);
-        });
 
         RateLimiter::for('ses-emails', function () {
             return Limit::perSecond(12);

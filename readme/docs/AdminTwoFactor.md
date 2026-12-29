@@ -97,7 +97,7 @@ A correct code regenerates the session ID, so a session cookie copied earlier st
 | Where | Rule |
 |-------|------|
 | `IsAdmin` middleware (`/api/admin/*`, `/api/redis-data/*`) | Role, then proof. `admin:superadmin` restricts a route to superadmins |
-| Horizon and Pulse | `superadmin` in every environment, including local. When enforcement is on, open an admin page first to enter the code |
+| Horizon | `superadmin` in every environment, including local. When enforcement is on, open an admin page first to enter the code |
 | An admin changing their own email or password, or deleting their account | `AdminTwoFactor::protectAdminAccount()`: proof as well as the password |
 
 Because a token cannot hold a proof, an admin account makes those three changes on the web only. Accounts without an admin role are not affected.
@@ -123,7 +123,7 @@ Any new handler that returns admin data must sit behind `IsAdmin`.
 
 ### Logout and impersonation across tabs
 
-The app, Horizon and Pulse load `/js/session-sync.js`. When logout succeeds or impersonation starts or stops, other tabs on the same origin hide their contents and return home to load the current identity. The tab that stops impersonation returns to `/admin/users`. Only the initiating tab submits the request.
+The app and Horizon load `/js/session-sync.js`. When logout succeeds or impersonation starts or stops, other tabs on the same origin hide their contents and return home to load the current identity. The tab that stops impersonation returns to `/admin/users`. Only the initiating tab submits the request.
 
 Each app tab clears the previous user, admin stores and unsaved review drafts and unmounts its current view. The user store ignores late authentication and profile responses from a previous session, even when the same account signs back in.
 
