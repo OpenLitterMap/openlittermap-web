@@ -15,6 +15,7 @@ use App\Models\Photo;
 use App\Models\Users\User;
 use Database\Seeders\Tags\GenerateTagsSeeder;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Feature\HasPhotoUploads;
 use Tests\TestCase;
 
@@ -34,7 +35,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->user = User::factory()->create();
     }
 
-    /** @test */
+    #[Test]
     public function test_filter_by_tag_key(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -66,7 +67,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals(0, $response->json('pagination.total'));
     }
 
-    /** @test */
+    #[Test]
     public function test_filter_by_custom_tag(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -97,7 +98,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals($photo->id, $response->json('photos.0.id'));
     }
 
-    /** @test */
+    #[Test]
     public function test_filter_by_date_range(): void
     {
         $photoOld = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -131,7 +132,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals($photoOld->id, $response->json('photos.0.id'));
     }
 
-    /** @test */
+    #[Test]
     public function test_filter_by_country(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -155,7 +156,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals($photoIreland->id, $response->json('photos.0.id'));
     }
 
-    /** @test */
+    #[Test]
     public function test_filter_by_state(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -174,7 +175,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals(0, $response->json('pagination.total'));
     }
 
-    /** @test */
+    #[Test]
     public function test_filter_by_city(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -186,7 +187,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals(1, $response->json('pagination.total'));
     }
 
-    /** @test */
+    #[Test]
     public function test_filter_by_verified_status(): void
     {
         $photoUnverified = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -210,7 +211,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals($photoVerified->id, $response->json('photos.0.id'));
     }
 
-    /** @test */
+    #[Test]
     public function test_filter_by_id_with_operators(): void
     {
         $photo1 = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -248,7 +249,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals($photo2->id, $response->json('photos.0.id'));
     }
 
-    /** @test */
+    #[Test]
     public function test_combined_filters(): void
     {
         $photo1 = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -268,7 +269,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals($photo1->id, $response->json('photos.0.id'));
     }
 
-    /** @test */
+    #[Test]
     public function test_transform_photo_output_structure(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -314,7 +315,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertNotEmpty($photoData['new_tags']);
     }
 
-    /** @test */
+    #[Test]
     public function test_locations_endpoint_returns_hierarchical_structure(): void
     {
         // Create photos in two countries
@@ -365,7 +366,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertContains('Limerick', $ireland['states'][0]['cities']);
     }
 
-    /** @test */
+    #[Test]
     public function test_locations_endpoint_excludes_soft_deleted_photos(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -378,14 +379,14 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEmpty($response->json('locations'));
     }
 
-    /** @test */
+    #[Test]
     public function test_locations_endpoint_requires_authentication(): void
     {
         $response = $this->getJson('/api/v3/user/photos/locations');
         $response->assertUnauthorized();
     }
 
-    /** @test */
+    #[Test]
     public function test_locations_endpoint_empty_for_new_user(): void
     {
         $response = $this->actingAs($this->user)
@@ -395,7 +396,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEmpty($response->json('locations'));
     }
 
-    /** @test */
+    #[Test]
     public function test_stats_with_db_fallback(): void
     {
         // Create photos with total_tags set (simulating tagged photos without Redis)
@@ -415,7 +416,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals(50, $response->json('taggedPercentage'));
     }
 
-    /** @test */
+    #[Test]
     public function test_stats_excludes_verified_jpg_placeholder(): void
     {
         $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);
@@ -430,7 +431,7 @@ class UsersUploadsFiltersTest extends TestCase
         $this->assertEquals(1, $response->json('totalPhotos'));
     }
 
-    /** @test */
+    #[Test]
     public function test_new_tags_with_extra_tag_only_photo_tag(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->getImageAndAttributes(), $this->user);

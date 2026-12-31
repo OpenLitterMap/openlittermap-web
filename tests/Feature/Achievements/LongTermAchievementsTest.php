@@ -15,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\AchievementsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Cache, DB, Redis};
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class LongTermAchievementsTest extends TestCase
@@ -294,7 +295,7 @@ class LongTermAchievementsTest extends TestCase
         return $result;
     }
 
-    /** @test */
+    #[Test]
     public function engine_handles_heavy_production_load_over_six_months(): void
     {
         $user = User::factory()->create(['level' => 1]);
@@ -360,7 +361,7 @@ class LongTermAchievementsTest extends TestCase
         $this->assertLessThan(256, $peakMemory, 'Peak memory should be under 256MB');
     }
 
-    /** @test */
+    #[Test]
     public function handles_tag_additions_during_migration(): void
     {
         $user = User::factory()->create();
@@ -443,7 +444,7 @@ class LongTermAchievementsTest extends TestCase
         $this->assertAchievementUnlocked($user, 'object', $objectCacheId, 1);
     }
 
-    /** @test */
+    #[Test]
     public function handles_edge_cases_and_data_anomalies(): void
     {
         $user = User::factory()->create();

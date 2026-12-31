@@ -17,6 +17,7 @@ use App\Models\Photo;
 use App\Services\Tags\UpdateTagsService;
 use Database\Seeders\Tags\GenerateBrandsSeeder;
 use Database\Seeders\Tags\GenerateTagsSeeder;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class CalculatePhotoXpTest extends TestCase
@@ -31,7 +32,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->tagsService = app(UpdateTagsService::class);
     }
 
-    /** @test */
+    #[Test]
     public function empty_summary_awards_zero_xp()
     {
         $photo = Photo::factory()->create([
@@ -46,7 +47,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertSame(0, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function simple_object_and_extra_tags_result_in_weighted_xp()
     {
         $smoking = Smoking::create(['butts' => 2]);
@@ -104,7 +105,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertSame(95, $photo->fresh()->xp); // 2 × 10 + 25 + 50
     }
 
-    /** @test */
+    #[Test]
     public function dumping_and_bags_litter_override_object_xp()
     {
         $industrialCat = Category::firstOrCreate(['key' => CategoryKey::Industrial->value]);
@@ -145,7 +146,7 @@ class CalculatePhotoXpTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function multiple_objects_in_same_category_are_sorted_desc()
     {
         $category = Category::where('key', CategoryKey::Smoking->value)->firstOrFail();
@@ -179,7 +180,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertEquals([1, 3], $tagQuantities);
     }
 
-    /** @test */
+    #[Test]
     public function regenerate_summary_resets_xp()
     {
         $smoking = Smoking::create(['butts' => 2]);
@@ -203,7 +204,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertSame($firstXp, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function extra_tags_without_object_are_counted_but_not_as_objects()
     {
         $photo = Photo::factory()->create([
@@ -232,7 +233,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertSame(0, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function photos_with_multiple_categories_are_sorted_by_total_quantity()
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
@@ -266,7 +267,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertEquals(8, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function brands_only_photo_creates_special_category()
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
@@ -305,7 +306,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertEquals(15, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function primary_custom_tag_is_counted_correctly()
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
@@ -334,7 +335,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertEquals(3, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function materials_attached_to_objects_count_properly()
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
@@ -374,7 +375,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertEquals(10, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function zero_quantity_items_are_filtered_out()
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
@@ -404,7 +405,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertEquals(6, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function duplicate_brands_across_objects_sum_correctly()
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
@@ -450,7 +451,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertEquals(12, $photo->xp);
     }
 
-    /** @test */
+    #[Test]
     public function picked_up_bonus_only_applies_when_remaining_is_zero()
     {
         $firstObj = LitterObject::first();
@@ -490,7 +491,7 @@ class CalculatePhotoXpTest extends TestCase
         $this->assertEquals(1, $photo2->xp);
     }
 
-    /** @test */
+    #[Test]
     public function complex_photo_with_all_tag_types_calculates_correctly()
     {
         $photo = Photo::factory()->create(['remaining' => 0]);

@@ -5,6 +5,7 @@ namespace Tests\Feature\Migration;
 use App\Models\Users\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -177,7 +178,7 @@ class LocationCleanupCommandTest extends TestCase
     // Country Merge Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_merges_duplicate_countries_keeping_one_with_manual_verify()
     {
         $keeperId = $this->createCountry(['country' => 'TestNorway', 'manual_verify' => 1]);
@@ -194,7 +195,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertDatabaseHas('countries', ['id' => $keeperId]);
     }
 
-    /** @test */
+    #[Test]
     public function it_reassigns_photos_from_loser_country_to_keeper()
     {
         $keeperId = $this->createCountry(['country' => 'TestSwiss', 'manual_verify' => 1]);
@@ -235,7 +236,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($photoBefore, $this->photoCount());
     }
 
-    /** @test */
+    #[Test]
     public function it_keeps_country_with_most_photos_when_both_have_same_manual_verify()
     {
         $fewerPhotos = $this->createCountry(['country' => 'TestDupCountry', 'manual_verify' => 1]);
@@ -262,7 +263,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals(4, DB::table('photos')->where('country_id', $morePhotos)->count());
     }
 
-    /** @test */
+    #[Test]
     public function it_logs_country_merges()
     {
         $keeperId = $this->createCountry(['country' => 'TestChina', 'manual_verify' => 1]);
@@ -282,7 +283,7 @@ class LocationCleanupCommandTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function it_skips_countries_with_no_duplicates()
     {
         $id1 = $this->createCountry(['country' => 'TestUniqueA']);
@@ -307,7 +308,7 @@ class LocationCleanupCommandTest extends TestCase
     // State Merge Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_reassigns_photos_from_loser_state_to_keeper()
     {
         $countryId = $this->createCountry(['country' => 'TestSpain']);
@@ -344,7 +345,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($photoBefore, $this->photoCount());
     }
 
-    /** @test */
+    #[Test]
     public function it_does_not_merge_states_from_different_countries()
     {
         $country1 = $this->createCountry(['country' => 'TestCountryA']);
@@ -374,7 +375,7 @@ class LocationCleanupCommandTest extends TestCase
     // City Merge Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_reassigns_photos_from_loser_city_to_keeper()
     {
         $countryId = $this->createCountry(['country' => 'TestNL']);
@@ -406,7 +407,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($photoBefore, $this->photoCount());
     }
 
-    /** @test */
+    #[Test]
     public function it_merges_mass_duplicate_cities()
     {
         $countryId = $this->createCountry(['country' => 'TestAustralia']);
@@ -445,7 +446,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($photoBefore, $this->photoCount());
     }
 
-    /** @test */
+    #[Test]
     public function it_keeps_city_with_most_photos_as_keeper()
     {
         $countryId = $this->createCountry(['country' => 'TestLand']);
@@ -470,7 +471,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals(4, DB::table('photos')->where('city_id', $manyPhotosCity)->count());
     }
 
-    /** @test */
+    #[Test]
     public function it_does_not_merge_cities_from_different_states()
     {
         $countryId = $this->createCountry(['country' => 'TestUSA']);
@@ -498,7 +499,7 @@ class LocationCleanupCommandTest extends TestCase
     // Not Found → Unknown Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_renames_single_not_found_city_to_unknown()
     {
         $countryId    = $this->createCountry(['country' => 'TestNotFoundCountry']);
@@ -515,7 +516,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($notFoundCity, $this->getPhotoLocation($photoId)->city_id);
     }
 
-    /** @test */
+    #[Test]
     public function it_merges_multiple_not_found_cities_into_single_unknown()
     {
         $countryId = $this->createCountry(['country' => 'TestIreland']);
@@ -553,7 +554,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($photoBefore, $this->photoCount());
     }
 
-    /** @test */
+    #[Test]
     public function it_merges_not_found_into_existing_unknown_city()
     {
         $countryId = $this->createCountry(['country' => 'TestUnknownMerge']);
@@ -580,7 +581,7 @@ class LocationCleanupCommandTest extends TestCase
     // Orphan Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_deletes_orphaned_cities_with_no_photos()
     {
         $countryId = $this->createCountry(['country' => 'TestOrphanCountry']);
@@ -598,7 +599,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertDatabaseMissing('cities', ['id' => $orphanCity]);
     }
 
-    /** @test */
+    #[Test]
     public function it_deletes_orphaned_states_with_no_photos_and_no_cities()
     {
         $countryId = $this->createCountry(['country' => 'TestOrphanStateCountry']);
@@ -616,7 +617,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertDatabaseMissing('states', ['id' => $orphanState]);
     }
 
-    /** @test */
+    #[Test]
     public function it_keeps_states_that_have_child_cities()
     {
         $countryId     = $this->createCountry(['country' => 'TestStateCityKeep']);
@@ -636,7 +637,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertDatabaseMissing('states', ['id' => $emptyState]);
     }
 
-    /** @test */
+    #[Test]
     public function it_skips_orphan_deletion_with_flag()
     {
         $countryId = $this->createCountry(['country' => 'TestSkipOrphan']);
@@ -657,7 +658,7 @@ class LocationCleanupCommandTest extends TestCase
     // Unique Constraint Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_adds_unique_constraints_after_cleanup()
     {
         $countryId = $this->createCountry(['country' => 'TestConstraintCountry']);
@@ -672,7 +673,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertNotEmpty(DB::select("SHOW INDEX FROM cities WHERE Key_name = 'uq_city_state'"));
     }
 
-    /** @test */
+    #[Test]
     public function it_is_idempotent_with_constraints()
     {
         $countryId = $this->createCountry(['country' => 'TestIdempotent']);
@@ -688,7 +689,7 @@ class LocationCleanupCommandTest extends TestCase
     // Dry Run Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function dry_run_makes_no_changes()
     {
         $keeperId = $this->createCountry(['country' => 'TestDryRun', 'manual_verify' => 1]);
@@ -716,7 +717,7 @@ class LocationCleanupCommandTest extends TestCase
     // Idempotency Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function running_twice_is_idempotent()
     {
         $keeperId = $this->createCountry(['country' => 'TestIdempotent2', 'manual_verify' => 1]);
@@ -743,7 +744,7 @@ class LocationCleanupCommandTest extends TestCase
     // Integrity / Safety Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function photo_count_never_changes()
     {
         $country1 = $this->createCountry(['country' => 'TestIntegrity', 'manual_verify' => 1]);
@@ -768,7 +769,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($photoBefore, $this->photoCount());
     }
 
-    /** @test */
+    #[Test]
     public function no_broken_foreign_keys_after_cleanup()
     {
         $country1 = $this->createCountry(['country' => 'TestFKCheck', 'manual_verify' => 1]);
@@ -795,7 +796,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals(0, $broken[0]->broken_cities);
     }
 
-    /** @test */
+    #[Test]
     public function every_photo_points_to_surviving_locations_after_full_cleanup()
     {
         // Create duplicates at every level
@@ -846,7 +847,7 @@ class LocationCleanupCommandTest extends TestCase
     // Merge Log Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function merge_log_records_photos_moved_count()
     {
         $countryId = $this->createCountry(['country' => 'TestMergeLog']);
@@ -873,7 +874,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals(3, $log->photos_moved);
     }
 
-    /** @test */
+    #[Test]
     public function merge_log_records_children_moved_for_countries()
     {
         $keeperId = $this->createCountry(['country' => 'TestChildMove', 'manual_verify' => 1]);
@@ -903,7 +904,7 @@ class LocationCleanupCommandTest extends TestCase
     // Keeper Selection Policy Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function keeper_policy_manual_verify_wins_over_photo_count()
     {
         $countryId = $this->createCountry(['country' => 'TestPolicyCountry']);
@@ -930,7 +931,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($verifiedCity, $this->getPhotoLocation($loserPhoto3)->city_id);
     }
 
-    /** @test */
+    #[Test]
     public function keeper_policy_lowest_id_breaks_ties()
     {
         $countryId = $this->createCountry(['country' => 'TestTieBreak']);
@@ -957,7 +958,7 @@ class LocationCleanupCommandTest extends TestCase
     // Diacritic / Collation Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_handles_diacritics_without_data_loss()
     {
         // Whether Málaga and Malaga are treated as duplicates depends on the
@@ -1009,7 +1010,7 @@ class LocationCleanupCommandTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_apostrophe_and_special_character_duplicates()
     {
         // Forli'-Cesena type names — depends on how command groups duplicates.
@@ -1045,7 +1046,7 @@ class LocationCleanupCommandTest extends TestCase
     // Edge Cases
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_handles_three_way_country_duplicate()
     {
         $id1 = $this->createCountry(['country' => 'TestTriple', 'manual_verify' => 1]);
@@ -1083,7 +1084,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals(2, $merges);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_no_duplicates_gracefully()
     {
         $countryId = $this->createCountry(['country' => 'TestSolo']);
@@ -1103,7 +1104,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($cityId, $loc->city_id);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_full_scenario_with_all_steps()
     {
         // Country duplicate
@@ -1166,7 +1167,7 @@ class LocationCleanupCommandTest extends TestCase
     // Scale / Skew Test
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_handles_scale_with_many_duplicates_across_levels()
     {
         // 3 duplicate countries, each with 5 duplicate states, each with 10 duplicate cities
@@ -1258,7 +1259,7 @@ class LocationCleanupCommandTest extends TestCase
     // Tier Consistency Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_repairs_photo_country_id_mismatched_with_state()
     {
         // Create a valid location hierarchy
@@ -1290,7 +1291,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($stateA, $loc->state_id);
     }
 
-    /** @test */
+    #[Test]
     public function it_repairs_photo_state_id_mismatched_with_city()
     {
         $countryId = $this->createCountry(['country' => 'TestTierMismatchCountry']);
@@ -1317,7 +1318,7 @@ class LocationCleanupCommandTest extends TestCase
     // Whitespace Normalization Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_normalizes_whitespace_and_merges_resulting_duplicates()
     {
         $countryId = $this->createCountry(['country' => 'TestWhitespaceCountry']);
@@ -1354,7 +1355,7 @@ class LocationCleanupCommandTest extends TestCase
     // Shortcode Merge Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_merges_countries_with_different_names_but_same_shortcode()
     {
         $id1 = $this->createCountry([
@@ -1400,7 +1401,7 @@ class LocationCleanupCommandTest extends TestCase
     // Not-Found Merge Log Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function not_found_merge_log_records_real_loser_ids()
     {
         $countryId = $this->createCountry(['country' => 'TestNotFoundLog']);
@@ -1432,7 +1433,7 @@ class LocationCleanupCommandTest extends TestCase
     // Child Merge Tests
     // ─────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function it_merges_colliding_child_states_during_country_merge()
     {
         // Two countries with same shortcode but different names
@@ -1482,7 +1483,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($keeperDC, $this->getPhotoLocation($pLoserDC)->state_id);
     }
 
-    /** @test */
+    #[Test]
     public function it_merges_colliding_child_cities_during_state_merge()
     {
         $countryId = $this->createCountry(['country' => 'TestCityCollisionCountry']);

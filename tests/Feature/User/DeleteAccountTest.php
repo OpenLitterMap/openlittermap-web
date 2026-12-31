@@ -8,6 +8,7 @@ use App\Models\Users\User;
 use App\Services\Redis\RedisKeys;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class DeleteAccountTest extends TestCase
@@ -28,7 +29,7 @@ class DeleteAccountTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function full_account_deletion_preserves_photos_as_anonymous(): void
     {
         $user = User::factory()->create(['password' => 'secret123']);
@@ -59,7 +60,7 @@ class DeleteAccountTest extends TestCase
         $this->assertNull($anonymousPhoto->user_id);
     }
 
-    /** @test */
+    #[Test]
     public function deletion_nullifies_verified_by_references(): void
     {
         $verifier = User::factory()->create(['password' => 'secret123']);
@@ -87,7 +88,7 @@ class DeleteAccountTest extends TestCase
         $this->assertNull($photo->verified_by);
     }
 
-    /** @test */
+    #[Test]
     public function deletion_detaches_photos_from_user_teams_before_deleting_teams(): void
     {
         $user = User::factory()->create(['password' => 'secret123']);
@@ -148,7 +149,7 @@ class DeleteAccountTest extends TestCase
         $this->getJson($url . '&username=' . urlencode($member->username))->assertJsonCount(0, 'features');
     }
 
-    /** @test */
+    #[Test]
     public function deletion_cleans_up_per_user_metrics_rows(): void
     {
         $user = User::factory()->create(['password' => 'secret123']);
@@ -183,7 +184,7 @@ class DeleteAccountTest extends TestCase
         $this->assertDatabaseMissing('metrics', ['user_id' => $user->id]);
     }
 
-    /** @test */
+    #[Test]
     public function redis_cleanup_removes_user_keys_and_rankings(): void
     {
         $user = User::factory()->create(['password' => 'secret123']);
@@ -223,7 +224,7 @@ class DeleteAccountTest extends TestCase
         $this->assertFalse(Redis::zScore(RedisKeys::contributorRanking(RedisKeys::global()), (string) $userId));
     }
 
-    /** @test */
+    #[Test]
     public function redis_cleanup_removes_from_location_scoped_rankings(): void
     {
         $user = User::factory()->create(['password' => 'secret123']);
@@ -254,7 +255,7 @@ class DeleteAccountTest extends TestCase
         $this->assertFalse(Redis::zScore(RedisKeys::contributorRanking($countryScope), (string) $userId));
     }
 
-    /** @test */
+    #[Test]
     public function delete_account_rejects_wrong_password(): void
     {
         $user = User::factory()->create(['password' => 'secret123']);
@@ -272,7 +273,7 @@ class DeleteAccountTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $user->id]);
     }
 
-    /** @test */
+    #[Test]
     public function delete_account_requires_authentication(): void
     {
         $response = $this->postJson('/api/settings/delete-account', [

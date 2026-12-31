@@ -12,6 +12,7 @@ use App\Services\Tags\GeneratePhotoSummaryService;
 use App\Services\Tags\UpdateTagsService;
 use Database\Seeders\Tags\GenerateBrandsSeeder;
 use Database\Seeders\Tags\GenerateTagsSeeder;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class GeneratePhotoSummaryTest extends TestCase
@@ -33,7 +34,7 @@ class GeneratePhotoSummaryTest extends TestCase
         $this->generatePhotoSummaryService = app(GeneratePhotoSummaryService::class);
     }
 
-    /** @test */
+    #[Test]
     public function summary_empty_when_no_tags(): void
     {
         $photo = Photo::factory()->create();
@@ -55,7 +56,7 @@ class GeneratePhotoSummaryTest extends TestCase
         $this->assertEquals(0, $photo->fresh()->total_tags);
     }
 
-    /** @test */
+    #[Test]
     public function it_accumulates_base_and_extra_correctly(): void
     {
         $smoking = Smoking::create(['butts' => 2]);
@@ -88,7 +89,7 @@ class GeneratePhotoSummaryTest extends TestCase
         $this->assertStringContainsString('smoking.', $photo->result_string);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_multiple_categories_and_sorts_desc(): void
     {
         $smoking = Smoking::create(['butts' => 1]);
@@ -114,7 +115,7 @@ class GeneratePhotoSummaryTest extends TestCase
         $this->assertGreaterThan(0, $summary['totals']['litter']);
     }
 
-    /** @test */
+    #[Test]
     public function it_includes_material_extra_in_grouping(): void
     {
         $smoking = Smoking::create(['butts' => 1]);
@@ -158,7 +159,7 @@ class GeneratePhotoSummaryTest extends TestCase
         $this->assertGreaterThan(0, $summary['totals']['litter']);
     }
 
-    /** @test */
+    #[Test]
     public function regenerate_overwrites_previous(): void
     {
         $smoking = Smoking::create(['butts' => 2]);
@@ -175,7 +176,7 @@ class GeneratePhotoSummaryTest extends TestCase
         $this->assertArrayNotHasKey('foo', $photo->summary);
     }
 
-    /** @test */
+    #[Test]
     public function flat_format_tags_map_one_to_one_with_photo_tags(): void
     {
         $smoking = Smoking::create(['butts' => 2]);
@@ -205,7 +206,7 @@ class GeneratePhotoSummaryTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function keys_section_maps_ids_to_names(): void
     {
         $smoking = Smoking::create(['butts' => 2]);

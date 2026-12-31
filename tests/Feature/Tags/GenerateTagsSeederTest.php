@@ -8,11 +8,12 @@ use App\Models\Litter\Tags\CategoryObject;
 use App\Models\Litter\Tags\LitterObject;
 use App\Models\Litter\Tags\Materials;
 use Database\Seeders\Tags\GenerateTagsSeeder;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class GenerateTagsSeederTest extends TestCase
 {
-    /** @test */
+    #[Test]
     public function test_it_seeds_categories(): void
     {
         $this->seed(GenerateTagsSeeder::class);
@@ -46,7 +47,7 @@ class GenerateTagsSeederTest extends TestCase
         $this->assertGreaterThan(10, count($categories));
     }
 
-    /** @test */
+    #[Test]
     public function test_it_seeds_litter_objects(): void
     {
         $this->seed(GenerateTagsSeeder::class);
@@ -74,7 +75,7 @@ class GenerateTagsSeederTest extends TestCase
         $this->assertFalse($alcoholCategory->litterObjects->contains($buttsObject));
     }
 
-    /** @test */
+    #[Test]
     public function test_it_seeds_materials(): void
     {
         $this->seed(GenerateTagsSeeder::class);
@@ -111,7 +112,7 @@ class GenerateTagsSeederTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function test_it_correctly_establishes_relationships_between_models(): void
     {
         $this->seed(GenerateTagsSeeder::class);
@@ -131,7 +132,7 @@ class GenerateTagsSeederTest extends TestCase
         $this->assertFalse($categoryLitterObject->materials->contains($rubberMaterial));
     }
 
-    /** @test */
+    #[Test]
     public function test_it_associates_materials_correctly(): void
     {
         $this->seed(GenerateTagsSeeder::class);
@@ -170,7 +171,7 @@ class GenerateTagsSeederTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function it_does_not_duplicate_entries()
     {
         $this->seed(GenerateTagsSeeder::class);

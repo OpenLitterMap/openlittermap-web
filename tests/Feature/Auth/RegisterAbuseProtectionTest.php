@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class RegisterAbuseProtectionTest extends TestCase
@@ -68,7 +69,7 @@ class RegisterAbuseProtectionTest extends TestCase
         ];
     }
 
-    /** @dataProvider malformedTokens */
+    #[DataProvider('malformedTokens')]
     public function test_missing_or_malformed_tokens_are_rejected_locally(array $fields): void
     {
         Http::fake();
@@ -101,7 +102,7 @@ class RegisterAbuseProtectionTest extends TestCase
         ];
     }
 
-    /** @dataProvider rejectedReplies */
+    #[DataProvider('rejectedReplies')]
     public function test_both_routes_reject_unsuccessful_verification(array $reply, int $status, int $googleStatus = 200): void
     {
         $this->fakeGoogle($reply, $googleStatus);
@@ -138,10 +139,9 @@ class RegisterAbuseProtectionTest extends TestCase
     }
 
     /**
-     * @dataProvider incompleteConfigurations
-     *
      * @param  array<string, mixed>  $config
      */
+    #[DataProvider('incompleteConfigurations')]
     public function test_signup_returns_503_without_calling_google_when_it_is_not_configured(array $config): void
     {
         config($config);
@@ -160,7 +160,7 @@ class RegisterAbuseProtectionTest extends TestCase
         return array_map(fn ($route) => [$route], self::ROUTES);
     }
 
-    /** @dataProvider signupRoutes */
+    #[DataProvider('signupRoutes')]
     public function test_signup_accepts_a_valid_token_and_sends_google_no_ip_address(string $route): void
     {
         $this->fakeGoogle(['success' => true, 'hostname' => 'openlittermap.com']);

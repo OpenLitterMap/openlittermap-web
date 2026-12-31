@@ -3,6 +3,7 @@
 namespace Tests\Feature\User;
 
 use App\Models\Users\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class SettingsTest extends TestCase
@@ -33,9 +34,7 @@ class SettingsTest extends TestCase
         $this->assertNull($user->fresh()->setting('test setting'));
     }
 
-    /**
-     * @dataProvider settingsDataProvider
-     */
+    #[DataProvider('settingsDataProvider')]
     public function test_it_validates_settings_updates($settings, $errors)
     {
         $user = User::factory()->create();

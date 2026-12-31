@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class PointsStatsTest extends TestCase
@@ -43,8 +44,7 @@ class PointsStatsTest extends TestCase
         $this->createTestTables();
     }
 
-    /** @test */
-    /** @test */
+    #[Test]
     public function it_returns_correct_counts_for_basic_aggregation()
     {
         // Arrange
@@ -88,7 +88,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(1, $stats['counts']['not_picked_up']);
     }
 
-    /** @test */
+    #[Test]
     public function it_correctly_aggregates_photo_tags_without_double_counting()
     {
         // Arrange
@@ -146,7 +146,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(3, $plasticMaterial->qty);
     }
 
-    /** @test */
+    #[Test]
     public function it_correctly_sums_brand_quantities()
     {
         // Arrange
@@ -206,7 +206,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(5, $heinekenBrand->qty, 'Should SUM quantities (2+3), not COUNT');
     }
 
-    /** @test */
+    #[Test]
     public function it_filters_by_categories_correctly()
     {
         // Arrange
@@ -250,7 +250,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(10, $stats['counts']['total_objects']);
     }
 
-    /** @test */
+    #[Test]
     public function it_filters_by_date_range()
     {
         // Arrange
@@ -276,7 +276,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(1, $stats['counts']['photos']);
     }
 
-    /** @test */
+    #[Test]
     public function it_generates_time_histogram()
     {
         // Arrange
@@ -320,7 +320,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(2, $june2Bucket->objects);
     }
 
-    /** @test */
+    #[Test]
     public function it_filters_by_username_with_visibility()
     {
         // Arrange
@@ -357,7 +357,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(0, $stats['counts']['photos']);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_spatial_filtering()
     {
         // Arrange
@@ -376,7 +376,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(1, $stats['counts']['photos']);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_custom_tags()
     {
         // Arrange
@@ -413,7 +413,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(1, $customTagResult->qty);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_empty_stats_when_no_photos_found()
     {
         // Act
@@ -436,7 +436,7 @@ class PointsStatsTest extends TestCase
         $this->assertEmpty($stats['time_histogram']);
     }
 
-    /** @test */
+    #[Test]
     public function it_indicates_truncation_at_max_results()
     {
         $user = User::factory()->create();
@@ -462,7 +462,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(1000, $stats['counts']['photos']);
     }
 
-    /** @test */
+    #[Test]
     public function it_filters_by_material_correctly()
     {
         // Arrange
@@ -511,7 +511,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(1, $stats['counts']['photos']);
     }
 
-    /** @test */
+    #[Test]
     public function it_filters_by_brand_correctly()
     {
         // Arrange
@@ -563,7 +563,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(1, $stats['counts']['photos']);
     }
 
-    /** @test */
+    #[Test]
     public function it_filters_by_custom_tag_correctly()
     {
         // Arrange
@@ -610,7 +610,7 @@ class PointsStatsTest extends TestCase
         $this->assertEquals(1, $stats['counts']['photos']);
     }
 
-    /** @test */
+    #[Test]
     public function it_includes_top_contributors_in_stats()
     {
         // Arrange

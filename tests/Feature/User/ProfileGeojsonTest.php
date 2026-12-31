@@ -4,11 +4,12 @@ namespace Tests\Feature\User;
 
 use App\Models\Photo;
 use App\Models\Users\User;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class ProfileGeojsonTest extends TestCase
 {
-    /** @test */
+    #[Test]
     public function geojson_returns_admin_approved_photos(): void
     {
         $user = User::factory()->create();

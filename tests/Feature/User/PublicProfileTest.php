@@ -3,11 +3,12 @@
 namespace Tests\Feature\User;
 
 use App\Models\Users\User;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class PublicProfileTest extends TestCase
 {
-    /** @test */
+    #[Test]
     public function public_profile_returns_user_data(): void
     {
         $user = User::factory()->create([
@@ -34,7 +35,7 @@ class PublicProfileTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function private_profile_returns_public_false(): void
     {
         $user = User::factory()->create(['public_profile' => false]);
@@ -46,7 +47,7 @@ class PublicProfileTest extends TestCase
         $response->assertJsonMissing(['stats']);
     }
 
-    /** @test */
+    #[Test]
     public function public_profile_respects_privacy_settings(): void
     {
         $user = User::factory()->create([
@@ -65,7 +66,7 @@ class PublicProfileTest extends TestCase
         $response->assertJsonPath('user.username', null);
     }
 
-    /** @test */
+    #[Test]
     public function nonexistent_user_returns_404(): void
     {
         $response = $this->getJson('/api/user/profile/999999');

@@ -18,6 +18,7 @@ use Database\Seeders\Tags\GenerateBrandsSeeder;
 use Database\Seeders\Tags\GenerateTagsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -41,7 +42,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->service = app(UpdateTagsService::class);
     }
 
-    /** @test */
+    #[Test]
     public function it_migrates_photo_tags_and_primary_custom_tag()
     {
         $smoking = Smoking::create(['butts' => 3]);
@@ -67,7 +68,7 @@ class UpdateTagsServiceTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_photos_with_no_legacy_tags()
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
@@ -79,7 +80,7 @@ class UpdateTagsServiceTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function it_creates_photo_tags_for_each_object()
     {
         $alcohol = Alcohol::create([
@@ -96,7 +97,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertCount(2, PhotoTag::where('photo_id', $photo->id)->get());
     }
 
-    /** @test */
+    #[Test]
     public function it_attaches_materials_as_extra_tags()
     {
         $alcohol = Alcohol::create(['beerBottle' => 1]);
@@ -115,7 +116,7 @@ class UpdateTagsServiceTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function it_creates_single_photo_tag_when_only_custom_tag_exists()
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
@@ -130,7 +131,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertDatabaseHas('custom_tags_new', ['key' => 'illegal_dumping']);
     }
 
-    /** @test */
+    #[Test]
     public function it_attaches_custom_tags_as_extras_when_objects_exist()
     {
         $alcohol = Alcohol::create(['beerCan' => 1]);
@@ -151,7 +152,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertEquals(1, $photoTag->extraTags()->where('tag_type', 'custom_tag')->count());
     }
 
-    /** @test */
+    #[Test]
     public function one_object_one_brand_attaches_brand_to_object(): void
     {
         $alcohol = Alcohol::create(['beerBottle' => 1]);
@@ -179,7 +180,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertEquals($heinekenId, $tags->first()->extraTags()->where('tag_type', 'brand')->value('tag_type_id'));
     }
 
-    /** @test */
+    #[Test]
     public function one_object_multiple_brands_skips_brand_attachment(): void
     {
         $softdrinks = SoftDrinks::create(['tinCan' => 2]);
@@ -198,7 +199,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertCount(0, $brandExtras);
     }
 
-    /** @test */
+    #[Test]
     public function multiple_objects_one_brand_skips_brand_attachment(): void
     {
         $alcohol = Alcohol::create(['beerCan' => 1, 'beerBottle' => 2]);
@@ -218,7 +219,7 @@ class UpdateTagsServiceTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function multi_category_with_brand_skips_brand_attachment(): void
     {
         $smoking = Smoking::create(['butts' => 1]);
@@ -302,7 +303,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertDatabaseHas('custom_tags_new', ['key' => 'festival_cleanup']);
     }
 
-    /** @test */
+    #[Test]
     public function primary_custom_tag_is_created_when_only_custom_tags_exist(): void
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
@@ -316,7 +317,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
 
-    /** @test */
+    #[Test]
     public function update_tags_is_idempotent(): void
     {
         $smoking = Smoking::create(['butts' => 2]);
@@ -333,7 +334,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertEquals(2, $extraRows);
     }
 
-    /** @test */
+    #[Test]
     public function photo_with_only_brands_creates_brand_only_tag(): void
     {
         $brandRow = Brand::create(['coke'=>1, 'pepsi'=>1]);
@@ -345,7 +346,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertEquals(2, PhotoTag::first()->extraTags()->where('tag_type','brand')->count());
     }
 
-    /** @test */
+    #[Test]
     public function photo_migrated_at_is_updated(): void
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
@@ -355,7 +356,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertNotNull($photo->fresh()->migrated_at);
     }
 
-    /** @test */
+    #[Test]
     public function empty_brand_or_object_blocks_do_not_throw(): void
     {
         $alcohol = Alcohol::create([]);
@@ -367,7 +368,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertDatabaseCount('photo_tags', 0);
     }
 
-    /** @test */
+    #[Test]
     public function it_migrates_smoking_column_tags_to_photo_tags()
     {
         // Create legacy Smoking record with two tag counts
@@ -400,7 +401,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertEquals(3, $cigBoxTag->quantity);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_multiple_column_categories_on_same_photo()
     {
         // Setup additional category: Food with 'napkins'
@@ -425,7 +426,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertEquals(['butts','napkins'], $keys->all());
     }
 
-    /** @test */
+    #[Test]
     public function it_ignores_zero_quantities_when_migrating_columns()
     {
         $smoking = Smoking::create([ 'butts' => 0, 'cigaretteBox' => 0 ]);
@@ -435,7 +436,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertCount(0, PhotoTag::where('photo_id', $photo->id)->get(), 'Zero-qty tags should not migrate');
     }
 
-    /** @test */
+    #[Test]
     public function it_idempotently_skips_already_migrated_column_based_photos()
     {
         $smoking = Smoking::create([ 'butts' => 1 ]);
@@ -456,7 +457,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertEquals(1, PhotoTag::where('photo_id', $photo->id)->value('quantity'));
     }
 
-    /** @test */
+    #[Test]
     public function it_creates_one_plastic_tag_for_each_water_bottle_quantity(): void
     {
         // Ensure old category exists for v4 migration
@@ -495,7 +496,7 @@ class UpdateTagsServiceTest extends TestCase
         $this->assertEquals(1, $materialExtras->value('quantity'));
     }
 
-    /** @test */
+    #[Test]
     public function brands_only_with_custom_tags_creates_single_photo_tag(): void
     {
         $brands = Brand::create(['coke' => 1]);

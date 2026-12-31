@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class AchievementsLiveFlowTest extends TestCase
@@ -34,7 +35,7 @@ class AchievementsLiveFlowTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function process_photo_metrics_dispatches_achievements_job(): void
     {
         Queue::fake(EvaluateUserAchievements::class);
@@ -63,7 +64,7 @@ class AchievementsLiveFlowTest extends TestCase
         });
     }
 
-    /** @test */
+    #[Test]
     public function achievements_controller_returns_progress_for_user_with_achievements(): void
     {
         $user = User::factory()->create();
@@ -91,7 +92,7 @@ class AchievementsLiveFlowTest extends TestCase
         $response->assertJsonPath('summary.percentage', 100);
     }
 
-    /** @test */
+    #[Test]
     public function custom_tag_checker_is_registered_and_evaluates(): void
     {
         // Verify CustomTagChecker is in the tagged set

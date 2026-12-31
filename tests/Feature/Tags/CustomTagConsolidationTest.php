@@ -6,6 +6,7 @@ use App\Models\Litter\Tags\CustomTagNew;
 use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Users\User;
 use Database\Seeders\Tags\GenerateTagsSeeder;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Feature\HasPhotoUploads;
 use Tests\TestCase;
 
@@ -25,7 +26,7 @@ class CustomTagConsolidationTest extends TestCase
         $this->imageAndAttributes = $this->getImageAndAttributes();
     }
 
-    /** @test */
+    #[Test]
     public function three_custom_tags_consolidate_into_one_photo_tag(): void
     {
         $user = User::factory()->create();
@@ -69,7 +70,7 @@ class CustomTagConsolidationTest extends TestCase
         $this->assertEquals(3, $photo->summary['totals']['custom_tags']);
     }
 
-    /** @test */
+    #[Test]
     public function edit_adds_more_custom_tags_via_replace(): void
     {
         $user = User::factory()->create();
@@ -127,7 +128,7 @@ class CustomTagConsolidationTest extends TestCase
         $this->assertEquals(5, $photo->summary['totals']['custom_tags']);
     }
 
-    /** @test */
+    #[Test]
     public function custom_tags_deduplicate_in_database(): void
     {
         $user = User::factory()->create();
@@ -168,7 +169,7 @@ class CustomTagConsolidationTest extends TestCase
         $this->assertEquals(1, CustomTagNew::where('key', 'brand:goodalls')->count());
     }
 
-    /** @test */
+    #[Test]
     public function photo_tag_extras_are_queryable_with_relationships(): void
     {
         $user = User::factory()->create();
