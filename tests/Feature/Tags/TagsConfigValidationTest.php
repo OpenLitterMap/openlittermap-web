@@ -6,6 +6,7 @@ use App\Models\Litter\Tags\LitterObjectType;
 use App\Models\Litter\Tags\Materials;
 use App\Tags\TagsConfig;
 use Database\Seeders\Tags\GenerateTagsSeeder;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class TagsConfigValidationTest extends TestCase
@@ -16,7 +17,7 @@ class TagsConfigValidationTest extends TestCase
         $this->seed(GenerateTagsSeeder::class);
     }
 
-    /** @test */
+    #[Test]
     public function every_material_in_config_exists_in_database(): void
     {
         $config = TagsConfig::get();
@@ -35,7 +36,7 @@ class TagsConfigValidationTest extends TestCase
         $this->assertEmpty($missing, 'Materials missing from DB: ' . implode(', ', $missing));
     }
 
-    /** @test */
+    #[Test]
     public function every_type_in_config_exists_in_database(): void
     {
         $config = TagsConfig::get();
@@ -54,7 +55,7 @@ class TagsConfigValidationTest extends TestCase
         $this->assertEmpty($missing, 'Types missing from DB: ' . implode(', ', $missing));
     }
 
-    /** @test */
+    #[Test]
     public function no_non_material_substances_in_config(): void
     {
         $nonMaterials = ['biodegradable', 'adhesive', 'oil', 'chemical', 'rope'];

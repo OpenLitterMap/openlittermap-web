@@ -12,6 +12,7 @@ use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Photo;
 use App\Models\Users\User;
 use Database\Seeders\Tags\GenerateTagsSeeder;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Feature\HasPhotoUploads;
 use Tests\TestCase;
 
@@ -46,7 +47,7 @@ class UsersUploadsControllerTest extends TestCase
             ->assertOk()->assertJsonCount(1, 'photos')->assertJsonPath('photos.0.id', $match->id);
     }
 
-    /** @test */
+    #[Test]
     public function test_index_returns_user_photos(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $this->user);
@@ -64,7 +65,7 @@ class UsersUploadsControllerTest extends TestCase
         $this->assertEquals(1, $response->json('pagination.total'));
     }
 
-    /** @test */
+    #[Test]
     public function test_index_filters_by_picked_up_true(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $this->user);
@@ -85,7 +86,7 @@ class UsersUploadsControllerTest extends TestCase
         $this->assertEquals($photo->id, $photos[0]['id']);
     }
 
-    /** @test */
+    #[Test]
     public function test_index_filters_by_picked_up_false(): void
     {
         $photoPickedUp = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $this->user);
@@ -106,7 +107,7 @@ class UsersUploadsControllerTest extends TestCase
         $this->assertEquals($photoNotPickedUp->id, $photos[0]['id']);
     }
 
-    /** @test */
+    #[Test]
     public function test_index_returns_all_photos_without_picked_up_filter(): void
     {
         $photo1 = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $this->user);
@@ -131,7 +132,7 @@ class UsersUploadsControllerTest extends TestCase
         $this->assertEquals(3, $response->json('pagination.total'));
     }
 
-    /** @test */
+    #[Test]
     public function test_index_filters_by_tagged_state(): void
     {
         $taggedPhoto = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $this->user);
@@ -157,7 +158,7 @@ class UsersUploadsControllerTest extends TestCase
         $this->assertEquals($untaggedPhoto->id, $response->json('photos.0.id'));
     }
 
-    /** @test */
+    #[Test]
     public function test_index_respects_per_page_limit(): void
     {
         for ($i = 0; $i < 3; $i++) {
@@ -173,7 +174,7 @@ class UsersUploadsControllerTest extends TestCase
         $this->assertEquals(2, $response->json('pagination.last_page'));
     }
 
-    /** @test */
+    #[Test]
     public function test_index_returns_new_tags_with_picked_up_status(): void
     {
         $photo = $this->createPhotoFromImageAttributes($this->imageAndAttributes, $this->user);
@@ -188,7 +189,7 @@ class UsersUploadsControllerTest extends TestCase
         $this->assertTrue($tags[0]['picked_up']);
     }
 
-    /** @test */
+    #[Test]
     public function test_stats_endpoint_returns_correct_structure(): void
     {
         $response = $this->actingAs($this->user)
@@ -203,7 +204,7 @@ class UsersUploadsControllerTest extends TestCase
             ]);
     }
 
-    /** @test */
+    #[Test]
     public function test_index_requires_authentication(): void
     {
         $response = $this->getJson('/api/v3/user/photos');

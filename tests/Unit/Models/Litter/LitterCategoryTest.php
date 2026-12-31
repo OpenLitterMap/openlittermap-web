@@ -4,6 +4,7 @@ namespace Tests\Unit\Models\Litter;
 
 use App\Models\Photo;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class LitterCategoryTest extends TestCase
@@ -16,9 +17,9 @@ class LitterCategoryTest extends TestCase
     }
 
     /**
-     * @dataProvider getCategories
      * @param $category
      */
+    #[DataProvider('getCategories')]
     public function test_categories_have_identical_types_as_their_schema($category)
     {
         $photo = Photo::factory()->make();
@@ -34,9 +35,9 @@ class LitterCategoryTest extends TestCase
     }
 
     /**
-     * @dataProvider getCategories
      * @param $category
      */
+    #[DataProvider('getCategories')]
     public function test_categories_have_no_guarded_properties($category)
     {
         $photo = Photo::factory()->make();
@@ -46,9 +47,9 @@ class LitterCategoryTest extends TestCase
     }
 
     /**
-     * @dataProvider getCategories
      * @param $category
      */
+    #[DataProvider('getCategories')]
     public function test_a_photo_has_a_translated_string_of_its_categories($category)
     {
         $photo = Photo::factory()->make();

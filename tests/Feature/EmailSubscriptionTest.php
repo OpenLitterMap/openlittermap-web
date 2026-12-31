@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Users\User;
 use App\Subscriber;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class EmailSubscriptionTest extends TestCase
@@ -112,9 +113,8 @@ class EmailSubscriptionTest extends TestCase
      * RFC-valid email whose domain has no dot (e.g. the legacy `Estherbarriga@8`).
      * Laravel's default `email` rule accepts these, so the dotted-domain regex
      * is what rejects them.
-     *
-     * @dataProvider dotlessDomainEmails
      */
+    #[DataProvider('dotlessDomainEmails')]
     public function test_subscribe_rejects_an_email_with_a_dotless_domain(string $email): void
     {
         $response = $this->postJson('/subscribe', ['email' => $email]);

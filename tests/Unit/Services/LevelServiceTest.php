@@ -3,11 +3,12 @@
 namespace Tests\Unit\Services;
 
 use App\Services\LevelService;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class LevelServiceTest extends TestCase
 {
-    /** @test */
+    #[Test]
     public function zero_xp_returns_level_1_noob(): void
     {
         $result = LevelService::getUserLevel(0);
@@ -21,7 +22,7 @@ class LevelServiceTest extends TestCase
         $this->assertEquals(0, $result['progress_percent']);
     }
 
-    /** @test */
+    #[Test]
     public function exactly_100_xp_reaches_litter_picker(): void
     {
         $result = LevelService::getUserLevel(100);
@@ -33,7 +34,7 @@ class LevelServiceTest extends TestCase
         $this->assertEquals(900, $result['xp_for_next']);
     }
 
-    /** @test */
+    #[Test]
     public function xp_500_is_still_litter_picker(): void
     {
         // The old 500 "Post-Noob" level was removed — 500 XP now sits inside the
@@ -45,7 +46,7 @@ class LevelServiceTest extends TestCase
         $this->assertEquals(400, $result['xp_into_level']);
     }
 
-    /** @test */
+    #[Test]
     public function partial_progress_within_a_level(): void
     {
         // 50 XP is halfway through level 1 (0–100)
@@ -57,7 +58,7 @@ class LevelServiceTest extends TestCase
         $this->assertEquals(50, $result['progress_percent']);
     }
 
-    /** @test */
+    #[Test]
     public function litter_wizard_at_1000_xp(): void
     {
         $result = LevelService::getUserLevel(1000);
@@ -69,7 +70,7 @@ class LevelServiceTest extends TestCase
         $this->assertEquals(4000, $result['xp_for_next']);
     }
 
-    /** @test */
+    #[Test]
     public function max_level_caps_at_superintelligent_littermaster(): void
     {
         $result = LevelService::getUserLevel(5000000);
@@ -80,7 +81,7 @@ class LevelServiceTest extends TestCase
         $this->assertEquals(0, $result['xp_remaining']);
     }
 
-    /** @test */
+    #[Test]
     public function all_required_keys_are_present(): void
     {
         $result = LevelService::getUserLevel(42);

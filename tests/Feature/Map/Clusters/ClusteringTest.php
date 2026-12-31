@@ -8,6 +8,7 @@ use App\Observers\PhotoObserver;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Helpers\CreateTestClusterPhotosTrait;
 use Tests\TestCase;
 
@@ -30,7 +31,7 @@ class ClusteringTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function it_computes_tile_keys_correctly()
     {
         // London: 51.5074°N, 0.1278°W
@@ -50,7 +51,7 @@ class ClusteringTest extends TestCase
         $this->assertEquals($expectedKey, $key);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_null_for_out_of_range_coordinates()
     {
         $this->assertNull($this->service->computeTileKey(91, 0));
@@ -59,7 +60,7 @@ class ClusteringTest extends TestCase
         $this->assertNull($this->service->computeTileKey(0, -181));
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_negative_zero_coordinates()
     {
         // PHP's -0.0 is treated as 0.0
@@ -68,7 +69,7 @@ class ClusteringTest extends TestCase
         $this->assertEquals($key1, $key2);
     }
 
-    /** @test */
+    #[Test]
     public function it_backfills_photo_tile_keys()
     {
         // Create photos without tile keys using trait
@@ -83,7 +84,7 @@ class ClusteringTest extends TestCase
         $this->assertCount(2, $photos);
     }
 
-    /** @test */
+    #[Test]
     public function it_only_backfills_photos_needing_tile_keys()
     {
         // Create one with tile key, one without
@@ -98,7 +99,7 @@ class ClusteringTest extends TestCase
         $this->assertEquals($beforeCount + 1, $afterCount);
     }
 
-    /** @test */
+    #[Test]
     public function it_respects_custom_tile_size()
     {
         config(['clustering.tile_size' => 1.0]);
@@ -114,7 +115,7 @@ class ClusteringTest extends TestCase
         $this->assertEquals(50939, $key);
     }
 
-    /** @test */
+    #[Test]
     public function it_creates_global_clusters_at_low_zoom_levels()
     {
         // Create photos across different locations
@@ -145,7 +146,7 @@ class ClusteringTest extends TestCase
         $this->assertTrue($clusters->every(fn($c) => $c->tile_key == $globalTileKey));
     }
 
-    /** @test */
+    #[Test]
     public function it_uses_minimum_points_threshold()
     {
         // With min_cluster_size = 1, all photo groups should create clusters
@@ -168,7 +169,7 @@ class ClusteringTest extends TestCase
         $this->assertEquals(40, $cluster->point_count);
     }
 
-    /** @test */
+    #[Test]
     public function it_creates_tile_clusters_for_deep_zoom_levels()
     {
         // Create photos in same tile
@@ -192,7 +193,7 @@ class ClusteringTest extends TestCase
         $this->assertEquals(25, $cluster->point_count);
     }
 
-    /** @test */
+    #[Test]
     public function it_respects_grid_sizes_at_different_zoom_levels()
     {
         // Create a spread of photos using the grid helper
@@ -217,7 +218,7 @@ class ClusteringTest extends TestCase
         $this->assertGreaterThanOrEqual($zoom12Count, $zoom16Count);
     }
 
-    /** @test */
+    #[Test]
     public function it_uses_generated_columns_for_performance()
     {
         // Create a photo using the trait
@@ -347,7 +348,7 @@ class ClusteringTest extends TestCase
         $observer->created($photo);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_dirty_tiles_with_backoff()
     {
         $tileKey = 815039;
@@ -369,7 +370,7 @@ class ClusteringTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $dirty->attempts);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_polar_regions()
     {
         // Near north pole
@@ -386,7 +387,7 @@ class ClusteringTest extends TestCase
         $this->assertLessThanOrEqual(6, $count); // Allow for some clustering variation at poles
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_empty_tiles_gracefully()
     {
         // Cluster with no photos
@@ -397,7 +398,7 @@ class ClusteringTest extends TestCase
         $this->assertTrue(true);
     }
 
-    /** @test */
+    #[Test]
     public function it_provides_accurate_statistics()
     {
         // Create mix of verified and unverified photos
@@ -416,7 +417,7 @@ class ClusteringTest extends TestCase
         $this->assertArrayHasKey('clusters_by_zoom', $stats);
     }
 
-    /** @test */
+    #[Test]
     public function it_ensures_all_public_photos_are_clustered_at_zoom_16()
     {
         $this->createPhotosAt(51.5, -0.1, 60);
@@ -489,7 +490,7 @@ class ClusteringTest extends TestCase
         $this->assertSame(1, $this->service->getStats()['photos_on_map']);
     }
 
-    /** @test */
+    #[Test]
     public function it_uses_configured_zoom_levels()
     {
         $configured = config('clustering.zoom_levels.all');
@@ -497,7 +498,7 @@ class ClusteringTest extends TestCase
         $this->assertNotEmpty($configured);
     }
 
-    /** @test */
+    #[Test]
     public function debug_helpers_work_correctly()
     {
         // Test the debug helpers from the trait

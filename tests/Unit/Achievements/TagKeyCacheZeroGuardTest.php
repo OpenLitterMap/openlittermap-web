@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class TagKeyCacheZeroGuardTest extends TestCase
@@ -37,7 +38,7 @@ class TagKeyCacheZeroGuardTest extends TestCase
         $this->assertNull(TagKeyCache::keyFor('category', $id + 1));
     }
 
-    /** @test */
+    #[Test]
     public function get_or_create_id_never_returns_zero_and_is_consistent(): void
     {
         // 1️⃣  First call should insert or pick the row and return a positive id

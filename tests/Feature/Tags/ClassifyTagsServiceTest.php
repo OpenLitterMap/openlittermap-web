@@ -5,6 +5,7 @@ namespace Tests\Feature\Tags;
 use App\Services\Tags\ClassifyTagsService;
 use Database\Seeders\Tags\GenerateTagsSeeder;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class ClassifyTagsServiceTest extends TestCase
@@ -34,7 +35,7 @@ class ClassifyTagsServiceTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_standard_keys(): void
     {
         $category = $this->service->getCategory('smoking');
@@ -42,7 +43,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('smoking', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_coastal_to_marine(): void
     {
         $category = $this->service->getCategory('coastal');
@@ -50,7 +51,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('marine', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_trashdog_to_pets(): void
     {
         $category = $this->service->getCategory('trashdog');
@@ -58,7 +59,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('pets', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_dogshit_to_pets(): void
     {
         $category = $this->service->getCategory('dogshit');
@@ -66,7 +67,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('pets', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_automobile_to_vehicles(): void
     {
         $category = $this->service->getCategory('automobile');
@@ -74,7 +75,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('vehicles', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_pathway_to_unclassified(): void
     {
         $category = $this->service->getCategory('pathway');
@@ -82,7 +83,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('unclassified', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_drugs_to_unclassified(): void
     {
         $category = $this->service->getCategory('drugs');
@@ -90,7 +91,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('unclassified', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_political_to_unclassified(): void
     {
         $category = $this->service->getCategory('political');
@@ -98,7 +99,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('unclassified', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_resolves_stationery_to_unclassified(): void
     {
         $category = $this->service->getCategory('stationery');
@@ -106,14 +107,14 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('unclassified', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_returns_null_for_nonexistent_key(): void
     {
         $category = $this->service->getCategory('nonexistent_category_xyz');
         $this->assertNull($category);
     }
 
-    /** @test */
+    #[Test]
     public function test_get_category_normalizes_key_casing(): void
     {
         $category = $this->service->getCategory('Smoking');
@@ -121,7 +122,7 @@ class ClassifyTagsServiceTest extends TestCase
         $this->assertEquals('smoking', $category->key);
     }
 
-    /** @test */
+    #[Test]
     public function test_all_category_aliases_resolve_to_existing_categories(): void
     {
         $aliases = [

@@ -8,6 +8,7 @@ use App\Models\Users\User;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Helpers\CreateTestClusterPhotosTrait;
 use Tests\TestCase;
 
@@ -39,7 +40,7 @@ class TeamClusteringTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function cluster_team_generates_clusters_for_team_photos(): void
     {
         $this->createPhotosAt(51.5, -0.1, 10, [
@@ -62,7 +63,7 @@ class TeamClusteringTest extends TestCase
         $this->assertTrue($clusters->every(fn($c) => $c->team_id == $this->team->id));
     }
 
-    /** @test */
+    #[Test]
     public function team_clusters_are_scoped_to_their_team(): void
     {
         $type = TeamType::first();
@@ -104,7 +105,7 @@ class TeamClusteringTest extends TestCase
         $this->assertEquals(5, $teamBPoints);
     }
 
-    /** @test */
+    #[Test]
     public function team_clusters_do_not_interfere_with_global_clusters(): void
     {
         // Create photos: some with team, some without
@@ -140,21 +141,21 @@ class TeamClusteringTest extends TestCase
         $this->assertEquals($teamClusters, $teamClustersAfter);
     }
 
-    /** @test */
+    #[Test]
     public function empty_team_returns_zero_clusters(): void
     {
         $count = $this->service->clusterTeam($this->team->id);
         $this->assertEquals(0, $count);
     }
 
-    /** @test */
+    #[Test]
     public function nonexistent_team_returns_zero_clusters(): void
     {
         $count = $this->service->clusterTeam(999999);
         $this->assertEquals(0, $count);
     }
 
-    /** @test */
+    #[Test]
     public function team_cluster_api_returns_geojson(): void
     {
         $this->createPhotosAt(51.5, -0.1, 5, [
@@ -183,7 +184,7 @@ class TeamClusteringTest extends TestCase
         $this->assertTrue($feature['properties']['cluster']);
     }
 
-    /** @test */
+    #[Test]
     public function team_cluster_api_respects_bbox_filtering(): void
     {
         // London photos
@@ -221,7 +222,7 @@ class TeamClusteringTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function team_cluster_api_returns_empty_for_no_clusters(): void
     {
         $response = $this->actingAs($this->user)
@@ -234,7 +235,7 @@ class TeamClusteringTest extends TestCase
         $this->assertEmpty($data['features']);
     }
 
-    /** @test */
+    #[Test]
     public function cluster_team_includes_tagged_but_unapproved_photos(): void
     {
         // verified=1 means tagged but not yet admin-approved
@@ -257,7 +258,7 @@ class TeamClusteringTest extends TestCase
         $this->assertEquals(5, $points);
     }
 
-    /** @test */
+    #[Test]
     public function cluster_team_excludes_untagged_photos(): void
     {
         // verified=0 means uploaded but not tagged
@@ -273,7 +274,7 @@ class TeamClusteringTest extends TestCase
         $this->assertEquals(0, $count);
     }
 
-    /** @test */
+    #[Test]
     public function clustering_update_command_supports_team_option(): void
     {
         $this->createPhotosAt(51.5, -0.1, 5, [

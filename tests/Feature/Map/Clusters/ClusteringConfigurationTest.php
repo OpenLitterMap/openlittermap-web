@@ -5,6 +5,7 @@ namespace Tests\Feature\Map\Clusters;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Helpers\CreateTestClusterPhotosTrait;
 use Tests\TestCase;
 
@@ -27,7 +28,7 @@ class ClusteringConfigurationTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function it_uses_configured_zoom_levels()
     {
         $configured = config('clustering.zoom_levels.all');
@@ -49,7 +50,7 @@ class ClusteringConfigurationTest extends TestCase
         );
     }
 
-    /** @test */
+    #[Test]
     public function it_respects_configured_grid_sizes()
     {
         // Test that configured grid sizes are used
@@ -71,7 +72,7 @@ class ClusteringConfigurationTest extends TestCase
         $this->assertEquals(2, $count);
     }
 
-    /** @test */
+    #[Test]
     public function it_validates_smallest_grid_matches_generated_columns()
     {
         $smallestGrid = config('clustering.smallest_grid');
@@ -96,7 +97,7 @@ class ClusteringConfigurationTest extends TestCase
         $this->assertEquals($expectedCellY, $rawPhoto->cell_y);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_configuration_changes_gracefully()
     {
         // Create photos and cluster with default config
@@ -114,7 +115,7 @@ class ClusteringConfigurationTest extends TestCase
         $this->assertLessThanOrEqual($originalCount, $newCount);
     }
 
-    /** @test */
+    #[Test]
     public function it_validates_grid_size_factors_for_tile_zooms()
     {
         $smallestGrid = config('clustering.smallest_grid');
@@ -133,7 +134,7 @@ class ClusteringConfigurationTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function it_uses_global_tile_key_for_global_clustering()
     {
         $globalTileKey = config('clustering.global_tile_key');
@@ -149,7 +150,7 @@ class ClusteringConfigurationTest extends TestCase
         $this->assertEquals($globalTileKey, $cluster->tile_key);
     }
 
-    /** @test */
+    #[Test]
     public function it_respects_cache_ttl_configuration()
     {
         $ttl = config('clustering.cache_ttl');
@@ -157,7 +158,7 @@ class ClusteringConfigurationTest extends TestCase
         $this->assertGreaterThan(0, $ttl);
     }
 
-    /** @test */
+    #[Test]
     public function it_respects_update_chunk_size()
     {
         $chunkSize = config('clustering.update_chunk_size');
@@ -174,7 +175,7 @@ class ClusteringConfigurationTest extends TestCase
         $this->assertLessThanOrEqual($chunkSize, $updated);
     }
 
-    /** @test */
+    #[Test]
     public function it_validates_minimum_cluster_size_configuration()
     {
         $minSize = config('clustering.min_cluster_size');
@@ -199,7 +200,7 @@ class ClusteringConfigurationTest extends TestCase
         $this->assertEquals(1, $count, 'Should create cluster at minimum size');
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_maximum_clusters_per_request()
     {
         $maxClusters = config('clustering.max_clusters_per_request');
@@ -210,7 +211,7 @@ class ClusteringConfigurationTest extends TestCase
         $this->assertTrue(true);
     }
 
-    /** @test */
+    #[Test]
     public function it_validates_tile_size_configuration()
     {
         $tileSize = config('clustering.tile_size');
@@ -226,7 +227,7 @@ class ClusteringConfigurationTest extends TestCase
         );
     }
 
-    /** @test */
+    #[Test]
     public function it_validates_base_grid_configuration()
     {
         $baseGrid = config('clustering.base_grid_deg');

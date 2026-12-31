@@ -9,6 +9,7 @@ use App\Models\Litter\Tags\PhotoTag;
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class PointsControllerStatsTest extends TestCase
@@ -33,7 +34,7 @@ class PointsControllerStatsTest extends TestCase
         DB::statement('ALTER TABLE photos ADD SPATIAL INDEX idx_photos_geom (geom)');
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_stats_for_same_area_as_points()
     {
         // Arrange
@@ -78,7 +79,7 @@ class PointsControllerStatsTest extends TestCase
         $this->assertEquals($pointsData['meta']['zoom'], $statsData['meta']['zoom']);
     }
 
-    /** @test */
+    #[Test]
     public function it_validates_required_parameters()
     {
         // Act & Assert - Missing zoom
@@ -102,7 +103,7 @@ class PointsControllerStatsTest extends TestCase
         $response->assertJsonValidationErrors(['zoom']);
     }
 
-    /** @test */
+    #[Test]
     public function it_validates_bbox_size_for_zoom_level()
     {
         // Arrange - Create too large bbox for zoom level
@@ -123,7 +124,7 @@ class PointsControllerStatsTest extends TestCase
         $response->assertJsonValidationErrors(['bbox']);
     }
 
-    /** @test */
+    #[Test]
     public function it_applies_category_filters()
     {
         // Arrange
@@ -171,7 +172,7 @@ class PointsControllerStatsTest extends TestCase
         $this->assertEquals(['smoking'], $data['meta']['categories']);
     }
 
-    /** @test */
+    #[Test]
     public function it_applies_date_filters()
     {
         // Arrange
@@ -202,7 +203,7 @@ class PointsControllerStatsTest extends TestCase
         $this->assertEquals('2024-06-30', $data['meta']['to']);
     }
 
-    /** @test */
+    #[Test]
     public function it_applies_username_filter()
     {
         // Arrange
@@ -244,7 +245,7 @@ class PointsControllerStatsTest extends TestCase
         $this->assertEquals(0, $data['data']['counts']['photos']);
     }
 
-    /** @test */
+    #[Test]
     public function it_excludes_pagination_parameters_from_stats()
     {
         // Arrange
@@ -271,7 +272,7 @@ class PointsControllerStatsTest extends TestCase
         $this->assertArrayNotHasKey('page', $data['meta']);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_proper_response_structure()
     {
         // Arrange

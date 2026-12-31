@@ -5,6 +5,7 @@ namespace Tests\Feature\Photos;
 use App\Models\Photo;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class PhotoSignedUrlTest extends TestCase
@@ -21,7 +22,7 @@ class PhotoSignedUrlTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_403_without_origin_header()
     {
         $photo = Photo::factory()->create(['is_public' => true, 'verified' => 2]);
@@ -31,7 +32,7 @@ class PhotoSignedUrlTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_403_for_disallowed_origin()
     {
         $photo = Photo::factory()->create(['is_public' => true, 'verified' => 2]);
@@ -44,7 +45,7 @@ class PhotoSignedUrlTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_origin_that_is_a_prefix_match_attack()
     {
         $photo = Photo::factory()->create(['is_public' => true, 'verified' => 2]);
@@ -57,7 +58,7 @@ class PhotoSignedUrlTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_signed_url_for_verified_photo_with_valid_origin()
     {
         Storage::fake('s3');
@@ -82,7 +83,7 @@ class PhotoSignedUrlTest extends TestCase
         $this->assertNotEquals('/assets/images/waiting.png', $url);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_the_placeholder_for_an_unverified_photo()
     {
         $photo = Photo::factory()->create([
@@ -99,7 +100,7 @@ class PhotoSignedUrlTest extends TestCase
             ->assertExactJson(['url' => '/assets/images/waiting.png', 'expires_in' => 0]);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_404_for_private_photo()
     {
         $photo = Photo::factory()->create(['is_public' => false, 'verified' => 2]);
@@ -112,7 +113,7 @@ class PhotoSignedUrlTest extends TestCase
         $response->assertStatus(404);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_404_for_nonexistent_photo()
     {
         $response = $this->getJson(
@@ -123,7 +124,7 @@ class PhotoSignedUrlTest extends TestCase
         $response->assertStatus(404);
     }
 
-    /** @test */
+    #[Test]
     public function it_accepts_www_subdomain_origin()
     {
         $photo = Photo::factory()->create([
@@ -139,7 +140,7 @@ class PhotoSignedUrlTest extends TestCase
         $response->assertOk();
     }
 
-    /** @test */
+    #[Test]
     public function it_accepts_referer_header_when_origin_missing()
     {
         $photo = Photo::factory()->create([
@@ -155,7 +156,7 @@ class PhotoSignedUrlTest extends TestCase
         $response->assertOk();
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_503_when_signed_url_generation_fails()
     {
         // Force production environment so signed URL path is used
@@ -181,7 +182,7 @@ class PhotoSignedUrlTest extends TestCase
         $this->assertEquals('Image unavailable', $response->json('error'));
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_production_url_directly_in_local_dev()
     {
         $photo = Photo::factory()->create([

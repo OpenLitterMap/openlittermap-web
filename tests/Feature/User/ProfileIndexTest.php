@@ -10,6 +10,7 @@ use App\Models\Users\User;
 use App\Services\Redis\RedisKeys;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class ProfileIndexTest extends TestCase
@@ -29,7 +30,7 @@ class ProfileIndexTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function profile_index_returns_expected_structure(): void
     {
         $user = User::factory()->create([
@@ -105,7 +106,7 @@ class ProfileIndexTest extends TestCase
         $this->assertArrayNotHasKey('achievements', $data);
     }
 
-    /** @test */
+    #[Test]
     public function profile_index_requires_authentication(): void
     {
         $response = $this->getJson('/api/user/profile/index');
@@ -113,7 +114,7 @@ class ProfileIndexTest extends TestCase
         $response->assertUnauthorized();
     }
 
-    /** @test */
+    #[Test]
     public function profile_index_returns_location_counts(): void
     {
         $user = User::factory()->create();
@@ -149,7 +150,7 @@ class ProfileIndexTest extends TestCase
         $this->assertEquals(3, $response->json('locations.cities'));
     }
 
-    /** @test */
+    #[Test]
     public function profile_refresh_returns_lightweight_structure(): void
     {
         $user = User::factory()->create([
@@ -185,7 +186,7 @@ class ProfileIndexTest extends TestCase
         $this->assertEquals(500, $data['stats']['xp']);
     }
 
-    /** @test */
+    #[Test]
     public function profile_refresh_requires_authentication(): void
     {
         $response = $this->getJson('/api/user/profile/refresh');
@@ -193,7 +194,7 @@ class ProfileIndexTest extends TestCase
         $response->assertUnauthorized();
     }
 
-    /** @test */
+    #[Test]
     public function rank_total_is_full_user_count(): void
     {
         // Create some users with XP and one without

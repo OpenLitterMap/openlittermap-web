@@ -13,6 +13,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class AchievementEngineTest extends TestCase
@@ -182,7 +184,7 @@ class AchievementEngineTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function first_upload_unlocks_basic_achievements(): void
     {
         $user = User::factory()->create();
@@ -199,7 +201,7 @@ class AchievementEngineTest extends TestCase
         $this->assertUnlocked($user, 'objects', null, 1);
     }
 
-    /** @test */
+    #[Test]
     public function per_tag_achievements_unlock_at_thresholds(): void
     {
         $user = User::factory()->create();
@@ -222,7 +224,7 @@ class AchievementEngineTest extends TestCase
         $this->assertContains(10, $thresholds);
     }
 
-    /** @test */
+    #[Test]
     public function achievements_are_idempotent(): void
     {
         $user = User::factory()->create();
@@ -248,10 +250,8 @@ class AchievementEngineTest extends TestCase
         $this->assertEquals(0, $duplicates);
     }
 
-    /**
-     * @test
-     * @dataProvider edgeQuantityProvider
-     */
+    #[Test]
+    #[DataProvider('edgeQuantityProvider')]
     public function handles_edge_case_quantities($quantity, int $expectedCount): void
     {
         $user = User::factory()->create();
@@ -278,14 +278,14 @@ class AchievementEngineTest extends TestCase
         ];
     }
 
-    /** @test */
+    #[Test]
     public function handles_missing_user_gracefully(): void
     {
         $result = $this->engine->evaluate(999999);
         $this->assertEmpty($result);
     }
 
-    /** @test */
+    #[Test]
     public function respects_user_isolation(): void
     {
         $user1 = User::factory()->create();
@@ -309,7 +309,7 @@ class AchievementEngineTest extends TestCase
         $this->assertEquals(1, array_sum($counts2['objects']));
     }
 
-    /** @test */
+    #[Test]
     public function handles_concurrent_evaluations_safely(): void
     {
         $user = User::factory()->create();
@@ -337,7 +337,7 @@ class AchievementEngineTest extends TestCase
         $this->assertEquals($results[0]->count(), $count);
     }
 
-    /** @test */
+    #[Test]
     public function tracks_multiple_tag_dimensions(): void
     {
         $user = User::factory()->create();
@@ -370,7 +370,7 @@ class AchievementEngineTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function handles_photo_updates_correctly(): void
     {
         $user = User::factory()->create();
@@ -399,7 +399,7 @@ class AchievementEngineTest extends TestCase
         $this->assertNotEmpty($tenThreshold);
     }
 
-    /** @test */
+    #[Test]
     public function caches_unlocked_achievements(): void
     {
         $user = User::factory()->create();
@@ -424,7 +424,7 @@ class AchievementEngineTest extends TestCase
         $this->assertEquals($cached, $fromCache);
     }
 
-    /** @test */
+    #[Test]
     public function handles_invalid_tag_types_gracefully(): void
     {
         $user = User::factory()->create();
@@ -455,7 +455,7 @@ class AchievementEngineTest extends TestCase
         $this->assertNotNull($result);
     }
 
-    /** @test */
+    #[Test]
     public function respects_achievement_thresholds_strictly(): void
     {
         $user = User::factory()->create();

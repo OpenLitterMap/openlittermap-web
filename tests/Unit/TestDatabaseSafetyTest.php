@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use Illuminate\Config\Repository;
 use Illuminate\Foundation\Application;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\CreatesApplication;
@@ -12,7 +13,7 @@ class TestDatabaseSafetyTest extends TestCase
 {
     use CreatesApplication;
 
-    /** @dataProvider unsafeConfigurations */
+    #[DataProvider('unsafeConfigurations')]
     public function test_unsafe_configuration_is_rejected_before_setup(string $key, mixed $value): void
     {
         $app = $this->safeApplication();

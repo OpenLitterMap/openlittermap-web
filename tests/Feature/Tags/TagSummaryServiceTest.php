@@ -12,6 +12,7 @@ use App\Models\Litter\Tags\PhotoTagExtraTags;
 use App\Services\Tags\TagSummaryService;
 use Database\Seeders\Tags\GenerateTagsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class TagSummaryServiceTest extends TestCase
@@ -29,7 +30,7 @@ class TagSummaryServiceTest extends TestCase
         $this->service = new TagSummaryService();
     }
 
-    /** @test */
+    #[Test]
     public function it_generates_basic_summary_with_object_only()
     {
         $photo = Photo::factory()->create();
@@ -52,7 +53,7 @@ class TagSummaryServiceTest extends TestCase
         $this->assertEquals(2, $summary['totals']['categories'][$category->key][$object->key]);
     }
 
-    /** @test */
+    #[Test]
     public function it_counts_brands_and_materials_correctly()
     {
         $photo = Photo::factory()->create();
@@ -91,7 +92,7 @@ class TagSummaryServiceTest extends TestCase
         $this->assertEquals(1, $summary['totals']['categories'][$category->key]['materials'][202]);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_custom_tags_without_objects()
     {
         $photo = Photo::factory()->create();
@@ -128,7 +129,7 @@ class TagSummaryServiceTest extends TestCase
 
     }
 
-    /** @test */
+    #[Test]
     public function it_populates_metadata_correctly()
     {
         $photo = Photo::factory()->create([
@@ -145,7 +146,7 @@ class TagSummaryServiceTest extends TestCase
         $this->assertEquals(!$photo->remaining, $summary['metadata']['picked_up']);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_multiple_tags_in_one_category()
     {
         $photo = Photo::factory()->create();
@@ -165,7 +166,7 @@ class TagSummaryServiceTest extends TestCase
         $this->assertEquals(1, $summary['totals']['categories']['alcohol']['bottle']);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_multiple_categories()
     {
         $photo = Photo::factory()->create();
@@ -185,7 +186,7 @@ class TagSummaryServiceTest extends TestCase
         $this->assertEquals(2, $summary['totals']['categories']['smoking']['butts']);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_empty_photo_summary()
     {
         $photo = Photo::factory()->create();
@@ -198,7 +199,7 @@ class TagSummaryServiceTest extends TestCase
         $this->assertEmpty($summary['totals']['categories']);
     }
 
-    /** @test */
+    #[Test]
     public function it_handles_duplicate_extras_with_different_indexes()
     {
         $photo = Photo::factory()->create();

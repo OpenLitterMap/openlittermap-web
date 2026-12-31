@@ -5,11 +5,12 @@ namespace Tests\Feature\User;
 use App\Models\Teams\Team;
 use App\Models\Teams\TeamType;
 use App\Models\Users\User;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class SettingsProfileTest extends TestCase
 {
-    /** @test */
+    #[Test]
     public function mass_assignment_blocked_for_disallowed_keys(): void
     {
         $user = User::factory()->create();
@@ -24,7 +25,7 @@ class SettingsProfileTest extends TestCase
         $response->assertJsonPath('success', false);
     }
 
-    /** @test */
+    #[Test]
     public function mass_assignment_blocked_for_verification_required(): void
     {
         $user = User::factory()->create(['verification_required' => true]);
@@ -39,7 +40,7 @@ class SettingsProfileTest extends TestCase
         $this->assertTrue($user->fresh()->verification_required);
     }
 
-    /** @test */
+    #[Test]
     public function allowed_setting_name_can_be_updated(): void
     {
         $user = User::factory()->create(['name' => 'Old Name']);
@@ -55,7 +56,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals('New Name', $user->fresh()->name);
     }
 
-    /** @test */
+    #[Test]
     public function allowed_setting_emailsub_can_be_toggled(): void
     {
         $user = User::factory()->create(['emailsub' => 1]);
@@ -70,7 +71,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(0, $user->fresh()->emailsub);
     }
 
-    /** @test */
+    #[Test]
     public function items_remaining_key_is_remapped_to_picked_up(): void
     {
         $user = User::factory()->create(['picked_up' => true]);
@@ -87,7 +88,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(0, $user->fresh()->picked_up);
     }
 
-    /** @test */
+    #[Test]
     public function public_profile_can_be_toggled(): void
     {
         $user = User::factory()->create();
@@ -102,7 +103,7 @@ class SettingsProfileTest extends TestCase
         $this->assertTrue($user->fresh()->public_profile);
     }
 
-    /** @test */
+    #[Test]
     public function old_delete_route_returns_404(): void
     {
         $user = User::factory()->create();
@@ -116,7 +117,7 @@ class SettingsProfileTest extends TestCase
         $this->assertTrue(in_array($response->status(), [404, 405]));
     }
 
-    /** @test */
+    #[Test]
     public function old_security_route_returns_404(): void
     {
         $user = User::factory()->create();
@@ -129,7 +130,7 @@ class SettingsProfileTest extends TestCase
         $this->assertTrue(in_array($response->status(), [404, 405]));
     }
 
-    /** @test */
+    #[Test]
     public function update_validates_value_type(): void
     {
         $user = User::factory()->create();
@@ -143,7 +144,7 @@ class SettingsProfileTest extends TestCase
         $response->assertStatus(422);
     }
 
-    /** @test */
+    #[Test]
     public function update_rejects_duplicate_email(): void
     {
         $existing = User::factory()->create(['email' => 'taken@example.com']);
@@ -159,7 +160,7 @@ class SettingsProfileTest extends TestCase
         $response->assertJsonPath('msg', 'This email is already taken.');
     }
 
-    /** @test */
+    #[Test]
     public function picked_up_can_be_set_directly(): void
     {
         $user = User::factory()->create(['picked_up' => true]);
@@ -175,7 +176,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(0, $user->fresh()->picked_up);
     }
 
-    /** @test */
+    #[Test]
     public function privacy_toggle_maps_name_works(): void
     {
         $user = User::factory()->create(['show_name_maps' => 1]);
@@ -187,7 +188,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(0, $user->fresh()->show_name_maps);
     }
 
-    /** @test */
+    #[Test]
     public function privacy_toggle_leaderboard_username_works(): void
     {
         $user = User::factory()->create(['show_username' => 1]);
@@ -199,7 +200,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(0, $user->fresh()->show_username);
     }
 
-    /** @test */
+    #[Test]
     public function leaderboard_username_toggle_syncs_team_pivot(): void
     {
         $teamType = TeamType::factory()->create();
@@ -222,7 +223,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(1, $pivot->show_username_leaderboards);
     }
 
-    /** @test */
+    #[Test]
     public function leaderboard_name_toggle_syncs_team_pivot(): void
     {
         $teamType = TeamType::factory()->create();
@@ -245,7 +246,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(1, $pivot->show_name_leaderboards);
     }
 
-    /** @test */
+    #[Test]
     public function leaderboard_toggle_without_team_only_updates_global(): void
     {
         $user = User::factory()->create([
@@ -261,7 +262,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(1, $user->fresh()->show_username);
     }
 
-    /** @test */
+    #[Test]
     public function toggle_previous_tags_works(): void
     {
         $user = User::factory()->create(['previous_tags' => 0]);
@@ -273,7 +274,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals(1, $user->fresh()->previous_tags);
     }
 
-    /** @test */
+    #[Test]
     public function password_change_works(): void
     {
         // Factory mutator double-hashes pre-hashed passwords, so set plain text
@@ -291,7 +292,7 @@ class SettingsProfileTest extends TestCase
         $this->assertTrue(\Hash::check('newpassword123', $user->fresh()->password));
     }
 
-    /** @test */
+    #[Test]
     public function password_change_rejects_wrong_old_password(): void
     {
         $user = User::factory()->create(['password' => 'password']);
@@ -307,7 +308,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals('fail', $response->json('message'));
     }
 
-    /** @test */
+    #[Test]
     public function social_links_can_be_updated(): void
     {
         $user = User::factory()->create();
@@ -321,7 +322,7 @@ class SettingsProfileTest extends TestCase
         $this->assertEquals('https://twitter.com/testuser', $user->fresh()->setting('social_twitter'));
     }
 
-    /** @test */
+    #[Test]
     public function username_change_flags_for_admin_review(): void
     {
         $user = User::factory()->create(['username_flagged' => false]);

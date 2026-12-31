@@ -5,6 +5,7 @@ namespace Tests\Feature\Map\Clusters;
 use App\Services\Clustering\ClusteringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Helpers\CreateTestClusterPhotosTrait;
 use Tests\TestCase;
 
@@ -27,7 +28,7 @@ class ClusteringApiTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function api_returns_clusters_at_requested_zoom()
     {
         // Create photos across world
@@ -54,7 +55,7 @@ class ClusteringApiTest extends TestCase
             ]);
     }
 
-    /** @test */
+    #[Test]
     public function api_filters_by_bounding_box()
     {
         $londonPhotos = $this->createPhotosAtLocation('london', 10);
@@ -83,7 +84,7 @@ class ClusteringApiTest extends TestCase
         $this->assertEqualsWithDelta($londonLat, $coords[1], 1.0);
     }
 
-    /** @test */
+    #[Test]
     public function api_returns_304_for_matching_etag()
     {
         $this->createPhotosAt(51.5, -0.1, 10);
@@ -97,7 +98,7 @@ class ClusteringApiTest extends TestCase
         $response2->assertStatus(304);
     }
 
-    /** @test */
+    #[Test]
     public function api_handles_missing_zoom_gracefully()
     {
         $response = $this->getJson('/api/clusters');
@@ -107,7 +108,7 @@ class ClusteringApiTest extends TestCase
         $this->assertEquals(0, $response->headers->get('X-Cluster-Zoom'));
     }
 
-    /** @test */
+    #[Test]
     public function api_handles_bbox_crossing_dateline()
     {
         // Photos on both sides of dateline
@@ -135,14 +136,14 @@ class ClusteringApiTest extends TestCase
         $this->assertTrue($hasWest || $hasEast, 'Should have clusters from at least one side of dateline');
     }
 
-    /** @test */
+    #[Test]
     public function api_returns_422_for_invalid_inputs()
     {
         $response = $this->getJson('/api/clusters?zoom=999');
         $response->assertStatus(422);
     }
 
-    /** @test */
+    #[Test]
     public function etag_changes_after_cluster_update()
     {
         $this->createPhotosAt(51.5, -0.1, 10);
@@ -164,7 +165,7 @@ class ClusteringApiTest extends TestCase
         $this->assertNotEquals($etag1, $etag2, 'ETag should change after cluster update');
     }
 
-    /** @test */
+    #[Test]
     public function api_provides_zoom_levels_endpoint()
     {
         $response = $this->getJson('/api/clusters/zoom-levels');
@@ -177,7 +178,7 @@ class ClusteringApiTest extends TestCase
             ]);
     }
 
-    /** @test */
+    #[Test]
     public function api_handles_comma_separated_bbox()
     {
         $this->createPhotosAtLocation('london', 10);
@@ -192,7 +193,7 @@ class ClusteringApiTest extends TestCase
         $this->assertCount(1, $data['features']);
     }
 
-    /** @test */
+    #[Test]
     public function api_creates_bbox_from_center_point()
     {
         $this->createPhotosAtLocation('london', 10);
@@ -209,7 +210,7 @@ class ClusteringApiTest extends TestCase
         $this->assertGreaterThan(0, count($data['features']));
     }
 
-    /** @test */
+    #[Test]
     public function api_respects_max_clusters_limit()
     {
         // Create many photos that will result in many clusters
@@ -229,7 +230,7 @@ class ClusteringApiTest extends TestCase
         $this->assertLessThanOrEqual($limit, count($data['features']));
     }
 
-    /** @test */
+    #[Test]
     public function api_handles_inverted_bbox_gracefully()
     {
         $this->createPhotosAtLocation('london', 10);

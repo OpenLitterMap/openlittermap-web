@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class MigrateTagTest extends TestCase
@@ -719,7 +720,7 @@ class MigrateTagTest extends TestCase
         }
     }
 
-    /** @dataProvider migratedDownloadFormats */
+    #[DataProvider('migratedDownloadFormats')]
     public function test_download_links_contain_migrated_quantities_for_the_requested_user_or_team(string $scope, string $layout, string $format): void
     {
         Mail::fake();

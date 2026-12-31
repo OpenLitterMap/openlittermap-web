@@ -10,6 +10,7 @@ use App\Services\Achievements\Checkers\{
     BrandsChecker
 };
 use App\Services\Achievements\Tags\TagKeyCache;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class CheckerUnitTest extends TestCase
@@ -20,7 +21,7 @@ class CheckerUnitTest extends TestCase
         TagKeyCache::preloadAll();
     }
 
-    /** @test */
+    #[Test]
     public function uploads_checker_filters_correctly(): void
     {
         $checker = new UploadsChecker();
@@ -40,7 +41,7 @@ class CheckerUnitTest extends TestCase
         $this->assertEquals([1, 2], $toUnlock);
     }
 
-    /** @test */
+    #[Test]
     public function categories_checker_counts_unique_categories(): void
     {
         $checker = new CategoriesChecker();
@@ -66,7 +67,7 @@ class CheckerUnitTest extends TestCase
         $this->assertEquals([1, 2], $toUnlock);
     }
 
-    /** @test */
+    #[Test]
     public function objects_checker_handles_missing_tag_ids(): void
     {
         $checker = new ObjectsChecker();
@@ -91,7 +92,7 @@ class CheckerUnitTest extends TestCase
         $this->assertNotContains(2, $toUnlock);
     }
 
-    /** @test */
+    #[Test]
     public function checker_respects_already_unlocked(): void
     {
         $checker = new UploadsChecker();
