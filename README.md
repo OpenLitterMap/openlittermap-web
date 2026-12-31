@@ -2,9 +2,9 @@
 
 **Open-source platform for mapping litter and plastic pollution.**
 
-Built in Cork, Ireland. Used in 110+ countries. 500,000+ geotagged observations. 850,000+ classified tags. Cited in [98+ peer-reviewed publications](/references) including Nature and the World Bank. Previously identified as a Digital Public Good by the Digital Public Goods Alliance.
+Built in Cork, Ireland. Used in 110+ countries. 500,000+ geotagged observations. 850,000+ classified tags. Cited in [98+ peer-reviewed publications](https://openlittermap.com/references) including Nature and the World Bank. Previously identified as a Digital Public Good by the Digital Public Goods Alliance.
 
-**Code:** [GPL v3](https://www.gnu.org/licenses/gpl-3.0.en.html) | **Data:** [ODbL](https://opendatacommons.org/licenses/odbl/) | **Privacy:** [Anonymous by default](/privacy)
+**Code:** [GPL v3](https://www.gnu.org/licenses/gpl-3.0.en.html) | **Data:** [ODbL](https://opendatacommons.org/licenses/odbl/) | **Privacy:** [Anonymous by default](https://openlittermap.com/privacy)
 
 ---
 
