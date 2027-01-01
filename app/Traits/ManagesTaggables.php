@@ -11,8 +11,6 @@ trait ManagesTaggables
 {
     /**
      * Attach multiple tag types based on configuration
-     *
-     * @param array $configuration
      */
     public function attachTagsFromConfiguration(array $configuration): void
     {
@@ -39,8 +37,6 @@ trait ManagesTaggables
 
     /**
      * Attach materials by their keys
-     *
-     * @param array $materialKeys
      */
     public function attachMaterialsByKey(array $materialKeys): void
     {
@@ -57,8 +53,6 @@ trait ManagesTaggables
 
     /**
      * Attach states by their keys
-     *
-     * @param array $stateKeys
      */
     public function attachStatesByKey(array $stateKeys): void
     {
@@ -76,8 +70,6 @@ trait ManagesTaggables
 
     /**
      * Attach brands by their keys
-     *
-     * @param array $brandKeys
      */
     public function attachBrandsByKey(array $brandKeys): void
     {
@@ -94,8 +86,6 @@ trait ManagesTaggables
 
     /**
      * Attach custom tags by their keys
-     *
-     * @param array $customTagKeys
      */
     public function attachCustomTagsByKey(array $customTagKeys): void
     {
@@ -112,8 +102,6 @@ trait ManagesTaggables
 
     /**
      * Attach sizes (treating them as special states)
-     *
-     * @param array $sizes
      */
     public function attachSizesByKey(array $sizes): void
     {

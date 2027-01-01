@@ -13,7 +13,6 @@ class SyncQuickTagsAction
      * Bulk-replace all quick tags for a user.
      * Deletes existing rows and inserts new ones in a transaction.
      *
-     * @param User $user
      * @param array $tags Validated array of tag presets
      * @return \Illuminate\Database\Eloquent\Collection
      */

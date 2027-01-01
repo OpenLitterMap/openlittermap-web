@@ -12,10 +12,6 @@ class LoadDataHelper
      * Get the States for a Country
      *
      * /world/{country}
-     *
-     * @param string $url
-     *
-     * @return array
      */
     public static function getStates (string $url) : array
     {
@@ -85,9 +81,6 @@ class LoadDataHelper
      * Get the cities for the /country/state
      *
      * @param null $country (string)
-     * @param string $state
-     *
-     * @return array
      */
     public static function getCities ($country, string $state) : array
     {

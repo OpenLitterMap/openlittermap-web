@@ -87,9 +87,6 @@ class TeamsController extends Controller
     /**
      * The user wants to update a team
      *
-     * @param UpdateTeamRequest $request
-     * @param UpdateTeamAction $action
-     * @param Team $team
      * @return array
      */
     public function update (UpdateTeamRequest $request, UpdateTeamAction $action, Team $team)

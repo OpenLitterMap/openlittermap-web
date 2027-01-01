@@ -108,9 +108,6 @@ class CategoryObject extends Pivot
 
     /**
      * Generic method to attach any taggable type
-     *
-     * @param array $taggables
-     * @param string $class
      */
     public function attachTaggables(array $taggables, string $class): void
     {

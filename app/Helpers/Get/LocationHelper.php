@@ -13,8 +13,6 @@ trait LocationHelper
      *
      * We need to check if their settings are set to public.
      *
-     * @param Location $location
-     *
      * @return Location with name || username || anonymous
      */
     public static function getCreatorInfo (Location $location): Location

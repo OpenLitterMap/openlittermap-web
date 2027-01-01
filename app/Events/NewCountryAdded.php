@@ -18,8 +18,6 @@ class NewCountryAdded implements ShouldBroadcast
 
     /**
      * Create a new event instance.
-     *
-     * @return void
      */
     public function __construct ($country, $countryCode, $now, $userId = null)
     {

@@ -296,9 +296,6 @@ class ProfileController extends Controller
     /**
      * Returns an array of values
      * so that users can filter their own data
-     *
-     * @param Request $request
-     * @return array
      */
     private function getDownloadDateFilter(Request $request): array
     {

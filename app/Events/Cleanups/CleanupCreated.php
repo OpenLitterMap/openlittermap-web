@@ -17,8 +17,6 @@ class CleanupCreated implements ShouldBroadcast, ShouldQueue
 
     /**
      * Create a new event instance.
-     *
-     * @return void
      */
     public function __construct ($name, $latitude, $longitude)
     {

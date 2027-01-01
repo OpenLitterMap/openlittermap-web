@@ -23,8 +23,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Get or create a test user for photos
-     *
-     * @return User
      */
     protected function getTestUser(): User
     {
@@ -46,9 +44,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Create a photo using direct DB insert (bypasses model events)
-     *
-     * @param array $attributes
-     * @return Photo
      */
     protected function createPhoto(array $attributes = []): Photo
     {
@@ -78,10 +73,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Create a photo with a specific user
-     *
-     * @param User $user
-     * @param array $attributes
-     * @return Photo
      */
     protected function createPhotoForUser(User $user, array $attributes = []): Photo
     {
@@ -90,10 +81,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Create multiple photos using direct DB insert
-     *
-     * @param int $count
-     * @param array $attributes
-     * @return \Illuminate\Support\Collection
      */
     protected function createPhotos(int $count, array $attributes = []): \Illuminate\Support\Collection
     {
@@ -108,12 +95,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Create photos at specific coordinates without tile_key
-     *
-     * @param float $lat
-     * @param float $lon
-     * @param int $count
-     * @param array $extraAttributes
-     * @return \Illuminate\Support\Collection
      */
     protected function createPhotosAt(float $lat, float $lon, int $count = 1, array $extraAttributes = []): \Illuminate\Support\Collection
     {
@@ -134,11 +115,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Create photos with specific tile_key for clustering tests
-     *
-     * @param int $tileKey
-     * @param int $count
-     * @param array $extraAttributes
-     * @return \Illuminate\Support\Collection
      */
     protected function createPhotosInTile(int $tileKey, int $count = 1, array $extraAttributes = []): \Illuminate\Support\Collection
     {
@@ -166,10 +142,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Create unverified photos
-     *
-     * @param int $count
-     * @param array $extraAttributes
-     * @return \Illuminate\Support\Collection
      */
     protected function createUnverifiedPhotos(int $count = 1, array $extraAttributes = []): \Illuminate\Support\Collection
     {
@@ -179,10 +151,7 @@ trait CreateTestClusterPhotosTrait
     /**
      * Create photos at well-known locations
      *
-     * @param string $location
-     * @param int $count
      * @param bool $withTileKey Whether to set the tile_key
-     * @return \Illuminate\Support\Collection
      */
     protected function createPhotosAtLocation(string $location, int $count = 1, bool $withTileKey = false): \Illuminate\Support\Collection
     {
@@ -209,10 +178,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Calculate tile key from coordinates (0.25° grid)
-     *
-     * @param float $lat
-     * @param float $lon
-     * @return int
      */
     protected function calculateTileKey(float $lat, float $lon): int
     {
@@ -225,7 +190,6 @@ trait CreateTestClusterPhotosTrait
      * Create photos across multiple tiles for testing clustering
      *
      * @param array $tileCounts Array of [tileKey => count]
-     * @return \Illuminate\Support\Collection
      */
     protected function createPhotosAcrossTiles(array $tileCounts): \Illuminate\Support\Collection
     {
@@ -242,11 +206,8 @@ trait CreateTestClusterPhotosTrait
     /**
      * Create a grid of photos for spatial testing
      *
-     * @param float $centerLat
-     * @param float $centerLon
      * @param int $gridSize Number of photos per side (e.g., 3 creates 3x3 grid)
      * @param float $spacing Degrees between photos
-     * @return \Illuminate\Support\Collection
      */
     protected function createPhotoGrid(float $centerLat, float $centerLon, int $gridSize = 3, float $spacing = 0.1): \Illuminate\Support\Collection
     {
@@ -272,7 +233,6 @@ trait CreateTestClusterPhotosTrait
      * Create multiple photos for multiple users
      *
      * @param array $userPhotoCounts Array of [user => photoCount]
-     * @return \Illuminate\Support\Collection
      */
     protected function createPhotosForUsers(array $userPhotoCounts): \Illuminate\Support\Collection
     {
@@ -323,8 +283,6 @@ trait CreateTestClusterPhotosTrait
     /**
      * Assert cluster exists at specific zoom level
      *
-     * @param int $tileKey
-     * @param int $zoom
      * @param array $conditions Additional conditions to check
      */
     protected function assertClusterExists(int $tileKey, int $zoom, array $conditions = []): void
@@ -345,9 +303,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Get cluster data for debugging
-     *
-     * @param int $tileKey
-     * @return \Illuminate\Support\Collection
      */
     protected function getClustersForTile(int $tileKey): \Illuminate\Support\Collection
     {
@@ -359,9 +314,6 @@ trait CreateTestClusterPhotosTrait
 
     /**
      * Debug clustering for a tile
-     *
-     * @param int $tileKey
-     * @return array
      */
     protected function debugClustering(int $tileKey): array
     {

@@ -10,8 +10,6 @@ class SendNewUserEmail
 {
     /**
      * Create the event listener.
-     *
-     * @return void
      */
     public function __construct()
     {
@@ -21,7 +19,6 @@ class SendNewUserEmail
     /**
      * Handle the event.
      *
-     * @param  UserSignedUp  $event
      * @return void
      */
     public function handle(UserSignedUp $event)

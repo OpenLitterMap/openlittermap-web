@@ -15,8 +15,6 @@ class Update extends Mailable
     public $user;
     /**
      * Create a new message instance.
-     *
-     * @return void
      */
     public function __construct($user)
     {

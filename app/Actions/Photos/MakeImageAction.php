@@ -24,10 +24,6 @@ class MakeImageAction
     /**
      * Create an instance of Intervention Image using an UploadedFile
      *
-     * @param UploadedFile $file
-     * @param bool $resize
-     *
-     * @return array
      * @throws Exception
      */
     public function run (UploadedFile $file, bool $resize = false): array
@@ -90,8 +86,6 @@ class MakeImageAction
     }
 
     /**
-     * @param UploadedFile $file
-     * @return array
      * @throws Exception
      */
     protected function getImageAndExifData (UploadedFile $file): array
