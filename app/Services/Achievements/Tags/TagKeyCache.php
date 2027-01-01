@@ -27,8 +27,8 @@ final class TagKeyCache
     private static array $reverse = [];
 
     /** Cache-key version */
-    private const VERSION = 'v1';
-    private const TTL = 86_400; // 24 h
+    private const string VERSION = 'v1';
+    private const int TTL = 86_400; // 24 h
 
     /* --------------------------------------------------------------------- */
     /* Helpers                                                               */

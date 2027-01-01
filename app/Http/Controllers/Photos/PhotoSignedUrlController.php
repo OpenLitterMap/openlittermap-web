@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Storage;
 
 class PhotoSignedUrlController extends Controller
 {
-    private const URL_TTL_MINUTES = 5;
-    private const WAITING_IMAGE = '/assets/images/waiting.png';
+    private const int URL_TTL_MINUTES = 5;
+    private const string WAITING_IMAGE = '/assets/images/waiting.png';
 
     /**
      * GET /api/photos/{id}/signed-url

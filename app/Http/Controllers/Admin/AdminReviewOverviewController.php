@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class AdminReviewOverviewController extends Controller
 {
-    private const BACKLOG_BANDS = [1 => '1', 2 => '2–10', 11 => '11–100', 101 => '101+'];
+    private const array BACKLOG_BANDS = [1 => '1', 2 => '2–10', 11 => '11–100', 101 => '101+'];
 
     /**
      * Read all panels together so concurrent approvals cannot move totals between queries.

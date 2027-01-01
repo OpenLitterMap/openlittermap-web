@@ -20,7 +20,7 @@ class ProcessDirtyTiles extends Command
 
     protected $description = 'Process tiles marked as dirty';
 
-    private const FAILURE_ALERT = 'map:clusters:failed-tiles';
+    private const string FAILURE_ALERT = 'map:clusters:failed-tiles';
 
     public function handle(ClusteringService $service, WorldClusterRollup $rollup): int
     {

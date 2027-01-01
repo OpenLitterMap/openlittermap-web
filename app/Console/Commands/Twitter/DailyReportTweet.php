@@ -19,7 +19,7 @@ class DailyReportTweet extends Command
 
     protected $description = 'Tweet yesterday\'s OLM gamified daily scoreboard via OLM_bot';
 
-    private const MAX_TWEET_LENGTH = 280;
+    private const int MAX_TWEET_LENGTH = 280;
 
     public function handle(): int
     {

@@ -14,7 +14,7 @@ use App\Services\Points\Builders\QueryBuilder;
 
 class PointsStatsService
 {
-    private const MAX_RESULTS = 1000;
+    private const int MAX_RESULTS = 1000;
 
     public function __construct(
         private readonly QueryBuilder $queryBuilder,

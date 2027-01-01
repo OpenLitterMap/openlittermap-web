@@ -17,7 +17,7 @@ use Throwable;
 class Bluesky
 {
     /** Bluesky rejects blobs over ~1MB; stay safely under. */
-    private const MAX_BLOB_BYTES = 950000;
+    private const int MAX_BLOB_BYTES = 950000;
 
     /**
      * Master on/off. Requires BLUESKY_ENABLED, the production environment, and an

@@ -587,7 +587,7 @@ class TagsConfig
      * v4 material column names that don't appear in any v5 object's materials list
      * but exist in production data and must be preserved during migration.
      */
-    private const LEGACY_MATERIALS = [
+    private const array LEGACY_MATERIALS = [
         'bronze',
         'carbon_fiber',
         'composite',

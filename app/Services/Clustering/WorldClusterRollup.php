@@ -9,8 +9,8 @@ use RuntimeException;
 /** Rebuild one public world (all time or a single year) from every physical zoom 8 row, without an API cap. */
 class WorldClusterRollup
 {
-    private const SOURCE = 8;
-    private const TOLERANCE = 1e-7;
+    private const int SOURCE = 8;
+    private const float TOLERANCE = 1e-7;
 
     public function __construct(private ClusteringService $grid) {}
 

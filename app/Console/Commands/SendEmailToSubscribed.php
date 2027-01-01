@@ -39,10 +39,10 @@ class SendEmailToSubscribed extends Command
 
     protected $description = 'Send a campaign email to subscribed users and subscribers (ledger-tracked, resumable).';
 
-    private const CONFIRM_PROMPT = 'Queue these emails now?';
+    private const string CONFIRM_PROMPT = 'Queue these emails now?';
 
     /** Floor for --retry-stale-queued: a queued row must be older than this to reclaim. */
-    private const MIN_STALE_SECONDS = 60;
+    private const int MIN_STALE_SECONDS = 60;
 
     /** @var array<string, true> normalized suppressed emails */
     private array $suppressed = [];

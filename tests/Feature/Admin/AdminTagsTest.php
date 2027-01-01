@@ -27,7 +27,7 @@ use Tests\TestCase;
 
 class AdminTagsTest extends TestCase
 {
-    private const URL = '/api/admin/tags';
+    private const string URL = '/api/admin/tags';
     private User $admin;
     private Category $category;
     private LitterObject $old;

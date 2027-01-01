@@ -12,7 +12,7 @@ class ApiSettingsController extends Controller
     /**
      * Allowed keys and their validation rules for the update endpoint.
      */
-    private const ALLOWED_SETTINGS = [
+    private const array ALLOWED_SETTINGS = [
         'name' => 'string|min:3|max:25',
         'username' => 'string|min:3|max:100|regex:/^[a-zA-Z0-9-]+$/',
         'email' => 'email|max:75',

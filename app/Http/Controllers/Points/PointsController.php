@@ -20,10 +20,10 @@ use Carbon\Carbon;
 class PointsController extends Controller
 {
     // Constants for configuration
-    private const MAX_PER_PAGE = 500; // Maximum allowed per page
-    private const DEFAULT_PER_PAGE = 1000; // Default page size for gentler payloads
-    private const HIGH_ZOOM_LIMIT = 2500; // Safety cap for high zoom
-    private const HIGH_ZOOM_PER_PAGE = 250; // Tighter limit at high zoom
+    private const int MAX_PER_PAGE = 500; // Maximum allowed per page
+    private const int DEFAULT_PER_PAGE = 1000; // Default page size for gentler payloads
+    private const int HIGH_ZOOM_LIMIT = 2500; // Safety cap for high zoom
+    private const int HIGH_ZOOM_PER_PAGE = 250; // Tighter limit at high zoom
 
     public function __construct(private readonly QueryBuilder $queries) {}
 

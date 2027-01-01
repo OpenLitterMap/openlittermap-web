@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 class AchievementsController extends Controller
 {
-    private const ALLOWED_TYPES = [
+    private const array ALLOWED_TYPES = [
         'uploads',
         'streak',
         'categories',

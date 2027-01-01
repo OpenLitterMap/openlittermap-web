@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Cache;
 
 class ReverseGeocodeLocationAction
 {
-    private const DEFAULT_RETRY_SECONDS = 30;
+    private const int DEFAULT_RETRY_SECONDS = 30;
 
     public function __construct(private Client $client) {}
 

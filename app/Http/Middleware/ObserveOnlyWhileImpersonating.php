@@ -11,10 +11,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ObserveOnlyWhileImpersonating
 {
-    private const ALLOWED = ['api/impersonate/stop', 'api/auth/logout'];
+    private const array ALLOWED = ['api/impersonate/stop', 'api/auth/logout'];
 
     /** GET routes that act for the member (queue an export, send an email) rather than read. */
-    private const NOT_READS = ['api/user/profile/download'];
+    private const array NOT_READS = ['api/user/profile/download'];
 
     public function handle(Request $request, Closure $next): Response
     {

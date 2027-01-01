@@ -17,9 +17,9 @@ class ChangelogTweet extends Command
 
     protected $description = 'Post the curated ## Public changelog block(s) to OLMbot social feeds';
 
-    private const MAX_POST_LENGTH = 300;
+    private const int MAX_POST_LENGTH = 300;
 
-    private const MOBILE_CHANGELOG_URL = 'https://raw.githubusercontent.com/OpenLitterMap/react-native/openlittermap/v7/readme/changelog/';
+    private const string MOBILE_CHANGELOG_URL = 'https://raw.githubusercontent.com/OpenLitterMap/react-native/openlittermap/v7/readme/changelog/';
 
     public function handle(): int
     {

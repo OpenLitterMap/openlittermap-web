@@ -9,8 +9,8 @@ use Tests\TestCase;
 
 class EmailWebhookTest extends TestCase
 {
-    private const TOPIC = 'arn:aws:sns:eu-west-1:123456789012:ses-events';
-    private const URL = '/webhooks/aws/ses/sns';
+    private const string TOPIC = 'arn:aws:sns:eu-west-1:123456789012:ses-events';
+    private const string URL = '/webhooks/aws/ses/sns';
 
     protected function setUp(): void
     {

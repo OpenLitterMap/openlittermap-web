@@ -6,7 +6,7 @@ use App\Services\Clustering\MapYear;
 
 class MapSummaryRequest extends PointsStatsRequest
 {
-    private const POINT_ZOOM = 17;
+    private const int POINT_ZOOM = 17;
 
     public function usesPoints(): bool
     {

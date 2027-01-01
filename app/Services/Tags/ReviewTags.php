@@ -8,9 +8,9 @@ use Illuminate\Http\Request;
 
 final class ReviewTags
 {
-    public const RELATIONS = ['photoTags.category', 'photoTags.object', 'photoTags.extraTags.extraTag'];
+    public const array RELATIONS = ['photoTags.category', 'photoTags.object', 'photoTags.extraTags.extraTag'];
 
-    public const UPLOAD_RELATIONS = [...self::RELATIONS, 'photoTags.type'];
+    public const array UPLOAD_RELATIONS = [...self::RELATIONS, 'photoTags.type'];
 
     /** Never issue a page approval for an empty or incomplete grid tile. */
     public static function pageRevision(Photo $photo, array $tags): ?string

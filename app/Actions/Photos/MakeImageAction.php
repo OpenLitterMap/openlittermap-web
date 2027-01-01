@@ -13,13 +13,13 @@ use Intervention\Image\Facades\Image;
 
 class MakeImageAction
 {
-    private const TEMP_HEIC_STORAGE_DIR = 'app/heic_images/';
+    private const string TEMP_HEIC_STORAGE_DIR = 'app/heic_images/';
 
-    private const FAILED_HEIC_STORAGE_DIR = 'app/heic_failed/';
+    private const string FAILED_HEIC_STORAGE_DIR = 'app/heic_failed/';
 
-    private const HEIC_CONVERT_TIMEOUT = 60;
+    private const int HEIC_CONVERT_TIMEOUT = 60;
 
-    private const JPEG_QUALITY = 92;
+    private const int JPEG_QUALITY = 92;
 
     /**
      * Create an instance of Intervention Image using an UploadedFile

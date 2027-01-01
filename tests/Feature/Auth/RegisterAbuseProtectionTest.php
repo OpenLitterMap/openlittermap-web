@@ -14,11 +14,11 @@ use Tests\TestCase;
 
 class RegisterAbuseProtectionTest extends TestCase
 {
-    private const CAPTCHA_MESSAGE = 'Create your account at https://openlittermap.com/signup, then sign in to the app.';
+    private const string CAPTCHA_MESSAGE = 'Create your account at https://openlittermap.com/signup, then sign in to the app.';
 
-    private const UNAVAILABLE_MESSAGE = 'We could not verify you right now. Please try again in a moment.';
+    private const string UNAVAILABLE_MESSAGE = 'We could not verify you right now. Please try again in a moment.';
 
-    private const ROUTES = ['/api/auth/register', '/api/register'];
+    private const array ROUTES = ['/api/auth/register', '/api/register'];
 
     protected function setUp(): void
     {

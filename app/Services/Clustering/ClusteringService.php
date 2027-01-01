@@ -13,8 +13,8 @@ class ClusteringService
      */
     public const ON_PUBLIC_MAP_SQL = 'is_public = 1 AND deleted_at IS NULL';
 
-    private const GLOBAL_CELL = ['FLOOR((lon + 180)/?)', 'FLOOR((lat + 90)/?)'];
-    private const TILE_CELL = ['FLOOR(cell_x / ?)', 'FLOOR(cell_y / ?)'];
+    private const array GLOBAL_CELL = ['FLOOR((lon + 180)/?)', 'FLOOR((lat + 90)/?)'];
+    private const array TILE_CELL = ['FLOOR(cell_x / ?)', 'FLOOR(cell_y / ?)'];
 
     public function clusterLevel(float $zoom): int
     {

@@ -17,7 +17,7 @@ class ResolveErrorLocationsCommand extends Command
 
     protected $description = 'Geocode photos stuck on error_country via LocationIQ API. Run before olm:v5 migration.';
 
-    private const ERROR_COUNTRY_ID = 16;
+    private const int ERROR_COUNTRY_ID = 16;
 
     public function handle(): int
     {
