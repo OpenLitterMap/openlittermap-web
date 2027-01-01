@@ -55,7 +55,7 @@ class UserLifecycleTest extends TestCase
      */
     public function test_full_user_lifecycle(): void
     {
-        $this->assertNotNull($this->buttsClo, 'CLO for smoking/butts must exist after seeding');
+        $this->assertInstanceOf(CategoryObject::class, $this->buttsClo, 'CLO for smoking/butts must exist after seeding');
 
         $user = User::factory()->create([
             'xp' => 0,

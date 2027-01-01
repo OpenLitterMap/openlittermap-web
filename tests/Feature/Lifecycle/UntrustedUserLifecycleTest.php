@@ -54,7 +54,7 @@ class UntrustedUserLifecycleTest extends TestCase
      */
     public function test_untrusted_user_full_lifecycle(): void
     {
-        $this->assertNotNull($this->buttsClo, 'CLO for smoking/butts must exist');
+        $this->assertInstanceOf(CategoryObject::class, $this->buttsClo, 'CLO for smoking/butts must exist');
 
         // === STEP 1: Create untrusted user ===
         $user = User::factory()->create([

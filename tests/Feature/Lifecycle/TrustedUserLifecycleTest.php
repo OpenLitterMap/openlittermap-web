@@ -60,7 +60,7 @@ class TrustedUserLifecycleTest extends TestCase
      */
     public function test_trusted_user_full_lifecycle(): void
     {
-        $this->assertNotNull($this->buttsClo, 'CLO for smoking/butts must exist after seeding');
+        $this->assertInstanceOf(CategoryObject::class, $this->buttsClo, 'CLO for smoking/butts must exist after seeding');
 
         // === STEP 1: Create account — clean slate ===
         $user = User::factory()->create([
