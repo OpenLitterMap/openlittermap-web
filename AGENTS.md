@@ -21,7 +21,7 @@ npm run dev                # Frontend Vite HMR
 # Build
 npm run build
 
-# Tests (PHPUnit 11)
+# Tests (PHPUnit 13)
 php artisan test                                          # All tests
 php artisan test tests/Feature/Teams/CreateTeamTest.php   # Single file
 php artisan test --filter=test_method_name                # Single test
@@ -301,7 +301,7 @@ This application is a Laravel application and its main Laravel ecosystems packag
 - laravel/sanctum (SANCTUM) - v4
 - laravel/boost (BOOST) - v2
 - laravel/mcp (MCP) - v0
-- phpunit/phpunit (PHPUNIT) - v11
+- phpunit/phpunit (PHPUNIT) - v13
 - laravel-echo (ECHO) - v1
 - tailwindcss (TAILWINDCSS) - v3
 - vue (VUE) - v3
