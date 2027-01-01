@@ -242,7 +242,7 @@ class AddTagsToPhotoTest extends TestCase
         $photo->refresh();
 
         $this->assertEquals(1, $photo->verification);
-        $this->assertEquals(VerificationStatus::ADMIN_APPROVED, $photo->verified);
+        $this->assertSame(VerificationStatus::ADMIN_APPROVED, $photo->verified);
 
         Event::assertDispatched(
             TagsVerifiedByAdmin::class,

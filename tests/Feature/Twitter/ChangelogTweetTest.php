@@ -69,7 +69,7 @@ class ChangelogTweetTest extends TestCase
         ]));
 
         try {
-            $this->assertEquals(
+            $this->assertSame(
                 'OpenLitterMap update 🔒 We fixed a privacy issue and exports are faster. #openlittermap',
                 $this->command->parsePublicBlock(File::lines($path))
             );
@@ -132,7 +132,7 @@ class ChangelogTweetTest extends TestCase
         ]));
 
         try {
-            $this->assertEquals(
+            $this->assertSame(
                 'Newsletter sign-up works again. The map loads faster.',
                 $this->command->parsePublicBlock(File::lines($path))
             );
@@ -158,7 +158,7 @@ class ChangelogTweetTest extends TestCase
         try {
             $public = $this->command->parsePublicBlock(File::lines($path));
 
-            $this->assertEquals('Public line.', $public);
+            $this->assertSame('Public line.', $public);
             $this->assertStringNotContainsString('Internal bullet', $public);
         } finally {
             File::delete($path);
@@ -169,7 +169,7 @@ class ChangelogTweetTest extends TestCase
     {
         $body = $this->mobilePublicBody('OpenLitterMap app update 📱 Camera orientation is saved correctly now. #openlittermap');
 
-        $this->assertEquals(
+        $this->assertSame(
             'OpenLitterMap app update 📱 Camera orientation is saved correctly now. #openlittermap',
             $this->command->parsePublicBlock(explode("\n", $body))
         );
@@ -216,7 +216,7 @@ class ChangelogTweetTest extends TestCase
         }
 
         // No content lost in the split.
-        $this->assertEquals($text, implode(' ', $posts));
+        $this->assertSame($text, implode(' ', $posts));
     }
 
     // ─── handle ──────────────────────────────────────────────────────

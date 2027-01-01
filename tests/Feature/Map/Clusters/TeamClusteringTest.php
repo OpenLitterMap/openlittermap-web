@@ -145,14 +145,14 @@ class TeamClusteringTest extends TestCase
     public function empty_team_returns_zero_clusters(): void
     {
         $count = $this->service->clusterTeam($this->team->id);
-        $this->assertEquals(0, $count);
+        $this->assertSame(0, $count);
     }
 
     #[Test]
     public function nonexistent_team_returns_zero_clusters(): void
     {
         $count = $this->service->clusterTeam(999999);
-        $this->assertEquals(0, $count);
+        $this->assertSame(0, $count);
     }
 
     #[Test]
@@ -271,7 +271,7 @@ class TeamClusteringTest extends TestCase
         $this->service->backfillPhotoTileKeys();
         $count = $this->service->clusterTeam($this->team->id);
 
-        $this->assertEquals(0, $count);
+        $this->assertSame(0, $count);
     }
 
     #[Test]

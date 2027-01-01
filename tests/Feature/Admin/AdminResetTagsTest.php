@@ -154,7 +154,7 @@ class AdminResetTagsTest extends TestCase
         $verifiedValue = $photo->verified instanceof VerificationStatus
             ? $photo->verified->value
             : (int) $photo->verified;
-        $this->assertEquals(VerificationStatus::ADMIN_APPROVED->value, $verifiedValue);
+        $this->assertSame(VerificationStatus::ADMIN_APPROVED->value, $verifiedValue);
         $this->assertNotNull($photo->summary);
         $this->assertEquals(1, PhotoTag::where('photo_id', $photo->id)->count());
     }

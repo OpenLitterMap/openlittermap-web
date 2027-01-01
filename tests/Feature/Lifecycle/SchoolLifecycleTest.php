@@ -483,7 +483,7 @@ class SchoolLifecycleTest extends TestCase
         $this->assertEquals($approvedXp, $this->student->xp, 'Student XP fully restored after re-approve');
 
         $metricsXp = $this->getMetricsXp($this->student->id);
-        $this->assertEquals($approvedXp, $metricsXp, 'Metrics XP fully restored after re-approve');
+        $this->assertSame($approvedXp, $metricsXp, 'Metrics XP fully restored after re-approve');
     }
 
     // =========================================================================
@@ -584,7 +584,7 @@ class SchoolLifecycleTest extends TestCase
             ->where('user_id', 0) // aggregate row
             ->value('litter');
 
-        $this->assertEquals(10, (int) $aggregateLitter, 'Aggregate litter = 10 (3+2+5)');
+        $this->assertSame(10, (int) $aggregateLitter, 'Aggregate litter = 10 (3+2+5)');
     }
 
     // =========================================================================
@@ -627,7 +627,7 @@ class SchoolLifecycleTest extends TestCase
         $this->assertEquals($xpBeforeSecond, $this->student->xp, 'XP unchanged after double approval');
 
         $photo->refresh();
-        $this->assertEquals($xpAfterFirst, (int) $photo->processed_xp, 'processed_xp unchanged');
+        $this->assertSame($xpAfterFirst, (int) $photo->processed_xp, 'processed_xp unchanged');
     }
 
     // =========================================================================
@@ -844,9 +844,9 @@ class SchoolLifecycleTest extends TestCase
             ->first();
 
         $this->assertNotNull($row, "All-time global per-user metrics row should exist for user {$userId}");
-        $this->assertEquals($uploads, (int) $row->uploads, "Metrics uploads for user {$userId}");
-        $this->assertEquals($xp, (int) $row->xp, "Metrics XP for user {$userId}");
-        $this->assertEquals($litter, (int) $row->litter, "Metrics litter for user {$userId}");
+        $this->assertSame($uploads, (int) $row->uploads, "Metrics uploads for user {$userId}");
+        $this->assertSame($xp, (int) $row->xp, "Metrics XP for user {$userId}");
+        $this->assertSame($litter, (int) $row->litter, "Metrics litter for user {$userId}");
     }
 
     private function assertNoMetricsRow(int $userId): void

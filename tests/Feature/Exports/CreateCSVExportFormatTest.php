@@ -168,8 +168,8 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertContains('spirits_bottle', $headings);
         $this->assertContains('spirits', $headings, 'TYPES.spirits column from split block');
         $this->assertContains('glass', $headings);
-        $this->assertEquals(1, count(array_keys($headings, 'glass')), 'glass column appears once');
-        $this->assertEquals(1, count(array_keys($headings, 'MATERIALS')), 'MATERIALS separator appears once');
+        $this->assertCount(1, array_keys($headings, 'glass'), 'glass column appears once');
+        $this->assertCount(1, array_keys($headings, 'MATERIALS'), 'MATERIALS separator appears once');
 
         // Full ordering contract for split,joined mode:
         //   fixed → split (ALCOHOL …) → TYPES → MATERIALS → joined (spirits_bottle …) → brands → custom_tag_*

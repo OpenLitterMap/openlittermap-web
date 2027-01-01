@@ -88,7 +88,7 @@ class TeamsTest extends TestCase
         $event = new TeamCreated($team);
 
         $this->assertEquals('teams', $event->broadcastOn()->name);
-        $this->assertEquals('team.created', $event->broadcastAs());
+        $this->assertSame('team.created', $event->broadcastAs());
         $this->assertEquals([
             'team_id' => $team->id,
             'team_name' => 'Community Broadcast Team',

@@ -233,7 +233,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($keeperId, DB::table('states')->where('id', $loserState)->value('country_id'));
         $this->assertEquals($keeperId, DB::table('cities')->where('id', $loserCity)->value('country_id'));
 
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
     }
 
     #[Test]
@@ -342,7 +342,7 @@ class LocationCleanupCommandTest extends TestCase
         // Loser's city moved to keeper state
         $this->assertEquals($keeperState, DB::table('cities')->where('id', $loserCity)->value('state_id'));
 
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
     }
 
     #[Test]
@@ -404,7 +404,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($keeperCity, $this->getPhotoLocation($loserPhotoId)->city_id);
 
         $this->assertEquals(3, DB::table('photos')->where('city_id', $keeperCity)->count());
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
     }
 
     #[Test]
@@ -443,7 +443,7 @@ class LocationCleanupCommandTest extends TestCase
         }
 
         $this->assertEquals(10, DB::table('photos')->where('city_id', $keeperId)->count());
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
     }
 
     #[Test]
@@ -551,7 +551,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->assertEquals($keeperId, $this->getPhotoLocation($photo4)->city_id);
 
         $this->assertEquals(3, DB::table('photos')->where('city_id', $keeperId)->count());
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
     }
 
     #[Test]
@@ -766,7 +766,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->artisan('olm:locations:cleanup', ['--skip-orphans' => true, '--skip-constraints' => true])
             ->assertSuccessful();
 
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
     }
 
     #[Test]
@@ -821,7 +821,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->artisan('olm:locations:cleanup', ['--skip-orphans' => true, '--skip-constraints' => true])
             ->assertSuccessful();
 
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
 
         // Determine surviving IDs (keepers)
         $survivingCountry = $ireland;
@@ -983,7 +983,7 @@ class LocationCleanupCommandTest extends TestCase
             ->assertSuccessful();
 
         // Invariant 1: No data loss
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
 
         // Invariant 2: Both photos point to existing states
         $loc1 = $this->getPhotoLocation($photo1);
@@ -1033,7 +1033,7 @@ class LocationCleanupCommandTest extends TestCase
             ->assertSuccessful();
 
         // Regardless of whether they merged or stayed separate: no data loss
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
 
         // Both photos should point to existing states
         $loc1 = $this->getPhotoLocation($photo1);
@@ -1135,7 +1135,7 @@ class LocationCleanupCommandTest extends TestCase
             ->assertSuccessful();
 
         // No photos lost
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
 
         // Losers gone
         $this->assertDatabaseMissing('countries', ['id' => $irelandDup]);
@@ -1213,7 +1213,7 @@ class LocationCleanupCommandTest extends TestCase
             ->assertSuccessful();
 
         // Invariant 1: No photos lost
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
 
         // Invariant 2: No broken foreign keys
         $broken = DB::select("
@@ -1338,7 +1338,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->artisan('olm:locations:cleanup', ['--skip-orphans' => true, '--skip-constraints' => true])
             ->assertSuccessful();
 
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
 
         // After normalization + merge, both should point to the same state
         $loc1 = $this->getPhotoLocation($photo1);
@@ -1461,7 +1461,7 @@ class LocationCleanupCommandTest extends TestCase
             ->assertSuccessful();
 
         // No photos lost
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
 
         // Loser country gone
         $this->assertDatabaseMissing('countries', ['id' => $loser]);
@@ -1507,7 +1507,7 @@ class LocationCleanupCommandTest extends TestCase
         $this->artisan('olm:locations:cleanup', ['--skip-orphans' => true, '--skip-constraints' => true])
             ->assertSuccessful();
 
-        $this->assertEquals($photoBefore, $this->photoCount());
+        $this->assertSame($photoBefore, $this->photoCount());
 
         // Loser state gone, loser bandon gone
         $this->assertDatabaseMissing('states', ['id' => $loserState]);

@@ -54,7 +54,7 @@ class UntrustedUserLifecycleTest extends TestCase
      */
     public function test_untrusted_user_full_lifecycle(): void
     {
-        $this->assertNotNull($this->buttsClo, 'CLO for smoking/butts must exist');
+        $this->assertInstanceOf(CategoryObject::class, $this->buttsClo, 'CLO for smoking/butts must exist');
 
         // === STEP 1: Create untrusted user ===
         $user = User::factory()->create([
@@ -73,7 +73,7 @@ class UntrustedUserLifecycleTest extends TestCase
 
         $this->assertNotNull($photo);
         $this->assertNull($photo->summary);
-        $this->assertEquals(5, (int) $photo->processed_xp, 'Upload-only processed_xp = 5');
+        $this->assertSame(5, (int) $photo->processed_xp, 'Upload-only processed_xp = 5');
 
         $user->refresh();
         $this->assertEquals(5, $user->xp, 'Upload awards 5 XP');
@@ -88,7 +88,7 @@ class UntrustedUserLifecycleTest extends TestCase
 
         $photo->refresh();
         $this->assertEquals(3, $photo->xp, 'Photo XP = tag only (3)');
-        $this->assertEquals(8, (int) $photo->processed_xp, 'processed_xp = upload+tag (8)');
+        $this->assertSame(8, (int) $photo->processed_xp, 'processed_xp = upload+tag (8)');
         $this->assertNotNull($photo->summary, 'Summary generated');
 
         // Key difference: verified stays UNVERIFIED (0), NOT ADMIN_APPROVED (2)
@@ -166,7 +166,7 @@ class UntrustedUserLifecycleTest extends TestCase
             Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id),
             'Pruned from leaderboard after delete'
         );
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
         $this->assertMetricsRow($user->id, 0, 0, 0);
 
         // Profile: zeros
@@ -213,9 +213,9 @@ class UntrustedUserLifecycleTest extends TestCase
         $this->assertEquals($xpBefore, $user->xp, 'users.xp unchanged after idempotent approve');
 
         $metricsAfter = $this->getMetricsRow($user->id);
-        $this->assertEquals((int) $metricsBefore->xp, (int) $metricsAfter->xp, 'Metrics XP unchanged');
-        $this->assertEquals((int) $metricsBefore->litter, (int) $metricsAfter->litter, 'Metrics litter unchanged');
-        $this->assertEquals((int) $metricsBefore->uploads, (int) $metricsAfter->uploads, 'Metrics uploads unchanged');
+        $this->assertSame((int) $metricsBefore->xp, (int) $metricsAfter->xp, 'Metrics XP unchanged');
+        $this->assertSame((int) $metricsBefore->litter, (int) $metricsAfter->litter, 'Metrics litter unchanged');
+        $this->assertSame((int) $metricsBefore->uploads, (int) $metricsAfter->uploads, 'Metrics uploads unchanged');
 
         $this->assertRedisLeaderboardXp($user->id, $xpBefore);
     }
@@ -359,9 +359,9 @@ class UntrustedUserLifecycleTest extends TestCase
         $row = $this->getMetricsRow($userId);
 
         $this->assertNotNull($row, 'All-time global per-user metrics row should exist');
-        $this->assertEquals($uploads, (int) $row->uploads, 'Metrics uploads');
-        $this->assertEquals($xp, (int) $row->xp, 'Metrics XP');
-        $this->assertEquals($litter, (int) $row->litter, 'Metrics litter');
+        $this->assertSame($uploads, (int) $row->uploads, 'Metrics uploads');
+        $this->assertSame($xp, (int) $row->xp, 'Metrics XP');
+        $this->assertSame($litter, (int) $row->litter, 'Metrics litter');
     }
 
     private function getMetricsRow(int $userId): ?object
@@ -379,7 +379,7 @@ class UntrustedUserLifecycleTest extends TestCase
     private function assertRedisUserXp(int $userId, int $expectedXp): void
     {
         $userScope = RedisKeys::user($userId);
-        $this->assertEquals(
+        $this->assertSame(
             $expectedXp,
             (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'),
             'Redis user stats XP'

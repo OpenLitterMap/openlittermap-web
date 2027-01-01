@@ -71,7 +71,7 @@ class PointsControllerStatsTest extends TestCase
         $statsData = $statsResponse->json();
 
         // Both should find the same photo
-        $this->assertEquals(1, count($pointsData['features']));
+        $this->assertCount(1, $pointsData['features']);
         $this->assertEquals(1, $statsData['data']['counts']['photos']);
 
         // Metadata should match

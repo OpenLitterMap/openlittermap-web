@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Tags;
 
+use App\Models\Litter\Tags\Category;
 use App\Services\Tags\ClassifyTagsService;
 use Database\Seeders\Tags\GenerateTagsSeeder;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +40,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_standard_keys(): void
     {
         $category = $this->service->getCategory('smoking');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('smoking', $category->key);
     }
 
@@ -47,7 +48,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_coastal_to_marine(): void
     {
         $category = $this->service->getCategory('coastal');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('marine', $category->key);
     }
 
@@ -55,7 +56,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_trashdog_to_pets(): void
     {
         $category = $this->service->getCategory('trashdog');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('pets', $category->key);
     }
 
@@ -63,7 +64,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_dogshit_to_pets(): void
     {
         $category = $this->service->getCategory('dogshit');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('pets', $category->key);
     }
 
@@ -71,7 +72,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_automobile_to_vehicles(): void
     {
         $category = $this->service->getCategory('automobile');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('vehicles', $category->key);
     }
 
@@ -79,7 +80,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_pathway_to_unclassified(): void
     {
         $category = $this->service->getCategory('pathway');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('unclassified', $category->key);
     }
 
@@ -87,7 +88,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_drugs_to_unclassified(): void
     {
         $category = $this->service->getCategory('drugs');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('unclassified', $category->key);
     }
 
@@ -95,7 +96,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_political_to_unclassified(): void
     {
         $category = $this->service->getCategory('political');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('unclassified', $category->key);
     }
 
@@ -103,7 +104,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_resolves_stationery_to_unclassified(): void
     {
         $category = $this->service->getCategory('stationery');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('unclassified', $category->key);
     }
 
@@ -118,7 +119,7 @@ class ClassifyTagsServiceTest extends TestCase
     public function test_get_category_normalizes_key_casing(): void
     {
         $category = $this->service->getCategory('Smoking');
-        $this->assertNotNull($category);
+        $this->assertInstanceOf(Category::class, $category);
         $this->assertEquals('smoking', $category->key);
     }
 
@@ -138,7 +139,7 @@ class ClassifyTagsServiceTest extends TestCase
 
         foreach ($aliases as $deprecated => $expected) {
             $category = $this->service->getCategory($deprecated);
-            $this->assertNotNull($category, "Alias '{$deprecated}' should resolve to '{$expected}' but returned null");
+            $this->assertInstanceOf(Category::class, $category, "Alias '{$deprecated}' should resolve to '{$expected}' but returned null");
             $this->assertEquals($expected, $category->key, "Alias '{$deprecated}' should resolve to '{$expected}' but got '{$category->key}'");
         }
     }

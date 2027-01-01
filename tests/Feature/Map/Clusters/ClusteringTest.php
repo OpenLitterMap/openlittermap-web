@@ -77,7 +77,7 @@ class ClusteringTest extends TestCase
         $this->createPhotosAt(52.5, -1.1, 1);
 
         $updated = $this->service->backfillPhotoTileKeys();
-        $this->assertEquals(2, $updated);
+        $this->assertSame(2, $updated);
 
         // Verify tile keys were set
         $photos = DB::table('photos')->whereNotNull('tile_key')->get();
@@ -95,7 +95,7 @@ class ClusteringTest extends TestCase
         $updated = $this->service->backfillPhotoTileKeys();
         $afterCount = DB::table('photos')->whereNotNull('tile_key')->count();
 
-        $this->assertEquals(1, $updated);
+        $this->assertSame(1, $updated);
         $this->assertEquals($beforeCount + 1, $afterCount);
     }
 
@@ -112,7 +112,7 @@ class ClusteringTest extends TestCase
         // lonIndex = floor((-0.1 + 180) / 1.0) = 179
         // tileWidth = 360 / 1.0 = 360
         // key = 141 * 360 + 179 = 50939
-        $this->assertEquals(50939, $key);
+        $this->assertSame(50939, $key);
     }
 
     #[Test]
@@ -163,7 +163,7 @@ class ClusteringTest extends TestCase
         $count = $this->service->clusterGlobal(0);
 
         // Only the location with 40 photos should create a cluster
-        $this->assertEquals(1, $count);
+        $this->assertSame(1, $count);
 
         $cluster = DB::table('clusters')->where('zoom', 0)->first();
         $this->assertEquals(40, $cluster->point_count);
@@ -392,7 +392,7 @@ class ClusteringTest extends TestCase
     {
         // Cluster with no photos
         $count = $this->service->clusterAllTilesForZoom(16);
-        $this->assertEquals(0, $count);
+        $this->assertSame(0, $count);
 
         // No errors should occur
         $this->assertTrue(true);

@@ -327,17 +327,17 @@ class CreateCSVExportLongFormatTest extends TestCase
 
     public function test_parseLayout_validates_to_wide_or_long()
     {
-        $this->assertEquals('wide', CreateCSVExport::parseLayout(null));
-        $this->assertEquals('wide', CreateCSVExport::parseLayout(''));
-        $this->assertEquals('wide', CreateCSVExport::parseLayout('wide'));
-        $this->assertEquals('wide', CreateCSVExport::parseLayout('WIDE'));
-        $this->assertEquals('wide', CreateCSVExport::parseLayout('  Wide  '));
-        $this->assertEquals('wide', CreateCSVExport::parseLayout('garbage'));
-        $this->assertEquals('wide', CreateCSVExport::parseLayout('LONGISH'));
+        $this->assertSame('wide', CreateCSVExport::parseLayout(null));
+        $this->assertSame('wide', CreateCSVExport::parseLayout(''));
+        $this->assertSame('wide', CreateCSVExport::parseLayout('wide'));
+        $this->assertSame('wide', CreateCSVExport::parseLayout('WIDE'));
+        $this->assertSame('wide', CreateCSVExport::parseLayout('  Wide  '));
+        $this->assertSame('wide', CreateCSVExport::parseLayout('garbage'));
+        $this->assertSame('wide', CreateCSVExport::parseLayout('LONGISH'));
 
-        $this->assertEquals('long', CreateCSVExport::parseLayout('long'));
-        $this->assertEquals('long', CreateCSVExport::parseLayout('LONG'));
-        $this->assertEquals('long', CreateCSVExport::parseLayout('  Long  '));
+        $this->assertSame('long', CreateCSVExport::parseLayout('long'));
+        $this->assertSame('long', CreateCSVExport::parseLayout('LONG'));
+        $this->assertSame('long', CreateCSVExport::parseLayout('  Long  '));
     }
 
     public function test_dedup_by_photo_tag_id_recovers_parent_quantity()

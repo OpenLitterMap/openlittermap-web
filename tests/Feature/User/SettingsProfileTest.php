@@ -114,7 +114,7 @@ class SettingsProfileTest extends TestCase
             ]);
 
         // Route no longer exists — should 404 or 405
-        $this->assertTrue(in_array($response->status(), [404, 405]));
+        $this->assertContainsEquals($response->status(), [404, 405]);
     }
 
     #[Test]
@@ -127,7 +127,7 @@ class SettingsProfileTest extends TestCase
                 'first_name' => true,
             ]);
 
-        $this->assertTrue(in_array($response->status(), [404, 405]));
+        $this->assertContainsEquals($response->status(), [404, 405]);
     }
 
     #[Test]

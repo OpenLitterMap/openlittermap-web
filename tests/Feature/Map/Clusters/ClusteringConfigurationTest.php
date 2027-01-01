@@ -39,15 +39,9 @@ class ClusteringConfigurationTest extends TestCase
         $globalZooms = config('clustering.zoom_levels.global');
         $tileZooms = config('clustering.zoom_levels.tile');
 
-        $this->assertTrue(
-            empty(array_diff($globalZooms, $configured)),
-            'Global zooms should be subset of all zooms'
-        );
+        $this->assertEmpty(array_diff($globalZooms, $configured), 'Global zooms should be subset of all zooms');
 
-        $this->assertTrue(
-            empty(array_diff($tileZooms, $configured)),
-            'Tile zooms should be subset of all zooms'
-        );
+        $this->assertEmpty(array_diff($tileZooms, $configured), 'Tile zooms should be subset of all zooms');
     }
 
     #[Test]
@@ -69,7 +63,7 @@ class ClusteringConfigurationTest extends TestCase
         $count = $this->service->clusterGlobal($zoom);
 
         // With 0.8° grid, we should have 2 clusters
-        $this->assertEquals(2, $count);
+        $this->assertSame(2, $count);
     }
 
     #[Test]
@@ -190,14 +184,14 @@ class ClusteringConfigurationTest extends TestCase
         $this->service->backfillPhotoTileKeys();
 
         $count = $this->service->clusterGlobal(0);
-        $this->assertEquals(0, $count, 'Should not create cluster below minimum size');
+        $this->assertSame(0, $count, 'Should not create cluster below minimum size');
 
         // Add one more photo to meet minimum
         $this->createPhotosAt(51.5, -0.1, 1);
         $this->service->backfillPhotoTileKeys();
 
         $count = $this->service->clusterGlobal(0);
-        $this->assertEquals(1, $count, 'Should create cluster at minimum size');
+        $this->assertSame(1, $count, 'Should create cluster at minimum size');
     }
 
     #[Test]
