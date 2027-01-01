@@ -10,8 +10,6 @@ class UploadPhotoAction
 {
     /**
      * Upload photo to a specific disk
-     *
-     * @return string
      */
     public function run (Image $photo, Carbon $datetime, string $filename, string $disk = 's3'): string
     {
@@ -28,8 +26,6 @@ class UploadPhotoAction
      * Get the path for the image
      *
      * eg: /yyyy/mm/dd/filepath.png
-     *
-     * @return string
      */
     protected function extractPath (Carbon $datetime, string $filename): string
     {

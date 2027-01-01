@@ -6,8 +6,6 @@ class OldTagsConfig
 {
     /**
      * Get the complete tags configuration
-     *
-     * @return array
      */
     public static function get(): array
     {

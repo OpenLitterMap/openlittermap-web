@@ -17,9 +17,6 @@ class JoinTeamAction
         $team->save();
     }
 
-    /**
-     * @return void
-     */
     protected function setAsActiveTeamIfNull(User $user, Team $team): void
     {
         if (is_null($user->active_team)) {

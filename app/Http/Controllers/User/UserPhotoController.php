@@ -44,8 +44,6 @@ class UserPhotoController extends Controller
 
     /**
      * Return filtered array of the users photos
-     *
-     * @return JsonResponse
      */
     public function filter (): JsonResponse
     {

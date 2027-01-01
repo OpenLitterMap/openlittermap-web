@@ -64,8 +64,6 @@ class LitterCategoryTest extends TestCase
 
     /**
      * Simply removes a subset of values from an array
-     *
-     * @return array
      */
     private function deleteArrValues(array $arr, array $remove): array
     {

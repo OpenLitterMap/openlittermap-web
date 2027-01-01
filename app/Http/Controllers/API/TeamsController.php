@@ -274,7 +274,6 @@ class TeamsController extends Controller
 
     /**
      * Helper to output successful responses
-     * @return array
      */
     private function success(array $data = []): array
     {
@@ -283,8 +282,6 @@ class TeamsController extends Controller
 
     /**
      * Helper to output error responses
-     *
-     * @return array
      */
     private function fail(string $message): array
     {

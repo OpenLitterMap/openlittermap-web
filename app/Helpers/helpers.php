@@ -11,8 +11,6 @@ if (!function_exists('array_diff_assoc_recursive'))
     /**
      * Computes the difference of arrays with additional index check, recursively.
      * @see https://www.php.net/manual/en/function.array-diff-assoc.php#111675
-     *
-     * @return array
      */
     function array_diff_assoc_recursive (array $array1, array $array2): array
     {
@@ -40,7 +38,6 @@ if (!function_exists('logAdminAction'))
     /**
      * Logs the admin action into the database
      * for storing xp updates on the photo's user
-     * @return void
      */
     function logAdminAction (Photo $photo, string $action, ?array $tagsDiff = null): void
     {
@@ -63,8 +60,6 @@ if (!function_exists('rewardXpToAdmin'))
 {
     /**
      * Rewards the admin performing the verification with xp
-     *
-     * @return void
      */
     function rewardXpToAdmin (int $xp = 1): void
     {
@@ -103,7 +98,6 @@ if (!function_exists('getDateTimeForPhoto'))
 {
     /**
      * Get the DateTime for the photo
-     * @return Carbon|null
      */
     function getDateTimeForPhoto (array $exif): ?Carbon
     {
