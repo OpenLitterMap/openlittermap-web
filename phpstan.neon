@@ -1,0 +1,13 @@
+parameters:
+    customRulesetUsed: true
+
+    paths:
+        - app
+        - config
+        - database
+        - routes
+        - tests
+
+rules:
+    - PHPStan\Rules\Functions\ClosureReturnTypeRule
+    - PHPStan\Rules\Functions\ArrowFunctionReturnTypeRule
