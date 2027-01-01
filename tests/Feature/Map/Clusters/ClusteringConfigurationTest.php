@@ -39,15 +39,9 @@ class ClusteringConfigurationTest extends TestCase
         $globalZooms = config('clustering.zoom_levels.global');
         $tileZooms = config('clustering.zoom_levels.tile');
 
-        $this->assertTrue(
-            empty(array_diff($globalZooms, $configured)),
-            'Global zooms should be subset of all zooms'
-        );
+        $this->assertEmpty(array_diff($globalZooms, $configured), 'Global zooms should be subset of all zooms');
 
-        $this->assertTrue(
-            empty(array_diff($tileZooms, $configured)),
-            'Tile zooms should be subset of all zooms'
-        );
+        $this->assertEmpty(array_diff($tileZooms, $configured), 'Tile zooms should be subset of all zooms');
     }
 
     #[Test]
