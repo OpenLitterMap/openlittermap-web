@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 class DownloadTeamDataTest extends TestCase
 {
-    public function test_a_leader_can_download_a_teams_data()
+    public function test_a_leader_can_download_a_teams_data(): void
     {
         Mail::fake();
         Storage::fake('s3');
@@ -39,7 +39,7 @@ class DownloadTeamDataTest extends TestCase
         });
     }
 
-    public function test_only_a_member_can_download_a_teams_data()
+    public function test_only_a_member_can_download_a_teams_data(): void
     {
         Mail::fake();
         Storage::fake('s3');
@@ -55,7 +55,7 @@ class DownloadTeamDataTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_a_regular_member_can_download_a_teams_data()
+    public function test_a_regular_member_can_download_a_teams_data(): void
     {
         Mail::fake();
         Storage::fake('s3');
@@ -75,7 +75,7 @@ class DownloadTeamDataTest extends TestCase
         Mail::assertSent(ExportWithLink::class);
     }
 
-    public function test_a_member_can_download_with_extra_filters()
+    public function test_a_member_can_download_with_extra_filters(): void
     {
         Mail::fake();
         Storage::fake('s3');
@@ -97,7 +97,7 @@ class DownloadTeamDataTest extends TestCase
         Mail::assertSent(ExportWithLink::class);
     }
 
-    public function test_a_leader_can_download_with_date_filter()
+    public function test_a_leader_can_download_with_date_filter(): void
     {
         Mail::fake();
         Storage::fake('s3');
@@ -127,7 +127,7 @@ class DownloadTeamDataTest extends TestCase
         });
     }
 
-    public function test_a_school_manager_can_download_a_teams_data()
+    public function test_a_school_manager_can_download_a_teams_data(): void
     {
         Mail::fake();
         Storage::fake('s3');

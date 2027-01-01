@@ -29,7 +29,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_returns_clusters_at_requested_zoom()
+    public function api_returns_clusters_at_requested_zoom(): void
     {
         // Create photos across world
         $this->createPhotosAtLocation('london', 10);
@@ -56,7 +56,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_filters_by_bounding_box()
+    public function api_filters_by_bounding_box(): void
     {
         $londonPhotos = $this->createPhotosAtLocation('london', 10);
         $nyPhotos = $this->createPhotosAtLocation('new_york', 10);
@@ -85,7 +85,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_returns_304_for_matching_etag()
+    public function api_returns_304_for_matching_etag(): void
     {
         $this->createPhotosAt(51.5, -0.1, 10);
         $this->service->backfillPhotoTileKeys();
@@ -99,7 +99,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_handles_missing_zoom_gracefully()
+    public function api_handles_missing_zoom_gracefully(): void
     {
         $response = $this->getJson('/api/clusters');
         $response->assertOk();
@@ -109,7 +109,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_handles_bbox_crossing_dateline()
+    public function api_handles_bbox_crossing_dateline(): void
     {
         // Photos on both sides of dateline
         $this->createPhotosAt(35.6, 170, 5);  // West of dateline
@@ -137,14 +137,14 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_returns_422_for_invalid_inputs()
+    public function api_returns_422_for_invalid_inputs(): void
     {
         $response = $this->getJson('/api/clusters?zoom=999');
         $response->assertStatus(422);
     }
 
     #[Test]
-    public function etag_changes_after_cluster_update()
+    public function etag_changes_after_cluster_update(): void
     {
         $this->createPhotosAt(51.5, -0.1, 10);
         $this->service->backfillPhotoTileKeys();
@@ -166,7 +166,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_provides_zoom_levels_endpoint()
+    public function api_provides_zoom_levels_endpoint(): void
     {
         $response = $this->getJson('/api/clusters/zoom-levels');
 
@@ -179,7 +179,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_handles_comma_separated_bbox()
+    public function api_handles_comma_separated_bbox(): void
     {
         $this->createPhotosAtLocation('london', 10);
         $this->service->backfillPhotoTileKeys();
@@ -194,7 +194,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_creates_bbox_from_center_point()
+    public function api_creates_bbox_from_center_point(): void
     {
         $this->createPhotosAtLocation('london', 10);
         $this->service->backfillPhotoTileKeys();
@@ -211,7 +211,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_respects_max_clusters_limit()
+    public function api_respects_max_clusters_limit(): void
     {
         // Create many photos that will result in many clusters
         for ($i = 0; $i < 100; $i++) {
@@ -231,7 +231,7 @@ class ClusteringApiTest extends TestCase
     }
 
     #[Test]
-    public function api_handles_inverted_bbox_gracefully()
+    public function api_handles_inverted_bbox_gracefully(): void
     {
         $this->createPhotosAtLocation('london', 10);
         $this->service->backfillPhotoTileKeys();

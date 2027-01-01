@@ -97,7 +97,7 @@ class ProcessTagsNewTest extends TestCase
         $response->assertJsonMissing(['key' => 'butts']);
     }
 
-    public function test_it_searches_across_a_category ()
+    public function test_it_searches_across_a_category (): void
     {
         $this->seed(GenerateTagsSeeder::class);
 

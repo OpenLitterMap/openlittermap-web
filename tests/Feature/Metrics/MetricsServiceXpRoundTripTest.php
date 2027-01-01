@@ -14,7 +14,7 @@ class MetricsServiceXpRoundTripTest extends TestCase
      * Regression test: processed_xp was originally TINYINT(1) which overflows at 255.
      * Now INT UNSIGNED — this test ensures the column type is correct.
      */
-    public function test_photo_with_xp_above_255_round_trips_through_metrics_service()
+    public function test_photo_with_xp_above_255_round_trips_through_metrics_service(): void
     {
         $xp = 500;
 
@@ -65,7 +65,7 @@ class MetricsServiceXpRoundTripTest extends TestCase
     /**
      * Verify that re-processing with same XP is idempotent (no duplicate metrics).
      */
-    public function test_reprocessing_same_xp_is_idempotent()
+    public function test_reprocessing_same_xp_is_idempotent(): void
     {
         $photo = Photo::factory()->create([
             'is_public' => true,

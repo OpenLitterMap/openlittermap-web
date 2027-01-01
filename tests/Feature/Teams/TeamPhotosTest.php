@@ -82,7 +82,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Enum Tests ─────────────────────────────────
 
-    public function test_verification_enum_values()
+    public function test_verification_enum_values(): void
     {
         $this->assertSame(0, VerificationStatus::UNVERIFIED->value);
         $this->assertSame(1, VerificationStatus::VERIFIED->value);
@@ -92,7 +92,7 @@ class TeamPhotosTest extends TestCase
         $this->assertSame(5, VerificationStatus::AI_READY->value);
     }
 
-    public function test_verification_enum_public_ready()
+    public function test_verification_enum_public_ready(): void
     {
         $this->assertFalse(VerificationStatus::UNVERIFIED->isPublicReady());
         $this->assertFalse(VerificationStatus::VERIFIED->isPublicReady());
@@ -100,14 +100,14 @@ class TeamPhotosTest extends TestCase
         $this->assertTrue(VerificationStatus::AI_READY->isPublicReady());
     }
 
-    public function test_verification_enum_ai_ready()
+    public function test_verification_enum_ai_ready(): void
     {
         $this->assertFalse(VerificationStatus::ADMIN_APPROVED->isAiReady());
         $this->assertFalse(VerificationStatus::BBOX_VERIFIED->isAiReady());
         $this->assertTrue(VerificationStatus::AI_READY->isAiReady());
     }
 
-    public function test_verification_enum_labels()
+    public function test_verification_enum_labels(): void
     {
         $this->assertEquals('Unverified', VerificationStatus::UNVERIFIED->label());
         $this->assertEquals('AI Ready', VerificationStatus::AI_READY->label());
@@ -115,7 +115,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Privacy: School photos are private by default ────────
 
-    public function test_school_team_photos_are_private_by_default()
+    public function test_school_team_photos_are_private_by_default(): void
     {
         $photo = Photo::factory()->create([
             'user_id' => $this->student->id,
@@ -127,7 +127,7 @@ class TeamPhotosTest extends TestCase
         $this->assertFalse((bool) $photo->fresh()->is_public);
     }
 
-    public function test_non_school_team_photos_are_public_by_default()
+    public function test_non_school_team_photos_are_public_by_default(): void
     {
         $communityType = TeamType::firstOrCreate(
             ['team' => 'community'],
@@ -149,7 +149,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Photo Listing (members only) ─────────────────
 
-    public function test_team_member_can_list_photos()
+    public function test_team_member_can_list_photos(): void
     {
         Photo::factory()->count(3)->create([
             'user_id' => $this->student->id,
@@ -165,7 +165,7 @@ class TeamPhotosTest extends TestCase
             ->assertJsonCount(3, 'photos.data');
     }
 
-    public function test_non_member_cannot_list_team_photos()
+    public function test_non_member_cannot_list_team_photos(): void
     {
         $outsider = User::factory()->create();
 
@@ -176,7 +176,7 @@ class TeamPhotosTest extends TestCase
             ->assertJsonPath('message', 'not-a-member');
     }
 
-    public function test_photo_list_filters_by_status()
+    public function test_photo_list_filters_by_status(): void
     {
         // 2 pending, 1 approved
         Photo::factory()->count(2)->create([
@@ -291,7 +291,7 @@ class TeamPhotosTest extends TestCase
             ->assertJsonPath('photos.0.team_approved_at', $photo->fresh()->team_approved_at->toJSON());
     }
 
-    public function test_teacher_can_approve_specific_photos()
+    public function test_teacher_can_approve_specific_photos(): void
     {
         Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);
 
@@ -361,7 +361,7 @@ class TeamPhotosTest extends TestCase
         $this->assertEquals(1, (clone $clusters)->where('year', 2021)->sum('point_count'));
     }
 
-    public function test_teacher_can_approve_all_pending()
+    public function test_teacher_can_approve_all_pending(): void
     {
         Event::fake([SchoolDataApproved::class, TagsVerifiedByAdmin::class]);
 
@@ -392,7 +392,7 @@ class TeamPhotosTest extends TestCase
         Event::assertDispatched(TagsVerifiedByAdmin::class, 5);
     }
 
-    public function test_student_cannot_approve_photos()
+    public function test_student_cannot_approve_photos(): void
     {
         $photo = Photo::factory()->create([
             'user_id' => $this->student->id,
@@ -411,7 +411,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Tag Editing (CLO format) ────────────────────
 
-    public function test_teacher_can_edit_tags_with_clo_format()
+    public function test_teacher_can_edit_tags_with_clo_format(): void
     {
         $smokingCloId = CategoryObject::whereHas('category', fn($q) => $q->where('key', 'smoking'))
             ->whereHas('litterObject', fn($q) => $q->where('key', 'cigarette_butt'))
@@ -454,7 +454,7 @@ class TeamPhotosTest extends TestCase
         ]);
     }
 
-    public function test_student_cannot_edit_tags_on_team_photo()
+    public function test_student_cannot_edit_tags_on_team_photo(): void
     {
         $smokingCloId = CategoryObject::whereHas('category', fn($q) => $q->where('key', 'smoking'))
             ->whereHas('litterObject', fn($q) => $q->where('key', 'cigarette_butt'))
@@ -478,7 +478,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Team Map (private) ───────────────────────────
 
-    public function test_member_can_view_team_map_points()
+    public function test_member_can_view_team_map_points(): void
     {
         Photo::factory()->count(3)->create([
             'user_id' => $this->student->id,
@@ -496,7 +496,7 @@ class TeamPhotosTest extends TestCase
             ->assertJsonCount(3, 'points');
     }
 
-    public function test_non_member_cannot_view_team_map()
+    public function test_non_member_cannot_view_team_map(): void
     {
         $outsider = User::factory()->create();
 
@@ -508,7 +508,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── new_tags Format in Index ────────────────────
 
-    public function test_team_photos_index_returns_new_tags_format()
+    public function test_team_photos_index_returns_new_tags_format(): void
     {
         $smokingCloId = CategoryObject::whereHas('category', fn($q) => $q->where('key', 'smoking'))
             ->whereHas('litterObject', fn($q) => $q->where('key', 'cigarette_butt'))
@@ -543,7 +543,7 @@ class TeamPhotosTest extends TestCase
         $this->assertEquals('cigarette_butt', $photos[0]['new_tags'][0]['object']['key']);
     }
 
-    public function test_show_returns_new_tags_format()
+    public function test_show_returns_new_tags_format(): void
     {
         $smokingCloId = CategoryObject::whereHas('category', fn($q) => $q->where('key', 'smoking'))
             ->whereHas('litterObject', fn($q) => $q->where('key', 'cigarette_butt'))
@@ -576,7 +576,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Member Stats ─────────────────────────────────
 
-    public function test_member_stats_returns_per_student_counts()
+    public function test_member_stats_returns_per_student_counts(): void
     {
         // Student has 3 photos: 2 pending, 1 approved
         Photo::factory()->count(2)->create([
@@ -612,7 +612,7 @@ class TeamPhotosTest extends TestCase
         $this->assertEquals(20, $studentStats['litter_count']); // 2×5 + 1×10
     }
 
-    public function test_member_stats_applies_safeguarding()
+    public function test_member_stats_applies_safeguarding(): void
     {
         Photo::factory()->create([
             'user_id' => $this->student->id,
@@ -631,7 +631,7 @@ class TeamPhotosTest extends TestCase
         $this->assertNull($members[0]['username']);
     }
 
-    public function test_member_stats_keeps_pseudonyms_when_teacher_disables_safeguarding_on_school_team()
+    public function test_member_stats_keeps_pseudonyms_when_teacher_disables_safeguarding_on_school_team(): void
     {
         // Pseudonyms gate on isSchool() not safeguarding — flipping the flag off
         // on a school team must NOT expose minors' real names to the teacher view.
@@ -655,7 +655,7 @@ class TeamPhotosTest extends TestCase
         $this->assertNull($members[0]['username']);
     }
 
-    public function test_member_stats_rejects_non_team_members()
+    public function test_member_stats_rejects_non_team_members(): void
     {
         $stranger = User::factory()->create();
 
@@ -665,7 +665,7 @@ class TeamPhotosTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_member_stats_is_visible_to_any_team_member()
+    public function test_member_stats_is_visible_to_any_team_member(): void
     {
         // Regression: previously gated to isLeader || school_manager, which made the
         // Members tab silently empty for regular members. The data is intentionally
@@ -693,7 +693,7 @@ class TeamPhotosTest extends TestCase
         $this->assertNull($members[0]['username']);
     }
 
-    public function test_member_stats_pseudonymizes_school_team_with_safeguarding_off()
+    public function test_member_stats_pseudonymizes_school_team_with_safeguarding_off(): void
     {
         // The DB default for `safeguarding` is 0 — only CreateTeamAction flips it on
         // for newly-created school teams. Pre-existing school teams (or any school team
@@ -720,7 +720,7 @@ class TeamPhotosTest extends TestCase
         $this->assertNotEquals($this->student->name, $members[0]['name']);
     }
 
-    public function test_member_stats_shows_real_names_on_non_school_teams()
+    public function test_member_stats_shows_real_names_on_non_school_teams(): void
     {
         // Community/business/etc. teams keep real names — those fields are public
         // platform-wide (leaderboard, profile, points map). Pseudonyms only apply
@@ -760,7 +760,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Dashboard with Verification Breakdown ────────
 
-    public function test_dashboard_returns_verification_breakdown()
+    public function test_dashboard_returns_verification_breakdown(): void
     {
         // Create photos with different verification statuses
         Photo::factory()->create([
@@ -803,7 +803,7 @@ class TeamPhotosTest extends TestCase
      *
      * Teacher approval IS the verification event for school photos.
      */
-    public function test_approval_fires_tags_verified_for_metrics()
+    public function test_approval_fires_tags_verified_for_metrics(): void
     {
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
 
@@ -840,7 +840,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Points API Exclusion ─────────────────────────
 
-    public function test_private_school_photos_excluded_from_public_scope()
+    public function test_private_school_photos_excluded_from_public_scope(): void
     {
         // School team photo (private)
         Photo::factory()->create([
@@ -880,7 +880,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Safeguarding in Photo List ───────────────────
 
-    public function test_student_names_masked_in_safeguarded_team_photo_list()
+    public function test_student_names_masked_in_safeguarded_team_photo_list(): void
     {
         Photo::factory()->create([
             'user_id' => $this->student->id,
@@ -898,7 +898,7 @@ class TeamPhotosTest extends TestCase
         $this->assertStringStartsWith('Student', $photos[0]['user']['name']);
     }
 
-    public function test_teacher_sees_real_names_in_photo_list()
+    public function test_teacher_sees_real_names_in_photo_list(): void
     {
         Photo::factory()->create([
             'user_id' => $this->student->id,
@@ -933,7 +933,7 @@ class TeamPhotosTest extends TestCase
         Queue::assertPushed(DeletePhotoFiles::class, fn ($job) => $job->filename === $photo->filename);
     }
 
-    public function test_teacher_can_delete_team_photo()
+    public function test_teacher_can_delete_team_photo(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -963,7 +963,7 @@ class TeamPhotosTest extends TestCase
         $this->assertEquals(10, $this->student->xp);
     }
 
-    public function test_teacher_can_delete_processed_photo_with_metrics_reversal()
+    public function test_teacher_can_delete_processed_photo_with_metrics_reversal(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -995,7 +995,7 @@ class TeamPhotosTest extends TestCase
         $this->assertEquals(15, $this->student->xp); // 20 - 5
     }
 
-    public function test_student_cannot_delete_team_photo()
+    public function test_student_cannot_delete_team_photo(): void
     {
         $photo = Photo::factory()->create([
             'user_id' => $this->student->id,
@@ -1016,7 +1016,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Revoke ──────────────────────────────────────
 
-    public function test_revoke_approval_makes_photos_private()
+    public function test_revoke_approval_makes_photos_private(): void
     {
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
 
@@ -1058,7 +1058,7 @@ class TeamPhotosTest extends TestCase
         $this->assertEquals(VerificationStatus::VERIFIED->value, $photo->verified->value ?? $photo->verified);
     }
 
-    public function test_revoke_reverses_metrics()
+    public function test_revoke_reverses_metrics(): void
     {
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
 
@@ -1095,7 +1095,7 @@ class TeamPhotosTest extends TestCase
         $this->assertNull($photo->processed_xp);
     }
 
-    public function test_revoke_is_idempotent()
+    public function test_revoke_is_idempotent(): void
     {
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
 
@@ -1118,7 +1118,7 @@ class TeamPhotosTest extends TestCase
             ->assertJsonPath('revoked_count', 0);
     }
 
-    public function test_student_cannot_revoke()
+    public function test_student_cannot_revoke(): void
     {
         $photo = Photo::factory()->create([
             'user_id' => $this->student->id,
@@ -1148,7 +1148,7 @@ class TeamPhotosTest extends TestCase
 
     // ─── Safeguarding on Global Map ──────────────────
 
-    public function test_safeguarding_masks_student_on_global_map()
+    public function test_safeguarding_masks_student_on_global_map(): void
     {
         // Create and approve a school photo so it appears on global map
         $photo = Photo::factory()->create([

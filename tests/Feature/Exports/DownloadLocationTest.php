@@ -15,7 +15,7 @@ use Tests\TestCase;
  */
 class DownloadLocationTest extends TestCase
 {
-    public function test_authenticated_user_can_export_a_country()
+    public function test_authenticated_user_can_export_a_country(): void
     {
         Storage::fake('s3');
         $user = User::factory()->create();
@@ -29,7 +29,7 @@ class DownloadLocationTest extends TestCase
         $response->assertOk()->assertJson(['success' => true]);
     }
 
-    public function test_bogus_location_id_returns_location_not_found()
+    public function test_bogus_location_id_returns_location_not_found(): void
     {
         $user = User::factory()->create();
 
@@ -44,7 +44,7 @@ class DownloadLocationTest extends TestCase
         ]);
     }
 
-    public function test_guest_request_is_rejected_with_401()
+    public function test_guest_request_is_rejected_with_401(): void
     {
         $country = Country::firstOrCreate(['country' => 'AuthLand', 'shortcode' => 'al']);
 

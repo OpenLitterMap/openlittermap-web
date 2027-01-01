@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class LeaveTeamTest extends TestCase
 {
-    public function test_a_user_can_leave_a_team()
+    public function test_a_user_can_leave_a_team(): void
     {
         // User joins a team -------------------------
         $user = User::factory()->create();
@@ -41,7 +41,7 @@ class LeaveTeamTest extends TestCase
         $this->assertEquals(1, $team->members);
     }
 
-    public function test_a_user_can_only_leave_a_team_they_are_part_of()
+    public function test_a_user_can_only_leave_a_team_they_are_part_of(): void
     {
         $user = User::factory()->create();
         $otherUserJoinsTeam = User::factory()->create();
@@ -71,7 +71,7 @@ class LeaveTeamTest extends TestCase
         $response->assertJsonFragment(['success' => false, 'message' => 'not-a-member']);
     }
 
-    public function test_a_user_is_assigned_their_next_team_as_active_if_they_leave_the_active_team()
+    public function test_a_user_is_assigned_their_next_team_as_active_if_they_leave_the_active_team(): void
     {
         // User joins a team -------------------------
         /** @var User $user */
@@ -106,7 +106,7 @@ class LeaveTeamTest extends TestCase
         $this->assertTrue($user->fresh()->team->is($otherTeam));
     }
 
-    public function test_a_new_leader_is_assigned_to_the_team_when_the_leader_leaves()
+    public function test_a_new_leader_is_assigned_to_the_team_when_the_leader_leaves(): void
     {
         $leader = User::factory()->create();
         $otherUserInTeam = User::factory()->create();
@@ -131,7 +131,7 @@ class LeaveTeamTest extends TestCase
         $this->assertTrue($otherUserInTeam->is(User::find($team->fresh()->leader)));
     }
 
-    public function test_a_user_can_not_leave_a_team_if_they_are_the_only_member()
+    public function test_a_user_can_not_leave_a_team_if_they_are_the_only_member(): void
     {
         /** @var User $user */
         $user = User::factory()->create();

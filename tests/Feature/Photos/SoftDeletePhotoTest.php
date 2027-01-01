@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 class SoftDeletePhotoTest extends TestCase
 {
-    public function test_soft_deleted_photo_row_persists()
+    public function test_soft_deleted_photo_row_persists(): void
     {
         $photo = Photo::factory()->create();
 
@@ -22,7 +22,7 @@ class SoftDeletePhotoTest extends TestCase
         $this->assertNotNull($photo->fresh()->deleted_at);
     }
 
-    public function test_soft_deleted_photo_excluded_from_public_scope()
+    public function test_soft_deleted_photo_excluded_from_public_scope(): void
     {
         $photo = Photo::factory()->create([
             'is_public' => true,
@@ -37,7 +37,7 @@ class SoftDeletePhotoTest extends TestCase
         $this->assertEquals(0, Photo::public()->count());
     }
 
-    public function test_metrics_service_can_reverse_before_soft_delete()
+    public function test_metrics_service_can_reverse_before_soft_delete(): void
     {
         $photo = Photo::factory()->create([
             'is_public' => true,

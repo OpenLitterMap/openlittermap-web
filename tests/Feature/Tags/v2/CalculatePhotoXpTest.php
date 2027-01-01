@@ -33,7 +33,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function empty_summary_awards_zero_xp()
+    public function empty_summary_awards_zero_xp(): void
     {
         $photo = Photo::factory()->create([
             'remaining' => 1, // Not picked up, so no pickup bonus
@@ -48,7 +48,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function simple_object_and_extra_tags_result_in_weighted_xp()
+    public function simple_object_and_extra_tags_result_in_weighted_xp(): void
     {
         $smoking = Smoking::create(['butts' => 2]);
         $photo   = Photo::factory()->create([
@@ -106,7 +106,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function dumping_and_bags_litter_override_object_xp()
+    public function dumping_and_bags_litter_override_object_xp(): void
     {
         $industrialCat = Category::firstOrCreate(['key' => CategoryKey::Industrial->value]);
         $unclassifiedCat = Category::firstOrCreate(['key' => CategoryKey::Unclassified->value]);
@@ -147,7 +147,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function multiple_objects_in_same_category_are_sorted_desc()
+    public function multiple_objects_in_same_category_are_sorted_desc(): void
     {
         $category = Category::where('key', CategoryKey::Smoking->value)->firstOrFail();
         $buttsObj = LitterObject::where('key', 'butts')->firstOrFail();
@@ -181,7 +181,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function regenerate_summary_resets_xp()
+    public function regenerate_summary_resets_xp(): void
     {
         $smoking = Smoking::create(['butts' => 2]);
         $photo   = Photo::factory()->create([
@@ -205,7 +205,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function extra_tags_without_object_are_counted_but_not_as_objects()
+    public function extra_tags_without_object_are_counted_but_not_as_objects(): void
     {
         $photo = Photo::factory()->create([
             'remaining' => 1,
@@ -234,7 +234,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function photos_with_multiple_categories_are_sorted_by_total_quantity()
+    public function photos_with_multiple_categories_are_sorted_by_total_quantity(): void
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
 
@@ -268,7 +268,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function brands_only_photo_creates_special_category()
+    public function brands_only_photo_creates_special_category(): void
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
 
@@ -307,7 +307,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function primary_custom_tag_is_counted_correctly()
+    public function primary_custom_tag_is_counted_correctly(): void
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
         $customTag = CustomTagNew::factory()->create(['key' => 'test_custom']);
@@ -336,7 +336,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function materials_attached_to_objects_count_properly()
+    public function materials_attached_to_objects_count_properly(): void
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
 
@@ -376,7 +376,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function zero_quantity_items_are_filtered_out()
+    public function zero_quantity_items_are_filtered_out(): void
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
         $firstObj = LitterObject::first();
@@ -406,7 +406,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function duplicate_brands_across_objects_sum_correctly()
+    public function duplicate_brands_across_objects_sum_correctly(): void
     {
         $photo = Photo::factory()->create(['remaining' => 1]);
 
@@ -452,7 +452,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function picked_up_bonus_only_applies_when_remaining_is_zero()
+    public function picked_up_bonus_only_applies_when_remaining_is_zero(): void
     {
         $firstObj = LitterObject::first();
         $firstCat = Category::first();
@@ -492,7 +492,7 @@ class CalculatePhotoXpTest extends TestCase
     }
 
     #[Test]
-    public function complex_photo_with_all_tag_types_calculates_correctly()
+    public function complex_photo_with_all_tag_types_calculates_correctly(): void
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
 

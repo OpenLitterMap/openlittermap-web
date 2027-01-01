@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class ListTeamMembersTest extends TestCase
 {
-    public function test_it_can_list_team_members()
+    public function test_it_can_list_team_members(): void
     {
         $team = Team::factory()->create();
         $users = User::factory(3)->create();
@@ -31,7 +31,7 @@ class ListTeamMembersTest extends TestCase
         );
     }
 
-    public function test_team_members_have_the_correct_data()
+    public function test_team_members_have_the_correct_data(): void
     {
         $team = Team::factory()->create();
         $user = User::factory()->create();
@@ -49,7 +49,7 @@ class ListTeamMembersTest extends TestCase
         $this->assertEquals($user->active_team, $member['active_team']);
     }
 
-    public function test_members_response_includes_expected_fields()
+    public function test_members_response_includes_expected_fields(): void
     {
         $team = Team::factory()->create();
         $user = User::factory()->create();
@@ -66,7 +66,7 @@ class ListTeamMembersTest extends TestCase
         $this->assertArrayHasKey('pivot', $member);
     }
 
-    public function test_name_is_hidden_when_show_name_leaderboards_is_false()
+    public function test_name_is_hidden_when_show_name_leaderboards_is_false(): void
     {
         $team = Team::factory()->create();
         $leader = User::factory()->create();
@@ -91,7 +91,7 @@ class ListTeamMembersTest extends TestCase
         $this->assertEmpty($private['username'], 'Username should be empty when show_username_leaderboards is false');
     }
 
-    public function test_only_members_of_a_team_can_view_its_members()
+    public function test_only_members_of_a_team_can_view_its_members(): void
     {
         $team = Team::factory()->create();
         $user = User::factory()->create();

@@ -50,7 +50,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_geojson_feature_collection()
+    public function it_returns_geojson_feature_collection(): void
     {
         // Create test photo
         $photo = Photo::factory()->create([
@@ -89,7 +89,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_coordinates_in_correct_geojson_order()
+    public function it_returns_coordinates_in_correct_geojson_order(): void
     {
         // Create photo with known coordinates
         $photo = Photo::factory()->create([
@@ -119,7 +119,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_photos_by_bounding_box()
+    public function it_filters_photos_by_bounding_box(): void
     {
         // Create photos inside and outside bbox
         $inside1 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
@@ -151,7 +151,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_photos_by_categories()
+    public function it_filters_photos_by_categories(): void
     {
         // Get categories from seeded data
         $smoking = Category::where('key', CategoryKey::Smoking->value)->first();
@@ -199,7 +199,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_photos_by_date_range()
+    public function it_filters_photos_by_date_range(): void
     {
         $old = Photo::factory()->create([
             'lat' => 52.145,
@@ -235,7 +235,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_photos_by_username()
+    public function it_filters_photos_by_username(): void
     {
         $user1 = User::factory()->create([
             'username' => 'johndoe',
@@ -288,7 +288,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function test_the_username_filter_does_not_match_safeguarded_team_photos()
+    public function test_the_username_filter_does_not_match_safeguarded_team_photos(): void
     {
         $student = User::factory()->create([
             'username' => 'student_one',
@@ -323,7 +323,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_respects_user_privacy_settings()
+    public function it_respects_user_privacy_settings(): void
     {
         $userPublic = User::factory()->create([
             'name' => 'John Public',
@@ -374,7 +374,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_does_not_expose_filename_in_points_response()
+    public function it_does_not_expose_filename_in_points_response(): void
     {
         $photo = Photo::factory()->create([
             'lat' => 52.145,
@@ -396,7 +396,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_calculates_picked_up_status_correctly()
+    public function it_calculates_picked_up_status_correctly(): void
     {
         // picked_up is derived from the first tag (summary), not photos.remaining.
         $pickedUp = Photo::factory()->create([
@@ -432,7 +432,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_uses_first_tag_picked_up_not_photo_remaining()
+    public function it_uses_first_tag_picked_up_not_photo_remaining(): void
     {
         // Regression: the popup must reflect the tag's picked_up, not the deprecated
         // photo-level photos.remaining. Here the photo-level value says "not picked up"
@@ -458,7 +458,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_paginates_results()
+    public function it_paginates_results(): void
     {
         // Create 10 photos
         for ($i = 0; $i < 10; $i++) {
@@ -484,7 +484,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_enforces_maximum_per_page_limit()
+    public function it_enforces_maximum_per_page_limit(): void
     {
         $response = $this->getJson($this->endpoint . '?' . http_build_query([
                 'zoom' => 17,
@@ -497,7 +497,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_validates_required_parameters()
+    public function it_validates_required_parameters(): void
     {
         $response = $this->getJson($this->endpoint);
 
@@ -506,7 +506,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_validates_zoom_range()
+    public function it_validates_zoom_range(): void
     {
         $response = $this->getJson($this->endpoint . '?' . http_build_query([
                 'zoom' => 10, // Below minimum
@@ -518,7 +518,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_validates_bbox_ordering()
+    public function it_validates_bbox_ordering(): void
     {
         $response = $this->getJson($this->endpoint . '?' . http_build_query([
                 'zoom' => 17,
@@ -535,7 +535,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_rejects_overly_large_bbox_at_high_zoom()
+    public function it_rejects_overly_large_bbox_at_high_zoom(): void
     {
         $response = $this->getJson($this->endpoint . '?' . http_build_query([
                 'zoom' => 17,
@@ -552,7 +552,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_validates_categories_exist_in_database()
+    public function it_validates_categories_exist_in_database(): void
     {
         $response = $this->getJson($this->endpoint . '?' . http_build_query([
                 'zoom' => 17,
@@ -565,7 +565,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_caches_responses_for_public_requests()
+    public function it_caches_responses_for_public_requests(): void
     {
         Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
 
@@ -592,7 +592,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_does_not_cache_username_filtered_requests()
+    public function it_does_not_cache_username_filtered_requests(): void
     {
         $user = User::factory()->create([
             'username' => 'testuser',
@@ -630,7 +630,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_edge_cases_for_coordinates()
+    public function it_handles_edge_cases_for_coordinates(): void
     {
         // Test near edge of bounding box (slightly inside to account for boundary exclusion)
         $nearEdge = Photo::factory()->create([
@@ -651,7 +651,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_includes_team_information()
+    public function it_includes_team_information(): void
     {
         $team = Team::factory()->create(['name' => 'Cleanup Crew']);
         $photo = Photo::factory()->create([
@@ -673,7 +673,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_includes_comprehensive_metadata()
+    public function it_includes_comprehensive_metadata(): void
     {
         Photo::factory()->count(5)->create([
             'lat' => 52.145,
@@ -711,7 +711,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_rejects_null_coordinates_on_insert()
+    public function it_rejects_null_coordinates_on_insert(): void
     {
         $this->expectException(\Illuminate\Database\QueryException::class);
 
@@ -720,7 +720,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_is_publicly_accessible_without_authentication()
+    public function it_is_publicly_accessible_without_authentication(): void
     {
         Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
 
@@ -734,7 +734,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_photos_by_litter_objects()
+    public function it_filters_photos_by_litter_objects(): void
     {
         // Get categories and objects from seeded data
         $smoking = Category::where('key', CategoryKey::Smoking->value)->first();
@@ -778,7 +778,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_photos_by_brands()
+    public function it_filters_photos_by_brands(): void
     {
         // Get data from seeded database
         $category = Category::where('key', CategoryKey::Softdrinks->value)->first();
@@ -873,7 +873,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_photos_by_custom_tags()
+    public function it_filters_photos_by_custom_tags(): void
     {
         // Create custom tags
         $tag1 = CustomTagNew::create(['key' => 'beach-cleanup', 'approved' => true]);
@@ -930,7 +930,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_photos_by_materials()
+    public function it_filters_photos_by_materials(): void
     {
         // Get data from seeded database
         $category = Category::where('key', CategoryKey::Softdrinks->value)->first();
@@ -992,7 +992,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function filters_require_same_photo_tag_to_match_all_selected_criteria()
+    public function filters_require_same_photo_tag_to_match_all_selected_criteria(): void
     {
         // Arrange: create properly matched photo
         $smoking = Category::where('key', CategoryKey::Smoking->value)->first();
@@ -1029,7 +1029,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_validates_date_range_order()
+    public function it_validates_date_range_order(): void
     {
         $response = $this->getJson($this->endpoint . '?' . http_build_query([
                 'zoom' => 17,
@@ -1043,7 +1043,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_excludes_unapproved_custom_tags()
+    public function it_excludes_unapproved_custom_tags(): void
     {
         // Create an unapproved custom tag
         $unapprovedTag = CustomTagNew::create(['key' => 'unapproved-tag', 'approved' => false]);
@@ -1104,7 +1104,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_deterministic_ordering_for_pagination()
+    public function it_returns_deterministic_ordering_for_pagination(): void
     {
         // Create photos with same datetime
         $datetime = now();
@@ -1139,7 +1139,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_can_use_spatial_index_for_queries()
+    public function it_can_use_spatial_index_for_queries(): void
     {
         // Create photos spread across a large area
         for ($i = 0; $i < 100; $i++) {
@@ -1177,7 +1177,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_datetime_column_properly()
+    public function it_handles_datetime_column_properly(): void
     {
         // Test that datetime column works with Carbon dates
         $specificDate = '2024-07-15 14:30:00';
@@ -1205,7 +1205,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_multiple_tag_types_with_and_logic()
+    public function it_filters_multiple_tag_types_with_and_logic(): void
     {
         // Setup: Photos with different tag combinations
         $smoking = Category::where('key', CategoryKey::Smoking->value)->first();
@@ -1259,7 +1259,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function geom_is_in_lon_lat_order_and_has_srid_4326()
+    public function geom_is_in_lon_lat_order_and_has_srid_4326(): void
     {
         $p = Photo::factory()->create([
             'lat' => 52.3676,
@@ -1282,7 +1282,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function geom_updates_when_lat_lon_change()
+    public function geom_updates_when_lat_lon_change(): void
     {
         $p = Photo::factory()->create([
             'lat' => 52.0, 'lon' => 4.0, 'datetime' => now(),
@@ -1301,7 +1301,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function spatial_mbr_contains_returns_points_in_bbox()
+    public function spatial_mbr_contains_returns_points_in_bbox(): void
     {
         // Two inside, one outside
         $inside1 = Photo::factory()->create(['lat' => 52.145, 'lon' => 4.420, 'datetime' => now()]);
@@ -1334,7 +1334,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function spatial_index_exists_on_geom()
+    public function spatial_index_exists_on_geom(): void
     {
         $idx = DB::selectOne("
             SHOW INDEX FROM photos WHERE Key_name = 'photos_geom_sidx'
@@ -1344,7 +1344,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function explain_uses_spatial_index_for_bbox()
+    public function explain_uses_spatial_index_for_bbox(): void
     {
         // Create some test data
         Photo::factory()->count(10)->create([
@@ -1385,7 +1385,7 @@ class PointsTest extends TestCase
      */
 
     #[Test]
-    public function it_normalizes_and_echoes_from_date_only()
+    public function it_normalizes_and_echoes_from_date_only(): void
     {
         $photo = Photo::factory()->create([
             'datetime' => '2024-06-15 14:30:00',
@@ -1407,7 +1407,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_normalizes_and_echoes_to_date_only()
+    public function it_normalizes_and_echoes_to_date_only(): void
     {
         $photo = Photo::factory()->create([
             'datetime' => '2024-06-15 14:30:00',
@@ -1429,7 +1429,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_normalizes_year_to_date_range_in_meta()
+    public function it_normalizes_year_to_date_range_in_meta(): void
     {
         $photo = Photo::factory()->create([
             'datetime' => '2024-06-15 14:30:00',
@@ -1452,7 +1452,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function year_takes_precedence_over_from_to_dates()
+    public function year_takes_precedence_over_from_to_dates(): void
     {
         Photo::factory()->create(['datetime' => '2024-06-15', 'lat' => 52.14, 'lon' => 4.42]);
         Photo::factory()->create(['datetime' => '2023-06-15', 'lat' => 52.14, 'lon' => 4.42]);
@@ -1474,7 +1474,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_derives_picked_up_from_first_tag_and_hides_for_untagged()
+    public function it_derives_picked_up_from_first_tag_and_hides_for_untagged(): void
     {
         $notPickedUp = Photo::factory()->create([
             'verified' => 2,
@@ -1512,7 +1512,7 @@ class PointsTest extends TestCase
     }
 
     #[Test]
-    public function it_includes_points_on_bbox_boundaries()
+    public function it_includes_points_on_bbox_boundaries(): void
     {
         $leftEdge = Photo::factory()->create(['lat' => 52.14500, 'lon' => 4.41000]);
         $rightEdge = Photo::factory()->create(['lat' => 52.14500, 'lon' => 4.43000]);

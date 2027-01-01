@@ -102,7 +102,7 @@ class UploadPhotoTest extends TestCase
         }
     }
 
-    public function test_web_upload_returns_photo_id()
+    public function test_web_upload_returns_photo_id(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -141,7 +141,7 @@ class UploadPhotoTest extends TestCase
         $this->assertNotNull($response->json('country'));
     }
 
-    public function test_upload_attaches_photo_to_active_team()
+    public function test_upload_attaches_photo_to_active_team(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -171,7 +171,7 @@ class UploadPhotoTest extends TestCase
         $this->assertEquals($team->id, $photo->team_id);
     }
 
-    public function test_upload_without_active_team_has_null_team_id()
+    public function test_upload_without_active_team_has_null_team_id(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -194,7 +194,7 @@ class UploadPhotoTest extends TestCase
         $this->assertNull($photo->team_id);
     }
 
-    public function test_web_upload_duplicate_returns_existing_id_idempotently()
+    public function test_web_upload_duplicate_returns_existing_id_idempotently(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -232,7 +232,7 @@ class UploadPhotoTest extends TestCase
     // Mobile upload (explicit coordinates)
     // ---------------------------------------------------------------
 
-    public function test_mobile_upload_with_explicit_coordinates()
+    public function test_mobile_upload_with_explicit_coordinates(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -261,7 +261,7 @@ class UploadPhotoTest extends TestCase
         $this->assertEquals('mobile', $photo->platform);
     }
 
-    public function test_mobile_upload_with_unix_timestamp()
+    public function test_mobile_upload_with_unix_timestamp(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -288,7 +288,7 @@ class UploadPhotoTest extends TestCase
         $this->assertEquals($timestamp, $photo->datetime->timestamp);
     }
 
-    public function test_mobile_upload_with_picked_up()
+    public function test_mobile_upload_with_picked_up(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -316,7 +316,7 @@ class UploadPhotoTest extends TestCase
         $this->assertFalse((bool) $photo->remaining);
     }
 
-    public function test_mobile_upload_rejects_zero_coordinates()
+    public function test_mobile_upload_rejects_zero_coordinates(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -340,7 +340,7 @@ class UploadPhotoTest extends TestCase
         $response->assertJsonValidationErrors('lat');
     }
 
-    public function test_mobile_upload_duplicate_by_explicit_date_returns_existing_id()
+    public function test_mobile_upload_duplicate_by_explicit_date_returns_existing_id(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -391,7 +391,7 @@ class UploadPhotoTest extends TestCase
         $this->assertEquals(1, Photo::where('user_id', $user->id)->count());
     }
 
-    public function test_duplicate_upload_reports_tagged_true_when_photo_has_summary()
+    public function test_duplicate_upload_reports_tagged_true_when_photo_has_summary(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -438,7 +438,7 @@ class UploadPhotoTest extends TestCase
     // User photos per_page parameter
     // ---------------------------------------------------------------
 
-    public function test_user_photos_per_page_parameter()
+    public function test_user_photos_per_page_parameter(): void
     {
         $user = User::factory()->create();
 
@@ -452,7 +452,7 @@ class UploadPhotoTest extends TestCase
         $this->assertCount(15, $response->json('photos')); // All 15 fit in one page
     }
 
-    public function test_user_photos_per_page_capped_at_100()
+    public function test_user_photos_per_page_capped_at_100(): void
     {
         $user = User::factory()->create();
 
@@ -462,7 +462,7 @@ class UploadPhotoTest extends TestCase
         $this->assertEquals(100, $response->json('pagination.per_page'));
     }
 
-    public function test_user_photos_default_per_page_is_8()
+    public function test_user_photos_default_per_page_is_8(): void
     {
         $user = User::factory()->create();
 
@@ -476,7 +476,7 @@ class UploadPhotoTest extends TestCase
     // Upload XP and enriched response
     // ---------------------------------------------------------------
 
-    public function test_upload_awards_correct_xp()
+    public function test_upload_awards_correct_xp(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -496,7 +496,7 @@ class UploadPhotoTest extends TestCase
         $this->assertEquals(100 + XpScore::Upload->xp(), $user->fresh()->xp);
     }
 
-    public function test_upload_writes_metrics_for_leaderboard()
+    public function test_upload_writes_metrics_for_leaderboard(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -524,7 +524,7 @@ class UploadPhotoTest extends TestCase
         ]);
     }
 
-    public function test_upload_returns_location_data()
+    public function test_upload_returns_location_data(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -549,7 +549,7 @@ class UploadPhotoTest extends TestCase
         $this->assertIsString($response->json('country'));
     }
 
-    public function test_duplicate_upload_response_shape()
+    public function test_duplicate_upload_response_shape(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -578,7 +578,7 @@ class UploadPhotoTest extends TestCase
     // Upload metrics gate: school vs private-by-choice
     // ---------------------------------------------------------------
 
-    public function test_school_team_photo_defers_upload_xp()
+    public function test_school_team_photo_defers_upload_xp(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -624,7 +624,7 @@ class UploadPhotoTest extends TestCase
     // public_photos user default
     // ---------------------------------------------------------------
 
-    public function test_upload_uses_user_public_photos_default()
+    public function test_upload_uses_user_public_photos_default(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -637,7 +637,7 @@ class UploadPhotoTest extends TestCase
         $this->assertFalse((bool) $photo->is_public);
     }
 
-    public function test_upload_request_is_public_overrides_user_default()
+    public function test_upload_request_is_public_overrides_user_default(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -651,7 +651,7 @@ class UploadPhotoTest extends TestCase
         $this->assertTrue((bool) $photo->is_public);
     }
 
-    public function test_school_team_overrides_user_public_photos_true()
+    public function test_school_team_overrides_user_public_photos_true(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -668,7 +668,7 @@ class UploadPhotoTest extends TestCase
         $this->assertEquals(0, $response->json('xp_awarded'));
     }
 
-    public function test_user_leaving_school_team_uses_own_default()
+    public function test_user_leaving_school_team_uses_own_default(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -682,7 +682,7 @@ class UploadPhotoTest extends TestCase
         $this->assertEquals(\App\Enums\XpScore::Upload->xp(), $response->json('xp_awarded'));
     }
 
-    public function test_upload_succeeds_when_geocoding_returns_no_state_or_city()
+    public function test_upload_succeeds_when_geocoding_returns_no_state_or_city(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');
@@ -717,7 +717,7 @@ class UploadPhotoTest extends TestCase
         $this->assertNull($photo->city_id);
     }
 
-    public function test_non_school_team_photo_gets_immediate_upload_xp()
+    public function test_non_school_team_photo_gets_immediate_upload_xp(): void
     {
         Storage::fake('s3');
         Storage::fake('bbox');

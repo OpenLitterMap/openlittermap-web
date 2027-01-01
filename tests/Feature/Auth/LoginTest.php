@@ -10,7 +10,7 @@ class LoginTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_a_user_can_login_with_email()
+    public function test_a_user_can_login_with_email(): void
     {
         $user = User::factory()->create([
             'email' => 'sean@openlittermap.com',
@@ -28,7 +28,7 @@ class LoginTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_a_user_can_login_with_username()
+    public function test_a_user_can_login_with_username(): void
     {
         $user = User::factory()->create([
             'username' => 'seanlynch',
@@ -46,7 +46,7 @@ class LoginTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_login_fails_with_wrong_password()
+    public function test_login_fails_with_wrong_password(): void
     {
         User::factory()->create([
             'email' => 'sean@openlittermap.com',
@@ -63,7 +63,7 @@ class LoginTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_login_fails_with_nonexistent_user()
+    public function test_login_fails_with_nonexistent_user(): void
     {
         $this->postJson('/api/auth/login', [
             'identifier' => 'nobody@example.com',
@@ -73,14 +73,14 @@ class LoginTest extends TestCase
             ->assertJsonValidationErrors(['identifier']);
     }
 
-    public function test_login_validates_required_fields()
+    public function test_login_validates_required_fields(): void
     {
         $this->postJson('/api/auth/login', [])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['identifier', 'password']);
     }
 
-    public function test_login_is_rate_limited_after_repeated_failures()
+    public function test_login_is_rate_limited_after_repeated_failures(): void
     {
         User::factory()->create(['email' => 'sean@openlittermap.com']);
 
@@ -97,7 +97,7 @@ class LoginTest extends TestCase
         ])->assertStatus(429);
     }
 
-    public function test_successful_logins_are_not_rate_limited()
+    public function test_successful_logins_are_not_rate_limited(): void
     {
         User::factory()->create([
             'email' => 'sean@openlittermap.com',
@@ -112,7 +112,7 @@ class LoginTest extends TestCase
         }
     }
 
-    public function test_one_account_being_throttled_does_not_lock_out_another()
+    public function test_one_account_being_throttled_does_not_lock_out_another(): void
     {
         User::factory()->create(['email' => 'locked@openlittermap.com']);
         User::factory()->create([
@@ -138,7 +138,7 @@ class LoginTest extends TestCase
         ])->assertOk();
     }
 
-    public function test_a_user_can_logout()
+    public function test_a_user_can_logout(): void
     {
         $user = User::factory()->create();
 

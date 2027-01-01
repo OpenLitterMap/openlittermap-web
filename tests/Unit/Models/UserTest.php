@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class UserTest extends TestCase
 {
-    public function test_a_user_has_an_is_trusted_attribute()
+    public function test_a_user_has_an_is_trusted_attribute(): void
     {
         $team = Team::factory()->create(['is_trusted' => true]);
         $user = User::factory()->create(['verification_required' => true]);
@@ -22,7 +22,7 @@ class UserTest extends TestCase
         $this->assertTrue($user->fresh()->is_trusted);
     }
 
-    public function test_a_user_has_a_picked_up_column()
+    public function test_a_user_has_a_picked_up_column(): void
     {
         $user = User::factory()->create(['picked_up' => false]);
 
@@ -33,7 +33,7 @@ class UserTest extends TestCase
         $this->assertTrue($user->picked_up);
     }
 
-    public function test_a_user_can_get_a_setting()
+    public function test_a_user_can_get_a_setting(): void
     {
         $settings = ["settings" => ["foo" => "bar"]];
         /** @var User $user */
@@ -44,7 +44,7 @@ class UserTest extends TestCase
         $this->assertEquals(5, $user->setting("baz", 5));
     }
 
-    public function test_a_user_can_change_settings()
+    public function test_a_user_can_change_settings(): void
     {
         $settings = ["settings" => ["foo" => "bar"]];
         /** @var User $user */

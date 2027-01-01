@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class ToggleLeaderboardVisibilityTest extends TestCase
 {
-    public function test_it_can_toggle_the_visibility_of_teams_leaderboards()
+    public function test_it_can_toggle_the_visibility_of_teams_leaderboards(): void
     {
         /** @var User $user */
         $user = User::factory()->create();
@@ -28,7 +28,7 @@ class ToggleLeaderboardVisibilityTest extends TestCase
         $this->assertEquals(0, $team->fresh()->leaderboards);
     }
 
-    public function test_only_the_team_leader_can_toggle_the_visibility_of_teams_leaderboards()
+    public function test_only_the_team_leader_can_toggle_the_visibility_of_teams_leaderboards(): void
     {
         $leader = User::factory()->create();
         /** @var User $member */

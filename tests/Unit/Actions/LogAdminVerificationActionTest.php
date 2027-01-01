@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 class LogAdminVerificationActionTest extends TestCase
 {
-    public function test_it_logs_an_admins_action()
+    public function test_it_logs_an_admins_action(): void
     {
         $admin = User::factory()->create();
         $photo = Photo::factory()->create();

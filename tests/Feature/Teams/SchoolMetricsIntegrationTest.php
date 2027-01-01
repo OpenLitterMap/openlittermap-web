@@ -27,7 +27,7 @@ use Tests\TestCase;
  */
 class SchoolMetricsIntegrationTest extends TestCase
 {
-    public function test_metrics_table_is_populated_after_teacher_approves_school_photo()
+    public function test_metrics_table_is_populated_after_teacher_approves_school_photo(): void
     {
         // Fake only SchoolDataApproved (its listener needs a notifications table we don't have)
         // Let TagsVerifiedByAdmin fire naturally → ProcessPhotoMetrics → MetricsService

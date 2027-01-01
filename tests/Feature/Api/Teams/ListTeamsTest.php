@@ -11,7 +11,7 @@ use Tests\TestCase;
 class ListTeamsTest extends TestCase
 {
 
-    public function test_it_can_list_a_users_teams()
+    public function test_it_can_list_a_users_teams(): void
     {
         // User joins a team -------------------------
         $user = User::factory()->create();
@@ -44,7 +44,7 @@ class ListTeamsTest extends TestCase
         $this->assertArrayNotHasKey('total_images', $response[0]);
     }
 
-    public function test_it_can_list_all_available_team_types()
+    public function test_it_can_list_all_available_team_types(): void
     {
         $teamType = TeamType::factory()->create();
 

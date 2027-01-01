@@ -23,7 +23,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_403_without_origin_header()
+    public function it_returns_403_without_origin_header(): void
     {
         $photo = Photo::factory()->create(['is_public' => true, 'verified' => 2]);
 
@@ -33,7 +33,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_403_for_disallowed_origin()
+    public function it_returns_403_for_disallowed_origin(): void
     {
         $photo = Photo::factory()->create(['is_public' => true, 'verified' => 2]);
 
@@ -46,7 +46,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_rejects_origin_that_is_a_prefix_match_attack()
+    public function it_rejects_origin_that_is_a_prefix_match_attack(): void
     {
         $photo = Photo::factory()->create(['is_public' => true, 'verified' => 2]);
 
@@ -59,7 +59,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_signed_url_for_verified_photo_with_valid_origin()
+    public function it_returns_signed_url_for_verified_photo_with_valid_origin(): void
     {
         Storage::fake('s3');
         $photo = Photo::factory()->create([
@@ -84,7 +84,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_the_placeholder_for_an_unverified_photo()
+    public function it_returns_the_placeholder_for_an_unverified_photo(): void
     {
         $photo = Photo::factory()->create([
             'is_public' => true,
@@ -101,7 +101,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_404_for_private_photo()
+    public function it_returns_404_for_private_photo(): void
     {
         $photo = Photo::factory()->create(['is_public' => false, 'verified' => 2]);
 
@@ -114,7 +114,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_404_for_nonexistent_photo()
+    public function it_returns_404_for_nonexistent_photo(): void
     {
         $response = $this->getJson(
             "{$this->endpoint}/999999/signed-url",
@@ -125,7 +125,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_accepts_www_subdomain_origin()
+    public function it_accepts_www_subdomain_origin(): void
     {
         $photo = Photo::factory()->create([
             'is_public' => true,
@@ -141,7 +141,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_accepts_referer_header_when_origin_missing()
+    public function it_accepts_referer_header_when_origin_missing(): void
     {
         $photo = Photo::factory()->create([
             'is_public' => true,
@@ -157,7 +157,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_503_when_signed_url_generation_fails()
+    public function it_returns_503_when_signed_url_generation_fails(): void
     {
         // Force production environment so signed URL path is used
         app()->detectEnvironment(fn () => 'production');
@@ -183,7 +183,7 @@ class PhotoSignedUrlTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_production_url_directly_in_local_dev()
+    public function it_returns_production_url_directly_in_local_dev(): void
     {
         $photo = Photo::factory()->create([
             'is_public' => true,

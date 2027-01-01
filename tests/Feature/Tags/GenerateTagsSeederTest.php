@@ -172,7 +172,7 @@ class GenerateTagsSeederTest extends TestCase
     }
 
     #[Test]
-    public function it_does_not_duplicate_entries()
+    public function it_does_not_duplicate_entries(): void
     {
         $this->seed(GenerateTagsSeeder::class);
         $this->seed(GenerateTagsSeeder::class);

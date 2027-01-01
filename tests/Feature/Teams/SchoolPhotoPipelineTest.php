@@ -91,7 +91,7 @@ class SchoolPhotoPipelineTest extends TestCase
      * 7. TagsVerifiedByAdmin fires → MetricsService processes
      * 8. Public points API DOES return it
      */
-    public function test_full_school_photo_pipeline()
+    public function test_full_school_photo_pipeline(): void
     {
         // ─── Step 1: Create photo with tags (simulating student upload + tag) ───
 
@@ -240,7 +240,7 @@ class SchoolPhotoPipelineTest extends TestCase
      * Verify: approving an already-approved photo is idempotent.
      * Should not fire events twice or change timestamps.
      */
-    public function test_double_approval_is_idempotent()
+    public function test_double_approval_is_idempotent(): void
     {
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
 
@@ -289,7 +289,7 @@ class SchoolPhotoPipelineTest extends TestCase
      * Verify: public points scope only returns approved school photos.
      * Private + verified photos must NOT leak through.
      */
-    public function test_points_api_never_leaks_private_school_photos()
+    public function test_points_api_never_leaks_private_school_photos(): void
     {
         // 3 school photos at different stages
         $unverified = Photo::factory()->create([
@@ -340,7 +340,7 @@ class SchoolPhotoPipelineTest extends TestCase
     /**
      * Verify: student names are masked in safeguarded photo listings.
      */
-    public function test_safeguarding_masks_student_identity_in_photo_pipeline()
+    public function test_safeguarding_masks_student_identity_in_photo_pipeline(): void
     {
         $student2 = User::factory()->create(['name' => 'Jane Doe']);
         $this->schoolTeam->users()->attach($student2->id);

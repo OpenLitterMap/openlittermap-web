@@ -35,7 +35,7 @@ class PointsControllerStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_stats_for_same_area_as_points()
+    public function it_returns_stats_for_same_area_as_points(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -80,7 +80,7 @@ class PointsControllerStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_validates_required_parameters()
+    public function it_validates_required_parameters(): void
     {
         // Act & Assert - Missing zoom
         $response = $this->getJson('/api/points/stats?' . http_build_query([
@@ -104,7 +104,7 @@ class PointsControllerStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_validates_bbox_size_for_zoom_level()
+    public function it_validates_bbox_size_for_zoom_level(): void
     {
         // Arrange - Create too large bbox for zoom level
         $largeBbox = [
@@ -125,7 +125,7 @@ class PointsControllerStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_applies_category_filters()
+    public function it_applies_category_filters(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -173,7 +173,7 @@ class PointsControllerStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_applies_date_filters()
+    public function it_applies_date_filters(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -204,7 +204,7 @@ class PointsControllerStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_applies_username_filter()
+    public function it_applies_username_filter(): void
     {
         // Arrange
         $visibleUser = User::factory()->create([
@@ -246,7 +246,7 @@ class PointsControllerStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_excludes_pagination_parameters_from_stats()
+    public function it_excludes_pagination_parameters_from_stats(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -273,7 +273,7 @@ class PointsControllerStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_proper_response_structure()
+    public function it_returns_proper_response_structure(): void
     {
         // Arrange
         $user = User::factory()->create();

@@ -43,7 +43,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_migrates_photo_tags_and_primary_custom_tag()
+    public function it_migrates_photo_tags_and_primary_custom_tag(): void
     {
         $smoking = Smoking::create(['butts' => 3]);
         $photo = Photo::factory()->create([
@@ -69,7 +69,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_photos_with_no_legacy_tags()
+    public function it_handles_photos_with_no_legacy_tags(): void
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
 
@@ -81,7 +81,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_creates_photo_tags_for_each_object()
+    public function it_creates_photo_tags_for_each_object(): void
     {
         $alcohol = Alcohol::create([
             'beerCan' => 2,
@@ -98,7 +98,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_attaches_materials_as_extra_tags()
+    public function it_attaches_materials_as_extra_tags(): void
     {
         $alcohol = Alcohol::create(['beerBottle' => 1]);
         $photo = Photo::factory()->create([
@@ -117,7 +117,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_creates_single_photo_tag_when_only_custom_tag_exists()
+    public function it_creates_single_photo_tag_when_only_custom_tag_exists(): void
     {
         $photo = Photo::factory()->create(['remaining' => 0]);
         $photo->customTags()->create(['tag' => 'illegal_dumping']);
@@ -132,7 +132,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_attaches_custom_tags_as_extras_when_objects_exist()
+    public function it_attaches_custom_tags_as_extras_when_objects_exist(): void
     {
         $alcohol = Alcohol::create(['beerCan' => 1]);
         $photo = Photo::factory()->create([
@@ -250,7 +250,7 @@ class UpdateTagsServiceTest extends TestCase
      *    - alcohol => 'beerBottle' = 3
      *    - brand within alcohol => 'heineken' = 1 (some code bases store brands in the same table)
      */
-    public function test_migrates_smoking_and_alcohol_tags_in_one_photo()
+    public function test_migrates_smoking_and_alcohol_tags_in_one_photo(): void
     {
         // Create a Smoking category row with old keys
         $smoking = Smoking::create([
@@ -369,7 +369,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_migrates_smoking_column_tags_to_photo_tags()
+    public function it_migrates_smoking_column_tags_to_photo_tags(): void
     {
         // Create legacy Smoking record with two tag counts
         $smoking = Smoking::create([
@@ -402,7 +402,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_multiple_column_categories_on_same_photo()
+    public function it_handles_multiple_column_categories_on_same_photo(): void
     {
         // Setup additional category: Food with 'napkins'
         LitterObject::firstOrCreate(['key' => 'napkins']);
@@ -427,7 +427,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_ignores_zero_quantities_when_migrating_columns()
+    public function it_ignores_zero_quantities_when_migrating_columns(): void
     {
         $smoking = Smoking::create([ 'butts' => 0, 'cigaretteBox' => 0 ]);
         $photo = Photo::factory()->create([ 'smoking_id' => $smoking->id ]);
@@ -437,7 +437,7 @@ class UpdateTagsServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_idempotently_skips_already_migrated_column_based_photos()
+    public function it_idempotently_skips_already_migrated_column_based_photos(): void
     {
         $smoking = Smoking::create([ 'butts' => 1 ]);
         $photo = Photo::factory()->create([ 'smoking_id' => $smoking->id ]);

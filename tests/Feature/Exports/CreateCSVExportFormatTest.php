@@ -118,7 +118,7 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertSame(2, $cell->getValue());
     }
 
-    public function test_split_format_emits_object_type_material_columns_and_no_joined_column()
+    public function test_split_format_emits_object_type_material_columns_and_no_joined_column(): void
     {
         $export = new CreateCSVExport(null, null, null, $this->user->id, [], [], ['split']);
         $headings = $export->headings();
@@ -134,7 +134,7 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertEquals(1, $mapped[array_search('glass', $headings)]);
     }
 
-    public function test_joined_format_emits_combined_column_no_split_block_no_types_block_keeps_materials()
+    public function test_joined_format_emits_combined_column_no_split_block_no_types_block_keeps_materials(): void
     {
         $export = new CreateCSVExport(null, null, null, $this->user->id, [], [], ['joined']);
         $headings = $export->headings();
@@ -159,7 +159,7 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertEquals(1, $mapped[array_search('spirits_bottle', $headings)]);
     }
 
-    public function test_split_and_joined_format_emits_both_blocks_with_materials_once()
+    public function test_split_and_joined_format_emits_both_blocks_with_materials_once(): void
     {
         $export = new CreateCSVExport(null, null, null, $this->user->id, [], [], ['split', 'joined']);
         $headings = $export->headings();
@@ -191,7 +191,7 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertEquals(1, $mapped[$joinedSpiritsBottleIndex]);
     }
 
-    public function test_empty_format_string_defaults_to_split()
+    public function test_empty_format_string_defaults_to_split(): void
     {
         $normalized = CreateCSVExport::normalizeFormats(array_filter(explode(',', '')));
         $this->assertEquals(['split'], $normalized);
@@ -206,7 +206,7 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertEquals(['joined', 'split'], CreateCSVExport::normalizeFormats(['  Joined ', 'SPLIT']));
     }
 
-    public function test_object_with_no_type_uses_bare_object_key_in_joined_block()
+    public function test_object_with_no_type_uses_bare_object_key_in_joined_block(): void
     {
         // Smoking butts: no litter_object_type_id → joined column should be "butts", not "_butts"
         $smoking = Category::firstOrCreate(['key' => 'smoking']);
@@ -247,7 +247,7 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertEquals(5, $mapped[array_search('butts', $headings)]);
     }
 
-    public function test_joined_block_is_emitted_per_category_so_same_object_under_two_categories_does_not_collide()
+    public function test_joined_block_is_emitted_per_category_so_same_object_under_two_categories_does_not_collide(): void
     {
         // Spec example: bare "bottle" exists under both ALCOHOL and SOFTDRINKS.
         // Per-category headers must disambiguate (ALCOHOL.bottle vs SOFTDRINKS.bottle visually).
@@ -305,7 +305,7 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertNull($fireballMapped[$bottlePositions[0]], 'fireball must not bleed into SOFTDRINKS.bottle');
     }
 
-    public function test_joined_block_does_not_collapse_materials_into_object_columns()
+    public function test_joined_block_does_not_collapse_materials_into_object_columns(): void
     {
         // Photo with object + multiple materials. Joined column must be one entry
         // ({type}_{object}); MATERIALS block carries each material independently.
@@ -361,7 +361,7 @@ class CreateCSVExportFormatTest extends TestCase
         $this->assertNotContains('paper_cup', $headings);
     }
 
-    public function test_materials_then_brands_then_custom_tags_ordering_holds_in_all_modes()
+    public function test_materials_then_brands_then_custom_tags_ordering_holds_in_all_modes(): void
     {
         // Add a brand and a custom tag to the fireball photo so all three blocks appear
         // alongside the existing object/type/material data. Asserts MATERIALS < brands < custom_tag_*

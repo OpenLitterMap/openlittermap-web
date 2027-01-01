@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class FetchUserTest extends TestCase
 {
-    public function test_it_contains_all_necessary_fields()
+    public function test_it_contains_all_necessary_fields(): void
     {
         $user = User::factory()->create();
 

@@ -9,7 +9,7 @@ use Tests\TestCase;
 class SetActiveTeamTest extends TestCase
 {
 
-    public function test_a_user_can_set_a_team_as_their_active_team()
+    public function test_a_user_can_set_a_team_as_their_active_team(): void
     {
         /** @var User $user */
         $user = User::factory()->create();
@@ -27,7 +27,7 @@ class SetActiveTeamTest extends TestCase
         $this->assertEquals($team->id, $user->fresh()->active_team);
     }
 
-    public function test_a_user_can_only_set_an_active_team_if_they_are_a_member()
+    public function test_a_user_can_only_set_an_active_team_if_they_are_a_member(): void
     {
         /** @var User $user */
         $user = User::factory()->create();
@@ -44,7 +44,7 @@ class SetActiveTeamTest extends TestCase
         $this->assertNull($user->fresh()->active_team);
     }
 
-    public function test_a_user_can_only_set_an_active_team_if_the_team_exists()
+    public function test_a_user_can_only_set_an_active_team_if_the_team_exists(): void
     {
         /** @var User $user */
         $user = User::factory()->create();

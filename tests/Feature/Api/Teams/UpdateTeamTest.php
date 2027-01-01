@@ -9,7 +9,7 @@ use Tests\TestCase;
 
 class UpdateTeamTest extends TestCase
 {
-    public function test_a_team_leader_can_update_a_team()
+    public function test_a_team_leader_can_update_a_team(): void
     {
         /** @var User $leader */
         $leader = User::factory()->create();
@@ -40,7 +40,7 @@ class UpdateTeamTest extends TestCase
         $this->assertEquals($newTeamIdentifier, $team->identifier);
     }
 
-    public function test_team_members_or_other_users_can_not_update_a_team()
+    public function test_team_members_or_other_users_can_not_update_a_team(): void
     {
         /** @var User $leader */
         $leader = User::factory()->create();
@@ -76,7 +76,7 @@ class UpdateTeamTest extends TestCase
         $response->assertJsonFragment(['success' => false, 'message' => 'member-not-allowed']);
     }
 
-    public function test_leader_can_toggle_participant_sessions()
+    public function test_leader_can_toggle_participant_sessions(): void
     {
         $schoolType = TeamType::firstOrCreate(
             ['team' => 'school'],
@@ -120,7 +120,7 @@ class UpdateTeamTest extends TestCase
         $this->assertFalse($team->participant_sessions_enabled);
     }
 
-    public function test_fields_are_validated()
+    public function test_fields_are_validated(): void
     {
         /** @var User $leader */
         $leader = User::factory()->create();

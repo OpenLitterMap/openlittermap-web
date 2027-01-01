@@ -69,7 +69,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         return new CreateCSVExport(null, null, null, $this->user->id, [], [], [], 'long');
     }
 
-    public function test_headings_are_the_14_long_columns_in_order()
+    public function test_headings_are_the_14_long_columns_in_order(): void
     {
         $export = $this->exportLong();
         $this->assertEquals([
@@ -79,13 +79,13 @@ class CreateCSVExportLongFormatTest extends TestCase
         ], $export->headings());
     }
 
-    public function test_username_column_does_not_exist()
+    public function test_username_column_does_not_exist(): void
     {
         // Privacy v1 default: no username column at all.
         $this->assertNotContains('username', $this->exportLong()->headings());
     }
 
-    public function test_single_object_tag_no_extras_emits_one_bare_object_row()
+    public function test_single_object_tag_no_extras_emits_one_bare_object_row(): void
     {
         $photo = $this->makePhoto();
         $pt = PhotoTag::create([
@@ -140,7 +140,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         $this->assertSame('2', $rows[1][$verificationIndex]);
     }
 
-    public function test_object_tag_with_one_material_emits_two_rows()
+    public function test_object_tag_with_one_material_emits_two_rows(): void
     {
         $photo = $this->makePhoto();
         $pt = PhotoTag::create([
@@ -167,7 +167,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         $this->assertEquals($pt->id, $rows[1][13]);
     }
 
-    public function test_object_tag_with_three_brands_emits_one_bare_plus_three_brand_rows_with_per_brand_qty()
+    public function test_object_tag_with_three_brands_emits_one_bare_plus_three_brand_rows_with_per_brand_qty(): void
     {
         $coca = BrandList::firstOrCreate(['key' => 'long_coca']);
         $jameson = BrandList::firstOrCreate(['key' => 'long_jameson']);
@@ -210,7 +210,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         }
     }
 
-    public function test_brand_only_phototag_no_object_emits_no_bare_row()
+    public function test_brand_only_phototag_no_object_emits_no_bare_row(): void
     {
         $brand = BrandList::firstOrCreate(['key' => 'lone_brand']);
 
@@ -233,7 +233,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         $this->assertEquals(5, $rows[0][12]);
     }
 
-    public function test_custom_tag_only_phototag_emits_one_row_qty_one_per_custom_tag()
+    public function test_custom_tag_only_phototag_emits_one_row_qty_one_per_custom_tag(): void
     {
         $ct1 = CustomTagNew::firstOrCreate(['key' => 'long_ct1']);
         $ct2 = CustomTagNew::firstOrCreate(['key' => 'long_ct2']);
@@ -256,7 +256,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         }
     }
 
-    public function test_material_only_phototag_emits_only_material_rows()
+    public function test_material_only_phototag_emits_only_material_rows(): void
     {
         $cardboard = Materials::firstOrCreate(['key' => 'cardboard']);
 
@@ -274,7 +274,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         $this->assertEquals(2, $rows[0][12], 'material rows inherit parent qty');
     }
 
-    public function test_photo_with_zero_phototags_emits_zero_rows()
+    public function test_photo_with_zero_phototags_emits_zero_rows(): void
     {
         $photo = $this->makePhoto();
 
@@ -283,7 +283,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         $this->assertEquals([], $rows, 'no PhotoTags → no rows; Maatwebsite flat-maps [] to nothing');
     }
 
-    public function test_team_name_populated_in_long_export()
+    public function test_team_name_populated_in_long_export(): void
     {
         $team = Team::factory()->create(['name' => 'Iowa Litter Crew', 'leader' => $this->user->id]);
         $photo = $this->makePhoto($team->id);
@@ -301,7 +301,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         $this->assertEquals('Iowa Litter Crew', $rows[0][4]);
     }
 
-    public function test_layout_long_ignores_format_param()
+    public function test_layout_long_ignores_format_param(): void
     {
         $photo = $this->makePhoto();
         PhotoTag::create([
@@ -325,7 +325,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         $this->assertNotContains('spirits_bottle', $exportWithFormats->headings());
     }
 
-    public function test_parseLayout_validates_to_wide_or_long()
+    public function test_parseLayout_validates_to_wide_or_long(): void
     {
         $this->assertSame('wide', CreateCSVExport::parseLayout(null));
         $this->assertSame('wide', CreateCSVExport::parseLayout(''));
@@ -340,7 +340,7 @@ class CreateCSVExportLongFormatTest extends TestCase
         $this->assertSame('long', CreateCSVExport::parseLayout('  Long  '));
     }
 
-    public function test_dedup_by_photo_tag_id_recovers_parent_quantity()
+    public function test_dedup_by_photo_tag_id_recovers_parent_quantity(): void
     {
         // Object PhotoTag with 2 materials, qty=5. Cartesian-style summing all rows
         // gives 5 + 5 + 5 = 15 (overcount). Filtering to material='' (the bare-object row)

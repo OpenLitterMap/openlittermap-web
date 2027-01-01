@@ -67,7 +67,7 @@ class SafeguardingTest extends TestCase
         $this->schoolTeam->update(['members' => 4]);
     }
 
-    public function test_teacher_sees_real_names_as_team_leader()
+    public function test_teacher_sees_real_names_as_team_leader(): void
     {
         $response = $this->actingAs($this->teacher)->getJson('/api/teams/members?' . http_build_query([
                 'team_id' => $this->schoolTeam->id,
@@ -86,7 +86,7 @@ class SafeguardingTest extends TestCase
         );
     }
 
-    public function test_students_see_masked_names()
+    public function test_students_see_masked_names(): void
     {
         $student = $this->students[0];
 
@@ -115,7 +115,7 @@ class SafeguardingTest extends TestCase
         );
     }
 
-    public function test_admin_with_permission_sees_real_names()
+    public function test_admin_with_permission_sees_real_names(): void
     {
         $admin = User::factory()->create(['name' => 'Admin User']);
         $admin->givePermissionTo('view student identities');
@@ -135,7 +135,7 @@ class SafeguardingTest extends TestCase
         );
     }
 
-    public function test_community_team_is_not_masked()
+    public function test_community_team_is_not_masked(): void
     {
         $communityType = TeamType::create(['team' => 'community', 'price' => 0, 'description' => 'Community']);
 
@@ -173,7 +173,7 @@ class SafeguardingTest extends TestCase
         $this->assertTrue($members->contains(fn ($m) => $m['username'] === 'visible123'));
     }
 
-    public function test_leader_can_toggle_safeguarding()
+    public function test_leader_can_toggle_safeguarding(): void
     {
         $this->assertTrue((bool) $this->schoolTeam->safeguarding);
 
@@ -186,7 +186,7 @@ class SafeguardingTest extends TestCase
         $this->assertFalse((bool) $this->schoolTeam->fresh()->safeguarding);
     }
 
-    public function test_non_leader_cannot_toggle_safeguarding()
+    public function test_non_leader_cannot_toggle_safeguarding(): void
     {
         $this->actingAs($this->students[0])
             ->patchJson('/api/teams/update/' . $this->schoolTeam->id, [
