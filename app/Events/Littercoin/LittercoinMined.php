@@ -16,8 +16,6 @@ class LittercoinMined implements ShouldBroadcast
 
     /**
      * Create a new event instance.
-     *
-     * @return void
      */
     public function __construct ($userId, $reason)
     {

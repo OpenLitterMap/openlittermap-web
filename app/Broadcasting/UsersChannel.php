@@ -8,8 +8,6 @@ class UsersChannel
 {
     /**
      * Create a new channel instance.
-     *
-     * @return void
      */
     public function __construct()
     {

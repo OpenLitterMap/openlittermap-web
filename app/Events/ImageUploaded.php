@@ -25,8 +25,6 @@ class ImageUploaded implements ShouldBroadcast
 
     /**
      * Create a new event instance.
-     *
-     * @return void
      */
     public function __construct (
         User $user,
