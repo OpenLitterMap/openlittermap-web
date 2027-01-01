@@ -207,7 +207,7 @@ class WebDeletePhotoTest extends TestCase
         $photo = Photo::factory()->create(['user_id' => $user->id]);
 
         // Create a photo_tag manually
-        \DB::table('photo_tags')->insert([
+        DB::table('photo_tags')->insert([
             'photo_id' => $photo->id,
             'quantity' => 1,
             'created_at' => now(),

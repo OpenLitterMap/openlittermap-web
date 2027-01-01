@@ -6,6 +6,7 @@ namespace App\Services\Achievements\Tags;
 use App\Enums\Dimension;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * TagKeyCache v3 – lean & predictable
@@ -50,7 +51,7 @@ final class TagKeyCache
     private static function remember(Dimension $dim, string $key, int $id): void
     {
         if ($id <= 0) {
-            \Log::error('TagKeyCache refused to cache non-positive id', [
+            Log::error('TagKeyCache refused to cache non-positive id', [
                 'dimension' => $dim->value,
                 'key'       => $key,
                 'id'        => $id,

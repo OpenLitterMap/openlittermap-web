@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Users\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -65,7 +66,7 @@ class AdminRoleTest extends TestCase
 
         $this->assertSame(
             get_class($user),
-            \DB::table('model_has_roles')->where('model_id', $user->id)->value('model_type')
+            DB::table('model_has_roles')->where('model_id', $user->id)->value('model_type')
         );
     }
 }

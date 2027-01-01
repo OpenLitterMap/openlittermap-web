@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Users\User;
 use App\Services\Auth\AdminTwoFactor;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 
@@ -72,7 +73,7 @@ class UsersController extends Controller
 
         app(AdminTwoFactor::class)->protectAdminAccount($user);
 
-        if (\Hash::check($request->input('oldpassword'), $user->password))
+        if (Hash::check($request->input('oldpassword'), $user->password))
         {
             $user->password = $request->password;
             $user->save();

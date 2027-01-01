@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -43,7 +44,7 @@ return new class extends Migration
         });
 
         // Add unique constraint if it doesn't exist
-        $indexExists = collect(\DB::select("SHOW INDEX FROM team_user WHERE Key_name = 'team_user_team_id_user_id_unique'"))->isNotEmpty();
+        $indexExists = collect(DB::select("SHOW INDEX FROM team_user WHERE Key_name = 'team_user_team_id_user_id_unique'"))->isNotEmpty();
 
         if (! $indexExists) {
             Schema::table('team_user', function (Blueprint $table): void {
@@ -63,7 +64,7 @@ return new class extends Migration
             $table->dropColumn(['is_public', 'team_approved_at', 'team_approved_by']);
         });
 
-        $indexExists = collect(\DB::select("SHOW INDEX FROM team_user WHERE Key_name = 'team_user_team_id_user_id_unique'"))->isNotEmpty();
+        $indexExists = collect(DB::select("SHOW INDEX FROM team_user WHERE Key_name = 'team_user_team_id_user_id_unique'"))->isNotEmpty();
 
         if ($indexExists) {
             Schema::table('team_user', function (Blueprint $table): void {

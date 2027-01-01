@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Merchants;
 use App\Http\Controllers\Controller;
 use App\Models\Merchant;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Pressutto\LaravelSlack\Facades\Slack;
 
 class BecomeAMerchantController extends Controller
@@ -35,7 +36,7 @@ class BecomeAMerchantController extends Controller
         }
         catch (\Exception $exception)
         {
-            \Log::info(['BecomeAMerchantController', $exception->getMessage()]);
+            Log::info(['BecomeAMerchantController', $exception->getMessage()]);
 
             return [
                 'success' => false,

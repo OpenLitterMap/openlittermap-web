@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Cleanups\Cleanup;
 use App\Models\Cleanups\CleanupUser;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class LeaveCleanupController extends Controller
 {
@@ -52,7 +53,7 @@ class LeaveCleanupController extends Controller
             $cleanup->users()->detach($user);
         }
         catch (\Exception $e) {
-            \Log::info(['LeaveCleanupController', $e->getMessage()]);
+            Log::info(['LeaveCleanupController', $e->getMessage()]);
 
             return [
                 'success' => false,

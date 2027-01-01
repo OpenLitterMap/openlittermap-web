@@ -10,6 +10,7 @@ use Illuminate\Auth\Events\Registered;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -143,7 +144,7 @@ class UserAccountTest extends TestCase
 
         $this->assertNotNull($user);
         $this->assertNotEquals('secret1234', $user->password);
-        $this->assertTrue(\Hash::check('secret1234', $user->password));
+        $this->assertTrue(Hash::check('secret1234', $user->password));
     }
 
     /* ------------------------------------------------------------------

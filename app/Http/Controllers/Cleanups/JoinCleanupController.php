@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Cleanups\Cleanup;
 use App\Models\Cleanups\CleanupUser;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class JoinCleanupController extends Controller
 {
@@ -61,7 +62,7 @@ class JoinCleanupController extends Controller
             $cleanup->users()->attach($user);
         }
         catch (\Exception $e) {
-            \Log::info(['JoinCleanupController', $e->getMessage()]);
+            Log::info(['JoinCleanupController', $e->getMessage()]);
 
             return [
                 'success' => false,
