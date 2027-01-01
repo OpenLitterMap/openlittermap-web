@@ -26,7 +26,9 @@ jobs:
           coverage: none
 
       - name: Install Composer dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader --no-scripts
+        uses: ramsey/composer-install@4.0.0
+        with:
+          composer-options: --no-scripts
 
       - name: PHPStan
         run: vendor/bin/phpstan analyse --no-progress
