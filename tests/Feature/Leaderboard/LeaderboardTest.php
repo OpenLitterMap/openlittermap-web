@@ -29,7 +29,7 @@ class LeaderboardTest extends TestCase
     /**
      * Seed Redis ZSET for all-time leaderboard testing.
      */
-    private function seedRedisXp(int $userId, float $xp, string $scope = null): void
+    private function seedRedisXp(int $userId, float $xp, ?string $scope = null): void
     {
         $scope = $scope ?? RedisKeys::global();
         $key = RedisKeys::xpRanking($scope);

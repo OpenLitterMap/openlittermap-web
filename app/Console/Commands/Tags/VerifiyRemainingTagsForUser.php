@@ -58,5 +58,7 @@ class VerifiyRemainingTagsForUser extends Command
                 $photo->team_id
             ));
         }
+
+        return self::SUCCESS;
     }
 }

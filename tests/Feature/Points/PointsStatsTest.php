@@ -116,7 +116,6 @@ class PointsStatsTest extends TestCase
 
         // Update photo totals
         $photo->update([
-            'total_tags' => 5,
             'total_tags' => 8  // 5 objects + 3 materials
         ]);
 
@@ -725,7 +724,6 @@ class PointsStatsTest extends TestCase
             'datetime' => now(),
             'remaining' => true,
             'verified' => 2,
-            'total_tags' => 0,
             'total_tags' => 0,
         ], $attributes));
     }

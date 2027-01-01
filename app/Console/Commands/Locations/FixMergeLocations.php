@@ -109,6 +109,8 @@ class FixMergeLocations extends Command
                 }
             }
         }
+
+        return self::SUCCESS;
     }
 
     /**

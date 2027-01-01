@@ -1,5 +1,5 @@
 parameters:
-    customRulesetUsed: true
+    level: 0
 
     paths:
         - app
@@ -7,6 +7,26 @@ parameters:
         - database
         - routes
         - tests
+
+    ignoreErrors:
+        # wrong @method in the Redis facade of Laravel, keys() returns an array
+        - '#^Result of static method Illuminate\\Support\\Facades\\Redis\:\:keys\(\) \(void\) is used\.$#'
+
+        # closure is bound to the command by Laravel
+        -
+            message: '#^Undefined variable\: \$this$#'
+            path: routes/console.php
+
+        # to be fixed: calls to code that does not exist anymore
+        -
+            message: '#unknown class App\\Litterrata\.$#'
+            path: app/Http/Controllers/Bbox/VerifyBoxController.php
+        -
+            message: '#unknown class Pressutto\\LaravelSlack\\Facades\\Slack\.$#'
+            path: app/Http/Controllers/Merchants/BecomeAMerchantController.php
+        -
+            message: '#undefined static method App\\Services\\Redis\\RedisMetricsCollector\:\:getUserCounts(WithKeys)?\(\)\.$#'
+            path: app/Http/Controllers/RedisDataController.php
 
 rules:
     - PHPStan\Rules\Functions\ClosureReturnTypeRule

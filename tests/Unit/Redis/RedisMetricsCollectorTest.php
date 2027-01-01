@@ -425,9 +425,8 @@ class RedisMetricsCollectorTest extends TestCase
         $metrics = ['litter' => 5, 'xp' => 10, 'tags' => []];
 
         // Should not throw exception
-        $this->assertNull(
-            RedisMetricsCollector::processPhoto($photo, $metrics, 'create')
-        );
+        RedisMetricsCollector::processPhoto($photo, $metrics, 'create');
+        $this->addToAssertionCount(1);
 
         // Reconnect for cleanup
         Redis::connection();

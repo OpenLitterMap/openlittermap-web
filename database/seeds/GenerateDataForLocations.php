@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Actions\Tags\AddTagsToPhotoAction;
 use App\Events\ImageUploaded;
-use App\Events\Photo\IncrementPhotoMonth;
 use App\Models\Litter\Tags\BrandList;
 use App\Models\Litter\Tags\Category;
 use App\Models\Litter\Tags\Materials;
@@ -109,13 +108,6 @@ class GenerateDataForLocations extends Seeder
             $country,
             $state,
             $city,
-        ));
-
-        event(new IncrementPhotoMonth(
-            $country?->id,
-            $state?->id,
-            $city?->id,
-            $date
         ));
 
         return $photo;
