@@ -181,13 +181,13 @@ PROMPT;
         $catalogPath = $catalogFiles[0];
 
         $handle = fopen($catalogPath, 'r');
-        $headers = fgetcsv($handle); // Skip header
+        $headers = fgetcsv($handle, escape: '\\'); // Skip header
 
         $categories = [];
         $topObjects = [];
         $lineCount = 0;
 
-        while ($row = fgetcsv($handle)) {
+        while ($row = fgetcsv($handle, escape: '\\')) {
             if ($lineCount++ > 100) break; // Only include top 100 for context
 
             $category = $row[0];

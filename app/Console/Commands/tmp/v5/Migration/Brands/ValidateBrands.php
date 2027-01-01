@@ -110,9 +110,9 @@ class ValidateBrands extends Command
     {
         $brands = [];
         $handle = fopen($path, 'r');
-        $headers = fgetcsv($handle); // Skip header
+        $headers = fgetcsv($handle, escape: '\\'); // Skip header
 
-        while ($row = fgetcsv($handle)) {
+        while ($row = fgetcsv($handle, escape: '\\')) {
             // Preserve the original brand key exactly as it appears
             // This should match what's in the brandslist table
             $brand = $row[0];

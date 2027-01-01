@@ -469,7 +469,7 @@ class AutoCreateBrandRelationships extends Command
             'Percentage',
             'Reason',
             'Will Create?'
-        ]);
+        ], escape: '\\');
 
         // Data
         foreach ($relationships as $rel) {
@@ -483,7 +483,7 @@ class AutoCreateBrandRelationships extends Command
                 $rel['percentage'] . '%',
                 $rel['reason'],
                 'YES'
-            ]);
+            ], escape: '\\');
         }
 
         fclose($handle);
@@ -512,7 +512,7 @@ class AutoCreateBrandRelationships extends Command
             'Percentage',
             'Reason',
             'Status'
-        ]);
+        ], escape: '\\');
 
         // Data
         foreach ($relationships as $rel) {
@@ -526,7 +526,7 @@ class AutoCreateBrandRelationships extends Command
                 $rel['percentage'] . '%',
                 $rel['reason'],
                 'CREATED'
-            ]);
+            ], escape: '\\');
         }
 
         fclose($handle);
