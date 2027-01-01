@@ -19,7 +19,6 @@ class UsersChannel
     /**
      * Authenticate the user's access to the channel.
      *
-     * @param  \App\Models\Users\User  $user
      * @return array|bool
      */
     public function join(User $user)

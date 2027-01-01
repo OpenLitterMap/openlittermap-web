@@ -16,9 +16,6 @@ class LitterCategoryTest extends TestCase
         }, Photo::categories());
     }
 
-    /**
-     * @param $category
-     */
     #[DataProvider('getCategories')]
     public function test_categories_have_identical_types_as_their_schema($category)
     {
@@ -34,9 +31,6 @@ class LitterCategoryTest extends TestCase
         $this->assertEqualsCanonicalizing(array_values($types), array_values($columnListing));
     }
 
-    /**
-     * @param $category
-     */
     #[DataProvider('getCategories')]
     public function test_categories_have_no_guarded_properties($category)
     {
@@ -46,9 +40,6 @@ class LitterCategoryTest extends TestCase
         $this->assertEmpty($model->getGuarded());
     }
 
-    /**
-     * @param $category
-     */
     #[DataProvider('getCategories')]
     public function test_a_photo_has_a_translated_string_of_its_categories($category)
     {
@@ -74,8 +65,6 @@ class LitterCategoryTest extends TestCase
     /**
      * Simply removes a subset of values from an array
      *
-     * @param array $arr
-     * @param array $remove
      * @return array
      */
     private function deleteArrValues(array $arr, array $remove): array

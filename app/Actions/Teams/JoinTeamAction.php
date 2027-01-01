@@ -18,8 +18,6 @@ class JoinTeamAction
     }
 
     /**
-     * @param User $user
-     * @param Team $team
      * @return void
      */
     protected function setAsActiveTeamIfNull(User $user, Team $team): void

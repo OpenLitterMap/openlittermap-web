@@ -47,11 +47,6 @@ class Cluster extends Model
     /**
      * Get clusters within a bounding box
      *
-     * @param float $minLon
-     * @param float $minLat
-     * @param float $maxLon
-     * @param float $maxLat
-     * @param int $zoom
      * @return \Illuminate\Support\Collection
      */
     public static function withinBounds(float $minLon, float $minLat, float $maxLon, float $maxLat, int $zoom)

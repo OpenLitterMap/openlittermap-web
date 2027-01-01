@@ -59,7 +59,6 @@ class PointsController extends Controller
     /**
      * Get Paginated Photos within a bounding box & filters.
      *
-     * @param PointsRequest $request
      * @return array
      */
     public function index(PointsRequest $request): array

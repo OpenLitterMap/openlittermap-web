@@ -20,7 +20,6 @@ class Leaderboard extends Model
      * Attaches to each their global or location-based XP
      * Formats them for display on the leaderboards
      *
-     * @param array $userIds
      * @return array
      */
     public static function getLeadersByUserIds (array $userIds): array

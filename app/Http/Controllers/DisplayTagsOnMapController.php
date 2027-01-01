@@ -11,7 +11,6 @@ class DisplayTagsOnMapController extends Controller
     /**
      * Create a geojson from custom_tag or brand
      *
-     * @param Request $request
      * @return array
      */
     public function show (Request $request)

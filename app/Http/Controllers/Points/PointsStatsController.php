@@ -19,7 +19,6 @@ class PointsStatsController extends Controller
      * This endpoint uses the same parameters as the points endpoint
      * but returns statistical aggregations instead of individual points
      *
-     * @param PointsStatsRequest $request
      * @return array
      */
     public function index(PointsStatsRequest $request): array

@@ -21,7 +21,6 @@ class SendNewUserEmail
     /**
      * Handle the event.
      *
-     * @param  UserSignedUp  $event
      * @return void
      */
     public function handle(UserSignedUp $event)

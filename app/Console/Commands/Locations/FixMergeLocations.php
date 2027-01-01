@@ -115,10 +115,6 @@ class FixMergeLocations extends Command
      * For each countryId,
      *
      * Look at each States -> Cities
-     *
-     * @param int   $countryId
-     * @param array $countryIds
-     * @param int   $firstCountryId
      */
     public function processStatesForCountry (int $countryId, array $countryIds, int $firstCountryId)
     {
@@ -213,10 +209,6 @@ class FixMergeLocations extends Command
 
     /**
      * For each State, process Cities
-     *
-     * @param int   $stateId
-     * @param array $countryIds
-     * @param int   $firstCountryId
      */
     public function processCitiesForState (int $stateId, array $countryIds, int $firstCountryId, $firstStateId)
     {
@@ -310,9 +302,6 @@ class FixMergeLocations extends Command
      * Using a countryId, after looping over States, and their cities, and their photos
      *
      * We can now check each City for the duplicated countryId
-     *
-     * @param int $countryId
-     * @param array $countryIds
      */
     public function processCitiesForCountry (int $countryId, array $countryIds, int $firstCountryId)
     {

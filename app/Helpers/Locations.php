@@ -9,8 +9,6 @@ class Locations
     /**
      * Get the data for a Country, State, or City by id
      *
-     * @param $locationId
-     * @param $locationType
      * @return array|string
      */
     public static function getLocation ($locationId, $locationType)
