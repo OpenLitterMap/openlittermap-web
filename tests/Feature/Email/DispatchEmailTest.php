@@ -90,7 +90,7 @@ class DispatchEmailTest extends TestCase
         $job = new DispatchEmail(null, $this->recipient());
 
         $this->assertInstanceOf(\DateTimeInterface::class, $job->retryUntil());
-        $this->assertTrue($job->retryUntil() > now());
+        $this->assertGreaterThan(now(), $job->retryUntil());
         $this->assertSame(3, $job->maxExceptions);
     }
 }
