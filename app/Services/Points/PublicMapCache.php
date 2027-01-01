@@ -11,9 +11,9 @@ use Illuminate\Support\Str;
 
 class PublicMapCache
 {
-    private const KEY = 'map:public:version';
-    private const CLUSTER_KEY = 'map:clusters:revision';
-    private const TTL = 120;
+    private const string KEY = 'map:public:version';
+    private const string CLUSTER_KEY = 'map:clusters:revision';
+    private const int TTL = 120;
 
     /** A photo link revalidates the box and drawer together, even on a cache hit. */
     public static function remember(Request $request, string $key, Closure $load): array

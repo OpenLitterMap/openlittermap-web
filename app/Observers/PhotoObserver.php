@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class PhotoObserver
 {
-    private const LOCATION_COLUMNS = ['country_id', 'state_id', 'city_id'];
+    private const array LOCATION_COLUMNS = ['country_id', 'state_id', 'city_id'];
 
     private ClusteringService $clustering;
 

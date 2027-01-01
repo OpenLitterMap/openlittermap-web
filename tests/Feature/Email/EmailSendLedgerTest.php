@@ -13,7 +13,7 @@ use Tests\TestCase;
 
 class EmailSendLedgerTest extends TestCase
 {
-    private const PROMPT = 'Queue these emails now?';
+    private const string PROMPT = 'Queue these emails now?';
 
     private function runSend(array $opts = [], string $confirm = 'yes')
     {

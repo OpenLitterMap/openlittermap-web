@@ -965,9 +965,9 @@ class LocationCleanupCommand extends Command
     // Step 0.5: Error location resolution
     // ─────────────────────────────────────────────
 
-    private const ERROR_COUNTRY_ID = 16;
-    private const ERROR_STATE_ID = 46;
-    private const ERROR_CITY_ID = 89;
+    private const int ERROR_COUNTRY_ID = 16;
+    private const int ERROR_STATE_ID = 46;
+    private const int ERROR_CITY_ID = 89;
 
     /**
      * Re-resolve photos assigned to the error_country/error_state/error_city

@@ -7,11 +7,11 @@ use RuntimeException;
 
 class UsernameGeneratorService
 {
-    private const MAX_RETRIES = 10;
+    private const int MAX_RETRIES = 10;
 
-    private const MAX_LENGTH = 50;
+    private const int MAX_LENGTH = 50;
 
-    private const ADJECTIVES = [
+    private const array ADJECTIVES = [
         // environmentally unwell
         'environmentally-unhinged', 'oceanically-concerned', 'plastically-offended',
         'aggressively-recycling', 'violently-eco-friendly', 'microplastic-aware',
@@ -31,7 +31,7 @@ class UsernameGeneratorService
         'turbo', 'tactical', 'savage', 'relentless', 'untamed',
     ];
 
-    private const RANKS = [
+    private const array RANKS = [
         // bureaucratic
         'assistant', 'deputy', 'senior', 'principal', 'acting',
         'interim', 'regional', 'field', 'associate',
@@ -41,7 +41,7 @@ class UsernameGeneratorService
         'lead', 'rogue', 'secret', 'honorary', 'self-appointed',
     ];
 
-    private const NOUNS = [
+    private const array NOUNS = [
         // classic litter roles
         'bin-overlord', 'litter-archaeologist', 'trash-cartographer',
         'waste-wrangler', 'wrapper-diplomat', 'bottle-whisperer',
@@ -68,7 +68,7 @@ class UsernameGeneratorService
     /**
      * Weighted patterns — 3-part names are funnier and more common.
      */
-    private const PATTERNS = [
+    private const array PATTERNS = [
         '{adjective}-{rank}-{noun}',
         '{adjective}-{rank}-{noun}',
         '{adjective}-{rank}-{noun}',

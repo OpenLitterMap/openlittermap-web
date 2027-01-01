@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Mail;
 class AdminUsersController extends Controller
 {
     /** Mirrored in UserRow.vue for the button label. */
-    private const APPROVE_ALL_LIMIT = 500;
+    private const int APPROVE_ALL_LIMIT = 500;
 
     /**
      * List users with search, sort, filter, and pagination.

@@ -74,7 +74,7 @@ class MigrateTagTest extends TestCase
         return $type;
     }
 
-    private const BATCH_CONFIRM = 'Backup verified and writes paused across all nodes. Apply the previewed mappings?';
+    private const string BATCH_CONFIRM = 'Backup verified and writes paused across all nodes. Apply the previewed mappings?';
 
     public function test_batch_previews_only_ready_rows_and_requires_one_confirmation(): void
     {

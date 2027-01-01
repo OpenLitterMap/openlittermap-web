@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
  */
 class BoundingBoxController extends Controller
 {
-    private const MESSAGE = 'Bounding box endpoints retired in v5. Use the standard tagging flow.';
+    private const string MESSAGE = 'Bounding box endpoints retired in v5. Use the standard tagging flow.';
 
     public function index(): JsonResponse
     {

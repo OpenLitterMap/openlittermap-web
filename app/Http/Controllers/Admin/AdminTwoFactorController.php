@@ -11,14 +11,14 @@ use Illuminate\Support\Facades\RateLimiter;
 
 class AdminTwoFactorController extends Controller
 {
-    private const MAX_ATTEMPTS = 5;
+    private const int MAX_ATTEMPTS = 5;
 
-    private const DECAY_SECONDS = 60;
+    private const int DECAY_SECONDS = 60;
 
     /** Wrong codes allowed before the challenge is closed for the lockout period. */
-    private const LOCKOUT_FAILURES = 10;
+    private const int LOCKOUT_FAILURES = 10;
 
-    private const LOCKOUT_SECONDS = 3600;
+    private const int LOCKOUT_SECONDS = 3600;
 
     public function __construct(private AdminTwoFactor $twoFactor)
     {

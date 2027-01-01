@@ -323,7 +323,7 @@ class ClassifyTagsService
     /**
      * Map deprecated v4 category keys to their v5 equivalents.
      */
-    private const CATEGORY_ALIASES = [
+    private const array CATEGORY_ALIASES = [
         'coastal'   => 'marine',
         'trashdog'  => 'pets',
         'dogshit'   => 'pets',

@@ -8,7 +8,7 @@ use Illuminate\Database\Query\Builder;
 /** Calendar years in photos.datetime, without applying the viewer's time zone. */
 final class MapYear
 {
-    public const FIRST = 2017;
+    public const int FIRST = 2017;
 
     public static function current(): int
     {

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Redis;
 
 class LeaderboardController extends Controller
 {
-    private const PER_PAGE = 100;
+    private const int PER_PAGE = 100;
 
     public function __invoke(): array|JsonResponse
     {
