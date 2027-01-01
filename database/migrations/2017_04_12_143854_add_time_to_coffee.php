@@ -25,7 +25,7 @@ class AddTimeToCoffee extends Migration
      */
     public function down()
     {
-        Schema::table('coffee', function (Blueprint $table) {
+        Schema::table('coffee', function (Blueprint $table): void {
             //
         });
     }

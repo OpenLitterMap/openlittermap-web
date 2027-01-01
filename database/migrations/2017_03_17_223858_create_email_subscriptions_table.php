@@ -13,7 +13,7 @@ class CreateEmailSubscriptionsTable extends Migration
      */
     public function up()
     {
-        Schema::create('email_subscriptions', function (Blueprint $table) {
+        Schema::create('email_subscriptions', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('email')->unique()->default('');
             $table->timestamps();

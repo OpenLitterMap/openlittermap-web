@@ -13,7 +13,7 @@ class AddLittercoinPaidToStates extends Migration
      */
     public function up()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->boolean('littercoin_paid')->default(false);
         });
     }
@@ -25,7 +25,7 @@ class AddLittercoinPaidToStates extends Migration
      */
     public function down()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             //
         });
     }

@@ -13,7 +13,7 @@ class CreateAwardsTable extends Migration
      */
     public function up()
     {
-        Schema::create('awards', function (Blueprint $table) {
+        Schema::create('awards', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('title');
             $table->string('item');

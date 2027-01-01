@@ -13,7 +13,7 @@ class AddBrandsColumnToAnnotations extends Migration
      */
     public function up()
     {
-        Schema::table('annotations', function (Blueprint $table) {
+        Schema::table('annotations', function (Blueprint $table): void {
             $table->string('category')->nullable();
             $table->string('tag')->nullable();
             $table->unsignedInteger('tag_id')->nullable();
@@ -32,7 +32,7 @@ class AddBrandsColumnToAnnotations extends Migration
      */
     public function down()
     {
-        Schema::table('annotations', function (Blueprint $table) {
+        Schema::table('annotations', function (Blueprint $table): void {
             $table->dropColumn(['category', 'tag', 'tag_id', 'brand', 'brand_id', 'added_by', 'verified_by']);
         });
     }

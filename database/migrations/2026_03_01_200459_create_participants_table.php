@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('participants', function (Blueprint $table) {
+        Schema::create('participants', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('team_id');
             $table->unsignedSmallInteger('slot_number');

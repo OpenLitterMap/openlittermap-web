@@ -13,7 +13,7 @@ class AddThingsToSanitary extends Migration
      */
     public function up()
     {
-        Schema::table('sanitary', function (Blueprint $table) {
+        Schema::table('sanitary', function (Blueprint $table): void {
             $table->integer('ear_swabs')->unsigned()->nullable();
             $table->integer('tooth_pick')->unsigned()->nullable();
             $table->integer('tooth_brush')->unsigned()->nullable();
@@ -27,7 +27,7 @@ class AddThingsToSanitary extends Migration
      */
     public function down()
     {
-        Schema::table('sanitary', function (Blueprint $table) {
+        Schema::table('sanitary', function (Blueprint $table): void {
             $table->dropColumn('ear_swabs');
             $table->dropColumn('tooth_pick');
             $table->dropColumn('tooth_brush');

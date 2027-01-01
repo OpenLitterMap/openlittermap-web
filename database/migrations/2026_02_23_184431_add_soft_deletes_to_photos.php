@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->softDeletes();
             $table->index('deleted_at');
         });
@@ -22,7 +22,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropSoftDeletes();
         });
     }

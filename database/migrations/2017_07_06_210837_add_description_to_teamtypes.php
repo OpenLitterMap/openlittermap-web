@@ -13,7 +13,7 @@ class AddDescriptionToTeamtypes extends Migration
      */
     public function up()
     {
-        Schema::table('team_types', function (Blueprint $table) {
+        Schema::table('team_types', function (Blueprint $table): void {
             $table->string('description')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddDescriptionToTeamtypes extends Migration
      */
     public function down()
     {
-        Schema::table('team_types', function (Blueprint $table) {
+        Schema::table('team_types', function (Blueprint $table): void {
             //
         });
     }

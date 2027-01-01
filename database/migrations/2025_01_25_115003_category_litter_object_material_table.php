@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('category_litter_object_material', function (Blueprint $table) {
+        Schema::create('category_litter_object_material', function (Blueprint $table): void {
             $table->unsignedBigInteger('category_litter_object_id');
             $table->unsignedBigInteger('material_id');
 

@@ -13,7 +13,7 @@ class AddLittercoinPaidToCountries extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->boolean('littercoin_paid')->default(false);
         });
     }
@@ -25,7 +25,7 @@ class AddLittercoinPaidToCountries extends Migration
      */
     public function down()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             //
         });
     }

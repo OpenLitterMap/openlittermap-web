@@ -614,7 +614,7 @@ class AdminTwoFactorTest extends TestCase
 
     public function test_console_enrols_an_admin(): void
     {
-        $this->partialMock(Google2FA::class, function ($mock) {
+        $this->partialMock(Google2FA::class, function ($mock): void {
             $mock->shouldReceive('generateSecretKey')->andReturn(self::TWO_FACTOR_SECRET);
         });
 
@@ -640,7 +640,7 @@ class AdminTwoFactorTest extends TestCase
         $this->enrolTwoFactor($this->admin);
         $before = $this->admin->getRawOriginal('two_factor_secret');
 
-        $this->partialMock(Google2FA::class, function ($mock) {
+        $this->partialMock(Google2FA::class, function ($mock): void {
             $mock->shouldReceive('generateSecretKey')->andReturn(self::TWO_FACTOR_SECRET);
         });
 

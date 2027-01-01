@@ -13,7 +13,7 @@ class CreateFoodTable extends Migration
      */
     public function up()
     {
-        Schema::create('food', function (Blueprint $table) {
+        Schema::create('food', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('sweetWrappers')->unsigned()->nullable();
             $table->integer('paperFoodPackaging')->unsigned()->nullable();

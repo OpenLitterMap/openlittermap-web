@@ -13,7 +13,7 @@ class AddTrolleyToOthers extends Migration
      */
     public function up()
     {
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             $table->integer('automobile')->unsigned()->nullable();
             $table->integer('balloons')->unsigned()->nullable();
             $table->integer('clothing')->unsigned()->nullable();
@@ -30,7 +30,7 @@ class AddTrolleyToOthers extends Migration
      */
     public function down()
     {
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             //
         });
     }

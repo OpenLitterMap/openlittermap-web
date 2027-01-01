@@ -155,9 +155,9 @@ class LeaderboardController extends Controller
             if ($userRow && $userRow->xp > 0) {
                 $currentUserRank = (clone $baseQuery)
                     ->where('user_id', '>', 0)
-                    ->where(function ($q) use ($userRow) {
+                    ->where(function ($q) use ($userRow): void {
                         $q->where('xp', '>', $userRow->xp)
-                          ->orWhere(function ($q2) use ($userRow) {
+                          ->orWhere(function ($q2) use ($userRow): void {
                               $q2->where('xp', $userRow->xp)
                                  ->where('user_id', '<', auth()->id());
                           });

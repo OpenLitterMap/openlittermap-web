@@ -170,7 +170,7 @@ trait ResolvesUserProfile
         }
 
         try {
-            $bits = Redis::pipeline(function ($pipe) use ($bitmapKey, $today, $daysToCheck) {
+            $bits = Redis::pipeline(function ($pipe) use ($bitmapKey, $today, $daysToCheck): void {
                 for ($i = 0; $i < $daysToCheck; $i++) {
                     $pipe->getBit($bitmapKey, $today - $i);
                 }

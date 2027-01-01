@@ -12,7 +12,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             // Add fingerprint for idempotency check (16 chars from xxh128 hash)
             $table->char('processed_fp', 16)->nullable()->after('processed_at')
                 ->comment('Fingerprint of processed tags for idempotency');
@@ -32,7 +32,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropIndex('photos_processed_fp_index');
             $table->dropColumn(['processed_fp', 'processed_tags', 'processed_xp']);
         });

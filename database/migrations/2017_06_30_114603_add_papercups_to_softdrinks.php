@@ -13,7 +13,7 @@ class AddPapercupsToSoftdrinks extends Migration
      */
     public function up()
     {
-        Schema::table('soft_drinks', function (Blueprint $table) {
+        Schema::table('soft_drinks', function (Blueprint $table): void {
             $table->integer('paper_cups')->unsigned()->nullable();
             $table->integer('juice_cartons')->unsigned()->nullable();
             $table->integer('juice_bottles')->unsigned()->nullable();
@@ -31,7 +31,7 @@ class AddPapercupsToSoftdrinks extends Migration
      */
     public function down()
     {
-        Schema::table('soft_drinks', function (Blueprint $table) {
+        Schema::table('soft_drinks', function (Blueprint $table): void {
             //
         });
     }

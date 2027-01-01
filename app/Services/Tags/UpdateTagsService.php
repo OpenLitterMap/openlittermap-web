@@ -43,7 +43,7 @@ class UpdateTagsService
 
         $parsedTags = $this->parseTags($originalTags, $customTagsOld, $photo->id);
 
-        DB::transaction(function () use ($parsedTags, $photo, $customTagsOld) {
+        DB::transaction(function () use ($parsedTags, $photo, $customTagsOld): void {
             $this->createPhotoTags($photo, $parsedTags);
             $this->generatePhotoSummaryService->run($photo);
             $photo->update(['migrated_at' => now()]);

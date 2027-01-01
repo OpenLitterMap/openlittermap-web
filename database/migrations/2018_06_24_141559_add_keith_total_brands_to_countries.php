@@ -13,7 +13,7 @@ class AddKeithTotalBrandsToCountries extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->integer('total_applegreen')->unsigned()->nullable();
             $table->integer('total_avoca')->unsigned()->nullable();
             $table->integer('total_bewleys')->unsigned()->nullable();
@@ -39,7 +39,7 @@ class AddKeithTotalBrandsToCountries extends Migration
      */
     public function down()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             //
         });
     }

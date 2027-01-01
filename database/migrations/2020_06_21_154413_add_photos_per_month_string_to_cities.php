@@ -13,7 +13,7 @@ class AddPhotosPerMonthStringToCities extends Migration
      */
     public function up()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->text('photos_per_month')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddPhotosPerMonthStringToCities extends Migration
      */
     public function down()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->dropColumn('photos_per_month');
         });
     }

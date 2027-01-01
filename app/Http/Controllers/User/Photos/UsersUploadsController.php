@@ -275,7 +275,7 @@ class UsersUploadsController extends Controller
 
         if ($request->filled('tag')) {
             $tag = $request->input('tag');
-            $query->whereHas('photoTags.object', function ($q) use ($tag) {
+            $query->whereHas('photoTags.object', function ($q) use ($tag): void {
                 $q->where('key', 'like', "%{$tag}%");
             });
         }

@@ -13,7 +13,7 @@ class CreateStatesTable extends Migration
      */
     public function up()
     {
-        Schema::create('states', function (Blueprint $table) {
+        Schema::create('states', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('state');
             $table->integer('country_id')->unsigned();

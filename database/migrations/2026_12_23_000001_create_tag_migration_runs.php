@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('tag_migration_runs', function (Blueprint $table) {
+        Schema::create('tag_migration_runs', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->unsignedBigInteger('admin_id');
             $table->string('old_key');

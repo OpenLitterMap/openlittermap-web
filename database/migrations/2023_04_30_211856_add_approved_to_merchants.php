@@ -13,7 +13,7 @@ class AddApprovedToMerchants extends Migration
      */
     public function up()
     {
-        Schema::table('merchants', function (Blueprint $table) {
+        Schema::table('merchants', function (Blueprint $table): void {
             $table->dateTime('approved')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddApprovedToMerchants extends Migration
      */
     public function down()
     {
-        Schema::table('merchants', function (Blueprint $table) {
+        Schema::table('merchants', function (Blueprint $table): void {
             $table->dropColumn('approved');
         });
     }

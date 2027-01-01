@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('litter_objects', function (Blueprint $table) {
+        Schema::create('litter_objects', function (Blueprint $table): void {
             $table->id();
             $table->string('key')->unique();
             $table->timestamps();

@@ -13,7 +13,7 @@ class CreateHallsTable extends Migration
      */
     public function up()
     {
-        Schema::create('halls', function (Blueprint $table) {
+        Schema::create('halls', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('name');
             $table->integer('user_id')->unsigned();

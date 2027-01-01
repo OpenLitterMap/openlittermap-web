@@ -91,7 +91,7 @@ class Team extends Model
 
     protected static function booted(): void
     {
-        static::updated(function (Team $team) {
+        static::updated(function (Team $team): void {
             if ($team->wasChanged('safeguarding')) {
                 DB::afterCommit(fn () => PublicMapCache::invalidate());
             }

@@ -177,7 +177,7 @@ class MigrationScript extends Command
                 &$processedForUser,
                 &$failedForUser,
                 &$batchNumber
-            ) {
+            ): void {
                 $batchNumber++;
                 $batchStartTime = microtime(true);
                 $memoryBefore = memory_get_usage(true);

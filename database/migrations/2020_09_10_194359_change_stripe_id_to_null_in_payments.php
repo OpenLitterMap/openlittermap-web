@@ -13,7 +13,7 @@ class ChangeStripeIdToNullInPayments extends Migration
      */
     public function up()
     {
-        Schema::table('payments', function (Blueprint $table) {
+        Schema::table('payments', function (Blueprint $table): void {
             $table->string('stripe_id')->nullable()->change();
         });
     }
@@ -25,7 +25,7 @@ class ChangeStripeIdToNullInPayments extends Migration
      */
     public function down()
     {
-        Schema::table('payments', function (Blueprint $table) {
+        Schema::table('payments', function (Blueprint $table): void {
             //
         });
     }

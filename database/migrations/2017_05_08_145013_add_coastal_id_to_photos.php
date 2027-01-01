@@ -13,7 +13,7 @@ class AddCoastalIdToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('coastal_id')->unsigned()->nullable();
             $table->foreign('coastal_id')->references('id')->on('coastal')->onDelete('cascade');
         });
@@ -26,7 +26,7 @@ class AddCoastalIdToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['coastal_id']);
             $table->dropColumn('coastal_id');
         });

@@ -13,7 +13,7 @@ class AddCreatedByToCountriesB extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->integer('created_by')->unsigned()->nullable()->default(null);
             $table->foreign('created_by')->references('id')->on('users');
         });
@@ -26,7 +26,7 @@ class AddCreatedByToCountriesB extends Migration
      */
     public function down()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             //
         });
     }

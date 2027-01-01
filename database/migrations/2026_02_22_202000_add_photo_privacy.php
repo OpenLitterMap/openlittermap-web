@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             // School team photos are private until teacher approves
             $table->boolean('is_public')->default(true)->after('verified');
 
@@ -37,7 +37,7 @@ return new class extends Migration
         // ── Pivot table constraints ─────────────────────────────
 
         // Prevent duplicate memberships (critical for counter consistency)
-        Schema::table('team_user', function (Blueprint $table) {
+        Schema::table('team_user', function (Blueprint $table): void {
             // Use raw SQL to check if the unique index already exists
             // before adding it — some codebases may already have this
         });
@@ -46,7 +46,7 @@ return new class extends Migration
         $indexExists = collect(\DB::select("SHOW INDEX FROM team_user WHERE Key_name = 'team_user_team_id_user_id_unique'"))->isNotEmpty();
 
         if (! $indexExists) {
-            Schema::table('team_user', function (Blueprint $table) {
+            Schema::table('team_user', function (Blueprint $table): void {
                 $table->unique(['team_id', 'user_id'], 'team_user_team_id_user_id_unique');
             });
         }
@@ -54,7 +54,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropIndex('photos_public_verified_idx');
             $table->dropIndex('photos_team_public_idx');
             $table->dropIndex('photos_team_created_idx');
@@ -66,7 +66,7 @@ return new class extends Migration
         $indexExists = collect(\DB::select("SHOW INDEX FROM team_user WHERE Key_name = 'team_user_team_id_user_id_unique'"))->isNotEmpty();
 
         if ($indexExists) {
-            Schema::table('team_user', function (Blueprint $table) {
+            Schema::table('team_user', function (Blueprint $table): void {
                 $table->dropUnique('team_user_team_id_user_id_unique');
             });
         }

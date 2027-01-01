@@ -13,7 +13,7 @@ class ChangeDonateColumnNameToAmount extends Migration
      */
     public function up()
     {
-        Schema::table('donates', function (Blueprint $table) {
+        Schema::table('donates', function (Blueprint $table): void {
             $table->renameColumn('one', 'amount');
             $table->dropColumn('two');
             $table->dropColumn('three');
@@ -32,7 +32,7 @@ class ChangeDonateColumnNameToAmount extends Migration
      */
     public function down()
     {
-        Schema::table('donates', function (Blueprint $table) {
+        Schema::table('donates', function (Blueprint $table): void {
             //
         });
     }

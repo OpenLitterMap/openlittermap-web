@@ -13,7 +13,7 @@ class AddUserSettings extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->json('settings')->nullable()->after('token');
         });
     }
@@ -25,7 +25,7 @@ class AddUserSettings extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('settings');
         });
     }

@@ -81,7 +81,7 @@ class DeleteAccountController extends Controller
                 ->pluck('id');
 
             if ($teamIds->isNotEmpty()) {
-                DB::transaction(function () use ($teamIds) {
+                DB::transaction(function () use ($teamIds): void {
                     $teams = Team::whereKey($teamIds)->lockForUpdate()->get(['id', 'safeguarding']);
                     $protected = $teams->where('safeguarding', true)->modelKeys();
                     Photo::withTrashed()->whereIn('team_id', $protected)
@@ -163,7 +163,7 @@ class DeleteAccountController extends Controller
     private function cleanupRedis(int $userId, array $scopes): void
     {
         try {
-            Redis::pipeline(function ($pipe) use ($scopes, $userId) {
+            Redis::pipeline(function ($pipe) use ($scopes, $userId): void {
                 $userIdStr = (string) $userId;
 
                 foreach ($scopes as $scope) {

@@ -21,7 +21,7 @@ class GenerateTagsSeeder extends Seeder
      */
     public function run(): void
     {
-        DB::transaction(function () {
+        DB::transaction(function (): void {
             $this->seedMaterials();
             $this->seedTypes();
             $this->seedCategoryObjectRelationships();

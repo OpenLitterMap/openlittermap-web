@@ -30,7 +30,7 @@ final class RedisMetricsCollector
             $scopes = RedisKeys::getPhotoScopes($photo);
             $userId = $photo->user_id === null ? null : (int) $photo->user_id;
 
-            Redis::pipeline(function($pipe) use ($scopes, $userId, $metrics, $operation, $photo) {
+            Redis::pipeline(function($pipe) use ($scopes, $userId, $metrics, $operation, $photo): void {
                 foreach ($scopes as $scope) {
                     if ($operation === 'create') {
                         // Increment basic stats
@@ -213,7 +213,7 @@ final class RedisMetricsCollector
         $userScope = RedisKeys::user($userId);
 
         try {
-            $results = Redis::pipeline(function($pipe) use ($userScope) {
+            $results = Redis::pipeline(function($pipe) use ($userScope): void {
                 $pipe->hGetAll(RedisKeys::stats($userScope));
                 $pipe->hGetAll("{$userScope}:tags");
             });
@@ -292,7 +292,7 @@ final class RedisMetricsCollector
         }
 
         // Pipeline all getBit calls into a single Redis round-trip
-        $bits = Redis::pipeline(function ($pipe) use ($bitmapKey, $today, $daysToCheck) {
+        $bits = Redis::pipeline(function ($pipe) use ($bitmapKey, $today, $daysToCheck): void {
             for ($i = 0; $i < $daysToCheck; $i++) {
                 $pipe->getBit($bitmapKey, $today - $i);
             }

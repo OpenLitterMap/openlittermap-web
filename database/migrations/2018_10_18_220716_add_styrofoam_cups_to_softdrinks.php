@@ -13,7 +13,7 @@ class AddStyrofoamCupsToSoftdrinks extends Migration
      */
     public function up()
     {
-        Schema::table('soft_drinks', function (Blueprint $table) {
+        Schema::table('soft_drinks', function (Blueprint $table): void {
             $table->integer('styro_cup')->unsigned()->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddStyrofoamCupsToSoftdrinks extends Migration
      */
     public function down()
     {
-        Schema::table('soft_drinks', function (Blueprint $table) {
+        Schema::table('soft_drinks', function (Blueprint $table): void {
             //
         });
     }

@@ -18,7 +18,7 @@ class CreateFarmsTable extends Migration
             return;
         }
 
-        Schema::create('farming', function (Blueprint $table) {
+        Schema::create('farming', function (Blueprint $table): void {
             $table->bigIncrements('id');
             $table->integer('plastic')->unsigned()->nullable();
             $table->timestamps();

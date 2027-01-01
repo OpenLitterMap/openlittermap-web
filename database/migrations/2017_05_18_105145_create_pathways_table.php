@@ -13,7 +13,7 @@ class CreatePathwaysTable extends Migration
      */
     public function up()
     {
-        Schema::create('pathways', function (Blueprint $table) {
+        Schema::create('pathways', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('gutter')->unsigned()->nullable();
             $table->integer('gutter_long')->unsigned()->nullable();

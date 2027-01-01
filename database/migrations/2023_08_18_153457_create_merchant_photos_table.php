@@ -13,7 +13,7 @@ class CreateMerchantPhotosTable extends Migration
      */
     public function up()
     {
-        Schema::create('merchant_photos', function (Blueprint $table) {
+        Schema::create('merchant_photos', function (Blueprint $table): void {
             $table->id();
             $table->string('filepath');
 

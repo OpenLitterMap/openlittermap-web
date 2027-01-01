@@ -13,7 +13,7 @@ class Add500x500FilepathToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->string('five_hundred_square_filepath')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class Add500x500FilepathToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropColumn('five_hundred_square_filepath');
         });
     }

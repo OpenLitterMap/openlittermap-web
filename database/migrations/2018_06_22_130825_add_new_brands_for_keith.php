@@ -13,7 +13,7 @@ class AddNewBrandsForKeith extends Migration
      */
     public function up()
     {
-        Schema::table('brands', function (Blueprint $table) {
+        Schema::table('brands', function (Blueprint $table): void {
             $table->integer('applegreen')->unsigned()->nullable();
             $table->integer('avoca')->unsigned()->nullable();
             $table->integer('bewleys')->unsigned()->nullable();
@@ -39,7 +39,7 @@ class AddNewBrandsForKeith extends Migration
      */
     public function down()
     {
-        Schema::table('brands', function (Blueprint $table) {
+        Schema::table('brands', function (Blueprint $table): void {
             //
         });
     }

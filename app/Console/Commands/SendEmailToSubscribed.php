@@ -258,7 +258,7 @@ class SendEmailToSubscribed extends Command
 
             $updated = EmailSend::query()
                 ->where('campaign', $campaign)->where('email', $r->email)
-                ->where(function ($q) use ($reclaimable, $staleThreshold) {
+                ->where(function ($q) use ($reclaimable, $staleThreshold): void {
                     $q->whereIn('status', $reclaimable);
 
                     if ($staleThreshold) {

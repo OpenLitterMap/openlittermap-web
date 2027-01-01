@@ -13,7 +13,7 @@ class AddFiltersToSmoking extends Migration
      */
     public function up()
     {
-        Schema::table('smoking', function (Blueprint $table) {
+        Schema::table('smoking', function (Blueprint $table): void {
             $table->integer('plastic')->unsigned()->nullable();
             $table->integer('filters')->unsigned()->nullable();
             $table->integer('filterbox')->unsigned()->nullable();
@@ -27,7 +27,7 @@ class AddFiltersToSmoking extends Migration
      */
     public function down()
     {
-        Schema::table('smoking', function (Blueprint $table) {
+        Schema::table('smoking', function (Blueprint $table): void {
             //
         });
     }

@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('brandslist', function (Blueprint $table) {
+        Schema::create('brandslist', function (Blueprint $table): void {
             $table->id();
             $table->string('key')->unique();
             $table->boolean('is_custom')->default(true);

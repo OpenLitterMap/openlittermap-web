@@ -13,15 +13,15 @@ class AddTotalDogshitToCountries extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->unsignedBigInteger('total_dogshit')->nullable();
         });
 
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->unsignedBigInteger('total_dogshit')->nullable();
         });
 
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->unsignedBigInteger('total_dogshit')->nullable();
         });
     }
@@ -33,15 +33,15 @@ class AddTotalDogshitToCountries extends Migration
      */
     public function down()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->dropColumn('total_dogshit');
         });
 
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->dropColumn('total_dogshit');
         });
 
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->dropColumn('total_dogshit');
         });
     }

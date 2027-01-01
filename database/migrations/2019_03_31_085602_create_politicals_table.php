@@ -13,7 +13,7 @@ class CreatePoliticalsTable extends Migration
      */
     public function up()
     {
-        Schema::create('politicals', function (Blueprint $table) {
+        Schema::create('politicals', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('finegael')->unsigned()->nullable();
             $table->integer('finnafail')->unsigned()->nullable();

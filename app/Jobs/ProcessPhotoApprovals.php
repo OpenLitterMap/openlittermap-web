@@ -31,7 +31,7 @@ class ProcessPhotoApprovals implements ShouldQueue
 
     public function handle(ApproveReviewBatch $batch, AdminTwoFactor $auth): void
     {
-        DB::transaction(function () use ($batch, $auth) {
+        DB::transaction(function () use ($batch, $auth): void {
             // A retry or a second worker for a committed batch cannot consume the next batch.
             if (! $run = $this->pending()) {
                 return;

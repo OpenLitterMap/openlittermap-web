@@ -11,7 +11,7 @@ class CreateWebSocketsStatisticsEntriesTable extends Migration
      */
     public function up()
     {
-        Schema::create('websockets_statistics_entries', function (Blueprint $table) {
+        Schema::create('websockets_statistics_entries', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('app_id');
             $table->integer('peak_connection_count');

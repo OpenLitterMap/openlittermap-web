@@ -24,7 +24,7 @@ return new class extends Migration
             \DB::select("SHOW INDEX FROM photos")
         )->pluck('Key_name')->unique()->toArray();
 
-        Schema::table('photos', function (Blueprint $table) use ($existingIndexes) {
+        Schema::table('photos', function (Blueprint $table) use ($existingIndexes): void {
             if (! in_array('photos_team_public_created_idx', $existingIndexes)) {
                 $table->index(['team_id', 'is_public', 'created_at'], 'photos_team_public_created_idx');
             }
@@ -38,7 +38,7 @@ return new class extends Migration
         });
 
         // Unique constraint on pivot — prevents duplicate joins
-        Schema::table('team_user', function (Blueprint $table) {
+        Schema::table('team_user', function (Blueprint $table): void {
             $tuIndexes = collect(
                 \DB::select("SHOW INDEX FROM team_user")
             )->pluck('Key_name')->unique()->toArray();
@@ -55,7 +55,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $existingIndexes = collect(
                 \DB::select("SHOW INDEX FROM photos")
             )->pluck('Key_name')->unique()->toArray();
@@ -68,7 +68,7 @@ return new class extends Migration
             }
         });
 
-        Schema::table('team_user', function (Blueprint $table) {
+        Schema::table('team_user', function (Blueprint $table): void {
             $tuIndexes = collect(
                 \DB::select("SHOW INDEX FROM team_user")
             )->pluck('Key_name')->unique()->toArray();

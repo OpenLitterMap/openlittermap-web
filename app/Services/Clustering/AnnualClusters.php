@@ -26,7 +26,7 @@ final class AnnualClusters
     /** Caller holds the public job lock. Commit one complete year at a time. */
     public function rebuild(int $year, ?\Closure $beforeZoom = null): void
     {
-        DB::transaction(function () use ($year, $beforeZoom) {
+        DB::transaction(function () use ($year, $beforeZoom): void {
             if ($this->missingTileYear($year, $year) !== null) {
                 throw new RuntimeException("Missing tile keys for $year. Run clustering:update --populate first.");
             }

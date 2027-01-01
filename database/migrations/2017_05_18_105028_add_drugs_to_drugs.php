@@ -13,7 +13,7 @@ class AddDrugsToDrugs extends Migration
      */
     public function up()
     {
-        Schema::table('drugs', function (Blueprint $table) {
+        Schema::table('drugs', function (Blueprint $table): void {
             $table->integer('baggie')->unsigned()->nullable();
             $table->integer('crack_pipes')->unsigned()->nullable();
         });
@@ -26,7 +26,7 @@ class AddDrugsToDrugs extends Migration
      */
     public function down()
     {
-        Schema::table('drugs', function (Blueprint $table) {
+        Schema::table('drugs', function (Blueprint $table): void {
             $table->dropColumn('baggie');
             $table->dropColumn('crack_pipes');
         });

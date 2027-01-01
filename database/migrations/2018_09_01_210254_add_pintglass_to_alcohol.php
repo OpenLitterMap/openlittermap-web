@@ -13,7 +13,7 @@ class AddPintglassToAlcohol extends Migration
      */
     public function up()
     {
-        Schema::table('alcohol', function (Blueprint $table) {
+        Schema::table('alcohol', function (Blueprint $table): void {
             $table->integer('pint')->unsigned()->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddPintglassToAlcohol extends Migration
      */
     public function down()
     {
-        Schema::table('alcohol', function (Blueprint $table) {
+        Schema::table('alcohol', function (Blueprint $table): void {
             //
         });
     }

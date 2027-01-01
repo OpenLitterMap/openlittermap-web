@@ -13,7 +13,7 @@ class AddPhotosResultString extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->text('result_string')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddPhotosResultString extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             //
         });
     }

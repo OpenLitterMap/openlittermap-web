@@ -13,7 +13,7 @@ class FixPhotosForeignKeys extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign('photos_alcohol_id_foreign');
             $table->foreign('alcohol_id')->references('id')->on('alcohol')->nullOnDelete();
 

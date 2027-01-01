@@ -13,11 +13,11 @@ class ChangeDefaultTotalLitterOnCities extends Migration
      */
     public function up()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->integer('total_litter')->default(1)->change();
         });
 
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->integer('total_litter')->default(1)->change();
             $table->integer('manual_verify')->default(1)->change();
         });

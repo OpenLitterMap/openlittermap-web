@@ -47,7 +47,7 @@ class ListLeaderboardsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('current_page', 1)
             ->assertJsonCount(3, 'data')
-            ->assertJson(function (AssertableJson $json) {
+            ->assertJson(function (AssertableJson $json): void {
                 $json->has('data.0.name');
                 $json->has('data.0.type_name');
                 $json->has('data.0.total_members');

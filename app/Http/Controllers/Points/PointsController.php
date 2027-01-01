@@ -167,11 +167,11 @@ class PointsController extends Controller
         // Apply username filter
         if (!empty($params['username'])) {
             $query->where('photos.map_identity_hidden', false);
-            $query->whereHas('user', function ($q) use ($params) {
+            $query->whereHas('user', function ($q) use ($params): void {
                 $q->where('show_username_maps', true)
                     ->where('username', $params['username']);
             });
-            $query->whereDoesntHave('team', function ($q) {
+            $query->whereDoesntHave('team', function ($q): void {
                 $q->where('safeguarding', true);
             });
         }
@@ -264,8 +264,8 @@ class PointsController extends Controller
         $brandIds = $this->prefetchIds('brandslist', $params['brands'] ?? []);
 
         // Apply filters with proper grouping
-        $query->publicReady()->whereHas('photoTags', function ($pt) use ($params, $materialIds, $brandIds) {
-            $pt->where(function ($row) use ($params, $materialIds, $brandIds) {
+        $query->publicReady()->whereHas('photoTags', function ($pt) use ($params, $materialIds, $brandIds): void {
+            $pt->where(function ($row) use ($params, $materialIds, $brandIds): void {
                 // Category/object pairing: both must match on same PhotoTag when both supplied
                 if (!empty($params['categories']) && !empty($params['litter_objects'])) {
                     $row->whereHas('category', fn($q) => $q->whereIn('key', $params['categories']))
@@ -281,22 +281,22 @@ class PointsController extends Controller
 
                 // Extra tags: apply as AND constraints if provided
                 if (!empty($materialIds)) {
-                    $row->whereHas('extraTags', function ($q) use ($materialIds) {
+                    $row->whereHas('extraTags', function ($q) use ($materialIds): void {
                         $q->where('tag_type', 'material')
                             ->whereIn('tag_type_id', $materialIds);
                     });
                 }
 
                 if (!empty($brandIds)) {
-                    $row->whereHas('extraTags', function ($q) use ($brandIds) {
+                    $row->whereHas('extraTags', function ($q) use ($brandIds): void {
                         $q->where('tag_type', 'brand')
                             ->whereIn('tag_type_id', $brandIds);
                     });
                 }
 
                 if (!empty($params['custom_tags'])) {
-                    $row->whereHas('extraTags', function ($q) use ($params) {
-                        $q->whereHasMorph('extraTag', CustomTagNew::class, function (Builder $inner) use ($params) {
+                    $row->whereHas('extraTags', function ($q) use ($params): void {
+                        $q->whereHasMorph('extraTag', CustomTagNew::class, function (Builder $inner) use ($params): void {
                             $inner->whereIn('key', $params['custom_tags'])->where('approved', true);
                         });
                     });

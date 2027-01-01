@@ -113,7 +113,7 @@ class AdminController extends Controller
      */
     public function destroy(Request $request): JsonResponse
     {
-        DB::transaction(function () use ($request) {
+        DB::transaction(function () use ($request): void {
             $photo = ReviewTags::lockForAdmin($request);
 
             if ($photo->processed_at !== null) {
@@ -226,7 +226,7 @@ class AdminController extends Controller
 
         // Only name a state if the photo and state agree on the country.
         return Photo::query()->awaitingAdminReview()
-            ->join('states', function ($join) {
+            ->join('states', function ($join): void {
                 $join->on('states.id', '=', 'photos.state_id')
                     ->on('states.country_id', '=', 'photos.country_id');
             })

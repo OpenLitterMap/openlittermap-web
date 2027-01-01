@@ -10,14 +10,14 @@ return new class extends Migration
     {
         // New users default to picked_up = true, but column stays nullable
         // (null = user hasn't set a preference yet)
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->boolean('picked_up')->default(true)->nullable()->change();
         });
     }
 
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->boolean('picked_up')->default(null)->nullable()->change();
         });
     }

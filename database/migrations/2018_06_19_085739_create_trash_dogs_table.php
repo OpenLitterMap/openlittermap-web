@@ -13,7 +13,7 @@ class CreateTrashDogsTable extends Migration
      */
     public function up()
     {
-        Schema::create('trash_dogs', function (Blueprint $table) {
+        Schema::create('trash_dogs', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('trashdog')->unsigned()->nullable();
             $table->timestamps();

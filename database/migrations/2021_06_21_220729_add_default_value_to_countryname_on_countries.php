@@ -13,7 +13,7 @@ class AddDefaultValueToCountrynameOnCountries extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->string('country')->default('not found')->change();;
         });
     }

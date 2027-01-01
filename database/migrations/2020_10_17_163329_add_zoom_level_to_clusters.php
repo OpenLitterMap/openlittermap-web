@@ -13,7 +13,7 @@ class AddZoomLevelToClusters extends Migration
      */
     public function up()
     {
-        Schema::table('clusters', function (Blueprint $table) {
+        Schema::table('clusters', function (Blueprint $table): void {
             $table->integer('zoom');
         });
     }
@@ -25,7 +25,7 @@ class AddZoomLevelToClusters extends Migration
      */
     public function down()
     {
-        Schema::table('clusters', function (Blueprint $table) {
+        Schema::table('clusters', function (Blueprint $table): void {
             $table->dropColumn('zoom');
         });
     }

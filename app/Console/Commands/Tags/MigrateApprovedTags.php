@@ -176,7 +176,7 @@ final class MigrateApprovedTags extends Command
             return array_fill_keys($scopes, 0);
         }
 
-        $counts = Redis::pipeline(function ($pipe) use ($id, $scopes) {
+        $counts = Redis::pipeline(function ($pipe) use ($id, $scopes): void {
             foreach ($scopes as $scope) {
                 if (str_starts_with($scope, '{u:')) {
                     $pipe->hget($scope.':tags', 'obj:'.$id);

@@ -13,7 +13,7 @@ class AddCamelToBrands extends Migration
      */
     public function up()
     {
-        Schema::table('brands', function (Blueprint $table) {
+        Schema::table('brands', function (Blueprint $table): void {
             $table->integer('camel')->unsigned()->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddCamelToBrands extends Migration
      */
     public function down()
     {
-        Schema::table('brands', function (Blueprint $table) {
+        Schema::table('brands', function (Blueprint $table): void {
             //
         });
     }

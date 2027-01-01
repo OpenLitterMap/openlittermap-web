@@ -28,7 +28,7 @@ class CreateCustomerColumns extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn([
                 'stripe_id',
                 'card_brand',

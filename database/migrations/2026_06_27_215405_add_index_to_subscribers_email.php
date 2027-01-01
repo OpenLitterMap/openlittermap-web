@@ -15,14 +15,14 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('subscribers', function (Blueprint $table) {
+        Schema::table('subscribers', function (Blueprint $table): void {
             $table->index('email', 'idx_subscribers_email');
         });
     }
 
     public function down(): void
     {
-        Schema::table('subscribers', function (Blueprint $table) {
+        Schema::table('subscribers', function (Blueprint $table): void {
             $table->dropIndex('idx_subscribers_email');
         });
     }

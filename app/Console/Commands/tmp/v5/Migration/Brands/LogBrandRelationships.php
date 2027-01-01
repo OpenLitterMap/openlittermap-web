@@ -40,11 +40,11 @@ class LogBrandRelationships extends Command
         $this->newLine();
 
         // Get photos with EITHER brands_id OR custom brand tags
-        $query = Photo::where(function($q) {
+        $query = Photo::where(function($q): void {
             // Official brands via brands_id
             $q->whereNotNull('brands_id')->where('brands_id', '>', 0)
                 // OR custom brand tags
-                ->orWhereHas('customTags', function($q) {
+                ->orWhereHas('customTags', function($q): void {
                     $q->where('tag', 'like', '%brand%');
                 });
         });
@@ -66,7 +66,7 @@ class LogBrandRelationships extends Command
         $progressBar->setFormat(' %current%/%max% [%bar%] %percent:3s%% %elapsed:6s%/%estimated:-6s% %memory:6s%');
 
         // Process photos in chunks - include customTags relationship
-        $query->with('customTags')->chunkById(500, function ($photos) use ($progressBar) {
+        $query->with('customTags')->chunkById(500, function ($photos) use ($progressBar): void {
             foreach ($photos as $photo) {
                 $this->processPhoto($photo);
                 $progressBar->advance();

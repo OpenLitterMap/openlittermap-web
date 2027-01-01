@@ -13,7 +13,7 @@ class CreateAnnotationsTable extends Migration
      */
     public function up()
     {
-        Schema::create('annotations', function (Blueprint $table) {
+        Schema::create('annotations', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('photo_id');
             $table->unsignedInteger('category_id');

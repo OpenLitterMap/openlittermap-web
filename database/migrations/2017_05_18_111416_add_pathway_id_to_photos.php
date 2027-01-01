@@ -13,7 +13,7 @@ class AddPathwayIdToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('pathways_id')->unsigned()->nullable();
             $table->foreign('pathways_id')->references('id')->on('pathways');
         });
@@ -26,7 +26,7 @@ class AddPathwayIdToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['pathways_id']);
             $table->dropColumn('pathways_id');
         });

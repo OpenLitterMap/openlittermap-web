@@ -13,7 +13,7 @@ class CreateTeamsTable extends Migration
      */
     public function up()
     {
-        Schema::create('teams', function (Blueprint $table) {
+        Schema::create('teams', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('name')->unique();
             $table->integer('members')->unsigned()->default(1);
@@ -33,7 +33,7 @@ class CreateTeamsTable extends Migration
      */
     public function down()
     {
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             $table->dropForeign(['leader']);
             $table->dropColumn('leader');
         });

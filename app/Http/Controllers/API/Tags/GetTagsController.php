@@ -104,26 +104,26 @@ class GetTagsController extends Controller
         $query = CategoryObject::whereHas('litterObject', fn ($q) => $q->active());
 
         if ($categoryKey) {
-            $query->whereHas('category', function($q) use ($categoryKey) {
+            $query->whereHas('category', function($q) use ($categoryKey): void {
                 $q->where('key', $categoryKey);
             });
         }
 
         if ($objectKey) {
-            $query->whereHas('litterObject', function($q) use ($objectKey) {
+            $query->whereHas('litterObject', function($q) use ($objectKey): void {
                 $q->where('key', $objectKey)
                   ->orWhere('key', 'LIKE', "%{$objectKey}%");
             });
         }
 
         if (!empty($materialsKeys) && $materialsKeys[0] !== '') {
-            $query->whereHas('materials', function ($q) use ($materialsKeys) {
+            $query->whereHas('materials', function ($q) use ($materialsKeys): void {
                 $q->whereIn('key', $materialsKeys);
             });
         }
 
         if ($searchQuery) {
-            $query->where(function ($q) use ($searchQuery) {
+            $query->where(function ($q) use ($searchQuery): void {
                 $q->orWhereHas('category', fn($subQ) => $subQ->where('key', 'LIKE', "{$searchQuery}%"))
                     ->orWhereHas('litterObject', fn($subQ) => $subQ->where('key', 'LIKE', "{$searchQuery}%"))
                     ->orWhereHas('materials', fn($subQ) => $subQ->where('key', 'LIKE', "{$searchQuery}%"));
@@ -142,7 +142,7 @@ class GetTagsController extends Controller
         return $query->with([
             'category:id,key',
             'litterObject:id,key',
-            'materials' => function ($q) use ($searchQuery) {
+            'materials' => function ($q) use ($searchQuery): void {
                 if ($searchQuery) {
                     $q->where('key', 'LIKE', $searchQuery.'%');
                 }

@@ -64,7 +64,7 @@ final class TagKeyCache
 
         if ($redis = self::redis()) {
             // Two hash sets + TTL refresh in a single network round-trip
-            $redis->pipeline(static function ($pipe) use ($dim, $key, $id) {
+            $redis->pipeline(static function ($pipe) use ($dim, $key, $id): void {
                 $pipe->hset(TagKeyCache::key('fwd', $dim), $key, $id);
                 $pipe->hset(TagKeyCache::key('rev', $dim), $id, $key);
                 // TTL is only set if the hash is *new*, to avoid resetting hot keys
@@ -289,7 +289,7 @@ final class TagKeyCache
         self::$reverse[$dimension->value] = array_flip($map);
 
         if ($redis = self::redis()) {
-            $redis->pipeline(static function ($pipe) use ($dimension, $map) {
+            $redis->pipeline(static function ($pipe) use ($dimension, $map): void {
                 foreach ($map as $k => $v) {
                     $pipe->hset(TagKeyCache::key('fwd', $dimension), $k, $v);
                     $pipe->hset(TagKeyCache::key('rev', $dimension), $v, $k);

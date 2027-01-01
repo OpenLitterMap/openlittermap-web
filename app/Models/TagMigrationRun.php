@@ -64,7 +64,7 @@ class TagMigrationRun extends Model
 
     public function finish(string $state, string $output, ?int $actor = null): void
     {
-        DB::transaction(function () use ($state, $output, $actor) {
+        DB::transaction(function () use ($state, $output, $actor): void {
             $run = self::where('active', true)->lockForUpdate()->find($this->id);
             if ($run) {
                 $run->update(['active' => null, 'state' => $state, 'output' => $output]);

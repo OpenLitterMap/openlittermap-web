@@ -8,12 +8,12 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('tag_migration_runs', function (Blueprint $table) {
+        Schema::table('tag_migration_runs', function (Blueprint $table): void {
             $table->string('source_category')->nullable();
             $table->string('destination_category')->nullable();
         });
 
-        Schema::create('tag_category_moves', function (Blueprint $table) {
+        Schema::create('tag_category_moves', function (Blueprint $table): void {
             $table->unsignedBigInteger('category_id');
             $table->unsignedBigInteger('litter_object_id');
             $table->unsignedBigInteger('destination_clo_id');
@@ -25,7 +25,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('tag_category_moves');
-        Schema::table('tag_migration_runs', function (Blueprint $table) {
+        Schema::table('tag_migration_runs', function (Blueprint $table): void {
             $table->dropColumn(['source_category', 'destination_category']);
         });
     }

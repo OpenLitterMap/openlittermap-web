@@ -20,7 +20,7 @@ class RecoverPhotoApprovals extends Command
             ->where(fn ($query) => $query->where('state', 'running')->orWhere('sync_xp', true)
                 ->orWhere('mail_status', 'queued')
                 ->orWhere(fn ($q) => $q->where('state', 'completed')->where('metrics_changed', true)))
-            ->eachById(function (PhotoApprovalRun $run) use ($stale) {
+            ->eachById(function (PhotoApprovalRun $run) use ($stale): void {
                 // Claim one recovery window, unless a worker has already advanced the run.
                 if (PhotoApprovalRun::whereKey($run->id)->where('version', $run->version)
                     ->where('updated_at', '<', $stale)->update(['updated_at' => now()])) {

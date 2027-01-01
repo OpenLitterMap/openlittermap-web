@@ -56,7 +56,7 @@ class RebuildRedisCommand extends Command
                 'processed_tags', 'processed_xp', 'created_at',
             ])
             ->orderBy('id')
-            ->chunk($batch, function ($photos) use (&$replayed, &$skipped, $bar) {
+            ->chunk($batch, function ($photos) use (&$replayed, &$skipped, $bar): void {
                 foreach ($photos as $row) {
                     $tags = json_decode($row->processed_tags ?? '{}', true);
                     $xp = (int) ($row->processed_xp ?? 0);

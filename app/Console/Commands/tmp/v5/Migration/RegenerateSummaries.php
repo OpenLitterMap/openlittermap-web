@@ -202,7 +202,7 @@ class RegenerateSummaries extends Command
             }
 
             // Pure summary write — no events, no observers, no MetricsService
-            Photo::withoutEvents(function () use ($photo, $summaryService) {
+            Photo::withoutEvents(function () use ($photo, $summaryService): void {
                 $summaryService->run($photo);
             });
 

@@ -13,7 +13,7 @@ class AddCreateTeamsRemainingToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('remaining_teams')->default(1);
         });
     }
@@ -25,7 +25,7 @@ class AddCreateTeamsRemainingToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('remaining_teams');
         });
     }

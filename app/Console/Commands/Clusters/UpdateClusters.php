@@ -278,7 +278,7 @@ class UpdateClusters extends Command
     private function clusterAllTeams(): void
     {
         $teams = DB::table('teams')
-            ->whereExists(function ($query) {
+            ->whereExists(function ($query): void {
                 $query->select(DB::raw(1))
                     ->from('photos')
                     ->whereColumn('photos.team_id', 'teams.id');

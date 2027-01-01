@@ -13,7 +13,7 @@ class CreateMerchantsTable extends Migration
      */
     public function up()
     {
-        Schema::create('merchants', function (Blueprint $table) {
+        Schema::create('merchants', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
             $table->text('address');

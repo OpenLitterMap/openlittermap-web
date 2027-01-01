@@ -13,7 +13,7 @@ class AddRandomLitterToOther extends Migration
      */
     public function up()
     {
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             $table->integer('random_litter')->unsigned()->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddRandomLitterToOther extends Migration
      */
     public function down()
     {
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             //
         });
     }

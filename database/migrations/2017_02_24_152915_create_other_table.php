@@ -13,7 +13,7 @@ class CreateOtherTable extends Migration
      */
     public function up()
     {
-        Schema::create('others', function (Blueprint $table) {
+        Schema::create('others', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('dogshit')->unsigned()->nullable();
             $table->integer('dump')->unsigned()->nullable();

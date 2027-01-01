@@ -17,7 +17,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             // Drop FK before dropping political_id column
             $table->dropForeign('photos_political_id_foreign');
 
@@ -45,7 +45,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             // Restore columns
             $table->unsignedInteger('incorrect_verification')->default(0)->after('city_id');
             $table->boolean('generated')->default(false)->after('pathways_id');

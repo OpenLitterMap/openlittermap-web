@@ -283,7 +283,7 @@ class AutoCreateBrandRelationships extends Command
 
         // From custom tags
         $customIds = DB::table('custom_tags')
-            ->where(function($q) use ($brandKey) {
+            ->where(function($q) use ($brandKey): void {
                 $q->where('tag', 'brand:' . $brandKey)
                     ->orWhere('tag', 'brand=' . $brandKey);
             })
@@ -302,7 +302,7 @@ class AutoCreateBrandRelationships extends Command
         Photo::whereIn('id', $photoIds)
             ->with(['smoking', 'food', 'coffee', 'alcohol', 'softdrinks',
                 'sanitary', 'coastal', 'dumping', 'industrial', 'other'])
-            ->chunk(500, function($photos) use (&$context) {
+            ->chunk(500, function($photos) use (&$context): void {
                 foreach ($photos as $photo) {
                     $photoObjects = $this->extractPhotoObjects($photo);
 

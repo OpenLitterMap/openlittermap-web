@@ -13,7 +13,7 @@ class CreateFirewallTable extends Migration
      */
     public function up()
     {
-        Schema::create('firewall', function (Blueprint $table) {
+        Schema::create('firewall', function (Blueprint $table): void {
             $table->increments('id');
 
             $table->string('ip_address', 39)->unique()->index();

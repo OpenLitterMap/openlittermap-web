@@ -16,18 +16,18 @@ return new class extends Migration
         /* ---------- photos ---------- */
 
         if (!Schema::hasColumn('photos', 'tile_key')) {
-            Schema::table('photos', function (Blueprint $t) {
+            Schema::table('photos', function (Blueprint $t): void {
                 $t->unsignedInteger('tile_key')->nullable()->after('lon');
             });
 
             if (!$this->indexExists('photos', 'idx_photos_verified_tile')) {
-                Schema::table('photos', function (Blueprint $t) {
+                Schema::table('photos', function (Blueprint $t): void {
                     $t->index(['verified', 'tile_key'], 'idx_photos_verified_tile');
                 });
             }
 
             if (!$this->indexExists('photos', 'idx_photos_tile_updated')) {
-                Schema::table('photos', function (Blueprint $t) {
+                Schema::table('photos', function (Blueprint $t): void {
                     $t->index(['tile_key', 'updated_at'], 'idx_photos_tile_updated');
                 });
             }
@@ -40,7 +40,7 @@ return new class extends Migration
         /* ---------- clusters: add columns (no backfill needed - table is empty) ---------- */
 
         // 1. Add columns as NOT NULL with defaults (since table is empty)
-        Schema::table('clusters', function (Blueprint $t) {
+        Schema::table('clusters', function (Blueprint $t): void {
             if (!Schema::hasColumn('clusters', 'tile_key')) {
                 $t->unsignedInteger('tile_key')->default(0);
             }
@@ -83,7 +83,7 @@ return new class extends Migration
         /* ---------- dirty_tiles table ---------- */
 
         if (!Schema::hasTable('dirty_tiles')) {
-            Schema::create('dirty_tiles', function (Blueprint $t) {
+            Schema::create('dirty_tiles', function (Blueprint $t): void {
                 $t->unsignedInteger('tile_key');
                 $t->timestamp('changed_at')->useCurrent();
                 $t->unsignedTinyInteger('attempts')->default(0);
@@ -122,7 +122,7 @@ return new class extends Migration
         DB::statement('ALTER TABLE clusters MODIFY year YEAR NULL');
 
         // Drop new columns
-        Schema::table('clusters', function (Blueprint $t) {
+        Schema::table('clusters', function (Blueprint $t): void {
             if (Schema::hasColumn('clusters', 'grid_size')) {
                 $t->dropColumn('grid_size');
             }
@@ -135,18 +135,18 @@ return new class extends Migration
         // Photos rollback
         if (Schema::hasColumn('photos', 'tile_key')) {
             if ($this->indexExists('photos', 'idx_photos_verified_tile')) {
-                Schema::table('photos', function (Blueprint $t) {
+                Schema::table('photos', function (Blueprint $t): void {
                     $t->dropIndex('idx_photos_verified_tile');
                 });
             }
 
             if ($this->indexExists('photos', 'idx_photos_tile_updated')) {
-                Schema::table('photos', function (Blueprint $t) {
+                Schema::table('photos', function (Blueprint $t): void {
                     $t->dropIndex('idx_photos_tile_updated');
                 });
             }
 
-            Schema::table('photos', function (Blueprint $t) {
+            Schema::table('photos', function (Blueprint $t): void {
                 $t->dropColumn('tile_key');
             });
         }

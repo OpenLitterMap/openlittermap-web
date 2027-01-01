@@ -13,7 +13,7 @@ class CreateArtsTable extends Migration
      */
     public function up()
     {
-        Schema::create('arts', function (Blueprint $table) {
+        Schema::create('arts', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('item')->unsigned()->nullable();
             $table->timestamps();

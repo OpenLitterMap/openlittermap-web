@@ -13,7 +13,7 @@ class ChangeSmokingPlasticName extends Migration
      */
     public function up()
     {
-        Schema::table('smoking', function (Blueprint $table) {
+        Schema::table('smoking', function (Blueprint $table): void {
             $table->renameColumn('plastic', 'smoking_plastic');
         });
     }
@@ -25,7 +25,7 @@ class ChangeSmokingPlasticName extends Migration
      */
     public function down()
     {
-        Schema::table('smoking', function (Blueprint $table) {
+        Schema::table('smoking', function (Blueprint $table): void {
             //
         });
     }

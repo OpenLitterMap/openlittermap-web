@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('littercoins', function (Blueprint $table) {
+        Schema::table('littercoins', function (Blueprint $table): void {
             $table->unsignedInteger('photo_id')->nullable()->change();
         });
     }
@@ -21,7 +21,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('littercoins', function (Blueprint $table) {
+        Schema::table('littercoins', function (Blueprint $table): void {
             $table->unsignedInteger('photo_id')->nullable(false)->change();
         });
     }

@@ -576,7 +576,7 @@ class LocationService
         }
 
         $bulk = $this->safeRedis(function() use ($scopes) {
-            return Redis::pipeline(function($pipe) use ($scopes) {
+            return Redis::pipeline(function($pipe) use ($scopes): void {
                 foreach ($scopes as $scope) {
                     $pipe->hGetAll(RedisKeys::stats($scope));
                     $pipe->zCard(RedisKeys::contributorRanking($scope));

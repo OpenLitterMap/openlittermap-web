@@ -13,7 +13,7 @@ class AddItemsToSoftdrinks extends Migration
      */
     public function up()
     {
-        Schema::table('soft_drinks', function (Blueprint $table) {
+        Schema::table('soft_drinks', function (Blueprint $table): void {
             $table->integer('straws')->unsigned()->nullable();
             $table->integer('plastic_cups')->unsigned()->nullable();
             $table->integer('plastic_cup_tops')->unsigned()->nullable();
@@ -29,7 +29,7 @@ class AddItemsToSoftdrinks extends Migration
      */
     public function down()
     {
-        Schema::table('soft_drinks', function (Blueprint $table) {
+        Schema::table('soft_drinks', function (Blueprint $table): void {
             $table->dropColumn('straws');
             $table->dropColumn('plastic_cups');
             $table->dropColumn('plastic_cup_tops');

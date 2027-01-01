@@ -184,7 +184,7 @@ class PublicMapCacheTest extends TestCase
         $second = $this->publicPhoto();
         DB::table('dirty_tiles')->delete();
         $this->getJson($this->pointsUrl())->assertJsonCount(2, 'features');
-        $this->partialMock(ClusteringService::class, function ($mock) {
+        $this->partialMock(ClusteringService::class, function ($mock): void {
             $mock->shouldReceive('refreshWithdrawnLocations')->twice()
                 ->andThrow(new \RuntimeException('simulated cluster failure'));
         });
@@ -215,7 +215,7 @@ class PublicMapCacheTest extends TestCase
 
         // Fail after the DELETE to exercise real database rollback for each writer.
         $armed = false;
-        DB::listen(static function ($event) use (&$armed) {
+        DB::listen(static function ($event) use (&$armed): void {
             if ($armed && str_starts_with(strtolower($event->sql), 'delete from `clusters`')) {
                 $armed = false;
                 throw new \RuntimeException('interrupted replacement');

@@ -13,7 +13,7 @@ class AddMissingValuesToTeams extends Migration
      */
     public function up()
     {
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             // $table->unsignedInteger('type_id');
             // $table->string('type_name')->nullable();
             $table->unsignedBigInteger('created_by');
@@ -28,7 +28,7 @@ class AddMissingValuesToTeams extends Migration
      */
     public function down()
     {
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             $table->dropColumn('created_by');
             $table->dropColumn('identifier');
         });

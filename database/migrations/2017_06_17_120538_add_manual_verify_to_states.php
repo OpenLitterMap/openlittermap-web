@@ -13,7 +13,7 @@ class AddManualVerifyToStates extends Migration
      */
     public function up()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->boolean('manual_verify')->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddManualVerifyToStates extends Migration
      */
     public function down()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             //
         });
     }

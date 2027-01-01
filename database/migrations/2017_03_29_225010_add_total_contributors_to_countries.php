@@ -13,7 +13,7 @@ class AddTotalContributorsToCountries extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->integer('total_contributors')->unsigned()->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddTotalContributorsToCountries extends Migration
      */
     public function down()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->dropColumn('total_contributors');
         });
     }

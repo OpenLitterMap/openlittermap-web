@@ -13,7 +13,7 @@ class AddWebOrMobileAndWhoVerifiedToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->string('platform')->nullable();
             $table->integer('verified_by')->unsigned()->nullable();
             $table->foreign('verified_by')->references('id')->on('users');
@@ -27,7 +27,7 @@ class AddWebOrMobileAndWhoVerifiedToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             //
         });
     }

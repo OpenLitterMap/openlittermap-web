@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         // 1. Add school/safeguarding columns to teams
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             $table->boolean('safeguarding')->default(false)->after('is_trusted');
             $table->string('school_roll_number', 50)->nullable()->after('safeguarding');
             $table->string('contact_email')->nullable()->after('school_roll_number');
@@ -31,7 +31,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             $table->dropColumn([
                 'safeguarding',
                 'school_roll_number',

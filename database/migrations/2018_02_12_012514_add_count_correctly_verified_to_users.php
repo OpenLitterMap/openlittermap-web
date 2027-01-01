@@ -13,7 +13,7 @@ class AddCountCorrectlyVerifiedToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('count_correctly_verified')->unsigned()->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddCountCorrectlyVerifiedToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('count_correctly_verified');
         });
     }

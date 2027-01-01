@@ -8,19 +8,19 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('photo_tags', function (Blueprint $table) {
+        Schema::table('photo_tags', function (Blueprint $table): void {
             $table->dropForeign('photo_tags_custom_tag_primary_id_foreign');
             $table->dropColumn('custom_tag_primary_id');
         });
 
-        Schema::table('photo_tag_extra_tags', function (Blueprint $table) {
+        Schema::table('photo_tag_extra_tags', function (Blueprint $table): void {
             $table->dropColumn('index');
         });
     }
 
     public function down(): void
     {
-        Schema::table('photo_tags', function (Blueprint $table) {
+        Schema::table('photo_tags', function (Blueprint $table): void {
             $table->unsignedBigInteger('custom_tag_primary_id')
                 ->nullable()
                 ->after('litter_object_type_id')
@@ -31,7 +31,7 @@ return new class extends Migration
                 ->nullOnDelete();
         });
 
-        Schema::table('photo_tag_extra_tags', function (Blueprint $table) {
+        Schema::table('photo_tag_extra_tags', function (Blueprint $table): void {
             $table->integer('index')->nullable()->after('quantity');
         });
     }

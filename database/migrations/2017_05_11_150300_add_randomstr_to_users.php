@@ -13,7 +13,7 @@ class AddRandomstrToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->string('sub_token')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddRandomstrToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('sub_token');
         });
     }

@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('user_quick_tags', function (Blueprint $table) {
+        Schema::table('user_quick_tags', function (Blueprint $table): void {
             $table->string('custom_name', 60)->nullable()->default(null)->after('type_id');
         });
     }
@@ -21,7 +21,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('user_quick_tags', function (Blueprint $table) {
+        Schema::table('user_quick_tags', function (Blueprint $table): void {
             $table->dropColumn('custom_name');
         });
     }

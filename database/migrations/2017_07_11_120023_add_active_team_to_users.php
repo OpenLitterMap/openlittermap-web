@@ -13,7 +13,7 @@ class AddActiveTeamToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('active_team')->unsigned()->nullable();
             $table->foreign('active_team')->references('id')->on('teams');
         });
@@ -26,7 +26,7 @@ class AddActiveTeamToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropForeign(['active_team']);
             $table->dropColumn('active_team');
         });

@@ -13,7 +13,7 @@ class CreateLevelsTable extends Migration
      */
     public function up()
     {
-        Schema::create('levels', function (Blueprint $table) {
+        Schema::create('levels', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('xp');
             $table->integer('level');

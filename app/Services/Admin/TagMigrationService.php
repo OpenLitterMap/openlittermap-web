@@ -338,7 +338,7 @@ final class TagMigrationService
     public function recover(string $id, int $adminId): void
     {
         abort_unless($this->enabled(), 403);
-        DB::transaction(function () use ($id, $adminId) {
+        DB::transaction(function () use ($id, $adminId): void {
             $run = TagMigrationRun::where('active', true)->lockForUpdate()->findOrFail($id);
             if ($run->state === 'queued') {
                 $run->finish('cancelled', 'Cancelled before execution.', $adminId);

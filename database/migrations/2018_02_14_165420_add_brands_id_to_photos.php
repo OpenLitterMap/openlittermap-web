@@ -13,7 +13,7 @@ class AddBrandsIdToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('brands_id')->unsigned()->nullable();
             $table->foreign('brands_id')->references('id')->on('brands');
         });
@@ -26,7 +26,7 @@ class AddBrandsIdToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['brands_id']);
             $table->dropColumn('brands_id');
         });

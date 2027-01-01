@@ -13,7 +13,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::create('team_clusters', function (Blueprint $table) {
+        Schema::create('team_clusters', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('team_id');
             $table->integer('zoom');

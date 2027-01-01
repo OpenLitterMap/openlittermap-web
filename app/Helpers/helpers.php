@@ -68,7 +68,7 @@ if (!function_exists('rewardXpToAdmin'))
         $userId = (string) auth()->id();
         $userScope = RedisKeys::user(auth()->id());
 
-        Redis::pipeline(function ($pipe) use ($xp, $userId, $userScope) {
+        Redis::pipeline(function ($pipe) use ($xp, $userId, $userScope): void {
             $pipe->zIncrBy(RedisKeys::xpRanking(RedisKeys::global()), $xp, $userId);
             $pipe->hIncrBy(RedisKeys::stats($userScope), 'xp', $xp);
         });

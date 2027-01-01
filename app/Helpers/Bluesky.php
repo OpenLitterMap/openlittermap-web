@@ -271,7 +271,7 @@ class Bluesky
         $image = (new ImageManager(['driver' => 'gd']))->make($imagePath);
 
         if ($image->width() > 1600) {
-            $image->resize(1600, null, function ($constraint) {
+            $image->resize(1600, null, function ($constraint): void {
                 $constraint->aspectRatio();
                 $constraint->upsize();
             });
@@ -285,7 +285,7 @@ class Bluesky
             }
         }
 
-        $image->resize((int) ($image->width() / 2), null, function ($constraint) {
+        $image->resize((int) ($image->width() / 2), null, function ($constraint): void {
             $constraint->aspectRatio();
             $constraint->upsize();
         });

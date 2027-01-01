@@ -13,7 +13,7 @@ class CreateBrandsTable extends Migration
      */
     public function up()
     {
-        Schema::create('brands', function (Blueprint $table) {
+        Schema::create('brands', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('adidas')->unsigned()->nullable();
             $table->integer('amazon')->unsigned()->nullable();

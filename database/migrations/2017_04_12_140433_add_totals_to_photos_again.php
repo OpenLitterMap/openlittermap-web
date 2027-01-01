@@ -13,7 +13,7 @@ class AddTotalsToPhotosAgain extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
 //             $table->integer('smoking_id')->unsigned()->nullable();
 //             $table->foreign('smoking_id')->references('id')->on('smoking')->onDelete('cascade');
 //
@@ -47,7 +47,7 @@ class AddTotalsToPhotosAgain extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
 //            $table->dropForeign(['smoking_id']);
 //            $table->dropColumn('smoking_id');
 //

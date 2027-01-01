@@ -13,7 +13,7 @@ class AddNewItemsToAlcohol extends Migration
      */
     public function up()
     {
-        Schema::table('alcohol', function (Blueprint $table) {
+        Schema::table('alcohol', function (Blueprint $table): void {
             $table->integer('six_pack_rings')->unsigned()->nullable();
             $table->integer('plastic_cups')->unsigned()->nullable();
         });
@@ -26,7 +26,7 @@ class AddNewItemsToAlcohol extends Migration
      */
     public function down()
     {
-        Schema::table('alcohol', function (Blueprint $table) {
+        Schema::table('alcohol', function (Blueprint $table): void {
             //
         });
     }

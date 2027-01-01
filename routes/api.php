@@ -79,7 +79,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-Route::group(['prefix' => 'v3', 'middleware' => ['auth:sanctum']], function () {
+Route::group(['prefix' => 'v3', 'middleware' => ['auth:sanctum']], function (): void {
     Route::post('/upload', UploadPhotoController::class);
     Route::post('/tags', [PhotoTagsController::class, 'store']);
     Route::put('/tags', [PhotoTagsController::class, 'update']);
@@ -128,7 +128,7 @@ Route::get('/locations/{locationType}/{locationId}', [LocationController::class,
 // Route::get('/locations/{type}/{id}/timeseries', [LocationController::class, 'timeseries']);
 // Route::get('/locations/{type}/{id}/leaderboard', [LocationController::class, 'leaderboard']);
 
-Route::prefix('locations/{locationType}/{locationId}/tags')->group(function () {
+Route::prefix('locations/{locationType}/{locationId}/tags')->group(function (): void {
     Route::get('/top', [TagController::class, 'top']);
     Route::get('/summary', [TagController::class, 'summary']);
     Route::get('/by-category', [TagController::class, 'byCategory']);
@@ -136,14 +136,14 @@ Route::prefix('locations/{locationType}/{locationId}/tags')->group(function () {
     Route::get('/trending', [TagController::class, 'trending']);
 });
 
-Route::prefix('clusters')->group(function () {
+Route::prefix('clusters')->group(function (): void {
     Route::get('/', [ClusterController::class, 'index']);
     Route::get('/years', [ClusterController::class, 'years']);
     Route::get('/zoom-levels', [ClusterController::class, 'zoomLevels']);
 });
 
 // Legacy location routes (v1)
-Route::prefix('v1')->group(function () {
+Route::prefix('v1')->group(function (): void {
     Route::get('locations', [LocationController::class, 'index']);
     Route::get('locations/{locationType}/{locationId}', [LocationController::class, 'show']);
 });
@@ -182,7 +182,7 @@ Route::post('/validate-token', function (Request $request) {
 
 Route::get('/user/profile/{id}', [ProfileController::class, 'show'])->where('id', '[0-9]+');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/user/profile/index', [ProfileController::class, 'index']);
     Route::get('/user/profile/refresh', [ProfileController::class, 'refresh']);
     Route::get('/user/profile/map', [ProfileController::class, 'geojson']);
@@ -209,7 +209,7 @@ Route::middleware('auth:sanctum')->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/settings/details', [UsersController::class, 'details']);
     Route::patch('/settings/details/password', [UsersController::class, 'changePassword']);
     Route::post('/settings/privacy/update', [UsersController::class, 'togglePrivacy']);
@@ -223,7 +223,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // Settings — auth:sanctum supports both session (SPA) and token (mobile) auth
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/settings/privacy/maps/name', [ApiSettingsController::class, 'mapsName']);
     Route::post('/settings/privacy/maps/username', [ApiSettingsController::class, 'mapsUsername']);
     Route::post('/settings/privacy/leaderboard/name', [ApiSettingsController::class, 'leaderboardName']);
@@ -241,12 +241,12 @@ Route::middleware('auth:sanctum')->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::prefix('/teams')->group(function () {
+Route::prefix('/teams')->group(function (): void {
     // Public — no auth required
     Route::get('/types', [APITeamsController::class, 'types']);
 
     // Authenticated — SPA (session) + mobile (Sanctum token)
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/members', [APITeamsController::class, 'members']);
         Route::get('/leaderboard', [TeamsLeaderboardController::class, 'index']);
         Route::get('/list', [APITeamsController::class, 'list']);
@@ -265,7 +265,7 @@ Route::prefix('/teams')->group(function () {
         Route::post('/settings', [TeamsSettingsController::class, 'index']);
 
         // Team Photos — CRUD + approval (school teams)
-        Route::prefix('/photos')->group(function () {
+        Route::prefix('/photos')->group(function (): void {
             Route::get('/', [TeamPhotosController::class, 'index']);
             Route::get('/map', [TeamPhotosController::class, 'mapPoints']);
             Route::get('/member-stats', [TeamPhotosController::class, 'memberStats']);
@@ -277,7 +277,7 @@ Route::prefix('/teams')->group(function () {
         });
 
         // Participant Management (facilitator — team leader)
-        Route::prefix('/{team}/participants')->group(function () {
+        Route::prefix('/{team}/participants')->group(function (): void {
             Route::get('/', [ParticipantController::class, 'index']);
             Route::post('/', [ParticipantController::class, 'store']);
             Route::post('/{participant}/deactivate', [ParticipantController::class, 'deactivate']);
@@ -292,7 +292,7 @@ Route::prefix('/teams')->group(function () {
 Route::post('/participant/session', [ParticipantSessionController::class, 'enter']);
 
 // Participant Workspace — token auth via middleware
-Route::prefix('/participant')->middleware('participant')->group(function () {
+Route::prefix('/participant')->middleware('participant')->group(function (): void {
     Route::post('/upload', UploadPhotoController::class);
     Route::post('/tags', [PhotoTagsController::class, 'store']);
     Route::get('/photos', [ParticipantPhotoController::class, 'index']);
@@ -307,11 +307,11 @@ Route::prefix('/participant')->middleware('participant')->group(function () {
 
 Route::get('/leaderboard', LeaderboardController::class);
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/achievements', [AchievementsController::class, 'index']);
 });
 
-Route::middleware(['auth:sanctum', 'admin'])->group(function () {
+Route::middleware(['auth:sanctum', 'admin'])->group(function (): void {
     Route::get('/redis-data', [RedisDataController::class, 'index']);
     Route::get('/redis-data/performance', [RedisDataController::class, 'performance']);
     Route::get('/redis-data/key-analysis', [RedisDataController::class, 'keyAnalysis']);
@@ -357,7 +357,7 @@ Route::post('/cleanups/{inviteLink}/leave', LeaveCleanupController::class);
 | live under /user/profile/download; team exports under /teams/download.
 */
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/download', [DownloadControllerNew::class, 'index'])->middleware('throttle:csv-export');
 });
 
@@ -375,7 +375,7 @@ Route::post('/littercoin/merchants', BecomeAMerchantController::class);
 |--------------------------------------------------------------------------
 */
 
-Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function () {
+Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function (): void {
     Route::get('/photos', AdminQueueController::class);
     Route::get('/review-overview', AdminReviewOverviewController::class);
     Route::get('/find-photo-by-id', FindPhotoByIdController::class);
@@ -400,7 +400,7 @@ Route::group(['prefix' => '/admin', 'middleware' => 'admin'], function () {
 });
 
 // Superadmin only. Impersonation stop is further down: that session belongs to the impersonated user.
-Route::prefix('admin/tags')->middleware('admin:superadmin')->controller(AdminTagsController::class)->group(function () {
+Route::prefix('admin/tags')->middleware('admin:superadmin')->controller(AdminTagsController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::get('/samples', 'samples');
     Route::post('/preview', 'preview');
@@ -409,8 +409,8 @@ Route::prefix('admin/tags')->middleware('admin:superadmin')->controller(AdminTag
     Route::post('/migrations/{run}/recover', 'recover')->whereUuid('run');
 });
 
-Route::group(['prefix' => '/admin/users/{user}', 'middleware' => 'admin:superadmin'], function () {
-    Route::prefix('photo-approvals')->controller(PhotoApprovalController::class)->group(function () {
+Route::group(['prefix' => '/admin/users/{user}', 'middleware' => 'admin:superadmin'], function (): void {
+    Route::prefix('photo-approvals')->controller(PhotoApprovalController::class)->group(function (): void {
         Route::post('/page', 'approvePage')->whereNumber('user');
         Route::post('/preview', 'preview');
         Route::get('/{run}', 'show')->whereNumber('run');
@@ -428,7 +428,7 @@ Route::group(['prefix' => '/admin/users/{user}', 'middleware' => 'admin:superadm
 });
 
 // Second-factor challenge — outside the admin group, which itself requires the proof this issues
-Route::prefix('/admin/two-factor')->middleware('auth:web')->group(function () {
+Route::prefix('/admin/two-factor')->middleware('auth:web')->group(function (): void {
     Route::get('/status', [AdminTwoFactorController::class, 'status']);
     Route::post('/challenge', [AdminTwoFactorController::class, 'challenge']);
 });
@@ -443,7 +443,7 @@ Route::post('/impersonate/stop', [AdminImpersonateController::class, 'stop'])
 |--------------------------------------------------------------------------
 */
 
-Route::group(['prefix' => '/bbox', 'middleware' => ['can_bbox']], function () {
+Route::group(['prefix' => '/bbox', 'middleware' => ['can_bbox']], function (): void {
     Route::get('/index', [BoundingBoxController::class, 'index']);
     Route::post('/create', [BoundingBoxController::class, 'create']);
     Route::post('/skip', [BoundingBoxController::class, 'skip']);

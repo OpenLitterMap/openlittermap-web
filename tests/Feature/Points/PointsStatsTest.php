@@ -737,7 +737,7 @@ class PointsStatsTest extends TestCase
     {
         // Create categories table if needed
         if (!Schema::hasTable('categories')) {
-            Schema::create('categories', function ($table) {
+            Schema::create('categories', function ($table): void {
                 $table->id();
                 $table->string('key')->unique();
                 $table->timestamps();
@@ -746,7 +746,7 @@ class PointsStatsTest extends TestCase
 
         // Create litter_objects table if needed
         if (!Schema::hasTable('litter_objects')) {
-            Schema::create('litter_objects', function ($table) {
+            Schema::create('litter_objects', function ($table): void {
                 $table->id();
                 $table->string('key')->unique();
                 $table->timestamps();
@@ -755,7 +755,7 @@ class PointsStatsTest extends TestCase
 
         // Create materials table if needed
         if (!Schema::hasTable('materials')) {
-            Schema::create('materials', function ($table) {
+            Schema::create('materials', function ($table): void {
                 $table->id();
                 $table->string('key')->unique();
                 $table->timestamps();
@@ -764,7 +764,7 @@ class PointsStatsTest extends TestCase
 
         // Create brandslist table if needed
         if (!Schema::hasTable('brandslist')) {
-            Schema::create('brandslist', function ($table) {
+            Schema::create('brandslist', function ($table): void {
                 $table->id();
                 $table->string('key')->unique();
                 $table->timestamps();
@@ -786,7 +786,7 @@ class PointsStatsTest extends TestCase
 
         // Create photo_tags table if needed
         if (!Schema::hasTable('photo_tags')) {
-            Schema::create('photo_tags', function ($table) {
+            Schema::create('photo_tags', function ($table): void {
                 $table->id();
                 $table->unsignedBigInteger('photo_id');
                 $table->unsignedBigInteger('category_id')->nullable();
@@ -798,7 +798,7 @@ class PointsStatsTest extends TestCase
 
         // Create photo_tag_extra_tags table if needed
         if (!Schema::hasTable('photo_tag_extra_tags')) {
-            Schema::create('photo_tag_extra_tags', function ($table) {
+            Schema::create('photo_tag_extra_tags', function ($table): void {
                 $table->id();
                 $table->unsignedBigInteger('photo_tag_id');
                 $table->string('tag_type');

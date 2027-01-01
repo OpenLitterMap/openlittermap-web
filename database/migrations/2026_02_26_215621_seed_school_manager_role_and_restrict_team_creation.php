@@ -43,7 +43,7 @@ return new class extends Migration
 
         // Set all non-school-manager users to 0
         DB::table('users')
-            ->whereNotIn('id', function ($query) {
+            ->whereNotIn('id', function ($query): void {
                 $query->select('model_id')
                     ->from('model_has_roles')
                     ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
@@ -54,7 +54,7 @@ return new class extends Migration
 
         // Set school managers to 1 (if they haven't already used their quota)
         DB::table('users')
-            ->whereIn('id', function ($query) {
+            ->whereIn('id', function ($query): void {
                 $query->select('model_id')
                     ->from('model_has_roles')
                     ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')

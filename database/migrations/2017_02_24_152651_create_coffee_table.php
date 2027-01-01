@@ -13,7 +13,7 @@ class CreateCoffeeTable extends Migration
      */
     public function up()
     {
-        Schema::create('coffee', function (Blueprint $table) {
+        Schema::create('coffee', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('coffeeCups')->unsigned()->nullable();
             $table->integer('coffeeLids')->unsigned()->nullable();

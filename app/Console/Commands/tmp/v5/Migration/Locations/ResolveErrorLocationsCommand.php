@@ -88,7 +88,7 @@ class ResolveErrorLocationsCommand extends Command
             ->whereNull('deleted_at')
             ->where('lat', '!=', 0)
             ->where('lon', '!=', 0)
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->whereNull('address_array')
                     ->orWhere('address_array', '')
                     ->orWhere('address_array', 'null');
@@ -270,7 +270,7 @@ class ResolveErrorLocationsCommand extends Command
         $noAddressRemaining = DB::table('photos')
             ->where('country_id', self::ERROR_COUNTRY_ID)
             ->whereNull('deleted_at')
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->whereNull('address_array')
                     ->orWhere('address_array', '')
                     ->orWhere('address_array', 'null');

@@ -16,7 +16,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->renameColumn('items_remaining', 'picked_up');
         });
 
@@ -24,7 +24,7 @@ return new class extends Migration
         DB::statement('UPDATE users SET picked_up = NOT picked_up');
 
         // Update default: items_remaining defaulted to false (= picked_up true)
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->boolean('picked_up')->default(true)->change();
         });
     }
@@ -34,7 +34,7 @@ return new class extends Migration
         // Flip values back before renaming
         DB::statement('UPDATE users SET picked_up = NOT picked_up');
 
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->renameColumn('picked_up', 'items_remaining');
         });
     }

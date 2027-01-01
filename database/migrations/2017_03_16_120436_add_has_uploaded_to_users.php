@@ -13,7 +13,7 @@ class AddHasUploadedToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('has_uploaded')->unsigned()->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddHasUploadedToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('has_uploaded');
         });
     }
