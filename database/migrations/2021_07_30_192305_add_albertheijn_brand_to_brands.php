@@ -14,7 +14,7 @@ class AddAlbertheijnBrandToBrands extends Migration
      */
     public function up()
     {
-        Schema::table('brands', function (Blueprint $table) {
+        Schema::table('brands', function (Blueprint $table): void {
             $table->integer('albertheijn')->unsigned()->nullable();
         });
     }
@@ -26,7 +26,7 @@ class AddAlbertheijnBrandToBrands extends Migration
      */
     public function down()
     {
-        Schema::table('brands', function (Blueprint $table) {
+        Schema::table('brands', function (Blueprint $table): void {
             $table->dropColumn('albertheijn');
         });
     }

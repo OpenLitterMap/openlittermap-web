@@ -13,7 +13,7 @@ class AddCountrynamecToCountries extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->string('countrynamec')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddCountrynamecToCountries extends Migration
      */
     public function down()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             //
         });
     }

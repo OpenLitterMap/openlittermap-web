@@ -13,7 +13,7 @@ class AddLittercoinOwedToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer("littercoin_owed")->unsigned()->nullable();
             $table->integer("littercoin_paid")->unsigned()->nullable();
         });
@@ -26,7 +26,7 @@ class AddLittercoinOwedToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn("littercoin_owed");
             $table->dropColumn("littercoin_paid");
         });

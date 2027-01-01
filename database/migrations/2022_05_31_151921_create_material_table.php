@@ -13,7 +13,7 @@ class CreateMaterialTable extends Migration
      */
     public function up()
     {
-        Schema::create('material', function (Blueprint $table) {
+        Schema::create('material', function (Blueprint $table): void {
             $table->id();
             $table->integer('aluminium')->unsigned()->nullable();
             $table->integer('bronze')->unsigned()->nullable();
@@ -43,7 +43,7 @@ class CreateMaterialTable extends Migration
             $table->timestamps();
         });
 
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->unsignedBigInteger('material_id')->nullable();
             $table->foreign('material_id')->references('id')->on('material');
         });
@@ -56,7 +56,7 @@ class CreateMaterialTable extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['material_id']);
             $table->dropColumn('material_id');
         });

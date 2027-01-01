@@ -13,7 +13,7 @@ class AddTotalArtToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('total_art')->unsigned()->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddTotalArtToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('total_art');
         });
     }

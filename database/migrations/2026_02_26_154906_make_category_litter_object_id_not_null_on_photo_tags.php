@@ -78,7 +78,7 @@ return new class extends Migration
         }
 
         // Make NOT NULL
-        Schema::table('photo_tags', function (Blueprint $table) {
+        Schema::table('photo_tags', function (Blueprint $table): void {
             $table->unsignedBigInteger('category_litter_object_id')->nullable(false)->change();
         });
     }
@@ -88,7 +88,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('photo_tags', function (Blueprint $table) {
+        Schema::table('photo_tags', function (Blueprint $table): void {
             $table->unsignedBigInteger('category_litter_object_id')->nullable()->change();
         });
     }

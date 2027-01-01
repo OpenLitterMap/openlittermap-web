@@ -13,15 +13,15 @@ class ChangePhotosColumnSoftdrinksName extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->renameColumn('total_softDrinks', 'total_softdrinks');
         });
 
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->renameColumn('total_softDrinks', 'total_softdrinks');
         });
 
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->renameColumn('total_softDrinks', 'total_softdrinks');
         });
     }

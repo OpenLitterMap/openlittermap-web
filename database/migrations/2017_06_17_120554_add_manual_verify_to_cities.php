@@ -13,7 +13,7 @@ class AddManualVerifyToCities extends Migration
      */
     public function up()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->boolean('manual_verify')->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddManualVerifyToCities extends Migration
      */
     public function down()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             //
         });
     }

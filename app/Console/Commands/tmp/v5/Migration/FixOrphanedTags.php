@@ -197,7 +197,7 @@ class FixOrphanedTags extends Command
     {
         $totalUpdated = 0;
 
-        DB::transaction(function () use ($orphanLoId, $categoryFilter, $updateData, $typeId, &$totalUpdated) {
+        DB::transaction(function () use ($orphanLoId, $categoryFilter, $updateData, $typeId, &$totalUpdated): void {
             while (true) {
                 $query = DB::table('photo_tags')
                     ->where('litter_object_id', $orphanLoId)

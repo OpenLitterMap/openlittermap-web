@@ -13,7 +13,7 @@ class ChangeMaterialIdForeignKeySetNullOnCascade extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['material_id']);
 
             $table->foreign('material_id')->references('id')->on('material')->nullOnDelete();

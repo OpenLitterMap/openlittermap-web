@@ -13,7 +13,7 @@ class CreateDonatesTable extends Migration
      */
     public function up()
     {
-        Schema::create('donates', function (Blueprint $table) {
+        Schema::create('donates', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('one')->unsigned(); // 5 
             $table->integer('two')->unsigned(); // 10

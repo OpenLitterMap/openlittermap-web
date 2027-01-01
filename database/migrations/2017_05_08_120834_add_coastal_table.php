@@ -13,7 +13,7 @@ class AddCoastalTable extends Migration
      */
     public function up()
     {
-        Schema::create('coastal', function (Blueprint $table) {
+        Schema::create('coastal', function (Blueprint $table): void {
             $table->increments('id');
 
             $table->integer('microplastics')->unsigned()->nullable();

@@ -13,7 +13,7 @@ class AddIncorrectVerificationToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('incorrect_verification')->unsigned()->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddIncorrectVerificationToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropColumn('incorrect_verification');
         });
     }

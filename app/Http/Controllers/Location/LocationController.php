@@ -296,7 +296,7 @@ class LocationController extends Controller
         [$timescale, $year, $month, $bucketDate] = $time;
 
         $query = DB::table("{$table} as {$alias}")
-            ->leftJoin('metrics as m', function ($join) use ($alias, $childType, $timescale, $year, $month, $bucketDate) {
+            ->leftJoin('metrics as m', function ($join) use ($alias, $childType, $timescale, $year, $month, $bucketDate): void {
                 $join->on('m.location_id', '=', "{$alias}.id")
                     ->where('m.location_type', $childType)
                     ->where('m.timescale', $timescale)
@@ -313,7 +313,7 @@ class LocationController extends Controller
                     }
                 }
             })
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->where('m.uploads', '>', 0)
                     ->orWhere('m.tags', '>', 0);
             })

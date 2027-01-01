@@ -13,7 +13,7 @@ class CreateCustomTagsTable extends Migration
      */
     public function up()
     {
-        Schema::create('custom_tags', function (Blueprint $table) {
+        Schema::create('custom_tags', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('photo_id');
             $table->string('tag', 100)->index();

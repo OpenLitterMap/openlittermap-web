@@ -66,7 +66,7 @@ class PointsRequest extends FormRequest
      */
     public function withValidator($validator)
     {
-        $validator->after(function ($validator) {
+        $validator->after(function ($validator): void {
             $this->validateBbox($validator);
         });
     }

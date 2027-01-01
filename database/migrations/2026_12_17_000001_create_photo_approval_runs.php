@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('photo_approval_runs', function (Blueprint $table) {
+        Schema::create('photo_approval_runs', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('admin_id');
             $table->unsignedBigInteger('user_id');
@@ -32,7 +32,7 @@ return new class extends Migration
             $table->index(['mail_status', 'updated_at']);
         });
 
-        Schema::create('photo_approval_items', function (Blueprint $table) {
+        Schema::create('photo_approval_items', function (Blueprint $table): void {
             $table->foreignId('run_id')->constrained('photo_approval_runs')->cascadeOnDelete();
             // Preserve the audit even if a photo is subsequently removed.
             $table->unsignedBigInteger('photo_id');

@@ -13,7 +13,7 @@ class AddDefaultToImagesRemaining extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('images_remaining')->unsigned()->default(0)->change();
         });
     }
@@ -25,7 +25,7 @@ class AddDefaultToImagesRemaining extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('images_remaining');
         });
     }

@@ -535,7 +535,7 @@ class LongTermAchievementsTest extends TestCase
             ->where('user_achievements.user_id', $user->id)
             ->where('achievements.type', $type)
             ->where('achievements.threshold', $threshold)
-            ->where(function($query) use ($tagId) {
+            ->where(function($query) use ($tagId): void {
                 if ($tagId !== null) {
                     $query->where('achievements.tag_id', $tagId);
                 } else {

@@ -30,7 +30,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::create('awards', function (Blueprint $table) {
+        Schema::create('awards', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('title');
             $table->string('item');
@@ -39,20 +39,20 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('global_levels', function (Blueprint $table) {
+        Schema::create('global_levels', function (Blueprint $table): void {
             $table->increments('id');
             $table->unsignedInteger('xp')->nullable();
             $table->timestamps();
         });
 
-        Schema::create('levels', function (Blueprint $table) {
+        Schema::create('levels', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('xp');
             $table->integer('level');
             $table->timestamps();
         });
 
-        Schema::create('suburbs', function (Blueprint $table) {
+        Schema::create('suburbs', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('suburb');
             $table->unsignedInteger('needles')->default(0);
@@ -66,38 +66,38 @@ return new class extends Migration
             $table->foreign('city_id')->references('id')->on('cities');
         });
 
-        Schema::create('experience', function (Blueprint $table) {
+        Schema::create('experience', function (Blueprint $table): void {
             $table->integer('xp');
             $table->integer('level');
         });
 
-        Schema::create('farming', function (Blueprint $table) {
+        Schema::create('farming', function (Blueprint $table): void {
             $table->bigIncrements('id');
             $table->unsignedInteger('plastic')->nullable();
             $table->timestamps();
         });
 
-        Schema::create('firewall', function (Blueprint $table) {
+        Schema::create('firewall', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('ip_address', 39)->unique();
             $table->boolean('whitelisted')->default(false);
             $table->timestamps();
         });
 
-        Schema::create('halls', function (Blueprint $table) {
+        Schema::create('halls', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('name');
             $table->unsignedInteger('user_id');
             $table->timestamps();
         });
 
-        Schema::create('donates', function (Blueprint $table) {
+        Schema::create('donates', function (Blueprint $table): void {
             $table->increments('id');
             $table->unsignedInteger('amount');
             $table->timestamps();
         });
 
-        Schema::create('websockets_statistics_entries', function (Blueprint $table) {
+        Schema::create('websockets_statistics_entries', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('app_id');
             $table->integer('peak_connection_count');
@@ -106,7 +106,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('email_subscriptions', function (Blueprint $table) {
+        Schema::create('email_subscriptions', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('email')->default('')->unique();
             $table->timestamps();

@@ -13,7 +13,7 @@ class AddEvenMoreCascadeDeleteToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             // $table->dropForeign('photos_sanitary_id_foreign');
             // $table->foreign('sanitary_id')->references('id')->on('sanitary')->onDelete('cascade');
 
@@ -29,7 +29,7 @@ class AddEvenMoreCascadeDeleteToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             //
         });
     }

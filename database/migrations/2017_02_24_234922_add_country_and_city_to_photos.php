@@ -13,7 +13,7 @@ class AddCountryAndCityToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('country_id')->unsigned()->nullable();
             $table->foreign('country_id')->references('id')->on('countries');
             $table->integer('city_id')->unsigned()->nullable();
@@ -28,7 +28,7 @@ class AddCountryAndCityToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['country_id']);
             $table->dropColumn('country_id');
             $table->dropForeign(['city_id']);

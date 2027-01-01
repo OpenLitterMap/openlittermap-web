@@ -13,7 +13,7 @@ class AddDailyCounterToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('has_uploaded_today')->unsigned()->default(0);
             $table->integer('has_uploaded_counter')->unsigned()->default(0);
         });
@@ -26,7 +26,7 @@ class AddDailyCounterToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('has_uploaded_today');
             $table->dropColumn('has_uploaded_counter');
         });

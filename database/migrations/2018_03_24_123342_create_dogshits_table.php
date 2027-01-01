@@ -13,7 +13,7 @@ class CreateDogshitsTable extends Migration
      */
     public function up()
     {
-        Schema::create('dogshit', function (Blueprint $table) {
+        Schema::create('dogshit', function (Blueprint $table): void {
             $table->increments('id');
             $table->timestamps();
         });

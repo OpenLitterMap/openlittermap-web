@@ -13,7 +13,7 @@ class AddTotalsToCities extends Migration
      */
     public function up()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->integer('total_images')->unsigned()->nullable();
             $table->integer('total_smoking')->unsigned()->nullable();
             $table->integer('total_cigaretteButts')->unsigned()->nullable();
@@ -36,7 +36,7 @@ class AddTotalsToCities extends Migration
      */
     public function down()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->dropColumn('total_images');
             $table->dropColumn('total_smoking');
             $table->dropColumn('total_cigaretteButts');

@@ -35,12 +35,12 @@ class ClusterYear extends Command
             return self::FAILURE;
         }
 
-        $ran = ClusterJobLock::run(10, function () use ($annual, $years) {
+        $ran = ClusterJobLock::run(10, function () use ($annual, $years): void {
             $levels = count(config('clustering.zoom_levels.tile')) + count(config('clustering.zoom_levels.global'));
             $bar = ClusterProgress::bar($this->output, count($years) * $levels, 'Building annual clusters', liveOnly: true);
             foreach ($years as $index => $year) {
                 try {
-                    $annual->rebuild($year, function ($done, $zoom) use ($bar, $year, $index, $levels) {
+                    $annual->rebuild($year, function ($done, $zoom) use ($bar, $year, $index, $levels): void {
                         $bar?->setMessage("Building $year zoom $zoom");
                         $bar?->setProgress($index * $levels + $done);
                     });

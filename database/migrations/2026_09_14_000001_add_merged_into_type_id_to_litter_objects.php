@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('litter_objects', function (Blueprint $table) {
+        Schema::table('litter_objects', function (Blueprint $table): void {
             $table->foreignId('merged_into_type_id')->nullable()
                 ->constrained('litter_object_types')->restrictOnDelete();
         });
@@ -16,7 +16,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('litter_objects', function (Blueprint $table) {
+        Schema::table('litter_objects', function (Blueprint $table): void {
             $table->dropConstrainedForeignId('merged_into_type_id');
         });
     }

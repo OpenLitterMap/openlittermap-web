@@ -31,7 +31,7 @@ final class MetricsService
      */
     public function processPhoto(Photo $photo): void
     {
-        DB::transaction(function () use ($photo) {
+        DB::transaction(function () use ($photo): void {
             // Lock the row to prevent concurrent processing
             $photo = Photo::whereKey($photo->id)->lockForUpdate()->first();
 
@@ -68,7 +68,7 @@ final class MetricsService
      */
     public function deletePhoto(Photo $photo): void
     {
-        DB::transaction(function () use ($photo) {
+        DB::transaction(function () use ($photo): void {
             // Lock the row
             $photo = Photo::whereKey($photo->id)->lockForUpdate()->first();
 
@@ -229,7 +229,7 @@ final class MetricsService
 
     private function updateRedis(Photo $photo, array $payload, string $operation): void
     {
-        DB::afterCommit(function() use ($photo, $payload, $operation) {
+        DB::afterCommit(function() use ($photo, $payload, $operation): void {
             RedisMetricsCollector::processPhoto($photo, $payload, $operation);
         });
     }

@@ -13,7 +13,7 @@ class AddKeithTotalBrandsToCities extends Migration
      */
     public function up()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->integer('total_applegreen')->unsigned()->nullable();
             $table->integer('total_avoca')->unsigned()->nullable();
             $table->integer('total_bewleys')->unsigned()->nullable();
@@ -39,7 +39,7 @@ class AddKeithTotalBrandsToCities extends Migration
      */
     public function down()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             //
         });
     }

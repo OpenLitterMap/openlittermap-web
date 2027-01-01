@@ -13,7 +13,7 @@ class AddMorestuffToOther extends Migration
      */
     public function up()
     {
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             $table->integer('washing_up')->unsigned()->nullable();
             $table->integer('hair_tie')->unsigned()->nullable();
             $table->integer('ear_plugs')->unsigned()->nullable();
@@ -27,7 +27,7 @@ class AddMorestuffToOther extends Migration
      */
     public function down()
     {
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             //
         });
     }

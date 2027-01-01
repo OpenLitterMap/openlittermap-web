@@ -13,7 +13,7 @@ class AddCreatedByApprovedByToMerchants extends Migration
      */
     public function up()
     {
-        Schema::table('merchants', function (Blueprint $table) {
+        Schema::table('merchants', function (Blueprint $table): void {
             $table->unsignedInteger('created_by')->nullable();
             $table->foreign('created_by')->references('id')->on('users');
 
@@ -29,7 +29,7 @@ class AddCreatedByApprovedByToMerchants extends Migration
      */
     public function down()
     {
-        Schema::table('merchants', function (Blueprint $table) {
+        Schema::table('merchants', function (Blueprint $table): void {
             $table->dropForeign(['created_by']);
             $table->dropForeign(['approved_by']);
 

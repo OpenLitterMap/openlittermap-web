@@ -38,7 +38,7 @@ class CategoryAggregator
         // Get material quantities per category
         $materialQuantities = DB::table('photo_tags')
             ->join('categories', 'photo_tags.category_id', '=', 'categories.id')
-            ->join('photo_tag_extra_tags', function($join) {
+            ->join('photo_tag_extra_tags', function($join): void {
                 $join->on('photo_tags.id', '=', 'photo_tag_extra_tags.photo_tag_id')
                     ->where('photo_tag_extra_tags.tag_type', '=', 'material');
             })

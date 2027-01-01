@@ -40,7 +40,7 @@ class AdminUsersController extends Controller
         if ($request->filled('search')) {
             $like = '%'.addcslashes($request->input('search'), '%_\\').'%';
 
-            $query->where(function ($q) use ($like) {
+            $query->where(function ($q) use ($like): void {
                 $q->where('name', 'LIKE', $like)
                     ->orWhere('username', 'LIKE', $like)
                     ->orWhere('email', 'LIKE', $like);

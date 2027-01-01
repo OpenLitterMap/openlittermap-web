@@ -25,7 +25,7 @@ class ProcessDirtyTiles extends Command
     public function handle(ClusteringService $service, WorldClusterRollup $rollup): int
     {
         $status = self::SUCCESS;
-        $ran = ClusterJobLock::run(0, function () use ($service, $rollup, &$status) {
+        $ran = ClusterJobLock::run(0, function () use ($service, $rollup, &$status): void {
             $status = $this->processDirtyTiles($service, $rollup);
         });
         if (! $ran) {
@@ -101,7 +101,7 @@ class ProcessDirtyTiles extends Command
         } finally {
             // Regional geometry can change without altering a single world centre.
             if ($processed || $published) {
-                DB::afterCommit(function () {
+                DB::afterCommit(function (): void {
                     try {
                         PublicMapCache::refreshClusters();
                     } catch (Throwable $error) {

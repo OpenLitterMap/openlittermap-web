@@ -13,17 +13,17 @@ class AddUserIdToCountries extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->unsignedInteger('user_id_last_uploaded')->nullable()->after('updated_at');
             $table->foreign('user_id_last_uploaded')->references('id')->on('users');
         });
 
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->unsignedInteger('user_id_last_uploaded')->nullable()->after('updated_at');
             $table->foreign('user_id_last_uploaded')->references('id')->on('users');
         });
 
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->unsignedInteger('user_id_last_uploaded')->nullable()->after('updated_at');
             $table->foreign('user_id_last_uploaded')->references('id')->on('users');
         });
@@ -36,17 +36,17 @@ class AddUserIdToCountries extends Migration
      */
     public function down()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->dropForeign(['user_id_last_uploaded']);
             $table->dropColumn('user_id_last_uploaded');
         });
 
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->dropForeign(['user_id_last_uploaded']);
             $table->dropColumn('user_id_last_uploaded');
         });
 
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->dropForeign(['user_id_last_uploaded']);
             $table->dropColumn('user_id_last_uploaded');
         });

@@ -13,7 +13,7 @@ class CreateSmokingTable extends Migration
      */
     public function up()
     {
-       Schema::create('smoking', function (Blueprint $table) {
+       Schema::create('smoking', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('butts')->unsigned()->nullable();
             $table->integer('lighters')->unsigned()->nullable();

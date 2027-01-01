@@ -54,7 +54,7 @@ class AdminReviewOverviewController extends Controller
             $byState = $request->filled('country_id');
             $locations = clone $selection;
             if ($byState) {
-                $locations->leftJoin('states AS region', function ($join) {
+                $locations->leftJoin('states AS region', function ($join): void {
                     $join->on('region.id', '=', 'photos.state_id')
                         ->on('region.country_id', '=', 'photos.country_id');
                 });

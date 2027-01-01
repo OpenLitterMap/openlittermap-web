@@ -18,7 +18,7 @@ return new class extends Migration
     public function up(): void
     {
         // definition of each achievement. Pre-populated with all existing tags.
-        Schema::create('achievements', function (Blueprint $t) {
+        Schema::create('achievements', function (Blueprint $t): void {
             $t->id();                                       // bigint PK, auto-increment
             $t->string('type', 50);                         // 'uploads', 'object', 'category', etc.
             $t->unsignedBigInteger('tag_id')->nullable();   // null for dimension-wide achievements
@@ -36,7 +36,7 @@ return new class extends Migration
             $t->index(['type', 'tag_id'], 'idx_type_tag');
         });
 
-        Schema::create('user_achievements', function (Blueprint $t) {
+        Schema::create('user_achievements', function (Blueprint $t): void {
             $t->unsignedInteger('user_id');
             $t->unsignedBigInteger('achievement_id');
             $t->timestamp('created_at')->useCurrent();

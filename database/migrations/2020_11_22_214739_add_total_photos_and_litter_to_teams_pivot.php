@@ -13,7 +13,7 @@ class AddTotalPhotosAndLitterToTeamsPivot extends Migration
      */
     public function up()
     {
-        Schema::table('team_user', function (Blueprint $table) {
+        Schema::table('team_user', function (Blueprint $table): void {
             $table->integer('total_photos')->unsigned()->default(0);
             $table->integer('total_litter')->unsigned()->default(0);
         });
@@ -26,7 +26,7 @@ class AddTotalPhotosAndLitterToTeamsPivot extends Migration
      */
     public function down()
     {
-        Schema::table('team_user', function (Blueprint $table) {
+        Schema::table('team_user', function (Blueprint $table): void {
             $table->dropColumn('total_photos');
             $table->dropColumn('total_litter');
         });

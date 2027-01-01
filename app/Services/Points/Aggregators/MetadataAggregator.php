@@ -70,7 +70,7 @@ class MetadataAggregator
 
         // Add extra tag quantities
         $extraQuantities = DB::table('photo_tag_extra_tags')
-            ->whereIn('photo_tag_id', function($query) use ($photoIds) {
+            ->whereIn('photo_tag_id', function($query) use ($photoIds): void {
                 $query->select('id')
                     ->from('photo_tags')
                     ->whereIn('photo_id', $photoIds);

@@ -70,7 +70,7 @@ class VerifyTagIntegrity extends Command
     {
         $query = DB::table('photo_tags as pt')
             ->join('category_litter_object as clo', 'clo.id', '=', 'pt.category_litter_object_id')
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->whereColumn('pt.category_id', '!=', 'clo.category_id')
                     ->orWhereColumn('pt.litter_object_id', '!=', 'clo.litter_object_id');
             });
@@ -112,7 +112,7 @@ class VerifyTagIntegrity extends Command
     {
         $query = DB::table('photo_tags as pt')
             ->whereNotNull('pt.litter_object_type_id')
-            ->whereNotExists(function ($sub) {
+            ->whereNotExists(function ($sub): void {
                 $sub->select(DB::raw(1))
                     ->from('category_object_types as cot')
                     ->whereColumn('cot.category_litter_object_id', 'pt.category_litter_object_id')
@@ -133,7 +133,7 @@ class VerifyTagIntegrity extends Command
 
                 $fixed = DB::table('photo_tags as pt')
                     ->whereNotNull('pt.litter_object_type_id')
-                    ->whereNotExists(function ($sub) {
+                    ->whereNotExists(function ($sub): void {
                         $sub->select(DB::raw(1))
                             ->from('category_object_types as cot')
                             ->whereColumn('cot.category_litter_object_id', 'pt.category_litter_object_id')

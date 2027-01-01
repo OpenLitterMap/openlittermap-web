@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('badges', function (Blueprint $table) {
+        Schema::create('badges', function (Blueprint $table): void {
             $table->id();
             $table->string('type'); // photo_upload, category, object, landuse
             $table->string('subtype')->nullable(); // landuse_type

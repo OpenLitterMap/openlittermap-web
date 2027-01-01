@@ -13,7 +13,7 @@ class AddTrustedColumnToTeams extends Migration
      */
     public function up()
     {
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             $table->boolean('is_trusted')->default(false);
         });
     }
@@ -25,7 +25,7 @@ class AddTrustedColumnToTeams extends Migration
      */
     public function down()
     {
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             $table->dropColumn('is_trusted');
         });
     }

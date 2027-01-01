@@ -43,7 +43,7 @@ class LoadDataHelper
             'updated_at'
         )
         ->with([
-            'creator' => function ($q) {
+            'creator' => function ($q): void {
                 $q->select('id', 'name', 'username', 'show_name_createdby', 'show_username_createdby')
                     ->where('show_name_createdby', true)
                     ->orWhere('show_username_createdby', true);
@@ -126,7 +126,7 @@ class LoadDataHelper
             'manual_verify'
         )
         ->with([
-            'creator' => function ($q) {
+            'creator' => function ($q): void {
                 $q->select('id', 'name', 'username', 'show_name_createdby', 'show_username_createdby')
                     ->where('show_name_createdby', true)
                     ->orWhere('show_username_createdby', true);

@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('photo_tag_extra_tags', function (Blueprint $table) {
+        Schema::create('photo_tag_extra_tags', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('photo_tag_id');
             $table->foreign('photo_tag_id')->references('id')->on('photo_tags')->onDelete('cascade');

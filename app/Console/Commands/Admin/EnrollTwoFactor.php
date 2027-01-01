@@ -50,7 +50,7 @@ class EnrollTwoFactor extends Command
             return self::FAILURE;
         }
 
-        DB::transaction(function () use ($user, $secret, $step) {
+        DB::transaction(function () use ($user, $secret, $step): void {
             $user->forceFill([
                 'two_factor_secret' => $secret,
                 'two_factor_confirmed_at' => now(),

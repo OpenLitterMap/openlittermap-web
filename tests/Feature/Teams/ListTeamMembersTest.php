@@ -12,7 +12,7 @@ class ListTeamMembersTest extends TestCase
     {
         $team = Team::factory()->create();
         $users = User::factory(3)->create();
-        $users->each(function (User $user) use ($team) {
+        $users->each(function (User $user) use ($team): void {
             $user->teams()->attach($team);
         });
         $otherTeam = Team::factory()->create();

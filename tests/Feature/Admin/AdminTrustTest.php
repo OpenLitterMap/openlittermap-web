@@ -333,7 +333,7 @@ class AdminTrustTest extends TestCase
 
         $handled = 0;
         Event::forget(TagsVerifiedByAdmin::class);
-        Event::listen(TagsVerifiedByAdmin::class, function () use (&$handled) {
+        Event::listen(TagsVerifiedByAdmin::class, function () use (&$handled): void {
             if (++$handled === 2) {
                 throw new \RuntimeException('Listener failed.');
             }

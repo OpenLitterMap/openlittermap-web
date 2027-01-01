@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('custom_tags_new', function (Blueprint $table) {
+        Schema::create('custom_tags_new', function (Blueprint $table): void {
             $table->id();
             $table->string('key')->unique();
             $table->boolean('approved')->default(false);
@@ -29,7 +29,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('custom_tags_new', function (Blueprint $table) {
+        Schema::table('custom_tags_new', function (Blueprint $table): void {
             $table->dropForeign(['created_by']);
         });
 

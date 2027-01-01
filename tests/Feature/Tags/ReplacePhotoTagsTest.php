@@ -139,7 +139,7 @@ class ReplacePhotoTagsTest extends TestCase
         $payload['tags'][0]['quantity'] = 3;
         $previousId = $photo->photoTags()->sole()->id;
         $reads = 0;
-        PhotoTag::retrieved(function (PhotoTag $tag) use ($previousId, &$reads) {
+        PhotoTag::retrieved(function (PhotoTag $tag) use ($previousId, &$reads): void {
             if ($tag->id === $previousId) {
                 $reads++;
             }

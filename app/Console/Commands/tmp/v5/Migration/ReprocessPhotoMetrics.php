@@ -45,7 +45,7 @@ class ReprocessPhotoMetrics extends Command
         $this->log("Photos: {$photoIds->count()}");
         $this->log('');
 
-        $photoIds->chunk($batchSize)->each(function ($chunk) use ($metricsService, $dryRun) {
+        $photoIds->chunk($batchSize)->each(function ($chunk) use ($metricsService, $dryRun): void {
             $photos = Photo::withTrashed()->whereIn('id', $chunk)->get();
 
             foreach ($photos as $photo) {

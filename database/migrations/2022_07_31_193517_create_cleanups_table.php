@@ -13,7 +13,7 @@ class CreateCleanupsTable extends Migration
      */
     public function up()
     {
-        Schema::create('cleanups', function (Blueprint $table) {
+        Schema::create('cleanups', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('user_id');
             $table->foreign('user_id')->references('id')->on('users');

@@ -13,7 +13,7 @@ class AddPreviousTagsToUsersSettings extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('previous_tags')->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddPreviousTagsToUsersSettings extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('previous_tags');
         });
     }

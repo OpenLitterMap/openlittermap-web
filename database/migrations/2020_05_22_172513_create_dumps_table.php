@@ -18,7 +18,7 @@ class CreateDumpsTable extends Migration
             return;
         }
 
-        Schema::create('dumping', function (Blueprint $table) {
+        Schema::create('dumping', function (Blueprint $table): void {
             $table->bigIncrements('id');
             $table->integer('small')->unsigned()->nullable();
             $table->integer('medium')->unsigned()->nullable();

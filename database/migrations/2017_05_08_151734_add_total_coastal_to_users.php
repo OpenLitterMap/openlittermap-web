@@ -13,7 +13,7 @@ class AddTotalCoastalToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             //
         });
     }
@@ -25,7 +25,7 @@ class AddTotalCoastalToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             //
         });
     }

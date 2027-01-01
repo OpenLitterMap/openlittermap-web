@@ -13,7 +13,7 @@ class CreateSuburbsTable extends Migration
      */
     public function up()
     {
-        Schema::create('suburbs', function (Blueprint $table) {
+        Schema::create('suburbs', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('suburb');
             $table->integer('needles')->unsigned()->default(0);

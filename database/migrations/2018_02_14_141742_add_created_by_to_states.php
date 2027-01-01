@@ -13,7 +13,7 @@ class AddCreatedByToStates extends Migration
      */
     public function up()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->integer('created_by')->unsigned()->nullable()->default(null);
             $table->foreign('created_by')->references('id')->on('users');
         });
@@ -26,7 +26,7 @@ class AddCreatedByToStates extends Migration
      */
     public function down()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             //
         });
     }

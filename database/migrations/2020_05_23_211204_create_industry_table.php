@@ -17,7 +17,7 @@ class CreateIndustryTable extends Migration
             return;
         }
 
-        Schema::create('industrial', function (Blueprint $table) {
+        Schema::create('industrial', function (Blueprint $table): void {
             $table->bigIncrements('id');
             $table->integer('oil')->unsigned()->nullable();
             $table->integer('chemical')->unsigned()->nullable();

@@ -13,7 +13,7 @@ class AddBboxSkipToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->boolean('bbox_skipped')->default(0);
             $table->unsignedInteger('skipped_by')->nullable();
         });
@@ -26,7 +26,7 @@ class AddBboxSkipToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropColumn(['bbox_skipped', 'skipped_by']);
         });
     }

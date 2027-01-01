@@ -13,7 +13,7 @@ class AddPhotosPerMonthStringToCountries extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->text('photos_per_month')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddPhotosPerMonthStringToCountries extends Migration
      */
     public function down()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->dropColumn('photos_per_month');
         });
     }

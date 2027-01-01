@@ -13,7 +13,7 @@ class AddNewItemsToSmoking extends Migration
      */
     public function up()
     {
-        Schema::table('smoking', function (Blueprint $table) {
+        Schema::table('smoking', function (Blueprint $table): void {
             $table->integer('vape_pen')->unsigned()->nullable();
             $table->integer('vape_oil')->unsigned()->nullable();
         });
@@ -26,7 +26,7 @@ class AddNewItemsToSmoking extends Migration
      */
     public function down()
     {
-        Schema::table('smoking', function (Blueprint $table) {
+        Schema::table('smoking', function (Blueprint $table): void {
             //
         });
     }

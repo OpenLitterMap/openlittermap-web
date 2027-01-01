@@ -13,7 +13,7 @@ class AddTotalVerifiedToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('total_verified')->default(0);
             $table->integer('total_litter')->default(0);
         });
@@ -26,7 +26,7 @@ class AddTotalVerifiedToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('total_verified');
             $table->dropColumn('total_litter');
         });

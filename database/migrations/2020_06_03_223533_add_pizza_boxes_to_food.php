@@ -13,12 +13,12 @@ class AddPizzaBoxesToFood extends Migration
      */
     public function up()
     {
-        Schema::table('food', function (Blueprint $table) {
+        Schema::table('food', function (Blueprint $table): void {
             $table->integer('pizza_box')->unsigned()->nullable();
             $table->integer('aluminium_foil')->unsigned()->nullable();
         });
 
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             $table->integer('bags_litter')->unsigned()->nullable();
             $table->integer('cable_tie')->unsigned()->nullable();
             $table->integer('tyre')->unsigned()->nullable();
@@ -33,7 +33,7 @@ class AddPizzaBoxesToFood extends Migration
      */
     public function down()
     {
-        Schema::table('food', function (Blueprint $table) {
+        Schema::table('food', function (Blueprint $table): void {
             //
         });
     }

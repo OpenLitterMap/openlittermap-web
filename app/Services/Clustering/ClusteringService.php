@@ -243,7 +243,7 @@ class ClusteringService
 
         $globalTileKey = config('clustering.global_tile_key');
 
-        DB::transaction(function () use ($zoom, $globalTileKey) {
+        DB::transaction(function () use ($zoom, $globalTileKey): void {
             // Delete existing global tile clusters for this zoom (team_id=0, exclude global sentinel)
             DB::table('clusters')
                 ->where('zoom', $zoom)
@@ -498,7 +498,7 @@ class ClusteringService
         // Get all configured zoom levels
         $tileZooms = config('clustering.zoom_levels.tile', [8, 10, 12, 14, 16]);
 
-        DB::transaction(function () use ($tileKey, $tileZooms) {
+        DB::transaction(function () use ($tileKey, $tileZooms): void {
             // Replace every represented year, including years whose last photo just left.
             DB::table('clusters')->where('team_id', 0)->where('tile_key', $tileKey)
                 ->whereIn('zoom', $tileZooms)
@@ -589,7 +589,7 @@ class ClusteringService
         }
 
         $global = config('clustering.global_tile_key');
-        DB::transaction(function () use ($tiles, $cells, $global) {
+        DB::transaction(function () use ($tiles, $cells, $global): void {
             // Lock physical rows first. A publisher may be creating the first world
             // level while we wait, so discover current levels only after tile repair.
             // The primary key starts with (team_id, tile_key). A team/zoom scan can

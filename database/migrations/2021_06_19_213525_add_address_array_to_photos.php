@@ -13,7 +13,7 @@ class AddAddressArrayToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->text('address_array')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddAddressArrayToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropColumn('address_array');
         });
     }

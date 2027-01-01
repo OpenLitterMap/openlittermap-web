@@ -41,7 +41,7 @@ final class PhotoApprovalService
                 AdminActionLog::record('photo_approval.page', $userId, $result + [
                     'photo_ids' => $ids, 'xp' => count($ids),
                 ], $adminId);
-                DB::afterCommit(function () use ($adminId, $userId, $changed) {
+                DB::afterCommit(function () use ($adminId, $userId, $changed): void {
                     ApproveReviewBatch::syncReviewerXp($adminId);
                     if ($changed) {
                         EvaluateUserAchievements::dispatch($userId);
@@ -59,7 +59,7 @@ final class PhotoApprovalService
         $snapshot = [];
         Photo::awaitingAdminReview()->where('user_id', $userId)
             ->with(ReviewTags::RELATIONS)
-            ->chunkById(250, function ($photos) use ($photoId, $revision, &$snapshot) {
+            ->chunkById(250, function ($photos) use ($photoId, $revision, &$snapshot): void {
                 foreach ($photos as $photo) {
                     $tags = ReviewTags::forPhoto($photo);
                     if ($photo->id === $photoId) {

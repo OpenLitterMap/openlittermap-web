@@ -13,7 +13,7 @@ class AddReceivedLittercoinInstructionsToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('littercoin_instructions_received')->nullable()->default(null);
         });
     }
@@ -25,7 +25,7 @@ class AddReceivedLittercoinInstructionsToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('littercoin_instructions_received');
         });
     }

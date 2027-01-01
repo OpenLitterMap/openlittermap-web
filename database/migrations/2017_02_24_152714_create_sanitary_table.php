@@ -13,7 +13,7 @@ class CreateSanitaryTable extends Migration
      */
     public function up()
     {
-        Schema::create('sanitary', function (Blueprint $table) {
+        Schema::create('sanitary', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('condoms')->unsigned()->nullable();
             $table->integer('nappies')->unsigned()->nullable();

@@ -44,12 +44,12 @@ class GetDataForWorldCupController extends Controller
          *  4. Automate 'manual_verify => 1'
          */
         $countries = Country::with([
-            'creator' => function ($q) {
+            'creator' => function ($q): void {
                 $q->select('id', 'name', 'username', 'show_name_createdby', 'show_username_createdby', 'created_at', 'updated_at')
                     ->where('show_name_createdby', true)
                     ->orWhere('show_username_createdby', true);
             },
-            'lastUploader' => function ($q) {
+            'lastUploader' => function ($q): void {
                 $q->select('id', 'name', 'username', 'show_name_createdby', 'show_username_createdby', 'created_at', 'updated_at')
                     ->where('show_name_createdby', true)
                     ->orWhere('show_username_createdby', true);

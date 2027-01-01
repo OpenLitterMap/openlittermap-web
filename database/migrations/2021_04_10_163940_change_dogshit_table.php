@@ -13,7 +13,7 @@ class ChangeDogshitTable extends Migration
      */
     public function up()
     {
-        Schema::table('dogshit', function (Blueprint $table) {
+        Schema::table('dogshit', function (Blueprint $table): void {
             $table->unsignedInteger('poo')->nullable();
             $table->unsignedInteger('poo_in_bag')->nullable();
         });
@@ -26,7 +26,7 @@ class ChangeDogshitTable extends Migration
      */
     public function down()
     {
-        Schema::table('dogshit', function (Blueprint $table) {
+        Schema::table('dogshit', function (Blueprint $table): void {
             $table->dropColumn('poo');
             $table->dropColumn('poo_in_bag');
         });

@@ -26,7 +26,7 @@ class AddPhotoIdToBrands extends Migration
      */
     public function down()
     {
-        Schema::table('brands', function (Blueprint $table) {
+        Schema::table('brands', function (Blueprint $table): void {
             //
         });
     }

@@ -13,7 +13,7 @@ class AddPoliticalsIdToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('political_id')->unsigned()->nullable();
             $table->foreign('political_id')->references('id')->on('politicals')->onDelete('cascade');
         });
@@ -26,7 +26,7 @@ class AddPoliticalsIdToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['political_id']);
             $table->dropColumn('political_id');
         });

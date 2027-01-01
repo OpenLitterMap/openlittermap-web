@@ -13,7 +13,7 @@ class ChangeUserTotalCategoryNames extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->renameColumn('total_softDrinks', 'total_softdrinks');
             $table->unsignedBigInteger('total_dumping')->nullable();
             $table->unsignedBigInteger('total_industrial')->nullable();
@@ -28,7 +28,7 @@ class ChangeUserTotalCategoryNames extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->renameColumn('total_softdrinks', 'total_softDrinks');
             $table->dropColumn('total_dumping');
             $table->dropColumn('total_industrial');

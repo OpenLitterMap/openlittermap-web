@@ -13,7 +13,7 @@ class CreateAlcoholTable extends Migration
      */
     public function up()
     {
-        Schema::create('alcohol', function (Blueprint $table) {
+        Schema::create('alcohol', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('beerBottle')->unsigned()->nullable();
             $table->integer('spiritBottle')->unsigned()->nullable();

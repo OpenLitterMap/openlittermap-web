@@ -118,7 +118,7 @@ class LittercoinProgressTest extends TestCase
         $listener = new RewardLittercoin();
         Redis::hset(RedisKeys::stats(RedisKeys::user($this->owner->id)), 'littercoin_progress', 99);
         $fail = true;
-        Littercoin::creating(function () use (&$fail, $listener, $other) {
+        Littercoin::creating(function () use (&$fail, $listener, $other): void {
             if ($fail) {
                 $fail = false;
                 // Another worker records a contribution between the increment and the failed write.

@@ -63,13 +63,13 @@ class PhotoApprovalRun extends Model
     public function dispatchPending(): void
     {
         if ($this->sync_xp) {
-            DB::transaction(function () {
+            DB::transaction(function (): void {
                 ApproveReviewBatch::syncReviewerXp($this->admin_id);
                 self::whereKey($this->id)->where('version', $this->version)->update(['sync_xp' => false]);
             });
         }
         if ($this->state === 'completed' && $this->metrics_changed) {
-            DB::transaction(function () {
+            DB::transaction(function (): void {
                 $run = self::whereKey($this->id)->where('metrics_changed', true)->lockForUpdate()->first();
                 if ($run) {
                     EvaluateUserAchievements::dispatch($run->user_id);

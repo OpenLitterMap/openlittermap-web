@@ -672,7 +672,7 @@ class MigrateTagTest extends TestCase
     public function test_retirement_write_failure_rolls_back_the_transaction(): void
     {
         $tag = $this->observation();
-        \Illuminate\Support\Facades\Event::listen('eloquent.updated: '.LitterObject::class, function () {
+        \Illuminate\Support\Facades\Event::listen('eloquent.updated: '.LitterObject::class, function (): void {
             throw new \RuntimeException('Simulated retirement write failure.');
         });
         $this->migrate([], 1);

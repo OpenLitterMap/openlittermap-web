@@ -13,7 +13,7 @@ class CreateSoftDrinksTable extends Migration
      */
     public function up()
     {
-        Schema::create('soft_drinks', function (Blueprint $table) {
+        Schema::create('soft_drinks', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('waterBottle')->unsigned()->nullable();
             $table->integer('fizzyDrinkBottle')->unsigned()->nullable();

@@ -13,7 +13,7 @@ class AddTotalLitterVerifiedToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->integer('total_verified_litter')->unsigned()->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddTotalLitterVerifiedToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('total_verified_litter');
         });
     }

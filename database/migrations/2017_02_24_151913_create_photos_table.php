@@ -13,7 +13,7 @@ class CreatePhotosTable extends Migration
      */
     public function up()
     {
-        Schema::create('photos', function (Blueprint $table) {
+        Schema::create('photos', function (Blueprint $table): void {
             $table->increments('id');
 
             $table->integer('user_id')->unsigned();

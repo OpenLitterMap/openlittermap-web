@@ -18,7 +18,7 @@ class GetCleanupsGeoJsonController extends Controller
     {
         // Only load cleanups where the date is in the future
         // Todo: Load name, username, team of user when its set to public
-        $cleanups = Cleanup::with(['users' => function ($q) {
+        $cleanups = Cleanup::with(['users' => function ($q): void {
             $q->select('user_id');
         }])
         ->get();

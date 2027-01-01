@@ -13,7 +13,7 @@ class AddStyroformToCoastal extends Migration
      */
     public function up()
     {
-        Schema::table('coastal', function (Blueprint $table) {
+        Schema::table('coastal', function (Blueprint $table): void {
             $table->integer('styro_small')->unsigned()->nullable();
             $table->integer('styro_medium')->unsigned()->nullable();
             $table->integer('styro_large')->unsigned()->nullable();
@@ -27,7 +27,7 @@ class AddStyroformToCoastal extends Migration
      */
     public function down()
     {
-        Schema::table('coastal', function (Blueprint $table) {
+        Schema::table('coastal', function (Blueprint $table): void {
             //
         });
     }

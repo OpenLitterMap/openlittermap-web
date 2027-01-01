@@ -13,7 +13,7 @@ class AddPlanToStripe extends Migration
      */
     public function up()
     {
-        Schema::table('stripe', function (Blueprint $table) {
+        Schema::table('stripe', function (Blueprint $table): void {
             $table->string('plan')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddPlanToStripe extends Migration
      */
     public function down()
     {
-        Schema::table('stripe', function (Blueprint $table) {
+        Schema::table('stripe', function (Blueprint $table): void {
             $table->dropColumn('plan');
         });
     }

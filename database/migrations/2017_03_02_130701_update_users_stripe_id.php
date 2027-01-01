@@ -13,7 +13,7 @@ class UpdateUsersStripeId extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->string('stripe_id')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class UpdateUsersStripeId extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             // $table->dropColumn('stripe_id');
         });
     }

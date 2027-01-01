@@ -13,7 +13,7 @@ class CreateSubscriptionsTable extends Migration
      */
     public function up()
     {
-        Schema::table('subscriptions', function (Blueprint $table) {
+        Schema::table('subscriptions', function (Blueprint $table): void {
             $table->bigIncrements('id')->change();
             $table->unsignedBigInteger('user_id')->change();
 //            $table->string('name');

@@ -19,7 +19,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn([
                 // v4 per-category counters (12 columns) — all 0 matches in app/
                 'total_smoking',
@@ -66,7 +66,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             // v4 per-category counters
             $table->unsignedInteger('total_smoking')->nullable()->after('xp');
             $table->unsignedInteger('total_food')->nullable()->after('total_smoking');

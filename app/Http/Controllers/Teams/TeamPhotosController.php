@@ -452,7 +452,7 @@ class TeamPhotosController extends Controller
 
         abort_unless($team->canManageSchool($request->user()), 403, 'unauthorized');
 
-        DB::transaction(function () use ($request, $photo, $team, $delete) {
+        DB::transaction(function () use ($request, $photo, $team, $delete): void {
             $locked = $team->photos()->lockForUpdate()->findOrFail($photo->id);
             ReviewTags::checkRevision($request, $locked);
             $delete->deleteLocked($locked);
@@ -600,7 +600,7 @@ class TeamPhotosController extends Controller
 
         if ($request->filled('tag')) {
             $tag = $request->input('tag');
-            $query->whereHas('photoTags.object', function ($q) use ($tag) {
+            $query->whereHas('photoTags.object', function ($q) use ($tag): void {
                 $q->where('key', 'like', "%{$tag}%");
             });
         }

@@ -125,7 +125,7 @@ class AdminTwoFactor
         return User::withoutGlobalScopes()
             ->whereKey($user->id)
             ->where('two_factor_secret', $user->getRawOriginal('two_factor_secret'))
-            ->where(function ($query) use ($step) {
+            ->where(function ($query) use ($step): void {
                 $query->whereNull('two_factor_last_used_step')
                     ->orWhere('two_factor_last_used_step', '<', $step);
             })

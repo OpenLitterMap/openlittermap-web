@@ -13,7 +13,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('email_suppressions', function (Blueprint $table) {
+        Schema::create('email_suppressions', function (Blueprint $table): void {
             $table->id();
             $table->string('email');                                      // normalized: strtolower(trim())
             $table->enum('reason', ['bounced', 'complained', 'manual']);

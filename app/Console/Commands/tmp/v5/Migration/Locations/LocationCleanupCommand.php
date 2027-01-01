@@ -500,7 +500,7 @@ class LocationCleanupCommand extends Command
             return;
         }
 
-        DB::transaction(function () use ($type, $keeperId, $loserId, $photoColumn, $photosToMove, $childrenToMove, $name) {
+        DB::transaction(function () use ($type, $keeperId, $loserId, $photoColumn, $photosToMove, $childrenToMove, $name): void {
             // Move photos
             if ($photosToMove > 0) {
                 DB::table('photos')
@@ -670,7 +670,7 @@ class LocationCleanupCommand extends Command
                 continue;
             }
 
-            DB::transaction(function () use ($stateId, $targetId, $keeper, $existingUnknown, $count) {
+            DB::transaction(function () use ($stateId, $targetId, $keeper, $existingUnknown, $count): void {
                 // Move all photos from "not found" cities to target
                 $loserIds = DB::table('cities')
                     ->where('city', 'not found')
@@ -1036,7 +1036,7 @@ class LocationCleanupCommand extends Command
             ->where('address_array', '!=', 'null')
             ->whereNull('deleted_at')
             ->orderBy('id')
-            ->chunk(200, function ($photos) use (&$resolved) {
+            ->chunk(200, function ($photos) use (&$resolved): void {
                 foreach ($photos as $photo) {
                     $address = json_decode($photo->address_array, true);
 

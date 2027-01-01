@@ -13,7 +13,7 @@ class AddTotalBrandsToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->unsignedBigInteger('total_brands')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddTotalBrandsToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('total_brands');
         });
     }

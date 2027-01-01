@@ -150,7 +150,7 @@ class Photo extends Model
      */
     public function scopeOnlyFromUsersThatAllowTagging(Builder $query): Builder
     {
-        return $query->whereIn('photos.user_id', function ($q) {
+        return $query->whereIn('photos.user_id', function ($q): void {
             $q->select('id')->from('users')->where('prevent_others_tagging_my_photos', false);
         });
     }

@@ -78,7 +78,7 @@ class TeamsClusterController extends Controller
 
             if ($west > $east) {
                 // Crosses dateline
-                $query->where(function ($q) use ($west, $east) {
+                $query->where(function ($q) use ($west, $east): void {
                     $q->where('lon', '>=', $west)->orWhere('lon', '<=', $east);
                 });
             } else {

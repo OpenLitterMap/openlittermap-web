@@ -13,7 +13,7 @@ class AddTotalPathwaysToStates extends Migration
      */
     public function up()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->integer('total_pathways')->unsigned()->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddTotalPathwaysToStates extends Migration
      */
     public function down()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             //
         });
     }

@@ -13,7 +13,7 @@ class CreateAdminVerificationLogsTable extends Migration
      */
     public function up()
     {
-        Schema::create('admin_verification_logs', function (Blueprint $table) {
+        Schema::create('admin_verification_logs', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('admin_id');
             $table->unsignedInteger('photo_id');

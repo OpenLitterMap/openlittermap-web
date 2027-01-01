@@ -13,7 +13,7 @@ class LittercoinPaidAndIssuedToStates extends Migration
      */
     public function up()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->boolean('littercoin_issued')->unsigned()->default(false);
         });
     }
@@ -25,7 +25,7 @@ class LittercoinPaidAndIssuedToStates extends Migration
      */
     public function down()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             //
         });
     }

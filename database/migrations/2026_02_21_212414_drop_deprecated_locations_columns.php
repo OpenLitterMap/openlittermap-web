@@ -304,7 +304,7 @@ return new class extends Migration
     public function down(): void
     {
         // --- PHOTOS ---
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->string('country')->nullable();
             $table->string('country_code')->nullable();
             $table->string('county')->nullable();
@@ -315,7 +315,7 @@ return new class extends Migration
         });
 
         // --- COUNTRIES ---
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->string('countrynameb')->nullable();
             $table->string('countrynamec')->nullable();
             $table->integer('user_id_last_uploaded')->unsigned()->nullable();
@@ -390,7 +390,7 @@ return new class extends Migration
         });
 
         // --- STATES ---
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->string('statenameb')->nullable();
             $table->integer('manual_verify')->default(1);
             $table->integer('user_id_last_uploaded')->unsigned()->nullable();
@@ -463,7 +463,7 @@ return new class extends Migration
         });
 
         // --- CITIES ---
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->integer('user_id_last_uploaded')->unsigned()->nullable();
             $table->integer('total_images')->unsigned()->default(1);
             $table->integer('total_litter')->default(1);

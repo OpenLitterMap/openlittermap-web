@@ -13,7 +13,7 @@ class AddLitterduckToTrashdog extends Migration
      */
     public function up()
     {
-        Schema::table('trash_dogs', function (Blueprint $table) {
+        Schema::table('trash_dogs', function (Blueprint $table): void {
             $table->integer('duck')->unsigned()->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddLitterduckToTrashdog extends Migration
      */
     public function down()
     {
-        Schema::table('trash_dogs', function (Blueprint $table) {
+        Schema::table('trash_dogs', function (Blueprint $table): void {
             //
         });
     }

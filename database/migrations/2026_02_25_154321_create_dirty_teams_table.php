@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('dirty_teams', function (Blueprint $table) {
+        Schema::create('dirty_teams', function (Blueprint $table): void {
             $table->unsignedInteger('team_id');
             $table->timestamp('changed_at')->useCurrent();
             $table->unsignedTinyInteger('attempts')->default(0);

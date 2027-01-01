@@ -13,17 +13,17 @@ class AddNewTotalsToLocations extends Migration
      */
     public function up()
     {
-        Schema::table('countries', function (Blueprint $table) {
+        Schema::table('countries', function (Blueprint $table): void {
             $table->integer('total_dumping')->unsigned()->nullable();
             $table->integer('total_industrial')->unsigned()->nullable();
         });
 
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->integer('total_dumping')->unsigned()->nullable();
             $table->integer('total_industrial')->unsigned()->nullable();
         });
 
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->integer('total_dumping')->unsigned()->nullable();
             $table->integer('total_industrial')->unsigned()->nullable();
         });
@@ -36,7 +36,7 @@ class AddNewTotalsToLocations extends Migration
      */
     public function down()
     {
-        Schema::table('locations', function (Blueprint $table) {
+        Schema::table('locations', function (Blueprint $table): void {
             //
         });
     }

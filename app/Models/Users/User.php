@@ -46,21 +46,21 @@ class User extends Authenticatable
     {
         parent::boot();
 
-        static::creating(function($user) {
+        static::creating(function($user): void {
             $user->token = Str::random(30);
         });
 
-        static::creating(function($user) {
+        static::creating(function($user): void {
             $user->sub_token = Str::random(30);
         });
 
-        static::updated(function (User $user) {
+        static::updated(function (User $user): void {
             if ($user->wasChanged(['show_name_maps', 'show_username_maps'])) {
                 DB::afterCommit(fn () => PublicMapCache::invalidate());
             }
         });
 
-        static::addGlobalScope('photosCount', function($builder) {
+        static::addGlobalScope('photosCount', function($builder): void {
             $builder->withCount('photos'); // photos_count
         });
     }

@@ -12,7 +12,7 @@ class Subscriber extends Model
     {
         parent::boot();
 
-        static::creating(function ($subscriber) {
+        static::creating(function ($subscriber): void {
             $subscriber->sub_token = \Illuminate\Support\Str::random(30);
         });
     }

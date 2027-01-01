@@ -8,13 +8,13 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->text('two_factor_secret')->nullable();
             $table->timestamp('two_factor_confirmed_at')->nullable();
             $table->unsignedBigInteger('two_factor_last_used_step')->nullable();
         });
 
-        Schema::create('admin_action_logs', function (Blueprint $table) {
+        Schema::create('admin_action_logs', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('admin_id')->nullable();
             $table->string('action', 64);
@@ -32,7 +32,7 @@ return new class extends Migration
     {
         Schema::dropIfExists('admin_action_logs');
 
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn([
                 'two_factor_secret',
                 'two_factor_confirmed_at',

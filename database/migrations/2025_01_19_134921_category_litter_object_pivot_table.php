@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('category_litter_object', function (Blueprint $table) {
+        Schema::create('category_litter_object', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('category_id')->constrained()->onDelete('cascade');
             $table->foreignId('litter_object_id')->constrained()->onDelete('cascade');

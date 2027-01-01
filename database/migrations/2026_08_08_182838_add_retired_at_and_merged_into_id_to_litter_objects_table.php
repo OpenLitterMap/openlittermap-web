@@ -16,7 +16,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('litter_objects', function (Blueprint $table) {
+        Schema::table('litter_objects', function (Blueprint $table): void {
             $table->timestamp('retired_at')->nullable()->after('crowdsourced');
             $table->unsignedBigInteger('merged_into_id')->nullable()->after('retired_at');
 
@@ -26,7 +26,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('litter_objects', function (Blueprint $table) {
+        Schema::table('litter_objects', function (Blueprint $table): void {
             $table->dropForeign(['merged_into_id']);
             $table->dropColumn(['retired_at', 'merged_into_id']);
         });

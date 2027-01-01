@@ -31,7 +31,7 @@ class UserPhotoController extends Controller
 
         // Recheck ownership and eligibility under lock, one transaction per photo.
         foreach ($selection->pluck('id') as $id) {
-            DB::transaction(function () use ($selection, $id, $delete) {
+            DB::transaction(function () use ($selection, $id, $delete): void {
                 $photo = (clone $selection)->lockForUpdate()->find($id);
                 if ($photo) {
                     $delete->deleteLocked($photo);

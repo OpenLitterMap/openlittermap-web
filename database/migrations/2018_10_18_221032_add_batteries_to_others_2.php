@@ -13,7 +13,7 @@ class AddBatteriesToOthers2 extends Migration
      */
     public function up()
     {
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             $table->integer('batteries')->unsigned()->nullable();
             $table->integer('elec_small')->unsigned()->nullable();
             $table->integer('elec_large')->unsigned()->nullable();
@@ -27,7 +27,7 @@ class AddBatteriesToOthers2 extends Migration
      */
     public function down()
     {
-        Schema::table('others', function (Blueprint $table) {
+        Schema::table('others', function (Blueprint $table): void {
             //
         });
     }

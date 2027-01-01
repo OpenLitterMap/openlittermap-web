@@ -56,7 +56,7 @@ class WebDeletePhotoTest extends TestCase
         $this->assertEquals($xp, Redis::hGet($stats, 'xp'));
 
         $fail = true;
-        Photo::deleting(function (Photo $deleting) use ($photo, &$fail) {
+        Photo::deleting(function (Photo $deleting) use ($photo, &$fail): void {
             if ($fail && $deleting->is($photo)) {
                 throw new \RuntimeException('Simulated row delete failure');
             }
@@ -79,7 +79,7 @@ class WebDeletePhotoTest extends TestCase
         $photo = Photo::factory()->for($owner)->create(['processed_at' => now(), 'processed_xp' => 20]);
         $level = DB::transactionLevel();
         $cleanupLevel = null;
-        $this->partialMock(DeletePhotoAction::class)->shouldReceive('deleteFiles')->once()->andReturnUsing(function () use (&$cleanupLevel) {
+        $this->partialMock(DeletePhotoAction::class)->shouldReceive('deleteFiles')->once()->andReturnUsing(function () use (&$cleanupLevel): void {
             $cleanupLevel = DB::transactionLevel();
             throw new \RuntimeException('Storage offline');
         });

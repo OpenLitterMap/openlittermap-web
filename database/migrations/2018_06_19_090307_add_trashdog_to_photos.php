@@ -13,7 +13,7 @@ class AddTrashdogToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('trashdog_id')->unsigned()->nullable();
             $table->foreign('trashdog_id')->references('id')->on('trash_dogs');
         });
@@ -26,7 +26,7 @@ class AddTrashdogToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['trashdog_id']);
             $table->dropColumn('trashdog_id');
         });

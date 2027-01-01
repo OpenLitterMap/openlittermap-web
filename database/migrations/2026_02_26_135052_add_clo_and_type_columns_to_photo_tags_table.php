@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('photo_tags', function (Blueprint $table) {
+        Schema::table('photo_tags', function (Blueprint $table): void {
             $table->unsignedBigInteger('category_litter_object_id')->nullable()->after('litter_object_id');
             $table->foreign('category_litter_object_id')->references('id')->on('category_litter_object')->onDelete('cascade');
 
@@ -26,7 +26,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('photo_tags', function (Blueprint $table) {
+        Schema::table('photo_tags', function (Blueprint $table): void {
             $table->dropForeign(['litter_object_type_id']);
             $table->dropColumn('litter_object_type_id');
             $table->dropIndex('idx_photo_tags_clo');

@@ -56,7 +56,7 @@ final class ApproveReviewBatch
     /** Publish the absolute score so a retry cannot increment Redis twice. */
     public static function syncReviewerXp(int $adminId): void
     {
-        DB::transaction(function () use ($adminId) {
+        DB::transaction(function () use ($adminId): void {
             $xp = DB::table('users')->where('id', $adminId)->lockForUpdate()->value('xp');
             if ($xp !== null) {
                 Redis::zadd(RedisKeys::xpRanking(RedisKeys::global()), $xp, (string) $adminId);

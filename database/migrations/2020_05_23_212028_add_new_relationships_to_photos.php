@@ -13,7 +13,7 @@ class AddNewRelationshipsToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->unsignedBigInteger('dumping_id')->nullable();
             $table->foreign('dumping_id')->references('id')->on('dumping');
 
@@ -29,7 +29,7 @@ class AddNewRelationshipsToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             //
         });
     }

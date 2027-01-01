@@ -13,7 +13,7 @@ class AddNoVerificationRequiredToUsers extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->boolean('verification_required')->default(1);
         });
     }
@@ -25,7 +25,7 @@ class AddNoVerificationRequiredToUsers extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('verification_required');
         });
     }

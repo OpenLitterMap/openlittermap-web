@@ -13,7 +13,7 @@ class AddVerifyToPlans extends Migration
      */
     public function up()
     {
-        Schema::table('plans', function (Blueprint $table) {
+        Schema::table('plans', function (Blueprint $table): void {
             $table->integer('verify')->unsigned()->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddVerifyToPlans extends Migration
      */
     public function down()
     {
-        Schema::table('plans', function (Blueprint $table) {
+        Schema::table('plans', function (Blueprint $table): void {
             $table->dropColumn('verify');
         });
     }

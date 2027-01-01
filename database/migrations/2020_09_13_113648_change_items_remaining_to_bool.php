@@ -13,7 +13,7 @@ class ChangeItemsRemainingToBool extends Migration
      */
     public function up()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->boolean('items_remaining')->default(1)->change();
         });
     }
@@ -25,7 +25,7 @@ class ChangeItemsRemainingToBool extends Migration
      */
     public function down()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             //
         });
     }

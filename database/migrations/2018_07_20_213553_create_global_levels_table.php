@@ -13,7 +13,7 @@ class CreateGlobalLevelsTable extends Migration
      */
     public function up()
     {
-        Schema::create('global_levels', function (Blueprint $table) {
+        Schema::create('global_levels', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('xp')->unsigned()->nullable();
             $table->timestamps();

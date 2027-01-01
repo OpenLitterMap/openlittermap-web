@@ -13,7 +13,7 @@ class CreateInspiringQuotesTable extends Migration
      */
     public function up()
     {
-        Schema::create('quotes', function (Blueprint $table) {
+        Schema::create('quotes', function (Blueprint $table): void {
             $table->increments('id');
             $table->timestamps();
         });

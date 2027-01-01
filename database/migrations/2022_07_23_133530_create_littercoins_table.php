@@ -13,7 +13,7 @@ class CreateLittercoinsTable extends Migration
      */
     public function up()
     {
-        Schema::create('littercoins', function (Blueprint $table) {
+        Schema::create('littercoins', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('user_id');
             $table->foreign('user_id')->references('id')->on('users');

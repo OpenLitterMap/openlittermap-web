@@ -22,7 +22,7 @@ class ContributorAggregator
             ->whereIn('photos.id', $photoIds)
             ->where('users.show_username_maps', true)
             ->where('photos.map_identity_hidden', false)
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->whereNull('teams.id')->orWhere('teams.safeguarding', false);
             })
             ->groupBy('users.id', 'users.username', 'users.name', 'users.show_name_maps')

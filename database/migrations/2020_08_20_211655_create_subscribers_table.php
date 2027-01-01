@@ -13,7 +13,7 @@ class CreateSubscribersTable extends Migration
      */
     public function up()
     {
-        Schema::create('subscribers', function (Blueprint $table) {
+        Schema::create('subscribers', function (Blueprint $table): void {
             $table->id();
             $table->string('email');
             $table->timestamps();

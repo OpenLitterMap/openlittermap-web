@@ -13,7 +13,7 @@ class AddIdsToSuburbs extends Migration
      */
     public function up()
     {
-        Schema::table('suburbs', function (Blueprint $table) {
+        Schema::table('suburbs', function (Blueprint $table): void {
             $table->integer('country_id')->unsigned()->nullable();
             $table->foreign('country_id')->references('id')->on('countries');
             $table->integer('state_id')->unsigned()->nullable();
@@ -30,7 +30,7 @@ class AddIdsToSuburbs extends Migration
      */
     public function down()
     {
-        Schema::table('suburbs', function (Blueprint $table) {
+        Schema::table('suburbs', function (Blueprint $table): void {
             //
         });
     }

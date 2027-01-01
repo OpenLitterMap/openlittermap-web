@@ -38,7 +38,7 @@ final class ClusterProgress
     {
         $bar = self::bar($output, $steps, 'Checking clusters');
         try {
-            $result = $compare(function (int $done, int $zoom, ?int $year = null) use ($bar) {
+            $result = $compare(function (int $done, int $zoom, ?int $year = null) use ($bar): void {
                 $scope = $year ?? 'world';
                 $bar?->setMessage("Checking $scope zoom $zoom");
                 $bar?->setProgress($done);

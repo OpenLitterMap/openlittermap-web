@@ -13,7 +13,7 @@ class AddImagesToPlans extends Migration
      */
     public function up()
     {
-        Schema::table('plans', function (Blueprint $table) {
+        Schema::table('plans', function (Blueprint $table): void {
             $table->integer('images')->unsigned()->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddImagesToPlans extends Migration
      */
     public function down()
     {
-        Schema::table('plans', function (Blueprint $table) {
+        Schema::table('plans', function (Blueprint $table): void {
             $table->dropColumn('images');
         });
     }

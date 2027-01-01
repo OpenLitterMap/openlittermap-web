@@ -44,14 +44,14 @@ class QueryBuilder
     {
         if (!empty($params['username'])) {
             $query->where('photos.map_identity_hidden', false);
-            $query->whereExists(function($q) use ($params) {
+            $query->whereExists(function($q) use ($params): void {
                 $q->select(DB::raw(1))
                     ->from('users')
                     ->whereColumn('users.id', 'photos.user_id')
                     ->where('username', $params['username'])
                     ->where('show_username_maps', true);
             });
-            $query->whereNotExists(function($q) {
+            $query->whereNotExists(function($q): void {
                 $q->select(DB::raw(1))
                     ->from('teams')
                     ->whereColumn('teams.id', 'photos.team_id')
@@ -102,7 +102,7 @@ class QueryBuilder
 
         // Category/object filters via photo_tags
         if ($hasCategories && $hasObjects) {
-            $query->whereExists(function($q) use ($params) {
+            $query->whereExists(function($q) use ($params): void {
                 $q->select(DB::raw(1))
                     ->from('photo_tags')
                     ->join('categories', 'photo_tags.category_id', '=', 'categories.id')
@@ -112,7 +112,7 @@ class QueryBuilder
                     ->whereIn('litter_objects.key', $params['litter_objects']);
             });
         } elseif ($hasCategories) {
-            $query->whereExists(function($q) use ($params) {
+            $query->whereExists(function($q) use ($params): void {
                 $q->select(DB::raw(1))
                     ->from('photo_tags')
                     ->join('categories', 'photo_tags.category_id', '=', 'categories.id')
@@ -120,7 +120,7 @@ class QueryBuilder
                     ->whereIn('categories.key', $params['categories']);
             });
         } elseif ($hasObjects) {
-            $query->whereExists(function($q) use ($params) {
+            $query->whereExists(function($q) use ($params): void {
                 $q->select(DB::raw(1))
                     ->from('photo_tags')
                     ->join('litter_objects', 'photo_tags.litter_object_id', '=', 'litter_objects.id')
@@ -133,7 +133,7 @@ class QueryBuilder
         if ($hasMaterials) {
             $materialIds = $this->prefetchIds('materials', $params['materials']);
             if (!empty($materialIds)) {
-                $query->whereExists(function($q) use ($materialIds) {
+                $query->whereExists(function($q) use ($materialIds): void {
                     $q->select(DB::raw(1))
                         ->from('photo_tags')
                         ->join('photo_tag_extra_tags', 'photo_tags.id', '=', 'photo_tag_extra_tags.photo_tag_id')
@@ -148,7 +148,7 @@ class QueryBuilder
         if ($hasBrands) {
             $brandIds = $this->prefetchIds('brandslist', $params['brands']);
             if (!empty($brandIds)) {
-                $query->whereExists(function($q) use ($brandIds) {
+                $query->whereExists(function($q) use ($brandIds): void {
                     $q->select(DB::raw(1))
                         ->from('photo_tags')
                         ->join('photo_tag_extra_tags', 'photo_tags.id', '=', 'photo_tag_extra_tags.photo_tag_id')
@@ -161,7 +161,7 @@ class QueryBuilder
 
         // Custom tag filter via photo_tag_extra_tags
         if ($hasCustomTags) {
-            $query->whereExists(function($q) use ($params) {
+            $query->whereExists(function($q) use ($params): void {
                 $q->select(DB::raw(1))
                     ->from('photo_tags')
                     ->join('photo_tag_extra_tags', 'photo_tags.id', '=', 'photo_tag_extra_tags.photo_tag_id')

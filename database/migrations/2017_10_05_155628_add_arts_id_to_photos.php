@@ -13,7 +13,7 @@ class AddArtsIdToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('art_id')->unsigned()->nullable();
             $table->foreign('art_id')->references('id')->on('arts');
         });
@@ -26,7 +26,7 @@ class AddArtsIdToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropForeign(['art_id']);
             $table->dropColumn('art_id');
         });

@@ -13,7 +13,7 @@ class AddNewBrandTags2 extends Migration
      */
     public function up()
     {
-        Schema::table('brands', function (Blueprint $table) {
+        Schema::table('brands', function (Blueprint $table): void {
             $table->integer('tim_hortons')->unsigned()->nullable();
             $table->integer('wendys')->unsigned()->nullable();
         });

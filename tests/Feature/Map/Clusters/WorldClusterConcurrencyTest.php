@@ -61,7 +61,7 @@ class WorldClusterConcurrencyTest extends TestCase
     {
         $photo = $this->seedSource();
         $withdrawn = false;
-        DB::listen(function (QueryExecuted $event) use (&$withdrawn, $photo) {
+        DB::listen(function (QueryExecuted $event) use (&$withdrawn, $photo): void {
             if ($withdrawn || ! str_starts_with($event->sql, 'EXPLAIN ')) {
                 return;
             }
@@ -108,7 +108,7 @@ class WorldClusterConcurrencyTest extends TestCase
         ]);
         $child->setTimeout(15);
         $locked = false;
-        DB::listen(function (QueryExecuted $event) use ($child, &$locked, $year) {
+        DB::listen(function (QueryExecuted $event) use ($child, &$locked, $year): void {
             if ($locked || ! str_starts_with($event->sql, 'select') || ! str_contains($event->sql, 'FOR SHARE')) {
                 return;
             }
@@ -144,7 +144,7 @@ class WorldClusterConcurrencyTest extends TestCase
     {
         $this->seedSource();
         $default = DB::getDefaultConnection();
-        ClusterJobLock::run(0, function () use ($default) {
+        ClusterJobLock::run(0, function () use ($default): void {
             try {
                 DB::setDefaultConnection('competitor');
                 $this->artisan('clustering:process-dirty')

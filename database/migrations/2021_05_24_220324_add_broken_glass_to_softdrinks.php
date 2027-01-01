@@ -13,7 +13,7 @@ class AddBrokenGlassToSoftdrinks extends Migration
      */
     public function up()
     {
-        Schema::table('softdrinks', function (Blueprint $table) {
+        Schema::table('softdrinks', function (Blueprint $table): void {
             $table->unsignedBigInteger('broken_glass')->nullable();
         });
     }
@@ -25,7 +25,7 @@ class AddBrokenGlassToSoftdrinks extends Migration
      */
     public function down()
     {
-        Schema::table('softdrinks', function (Blueprint $table) {
+        Schema::table('softdrinks', function (Blueprint $table): void {
             $table->dropColumn('broken_glass');
         });
     }

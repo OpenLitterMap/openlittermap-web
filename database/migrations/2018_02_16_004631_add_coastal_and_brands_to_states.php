@@ -13,7 +13,7 @@ class AddCoastalAndBrandsToStates extends Migration
      */
     public function up()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             $table->integer('total_adidas')->unsigned()->nullable();
             $table->integer('total_amazon')->unsigned()->nullable();
             $table->integer('total_apple')->unsigned()->nullable();
@@ -48,7 +48,7 @@ class AddCoastalAndBrandsToStates extends Migration
      */
     public function down()
     {
-        Schema::table('states', function (Blueprint $table) {
+        Schema::table('states', function (Blueprint $table): void {
             //
         });
     }

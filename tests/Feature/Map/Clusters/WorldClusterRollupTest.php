@@ -141,7 +141,7 @@ class WorldClusterRollupTest extends TestCase
         $this->photo();
         $this->grid->clusterAllTilesForZoom(8);
         $armed = true;
-        DB::listen(static function ($event) use (&$armed) {
+        DB::listen(static function ($event) use (&$armed): void {
             if ($armed && str_starts_with($event->sql, 'delete from ')) {
                 $armed = false;
                 throw new RuntimeException('interrupted');
@@ -265,7 +265,7 @@ class WorldClusterRollupTest extends TestCase
         Exceptions::fake();
         $photo = $this->photo();
         $cause = new RuntimeException('worker interrupted');
-        $this->partialMock(ClusteringService::class, function ($mock) use ($cause) {
+        $this->partialMock(ClusteringService::class, function ($mock) use ($cause): void {
             $mock->shouldReceive('clusterTile')->once()->andThrow($cause);
         });
         $this->artisan('clustering:process-dirty')->assertFailed();
@@ -283,7 +283,7 @@ class WorldClusterRollupTest extends TestCase
     {
         Exceptions::fake();
         $photo = $this->photo();
-        $this->partialMock(ClusteringService::class, function ($mock) {
+        $this->partialMock(ClusteringService::class, function ($mock): void {
             $mock->shouldReceive('clusterTile')->once()->andThrow(new RuntimeException('tile failed'));
         });
 
@@ -344,7 +344,7 @@ class WorldClusterRollupTest extends TestCase
     {
         $photo = $this->photo();
         $this->artisan('clustering:process-dirty')->assertSuccessful();
-        $this->partialMock(ClusteringService::class, function ($mock) {
+        $this->partialMock(ClusteringService::class, function ($mock): void {
             $mock->shouldReceive('refreshWithdrawnLocations')->once()->andThrow(new RuntimeException('repair failed'));
         });
 

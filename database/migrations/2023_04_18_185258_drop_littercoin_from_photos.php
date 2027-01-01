@@ -13,7 +13,7 @@ class DropLittercoinFromPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             // $table->dropForeign(['littercoin_id']);
             // $table->dropColumn('littercoin_id');
         });

@@ -14,7 +14,7 @@ class JoinCleanupController extends Controller
      */
     public function __invoke ($link)
     {
-        $cleanup = Cleanup::with(['users' => function ($q) {
+        $cleanup = Cleanup::with(['users' => function ($q): void {
             $q->select('user_id');
         }])
         ->where('invite_link', $link)

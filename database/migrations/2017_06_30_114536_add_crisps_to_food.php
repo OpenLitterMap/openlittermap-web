@@ -13,7 +13,7 @@ class AddCrispsToFood extends Migration
      */
     public function up()
     {
-        Schema::table('food', function (Blueprint $table) {
+        Schema::table('food', function (Blueprint $table): void {
             $table->integer('crisp_small')->unsigned()->nullable();
             $table->integer('crisp_large')->unsigned()->nullable();
             $table->integer('styrofoam_plate')->unsigned()->nullable();
@@ -31,7 +31,7 @@ class AddCrispsToFood extends Migration
      */
     public function down()
     {
-        Schema::table('food', function (Blueprint $table) {
+        Schema::table('food', function (Blueprint $table): void {
             //
         });
     }

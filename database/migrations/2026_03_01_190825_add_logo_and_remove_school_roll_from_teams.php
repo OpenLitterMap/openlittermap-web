@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             $table->string('logo')->nullable()->after('county');
             $table->unsignedInteger('max_participants')->nullable()->after('logo');
             $table->dropColumn('school_roll_number');
@@ -23,7 +23,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('teams', function (Blueprint $table) {
+        Schema::table('teams', function (Blueprint $table): void {
             $table->dropColumn(['logo', 'max_participants']);
             $table->string('school_roll_number', 50)->nullable()->after('county');
         });

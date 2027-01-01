@@ -13,7 +13,7 @@ class AddTotalLitterToPhotos extends Migration
      */
     public function up()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->integer('total_litter')->unsigned()->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddTotalLitterToPhotos extends Migration
      */
     public function down()
     {
-        Schema::table('photos', function (Blueprint $table) {
+        Schema::table('photos', function (Blueprint $table): void {
             $table->dropColumn('total_litter');
         });
     }

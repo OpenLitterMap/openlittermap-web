@@ -13,7 +13,7 @@ class CreateDrugsTable extends Migration
      */
     public function up()
     {
-        Schema::create('drugs', function (Blueprint $table) {
+        Schema::create('drugs', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('needles')->unsigned()->nullable();
             $table->integer('wipes')->unsigned()->nullable();

@@ -23,7 +23,7 @@ class DeletePhotoAction
 
         $filename = $photo->filename;
         $preview = $photo->five_hundred_square_filepath;
-        DB::afterCommit(function () use ($filename, $preview) {
+        DB::afterCommit(function () use ($filename, $preview): void {
             try {
                 $this->deleteFiles($filename, $preview);
             } catch (Throwable $error) {

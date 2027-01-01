@@ -45,7 +45,7 @@ class Resize500x500 extends Command
             ['verified', '>=', 2],
             ['filename', '!=', '/assets/verified.jpg'],
             'five_hundred_square_filepath' => null
-        ])->chunk(500, function ($photos)
+        ])->chunk(500, function ($photos): void
         {
             foreach ($photos as $photo)
             {

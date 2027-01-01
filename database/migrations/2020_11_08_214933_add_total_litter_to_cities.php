@@ -13,7 +13,7 @@ class AddTotalLitterToCities extends Migration
      */
     public function up()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->unsignedBigInteger('total_litter')->default(0);
         });
     }
@@ -25,7 +25,7 @@ class AddTotalLitterToCities extends Migration
      */
     public function down()
     {
-        Schema::table('cities', function (Blueprint $table) {
+        Schema::table('cities', function (Blueprint $table): void {
             $table->dropColumn('total_litter');
         });
     }

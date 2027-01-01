@@ -16,7 +16,7 @@ final class UploadView
     /** Match Team::isSchool(), including legacy teams with only a type ID. */
     private static function school(Builder $team): void
     {
-        $team->where('type_name', 'school')->orWhere(function ($query) {
+        $team->where('type_name', 'school')->orWhere(function ($query): void {
             $query->where(fn ($q) => $q->whereNull('type_name')->orWhere('type_name', ''))
                 ->whereHas('teamType', fn ($type) => $type->where('team', 'school'));
         });
@@ -32,8 +32,8 @@ final class UploadView
                 $query->whereNotNull('summary');
                 break;
             case 'verified':
-                $query->where(function ($q) {
-                    $q->whereNotNull('team_approved_at')->orWhere(function ($q) {
+                $query->where(function ($q): void {
+                    $q->whereNotNull('team_approved_at')->orWhere(function ($q): void {
                         $q->whereNotNull('summary')->whereDoesntHave('team', self::school(...))
                             ->where('verified', '>=', VerificationStatus::ADMIN_APPROVED->value);
                     });
@@ -67,7 +67,7 @@ final class UploadView
             return $fallback;
         }
 
-        $before = (clone $query)->where(function ($q) use ($photo) {
+        $before = (clone $query)->where(function ($q) use ($photo): void {
             if ($photo->created_at === null) {
                 $q->whereNotNull('created_at');
             } else {
