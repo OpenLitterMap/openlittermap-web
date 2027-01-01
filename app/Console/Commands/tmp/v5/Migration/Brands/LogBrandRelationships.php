@@ -94,7 +94,7 @@ class LogBrandRelationships extends Command
         $objectsInPhoto = [];
 
         // 1. Extract brands from the official brands table (via tags() method)
-        if (!empty($tags)) {
+        if ($tags !== []) {
             foreach ($tags as $categoryKey => $categoryTags) {
                 if ($categoryKey === 'brands') {
                     // Handle official brands category
@@ -163,7 +163,7 @@ class LogBrandRelationships extends Command
         }
 
         // Now record brand-object combinations if brands exist in photo
-        if (!empty($brandsInPhoto)) {
+        if ($brandsInPhoto !== []) {
             foreach (array_keys($brandsInPhoto) as $brand) {
                 // Increment photo count for this brand
                 $this->brandPhotoCounts[$brand] = ($this->brandPhotoCounts[$brand] ?? 0) + 1;

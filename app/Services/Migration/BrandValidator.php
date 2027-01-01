@@ -289,7 +289,7 @@ PROMPT;
 
         // Add special attention for dominant relationships
         $dominantInfo = '';
-        if (!empty($dominantObjects)) {
+        if ($dominantObjects !== []) {
             $dominantInfo = "\n⚠️ ATTENTION: The following objects appear in 80%+ of this brand's photos:\n";
             foreach ($dominantObjects as $obj) {
                 $dominantInfo .= "   - {$obj}\n";
@@ -460,7 +460,7 @@ PROMPT;
             $byCategory[$category][] = $object;
         }
 
-        if (empty($byCategory)) {
+        if ($byCategory === []) {
             return '';
         }
 

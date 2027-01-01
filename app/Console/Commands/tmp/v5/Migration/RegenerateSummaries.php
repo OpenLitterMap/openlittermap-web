@@ -139,7 +139,7 @@ class RegenerateSummaries extends Command
                     }
                 }
 
-                if (empty($staleIds)) {
+                if ($staleIds === []) {
                     return true;
                 }
 

@@ -164,7 +164,7 @@ class GeneratePhotoSummaryService
             'totals' => $totals,
         ];
 
-        if (! empty($keyMap)) {
+        if ($keyMap !== []) {
             $summary['keys'] = $keyMap;
         }
 

@@ -40,7 +40,7 @@ class ChangelogTweet extends Command
 
         $posts = array_merge($this->buildPosts($webPublic), $this->buildPosts($mobilePublic));
 
-        if (empty($posts)) {
+        if ($posts === []) {
             $this->info("No public changelog for {$date} — nothing to post.");
 
             return self::SUCCESS;

@@ -464,7 +464,7 @@ class LocationService
      */
     private function hydrateLocations(LocationType $type, array $ids): Collection
     {
-        if (empty($ids)) {
+        if ($ids === []) {
             return collect();
         }
 
@@ -803,7 +803,7 @@ class LocationService
      */
     private function resolveTagNames(string $dimension, array $ids): array
     {
-        if (empty($ids)) {
+        if ($ids === []) {
             return [];
         }
 

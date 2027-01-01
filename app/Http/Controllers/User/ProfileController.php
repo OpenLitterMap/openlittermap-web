@@ -37,7 +37,7 @@ class ProfileController extends Controller
         $now = now();
         $path = $now->format('Y/m/d') . '/' . $now->timestamp;
 
-        if (!empty($dateFilter)) {
+        if ($dateFilter !== []) {
             $path .= "_from_{$dateFilter['fromDate']}_to_{$dateFilter['toDate']}";
         }
 

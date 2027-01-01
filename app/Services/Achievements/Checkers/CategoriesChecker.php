@@ -36,7 +36,7 @@ class CategoriesChecker extends AchievementChecker
 
         // Filter to only categories with counts > 0
         $activeCategories = array_filter($categories, fn($count) => $count > 0);
-        if (empty($activeCategories)) {
+        if ($activeCategories === []) {
             return $toUnlock;
         }
 

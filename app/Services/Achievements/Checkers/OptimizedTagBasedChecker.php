@@ -65,7 +65,7 @@ abstract class OptimizedTagBasedChecker extends AchievementChecker
 
         // Filter to only items with counts > 0
         $activeItems = array_filter($items, fn($count) => $count > 0);
-        if (empty($activeItems)) {
+        if ($activeItems === []) {
             return $toUnlock;
         }
 

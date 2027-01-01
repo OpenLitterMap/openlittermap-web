@@ -23,7 +23,7 @@ class ObjectsChecker extends AchievementChecker
         $achievementsByType = $this->buildOptimizedIndex($definitions, $unlockedMap);
 
         // Early exit if user has unlocked everything possible
-        if (empty($achievementsByType)) {
+        if ($achievementsByType === []) {
             return [];
         }
 
@@ -41,7 +41,7 @@ class ObjectsChecker extends AchievementChecker
 
         // Filter to only objects with counts > 0
         $activeObjects = array_filter($objects, fn($count) => $count > 0);
-        if (empty($activeObjects)) {
+        if ($activeObjects === []) {
             return $toUnlock;
         }
 

@@ -43,7 +43,7 @@ class GenerateBrandsSeeder extends Seeder
             }
 
             // Insert the brands in one batch insert if any valid brands were found.
-            if (!empty($fileBrands)) {
+            if ($fileBrands !== []) {
                 DB::table('brandslist')->insertOrIgnore($fileBrands);
             }
         }

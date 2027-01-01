@@ -94,7 +94,7 @@ class DailyReportTweet extends Command
         $tweet2Lines = [];
         $tweet2Lines[] = "🏆 Country Podium";
 
-        if (! empty($topCountries)) {
+        if ($topCountries !== []) {
             $medals = ['🥇', '🥈', '🥉'];
 
             foreach ($topCountries as $i => $entry) {
@@ -118,7 +118,7 @@ class DailyReportTweet extends Command
 
         try {
             $newCities = $this->getNewCities($yesterday, 3);
-            if (! empty($newCities)) {
+            if ($newCities !== []) {
                 $cityParts = array_map(function ($city) {
                     $flag = $this->countryFlag($city['shortcode']);
                     return "{$city['city']} {$flag}";
@@ -328,7 +328,7 @@ class DailyReportTweet extends Command
     {
         $recentTopCountries = $this->getRecentTopCountries($yesterday, 31);
 
-        if (empty($recentTopCountries)) {
+        if ($recentTopCountries === []) {
             return "🥇 {$flag} {$country}";
         }
 

@@ -47,7 +47,7 @@ class PhotoTag extends Model
 
     public function attachExtraTags(array $extras, string $type): void
     {
-        if (empty($extras)) {
+        if ($extras === []) {
             return;
         }
 
@@ -72,7 +72,7 @@ class PhotoTag extends Model
             ];
         }
 
-        if (!empty($rows)) {
+        if ($rows !== []) {
             PhotoTagExtraTags::upsert(
                 $rows,
                 ['photo_tag_id', 'tag_type', 'tag_type_id'],

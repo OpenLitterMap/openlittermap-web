@@ -132,7 +132,7 @@ class QueryBuilder
         // Material filter via photo_tag_extra_tags
         if ($hasMaterials) {
             $materialIds = $this->prefetchIds('materials', $params['materials']);
-            if (!empty($materialIds)) {
+            if ($materialIds !== []) {
                 $query->whereExists(function($q) use ($materialIds): void {
                     $q->select(DB::raw(1))
                         ->from('photo_tags')
@@ -147,7 +147,7 @@ class QueryBuilder
         // Brand filter via photo_tag_extra_tags
         if ($hasBrands) {
             $brandIds = $this->prefetchIds('brandslist', $params['brands']);
-            if (!empty($brandIds)) {
+            if ($brandIds !== []) {
                 $query->whereExists(function($q) use ($brandIds): void {
                     $q->select(DB::raw(1))
                         ->from('photo_tags')
@@ -179,7 +179,7 @@ class QueryBuilder
      */
     private function prefetchIds(string $table, array $keys): array
     {
-        if (empty($keys)) {
+        if ($keys === []) {
             return [];
         }
 

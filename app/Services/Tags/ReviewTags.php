@@ -160,7 +160,7 @@ final class ReviewTags
                 $extraTags[] = $extraTag;
             }
 
-            if (! empty($extraTags)) {
+            if ($extraTags !== []) {
                 $tag['extra_tags'] = $extraTags;
             }
 

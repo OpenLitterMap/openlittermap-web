@@ -21,7 +21,7 @@ if (!function_exists('array_diff_assoc_recursive'))
                     $difference[$key] = $value;
                 } else {
                     $new_diff = array_diff_assoc_recursive($value, $array2[$key]);
-                    if (!empty($new_diff)) {
+                    if ($new_diff !== []) {
                         $difference[$key] = $new_diff;
                     }
                 }

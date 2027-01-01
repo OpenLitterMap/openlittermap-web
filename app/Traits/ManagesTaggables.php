@@ -46,7 +46,7 @@ trait ManagesTaggables
             $ids[] = $material->id;
         }
 
-        if (!empty($ids) && method_exists($this, 'materials')) {
+        if ($ids !== [] && method_exists($this, 'materials')) {
             $this->materials()->syncWithoutDetaching($ids);
         }
     }
@@ -63,7 +63,7 @@ trait ManagesTaggables
         }
 
         // Note: You'll need to add a states() relationship to CategoryObject
-        if (!empty($ids) && method_exists($this, 'states')) {
+        if ($ids !== [] && method_exists($this, 'states')) {
             $this->states()->syncWithoutDetaching($ids);
         }
     }
@@ -79,7 +79,7 @@ trait ManagesTaggables
             $ids[] = $brand->id;
         }
 
-        if (!empty($ids) && method_exists($this, 'brands')) {
+        if ($ids !== [] && method_exists($this, 'brands')) {
             $this->brands()->syncWithoutDetaching($ids);
         }
     }
@@ -95,7 +95,7 @@ trait ManagesTaggables
             $ids[] = $customTag->id;
         }
 
-        if (!empty($ids) && method_exists($this, 'customTags')) {
+        if ($ids !== [] && method_exists($this, 'customTags')) {
             $this->customTags()->syncWithoutDetaching($ids);
         }
     }

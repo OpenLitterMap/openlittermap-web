@@ -45,7 +45,7 @@ class AchievementRepository
      */
     public function unlockAchievements($user, array $achievementIds): Collection
     {
-        if (empty($achievementIds)) {
+        if ($achievementIds === []) {
             return collect();
         }
 
@@ -62,7 +62,7 @@ class AchievementRepository
         // Filter out already unlocked
         $toUnlock = array_diff($achievementIds, $alreadyUnlocked);
 
-        if (empty($toUnlock)) {
+        if ($toUnlock === []) {
             return collect();
         }
 
@@ -84,7 +84,7 @@ class AchievementRepository
             ];
         }
 
-        if (!empty($insertData)) {
+        if ($insertData !== []) {
             DB::table('user_achievements')->insertOrIgnore($insertData);
         }
 

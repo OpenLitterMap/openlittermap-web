@@ -227,7 +227,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
             }
         }
 
-        return empty($clean) ? ['split'] : $clean;
+        return $clean === [] ? ['split'] : $clean;
     }
 
     /**
@@ -373,14 +373,14 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
             }
         }
 
-        if ($this->emitSplit && !empty($this->types)) {
+        if ($this->emitSplit && $this->types !== []) {
             $result[] = 'TYPES';
             foreach ($this->types as $type) {
                 $result[] = $type['key'];
             }
         }
 
-        if (!empty($this->materials)) {
+        if ($this->materials !== []) {
             $result[] = 'MATERIALS';
             foreach ($this->materials as $material) {
                 $result[] = $material['key'];
@@ -485,7 +485,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
         }
 
         // Types columns (split block only — joined columns subsume the type dimension)
-        if ($this->emitSplit && !empty($this->types)) {
+        if ($this->emitSplit && $this->types !== []) {
             $result[] = null; // TYPES separator
             foreach ($this->types as $type) {
                 $result[] = $typeLookup[$type['id']] ?? null;
@@ -493,7 +493,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
         }
 
         // Materials columns (only if any exist in export scope)
-        if (!empty($this->materials)) {
+        if ($this->materials !== []) {
             $result[] = null; // MATERIALS separator
             foreach ($this->materials as $material) {
                 $result[] = $materialLookup[$material['id']] ?? null;
@@ -514,7 +514,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
 
         // Brands: single delimited column (only if any exist in export scope)
         if ($this->hasBrands) {
-            $result[] = !empty($brandParts)
+            $result[] = $brandParts !== []
                 ? implode(';', array_map(fn ($name, $qty) => "{$name}:{$qty}", array_keys($brandParts), array_values($brandParts)))
                 : null;
         }
@@ -785,7 +785,7 @@ class CreateCSVExport extends DefaultValueBinder implements FromQuery, WithMappi
      */
     private function applyExtraFilters($query): void
     {
-        if (empty($this->extraFilters)) {
+        if ($this->extraFilters === []) {
             return;
         }
 

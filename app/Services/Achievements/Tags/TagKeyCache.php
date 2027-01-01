@@ -245,7 +245,7 @@ final class TagKeyCache
 
     public static function resolveBatch(string $dim, array $keys): array
     {
-        if (empty($keys)) {
+        if ($keys === []) {
             return [];
         }
 
