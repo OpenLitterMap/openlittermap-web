@@ -25,11 +25,11 @@ class ImpactReportTweetTest extends TestCase
         $isoYear = (int) $lastWeek->format('o');
         $isoWeek = (int) $lastWeek->format('W');
 
-        $this->assertEquals(2026, $isoYear);
-        $this->assertEquals(14, $isoWeek);
+        $this->assertSame(2026, $isoYear);
+        $this->assertSame(14, $isoWeek);
 
         $url = "https://openlittermap.com/impact/weekly/{$isoYear}/{$isoWeek}";
-        $this->assertEquals('https://openlittermap.com/impact/weekly/2026/14', $url);
+        $this->assertSame('https://openlittermap.com/impact/weekly/2026/14', $url);
 
         $msg = "Weekly Impact Report for week {$isoWeek} of {$isoYear}."
             . " Join us at openlittermap.com #litter #citizenscience #impact #openlittermap";
@@ -83,7 +83,7 @@ class ImpactReportTweetTest extends TestCase
         $this->assertEquals(3, $lastMonth->month);
 
         $url = "https://openlittermap.com/impact/monthly/{$lastMonth->year}/{$lastMonth->month}";
-        $this->assertEquals('https://openlittermap.com/impact/monthly/2026/3', $url);
+        $this->assertSame('https://openlittermap.com/impact/monthly/2026/3', $url);
 
         $time = $lastMonth->format('F Y');
         $msg = "Monthly Impact Report for {$time}."
@@ -104,7 +104,7 @@ class ImpactReportTweetTest extends TestCase
         $this->assertEquals(12, $lastMonth->month);
 
         $url = "https://openlittermap.com/impact/monthly/{$lastMonth->year}/{$lastMonth->month}";
-        $this->assertEquals('https://openlittermap.com/impact/monthly/2025/12', $url);
+        $this->assertSame('https://openlittermap.com/impact/monthly/2025/12', $url);
 
         $time = $lastMonth->format('F Y');
         $this->assertEquals('December 2025', $time);
@@ -136,7 +136,7 @@ class ImpactReportTweetTest extends TestCase
         $this->assertEquals(2026, $lastYear);
 
         $url = "https://openlittermap.com/impact/annual/{$lastYear}";
-        $this->assertEquals('https://openlittermap.com/impact/annual/2026', $url);
+        $this->assertSame('https://openlittermap.com/impact/annual/2026', $url);
 
         $msg = "Annual Impact Report for {$lastYear}."
             . " Join us at openlittermap.com #litter #citizenscience #impact #openlittermap";

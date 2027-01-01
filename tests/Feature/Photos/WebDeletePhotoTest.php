@@ -69,7 +69,7 @@ class WebDeletePhotoTest extends TestCase
         $fail = false;
         $this->postJson('/api/profile/photos/delete', ['photoid' => $photo->id])->assertOk();
         $this->assertEquals(0, $user->refresh()->xp);
-        $this->assertEquals(0, (int) Redis::hGet($stats, 'xp'));
+        $this->assertSame(0, (int) Redis::hGet($stats, 'xp'));
     }
 
     public function test_storage_failure_after_commit_only_retries_file_cleanup(): void

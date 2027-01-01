@@ -338,7 +338,7 @@ class LongTermAchievementsTest extends TestCase
 
         // Verify correct number of photos processed
         $actualUploads = (int) Redis::hGet("{u:{$user->id}}:stats", 'uploads');
-        $this->assertEquals($expectedPhotos, $actualUploads, "Should have processed exactly {$expectedPhotos} photos");
+        $this->assertSame($expectedPhotos, $actualUploads, "Should have processed exactly {$expectedPhotos} photos");
 
         // Updated assertion - with more realistic expectations
         $this->assertGreaterThan(20, $unlockedAchievements->count(), 'Should unlock many achievements over 6 months');

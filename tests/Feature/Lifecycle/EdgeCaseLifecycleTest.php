@@ -71,7 +71,7 @@ class EdgeCaseLifecycleTest extends TestCase
 
         // Verify upload set processing state
         $this->assertNotNull($photo->processed_at, 'recordUploadMetrics sets processed_at');
-        $this->assertEquals(5, (int) $photo->processed_xp, 'processed_xp = 5 (upload only)');
+        $this->assertSame(5, (int) $photo->processed_xp, 'processed_xp = 5 (upload only)');
         $this->assertEquals('', $photo->processed_fp, 'processed_fp is empty string (no tags)');
         $this->assertEquals('[]', $photo->processed_tags, 'processed_tags is empty JSON array');
 
@@ -80,8 +80,8 @@ class EdgeCaseLifecycleTest extends TestCase
 
         // Redis: user on leaderboard with 5 XP
         $this->assertEquals(5.0, Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
-        $this->assertEquals(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
 
         // MySQL metrics: 1 upload, 5 XP, 0 litter
         $this->assertMetricsRow($user->id, 1, 5, 0);
@@ -102,8 +102,8 @@ class EdgeCaseLifecycleTest extends TestCase
             Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id),
             'Pruned from leaderboard after delete'
         );
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
 
         // MySQL metrics: zeroed
         $this->assertMetricsRow($user->id, 0, 0, 0);
@@ -337,11 +337,11 @@ class EdgeCaseLifecycleTest extends TestCase
         // contributor_ranking ZSET: User A decremented (may be 0 or pruned)
         $userAContrib = Redis::zScore(RedisKeys::contributorRanking($countryScope), (string) $userA->id);
         // contributor_ranking is NOT pruned at 0 (no zRemRangeByScore), so it stays at 0
-        $this->assertEquals(0, (int) $userAContrib, 'User A contributor ranking = 0 after delete');
+        $this->assertSame(0, (int) $userAContrib, 'User A contributor ranking = 0 after delete');
 
         // Country stats: litter should be User B's only (2)
         $countryLitter = (int) Redis::hGet(RedisKeys::stats($countryScope), 'litter');
-        $this->assertEquals(2, $countryLitter, 'Country litter = User B only (2)');
+        $this->assertSame(2, $countryLitter, 'Country litter = User B only (2)');
     }
 
     // =========================================================================
@@ -368,7 +368,7 @@ class EdgeCaseLifecycleTest extends TestCase
         $this->assertEquals(7, $user->xp, 'upload(5) + tag(2) = 7');
 
         $photo = Photo::find($photoId);
-        $this->assertEquals(7, (int) $photo->processed_xp, 'processed_xp = 7 before admin edit');
+        $this->assertSame(7, (int) $photo->processed_xp, 'processed_xp = 7 before admin edit');
 
         // Admin edits tags to 5 butts
         $admin = $this->createAdmin();
@@ -385,7 +385,7 @@ class EdgeCaseLifecycleTest extends TestCase
         // After admin edit: photo.xp = 5 (tag only), processed_xp = 10 (5 + 5 upload base)
         $photo->refresh();
         $this->assertEquals(5, $photo->xp, 'Photo XP = 5 after admin edit');
-        $this->assertEquals(10, (int) $photo->processed_xp, 'processed_xp = 10 after admin edit');
+        $this->assertSame(10, (int) $photo->processed_xp, 'processed_xp = 10 after admin edit');
 
         // User XP updated by MetricsService delta: 7 + (10 - 7) = 10
         $user->refresh();
@@ -431,8 +431,8 @@ class EdgeCaseLifecycleTest extends TestCase
         $this->tagPhoto($user, $photoAId, 3); // 3 butts
 
         // State: 1 photo, 8 XP, 3 litter
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
 
         // Delete photo A
         $this->actingAs($user)
@@ -440,10 +440,10 @@ class EdgeCaseLifecycleTest extends TestCase
             ->assertOk();
 
         // State: 0 photos, 0 XP, 0 litter
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'litter'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'litter'));
 
         $user->refresh();
         $this->assertEquals(0, $user->xp, 'XP = 0 after delete');
@@ -453,13 +453,13 @@ class EdgeCaseLifecycleTest extends TestCase
         $this->tagPhoto($user, $photoBId, 2); // 2 butts
 
         // State: EXACTLY 1 photo, 7 XP, 2 litter — no stale accumulation
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'),
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'),
             'Global photos = exactly 1 (not 2)');
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'),
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'),
             'User uploads = exactly 1 (not 2)');
-        $this->assertEquals(7, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'),
+        $this->assertSame(7, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'),
             'User XP = 7 (not accumulated from first cycle)');
-        $this->assertEquals(2, (int) Redis::hGet(RedisKeys::stats($userScope), 'litter'),
+        $this->assertSame(2, (int) Redis::hGet(RedisKeys::stats($userScope), 'litter'),
             'User litter = 2 (not accumulated from first cycle)');
 
         $user->refresh();
@@ -506,7 +506,7 @@ class EdgeCaseLifecycleTest extends TestCase
 
         // Critical check: users.xp in DATABASE is 0, not the stale in-memory value (9)
         $dbXp = (int) DB::table('users')->where('id', $user->id)->value('xp');
-        $this->assertEquals(0, $dbXp, 'DB users.xp = 0 (not overwritten by stale model save)');
+        $this->assertSame(0, $dbXp, 'DB users.xp = 0 (not overwritten by stale model save)');
 
         // Double-check via fresh model
         $user->refresh();
@@ -613,18 +613,18 @@ class EdgeCaseLifecycleTest extends TestCase
             ->first();
 
         $this->assertNotNull($row, 'All-time global per-user metrics row should exist');
-        $this->assertEquals($uploads, (int) $row->uploads, 'Metrics uploads');
-        $this->assertEquals($xp, (int) $row->xp, 'Metrics XP');
-        $this->assertEquals($litter, (int) $row->litter, 'Metrics litter');
+        $this->assertSame($uploads, (int) $row->uploads, 'Metrics uploads');
+        $this->assertSame($xp, (int) $row->xp, 'Metrics XP');
+        $this->assertSame($litter, (int) $row->litter, 'Metrics litter');
         if ($tags !== null) {
-            $this->assertEquals($tags, (int) $row->tags, 'Metrics tags');
+            $this->assertSame($tags, (int) $row->tags, 'Metrics tags');
         }
     }
 
     private function assertRedisUserXp(int $userId, int $expectedXp): void
     {
         $userScope = RedisKeys::user($userId);
-        $this->assertEquals(
+        $this->assertSame(
             $expectedXp,
             (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'),
             'Redis user stats XP'

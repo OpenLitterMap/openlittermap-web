@@ -84,12 +84,12 @@ class TeamPhotosTest extends TestCase
 
     public function test_verification_enum_values()
     {
-        $this->assertEquals(0, VerificationStatus::UNVERIFIED->value);
-        $this->assertEquals(1, VerificationStatus::VERIFIED->value);
-        $this->assertEquals(2, VerificationStatus::ADMIN_APPROVED->value);
-        $this->assertEquals(3, VerificationStatus::BBOX_APPLIED->value);
-        $this->assertEquals(4, VerificationStatus::BBOX_VERIFIED->value);
-        $this->assertEquals(5, VerificationStatus::AI_READY->value);
+        $this->assertSame(0, VerificationStatus::UNVERIFIED->value);
+        $this->assertSame(1, VerificationStatus::VERIFIED->value);
+        $this->assertSame(2, VerificationStatus::ADMIN_APPROVED->value);
+        $this->assertSame(3, VerificationStatus::BBOX_APPLIED->value);
+        $this->assertSame(4, VerificationStatus::BBOX_VERIFIED->value);
+        $this->assertSame(5, VerificationStatus::AI_READY->value);
     }
 
     public function test_verification_enum_public_ready()

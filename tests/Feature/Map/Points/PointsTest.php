@@ -588,7 +588,7 @@ class PointsTest extends TestCase
         $count2 = count($response2->json('features'));
 
         // Should return same number of features (cached)
-        $this->assertEquals($count1, $count2);
+        $this->assertSame($count1, $count2);
     }
 
     #[Test]
@@ -1276,9 +1276,9 @@ class PointsTest extends TestCase
             ->where('id', $p->id)
             ->first();
 
-        $this->assertEquals(4.9041, (float)$row->lon_val);
-        $this->assertEquals(52.3676, (float)$row->lat_val);
-        $this->assertEquals(4326, (int)$row->srid);
+        $this->assertSame(4.9041, (float)$row->lon_val);
+        $this->assertSame(52.3676, (float)$row->lat_val);
+        $this->assertSame(4326, (int)$row->srid);
     }
 
     #[Test]
@@ -1296,8 +1296,8 @@ class PointsTest extends TestCase
             ->where('id', $p->id)
             ->first();
 
-        $this->assertEquals(5.5, (float)$row->lon_val);
-        $this->assertEquals(53.5, (float)$row->lat_val);
+        $this->assertSame(5.5, (float)$row->lon_val);
+        $this->assertSame(53.5, (float)$row->lat_val);
     }
 
     #[Test]

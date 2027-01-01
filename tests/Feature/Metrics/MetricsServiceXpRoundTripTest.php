@@ -48,7 +48,7 @@ class MetricsServiceXpRoundTripTest extends TestCase
         $this->assertNotNull($photo->processed_at);
         // processed_xp = photo.xp + upload base (5)
         $effectiveXp = $xp + 5;
-        $this->assertEquals($effectiveXp, (int) $photo->processed_xp, 'processed_xp should store XP > 255 without overflow');
+        $this->assertSame($effectiveXp, (int) $photo->processed_xp, 'processed_xp should store XP > 255 without overflow');
 
         // Metrics table should also have the correct effective XP
         $globalRow = DB::table('metrics')
@@ -58,8 +58,8 @@ class MetricsServiceXpRoundTripTest extends TestCase
             ->first();
 
         $this->assertNotNull($globalRow);
-        $this->assertEquals($effectiveXp, (int) $globalRow->xp);
-        $this->assertEquals(500, (int) $globalRow->litter);
+        $this->assertSame($effectiveXp, (int) $globalRow->xp);
+        $this->assertSame(500, (int) $globalRow->litter);
     }
 
     /**
@@ -93,7 +93,7 @@ class MetricsServiceXpRoundTripTest extends TestCase
         $photo->refresh();
 
         $this->assertEquals($firstFp, $photo->processed_fp);
-        $this->assertEquals($firstXp, (int) $photo->processed_xp);
+        $this->assertSame($firstXp, (int) $photo->processed_xp);
 
         // Should still be only 1 upload in metrics
         $globalRow = DB::table('metrics')
@@ -102,6 +102,6 @@ class MetricsServiceXpRoundTripTest extends TestCase
             ->where('location_id', 0)
             ->first();
 
-        $this->assertEquals(1, (int) $globalRow->uploads, 'Idempotent reprocess should not increment uploads');
+        $this->assertSame(1, (int) $globalRow->uploads, 'Idempotent reprocess should not increment uploads');
     }
 }

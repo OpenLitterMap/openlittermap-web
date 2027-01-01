@@ -125,7 +125,7 @@ class AdminVerificationTest extends TestCase
 
         $photo->refresh();
 
-        $this->assertEquals(
+        $this->assertSame(
             VerificationStatus::ADMIN_APPROVED->value,
             $photo->verified instanceof VerificationStatus ? $photo->verified->value : (int) $photo->verified
         );
@@ -314,7 +314,7 @@ class AdminVerificationTest extends TestCase
         $this->assertNotNull($photo->summary);
 
         // Verified upgraded
-        $this->assertEquals(
+        $this->assertSame(
             VerificationStatus::ADMIN_APPROVED->value,
             $photo->verified instanceof VerificationStatus ? $photo->verified->value : (int) $photo->verified
         );
@@ -558,6 +558,6 @@ class AdminVerificationTest extends TestCase
         $verifiedValue = $photo->verified instanceof VerificationStatus
             ? $photo->verified->value
             : (int) $photo->verified;
-        $this->assertEquals(VerificationStatus::VERIFIED->value, $verifiedValue);
+        $this->assertSame(VerificationStatus::VERIFIED->value, $verifiedValue);
     }
 }

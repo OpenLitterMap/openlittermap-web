@@ -78,14 +78,14 @@ class UserLifecycleTest extends TestCase
         $this->assertNotNull($photo);
         $this->assertNull($photo->summary, 'No tags yet');
         $this->assertNotNull($photo->processed_at, 'recordUploadMetrics should set processed_at');
-        $this->assertEquals(5, (int) $photo->processed_xp);
+        $this->assertSame(5, (int) $photo->processed_xp);
 
         $user->refresh();
         $this->assertEquals(5, $user->xp, 'Upload awards 5 XP to users.xp');
 
         // Redis user stats
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
-        $this->assertEquals(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
 
         // MySQL metrics
         $this->assertMetricsRow($user->id, 1, 5, 0);
@@ -102,7 +102,7 @@ class UserLifecycleTest extends TestCase
         $expectedXp = 8; // total: upload(5) + tag(3)
         $this->assertNotNull($photo->summary, 'Summary generated after tagging');
         $this->assertEquals(3, $photo->xp, 'Photo XP = tag only (3)');
-        $this->assertEquals($expectedXp, (int) $photo->processed_xp, 'processed_xp = upload+tag');
+        $this->assertSame($expectedXp, (int) $photo->processed_xp, 'processed_xp = upload+tag');
 
         // Redis should have full XP (upload base delta + tag XP delta)
         $this->assertRedisUserXp($user->id, $expectedXp);
@@ -151,7 +151,7 @@ class UserLifecycleTest extends TestCase
         $photo->refresh();
         $expectedXpUp = 10;
         $this->assertEquals(5, $photo->xp, 'Photo XP = tag only (5) after increase');
-        $this->assertEquals($expectedXpUp, (int) $photo->processed_xp, 'processed_xp = upload+tag (10)');
+        $this->assertSame($expectedXpUp, (int) $photo->processed_xp, 'processed_xp = upload+tag (10)');
 
         $this->assertRedisUserXp($user->id, $expectedXpUp);
         $this->assertRedisLeaderboardXp($user->id, $expectedXpUp);
@@ -164,7 +164,7 @@ class UserLifecycleTest extends TestCase
         $photo->refresh();
         $expectedXpDown = 7;
         $this->assertEquals(2, $photo->xp, 'Photo XP = tag only (2) after decrease');
-        $this->assertEquals($expectedXpDown, (int) $photo->processed_xp, 'processed_xp = upload+tag (7)');
+        $this->assertSame($expectedXpDown, (int) $photo->processed_xp, 'processed_xp = upload+tag (7)');
 
         $this->assertRedisUserXp($user->id, $expectedXpDown);
         $this->assertRedisLeaderboardXp($user->id, $expectedXpDown);
@@ -182,7 +182,7 @@ class UserLifecycleTest extends TestCase
             Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id),
             'Pruned from global leaderboard'
         );
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
 
         // MySQL metrics zeroed
         $this->assertMetricsRow($user->id, 0, 0, 0);
@@ -304,7 +304,7 @@ class UserLifecycleTest extends TestCase
         $this->assertNotNull($photo);
         $this->assertNull($photo->summary, 'No summary without tags');
         $this->assertNotNull($photo->processed_at, 'recordUploadMetrics sets processed_at');
-        $this->assertEquals(5, (int) $photo->processed_xp);
+        $this->assertSame(5, (int) $photo->processed_xp);
 
         // users.xp
         $user->refresh();
@@ -312,8 +312,8 @@ class UserLifecycleTest extends TestCase
 
         // Redis
         $userScope = RedisKeys::user($user->id);
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
-        $this->assertEquals(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
 
         // MySQL metrics
         $this->assertMetricsRow($user->id, 1, 5, 0);
@@ -353,8 +353,8 @@ class UserLifecycleTest extends TestCase
 
         // Redis: pruned from leaderboard
         $this->assertFalse(Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
 
         // MySQL metrics zeroed
         $this->assertMetricsRow($user->id, 0, 0, 0);
@@ -612,15 +612,15 @@ class UserLifecycleTest extends TestCase
             ->first();
 
         $this->assertNotNull($row, 'All-time global per-user metrics row should exist');
-        $this->assertEquals($uploads, (int) $row->uploads, 'Metrics uploads');
-        $this->assertEquals($xp, (int) $row->xp, 'Metrics XP');
-        $this->assertEquals($litter, (int) $row->litter, 'Metrics litter');
+        $this->assertSame($uploads, (int) $row->uploads, 'Metrics uploads');
+        $this->assertSame($xp, (int) $row->xp, 'Metrics XP');
+        $this->assertSame($litter, (int) $row->litter, 'Metrics litter');
     }
 
     private function assertRedisUserXp(int $userId, int $expectedXp): void
     {
         $userScope = RedisKeys::user($userId);
-        $this->assertEquals(
+        $this->assertSame(
             $expectedXp,
             (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'),
             'Redis user stats XP'

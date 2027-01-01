@@ -86,7 +86,7 @@ class ParticipantSessionTest extends TestCase
 
         // Verify session tokens are returned on create
         $this->assertNotNull($participants[0]['session_token']);
-        $this->assertEquals(64, strlen($participants[0]['session_token']));
+        $this->assertSame(64, strlen($participants[0]['session_token']));
 
         // Verify database
         $this->assertDatabaseCount('participants', 5);
@@ -206,7 +206,7 @@ class ParticipantSessionTest extends TestCase
 
         $newToken = $response->json('session_token');
         $this->assertNotEquals($oldToken, $newToken);
-        $this->assertEquals(64, strlen($newToken));
+        $this->assertSame(64, strlen($newToken));
     }
 
     public function test_facilitator_can_delete_participant(): void

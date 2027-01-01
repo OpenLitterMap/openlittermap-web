@@ -26,14 +26,14 @@ class DailyReportTweetTest extends TestCase
 
     public function test_streak_returns_zero_when_no_data(): void
     {
-        $this->assertEquals(0, $this->command->calculateStreak(Carbon::yesterday()));
+        $this->assertSame(0, $this->command->calculateStreak(Carbon::yesterday()));
     }
 
     public function test_streak_returns_one_for_single_day(): void
     {
         $this->insertDailyGlobal(Carbon::yesterday(), ['uploads' => 10]);
 
-        $this->assertEquals(1, $this->command->calculateStreak(Carbon::yesterday()));
+        $this->assertSame(1, $this->command->calculateStreak(Carbon::yesterday()));
     }
 
     public function test_streak_counts_five_consecutive_days(): void
@@ -44,7 +44,7 @@ class DailyReportTweetTest extends TestCase
             $this->insertDailyGlobal($date->copy()->subDays($i), ['uploads' => 10]);
         }
 
-        $this->assertEquals(5, $this->command->calculateStreak($date));
+        $this->assertSame(5, $this->command->calculateStreak($date));
     }
 
     public function test_streak_breaks_at_gap(): void
@@ -59,33 +59,33 @@ class DailyReportTweetTest extends TestCase
         $this->insertDailyGlobal($date->copy()->subDays(4), ['uploads' => 10]);
         $this->insertDailyGlobal($date->copy()->subDays(5), ['uploads' => 10]);
 
-        $this->assertEquals(3, $this->command->calculateStreak($date));
+        $this->assertSame(3, $this->command->calculateStreak($date));
     }
 
     // ─── nextMilestone ───────────────────────────────────────────────
 
     public function test_milestone_under_100k_uses_5k_step(): void
     {
-        $this->assertEquals(5_000, $this->command->nextMilestone(0));
-        $this->assertEquals(5_000, $this->command->nextMilestone(4_999));
-        $this->assertEquals(10_000, $this->command->nextMilestone(5_000));
-        $this->assertEquals(95_000, $this->command->nextMilestone(90_001));
-        $this->assertEquals(100_000, $this->command->nextMilestone(99_999));
+        $this->assertSame(5_000, $this->command->nextMilestone(0));
+        $this->assertSame(5_000, $this->command->nextMilestone(4_999));
+        $this->assertSame(10_000, $this->command->nextMilestone(5_000));
+        $this->assertSame(95_000, $this->command->nextMilestone(90_001));
+        $this->assertSame(100_000, $this->command->nextMilestone(99_999));
     }
 
     public function test_milestone_under_1m_uses_10k_step(): void
     {
-        $this->assertEquals(110_000, $this->command->nextMilestone(100_000));
-        $this->assertEquals(110_000, $this->command->nextMilestone(100_001));
-        $this->assertEquals(500_000, $this->command->nextMilestone(490_001));
-        $this->assertEquals(1_000_000, $this->command->nextMilestone(999_999));
+        $this->assertSame(110_000, $this->command->nextMilestone(100_000));
+        $this->assertSame(110_000, $this->command->nextMilestone(100_001));
+        $this->assertSame(500_000, $this->command->nextMilestone(490_001));
+        $this->assertSame(1_000_000, $this->command->nextMilestone(999_999));
     }
 
     public function test_milestone_above_1m_uses_50k_step(): void
     {
-        $this->assertEquals(1_050_000, $this->command->nextMilestone(1_000_000));
-        $this->assertEquals(1_050_000, $this->command->nextMilestone(1_000_001));
-        $this->assertEquals(2_000_000, $this->command->nextMilestone(1_950_001));
+        $this->assertSame(1_050_000, $this->command->nextMilestone(1_000_000));
+        $this->assertSame(1_050_000, $this->command->nextMilestone(1_000_001));
+        $this->assertSame(2_000_000, $this->command->nextMilestone(1_950_001));
     }
 
     // ─── seasonLabel ─────────────────────────────────────────────────
@@ -214,7 +214,7 @@ class DailyReportTweetTest extends TestCase
 
         $line = $this->command->leadLine('Ireland', '🇮🇪', $yesterday);
 
-        $this->assertEquals('🥇 🇮🇪 Ireland', $line);
+        $this->assertSame('🥇 🇮🇪 Ireland', $line);
     }
 
     // ─── Thread output ───────────────────────────────────────────────
@@ -295,15 +295,15 @@ class DailyReportTweetTest extends TestCase
 
     public function test_format_milestone_thousands(): void
     {
-        $this->assertEquals('5k', $this->command->formatMilestone(5_000));
-        $this->assertEquals('525k', $this->command->formatMilestone(525_000));
+        $this->assertSame('5k', $this->command->formatMilestone(5_000));
+        $this->assertSame('525k', $this->command->formatMilestone(525_000));
     }
 
     public function test_format_milestone_millions(): void
     {
-        $this->assertEquals('1M', $this->command->formatMilestone(1_000_000));
-        $this->assertEquals('1.05M', $this->command->formatMilestone(1_050_000));
-        $this->assertEquals('2M', $this->command->formatMilestone(2_000_000));
+        $this->assertSame('1M', $this->command->formatMilestone(1_000_000));
+        $this->assertSame('1.05M', $this->command->formatMilestone(1_050_000));
+        $this->assertSame('2M', $this->command->formatMilestone(2_000_000));
     }
 
     // ─── Tweet length enforcement ────────────────────────────────────

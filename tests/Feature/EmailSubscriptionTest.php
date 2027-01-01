@@ -96,7 +96,7 @@ class EmailSubscriptionTest extends TestCase
         $subscriber = Subscriber::create(['email' => 'token@example.com']);
 
         $this->assertNotNull($subscriber->sub_token);
-        $this->assertEquals(30, strlen($subscriber->sub_token));
+        $this->assertSame(30, strlen($subscriber->sub_token));
     }
 
     public function test_a_visitor_can_subscribe_with_a_valid_email(): void

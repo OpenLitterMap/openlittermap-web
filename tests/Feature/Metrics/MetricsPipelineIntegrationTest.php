@@ -107,42 +107,42 @@ class MetricsPipelineIntegrationTest extends TestCase
 
         // Photo processed state
         $this->assertNotNull($photo->processed_at);
-        $this->assertEquals(15, (int) $photo->processed_xp);
+        $this->assertSame(15, (int) $photo->processed_xp);
         $this->assertNotNull($photo->processed_fp);
 
         // MySQL: global aggregate
         $global = $this->getGlobalAggregate();
         $this->assertNotNull($global);
-        $this->assertEquals(1, (int) $global->uploads);
-        $this->assertEquals(5, (int) $global->litter); // 3 + 2
-        $this->assertEquals(15, (int) $global->xp);
+        $this->assertSame(1, (int) $global->uploads);
+        $this->assertSame(5, (int) $global->litter); // 3 + 2
+        $this->assertSame(15, (int) $global->xp);
 
         // MySQL: per-user row
         $userRow = $this->getGlobalUserRow($user->id);
         $this->assertNotNull($userRow);
-        $this->assertEquals(1, (int) $userRow->uploads);
-        $this->assertEquals(15, (int) $userRow->xp);
+        $this->assertSame(1, (int) $userRow->uploads);
+        $this->assertSame(15, (int) $userRow->xp);
 
         // MySQL: country-scoped row
         $countryRow = $this->getCountryAggregate($photo->country_id);
         $this->assertNotNull($countryRow);
-        $this->assertEquals(1, (int) $countryRow->uploads);
-        $this->assertEquals(5, (int) $countryRow->litter);
+        $this->assertSame(1, (int) $countryRow->uploads);
+        $this->assertSame(5, (int) $countryRow->litter);
 
         // Redis: global stats
         $globalScope = RedisKeys::global();
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
-        $this->assertEquals(5, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
-        $this->assertEquals(15, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
+        $this->assertSame(5, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
+        $this->assertSame(15, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
 
         // Redis: XP leaderboard
         $this->assertEquals(15.0, Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
 
         // Redis: user stats
         $userScope = RedisKeys::user($user->id);
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
-        $this->assertEquals(15, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
-        $this->assertEquals(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'litter'));
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(15, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(5, (int) Redis::hGet(RedisKeys::stats($userScope), 'litter'));
     }
 
     public function test_standalone_details_change_tag_counts_without_adding_litter(): void
@@ -184,8 +184,8 @@ class MetricsPipelineIntegrationTest extends TestCase
         $this->metricsService->processPhoto($photo);
         $photo->refresh();
 
-        $this->assertEquals(3, (int) $this->getGlobalAggregate()->litter);
-        $this->assertEquals(15, (int) $this->getGlobalAggregate()->xp);
+        $this->assertSame(3, (int) $this->getGlobalAggregate()->litter);
+        $this->assertSame(15, (int) $this->getGlobalAggregate()->xp);
 
         // Simulate tag edit: change summary and XP
         $photo->update([
@@ -199,18 +199,18 @@ class MetricsPipelineIntegrationTest extends TestCase
         $photo->refresh();
 
         // Fingerprint should change
-        $this->assertEquals(30, (int) $photo->processed_xp);
+        $this->assertSame(30, (int) $photo->processed_xp);
 
         // MySQL: litter went from 3 → 8 (delta +5), XP from 15 → 30 (delta +15)
         $global = $this->getGlobalAggregate();
-        $this->assertEquals(8, (int) $global->litter);
-        $this->assertEquals(30, (int) $global->xp);
-        $this->assertEquals(1, (int) $global->uploads); // Uploads unchanged on update
+        $this->assertSame(8, (int) $global->litter);
+        $this->assertSame(30, (int) $global->xp);
+        $this->assertSame(1, (int) $global->uploads); // Uploads unchanged on update
 
         // Redis: should reflect cumulative values
         $globalScope = RedisKeys::global();
-        $this->assertEquals(8, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
-        $this->assertEquals(30, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
+        $this->assertSame(8, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
+        $this->assertSame(30, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
         $this->assertEquals(30.0, Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
     }
 
@@ -230,9 +230,9 @@ class MetricsPipelineIntegrationTest extends TestCase
         $globalScope = RedisKeys::global();
 
         // Verify creation worked
-        $this->assertEquals(4, (int) $this->getGlobalAggregate()->litter);
-        $this->assertEquals(20, (int) $this->getGlobalAggregate()->xp);
-        $this->assertEquals(1, (int) $this->getGlobalAggregate()->uploads);
+        $this->assertSame(4, (int) $this->getGlobalAggregate()->litter);
+        $this->assertSame(20, (int) $this->getGlobalAggregate()->xp);
+        $this->assertSame(1, (int) $this->getGlobalAggregate()->uploads);
         $this->assertEquals(20.0, Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
 
         // Delete
@@ -246,22 +246,22 @@ class MetricsPipelineIntegrationTest extends TestCase
 
         // MySQL: all metrics reversed to 0
         $global = $this->getGlobalAggregate();
-        $this->assertEquals(0, (int) $global->uploads);
-        $this->assertEquals(0, (int) $global->litter);
-        $this->assertEquals(0, (int) $global->xp);
+        $this->assertSame(0, (int) $global->uploads);
+        $this->assertSame(0, (int) $global->litter);
+        $this->assertSame(0, (int) $global->xp);
 
         // Redis: stats decremented
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
 
         // Redis: user pruned from XP leaderboard (score hit 0)
         $this->assertFalse(Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
 
         // Redis: user stats decremented
         $userScope = RedisKeys::user($user->id);
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'uploads'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($userScope), 'xp'));
     }
 
     public function test_full_lifecycle_create_edit_delete(): void
@@ -280,11 +280,11 @@ class MetricsPipelineIntegrationTest extends TestCase
         $this->metricsService->processPhoto($photo);
         $photo->refresh();
 
-        $this->assertEquals(2, (int) $this->getGlobalAggregate()->litter);
-        $this->assertEquals(15, (int) $this->getGlobalAggregate()->xp);
-        $this->assertEquals(2, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
-        $this->assertEquals(15, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
-        $this->assertEquals(2, (int) Redis::hGet(RedisKeys::stats($countryScope), 'litter'));
+        $this->assertSame(2, (int) $this->getGlobalAggregate()->litter);
+        $this->assertSame(15, (int) $this->getGlobalAggregate()->xp);
+        $this->assertSame(2, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
+        $this->assertSame(15, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
+        $this->assertSame(2, (int) Redis::hGet(RedisKeys::stats($countryScope), 'litter'));
 
         // Step 2: Edit (increase tags)
         $photo->update([
@@ -296,11 +296,11 @@ class MetricsPipelineIntegrationTest extends TestCase
         $this->metricsService->processPhoto($photo);
         $photo->refresh();
 
-        $this->assertEquals(8, (int) $this->getGlobalAggregate()->litter); // 5 + 3
-        $this->assertEquals(25, (int) $this->getGlobalAggregate()->xp);
-        $this->assertEquals(1, (int) $this->getGlobalAggregate()->uploads); // Still 1
-        $this->assertEquals(8, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
-        $this->assertEquals(25, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
+        $this->assertSame(8, (int) $this->getGlobalAggregate()->litter); // 5 + 3
+        $this->assertSame(25, (int) $this->getGlobalAggregate()->xp);
+        $this->assertSame(1, (int) $this->getGlobalAggregate()->uploads); // Still 1
+        $this->assertSame(8, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
+        $this->assertSame(25, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
         $this->assertEquals(25.0, Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
 
         // Step 3: Edit (decrease tags)
@@ -313,10 +313,10 @@ class MetricsPipelineIntegrationTest extends TestCase
         $this->metricsService->processPhoto($photo);
         $photo->refresh();
 
-        $this->assertEquals(1, (int) $this->getGlobalAggregate()->litter);
-        $this->assertEquals(10, (int) $this->getGlobalAggregate()->xp);
-        $this->assertEquals(1, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
-        $this->assertEquals(10, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
+        $this->assertSame(1, (int) $this->getGlobalAggregate()->litter);
+        $this->assertSame(10, (int) $this->getGlobalAggregate()->xp);
+        $this->assertSame(1, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
+        $this->assertSame(10, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
         $this->assertEquals(10.0, Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
 
         // Step 4: Delete
@@ -324,17 +324,17 @@ class MetricsPipelineIntegrationTest extends TestCase
         $photo->refresh();
 
         $global = $this->getGlobalAggregate();
-        $this->assertEquals(0, (int) $global->uploads);
-        $this->assertEquals(0, (int) $global->litter);
-        $this->assertEquals(0, (int) $global->xp);
+        $this->assertSame(0, (int) $global->uploads);
+        $this->assertSame(0, (int) $global->litter);
+        $this->assertSame(0, (int) $global->xp);
 
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'photos'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'litter'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($globalScope), 'xp'));
         $this->assertFalse(Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user->id));
 
         // Country scope also zeroed
-        $this->assertEquals(0, (int) Redis::hGet(RedisKeys::stats($countryScope), 'litter'));
+        $this->assertSame(0, (int) Redis::hGet(RedisKeys::stats($countryScope), 'litter'));
         $this->assertFalse(Redis::zScore(RedisKeys::xpRanking($countryScope), (string) $user->id));
     }
 
@@ -363,40 +363,40 @@ class MetricsPipelineIntegrationTest extends TestCase
 
         // Global totals: 2 + 6 = 8 litter, 15 + 35 = 50 XP
         $global = $this->getGlobalAggregate();
-        $this->assertEquals(8, (int) $global->litter);
-        $this->assertEquals(50, (int) $global->xp);
-        $this->assertEquals(2, (int) $global->uploads);
+        $this->assertSame(8, (int) $global->litter);
+        $this->assertSame(50, (int) $global->xp);
+        $this->assertSame(2, (int) $global->uploads);
 
         // Country 1: only photo1's data
         $c1 = $this->getCountryAggregate($country1->id);
-        $this->assertEquals(2, (int) $c1->litter);
-        $this->assertEquals(15, (int) $c1->xp);
+        $this->assertSame(2, (int) $c1->litter);
+        $this->assertSame(15, (int) $c1->xp);
 
         // Country 2: only photo2's data
         $c2 = $this->getCountryAggregate($country2->id);
-        $this->assertEquals(6, (int) $c2->litter);
-        $this->assertEquals(35, (int) $c2->xp);
+        $this->assertSame(6, (int) $c2->litter);
+        $this->assertSame(35, (int) $c2->xp);
 
         // Redis: country scopes are independent
         $c1Scope = RedisKeys::country($country1->id);
         $c2Scope = RedisKeys::country($country2->id);
-        $this->assertEquals(2, (int) Redis::hGet(RedisKeys::stats($c1Scope), 'litter'));
-        $this->assertEquals(6, (int) Redis::hGet(RedisKeys::stats($c2Scope), 'litter'));
+        $this->assertSame(2, (int) Redis::hGet(RedisKeys::stats($c1Scope), 'litter'));
+        $this->assertSame(6, (int) Redis::hGet(RedisKeys::stats($c2Scope), 'litter'));
 
         // Delete photo1 — only country1 and global should change
         $this->metricsService->deletePhoto($photo1);
 
         $global = $this->getGlobalAggregate();
-        $this->assertEquals(6, (int) $global->litter);
-        $this->assertEquals(35, (int) $global->xp);
-        $this->assertEquals(1, (int) $global->uploads);
+        $this->assertSame(6, (int) $global->litter);
+        $this->assertSame(35, (int) $global->xp);
+        $this->assertSame(1, (int) $global->uploads);
 
         $c1 = $this->getCountryAggregate($country1->id);
-        $this->assertEquals(0, (int) $c1->litter);
+        $this->assertSame(0, (int) $c1->litter);
 
         $c2 = $this->getCountryAggregate($country2->id);
-        $this->assertEquals(6, (int) $c2->litter);
-        $this->assertEquals(35, (int) $c2->xp);
+        $this->assertSame(6, (int) $c2->litter);
+        $this->assertSame(35, (int) $c2->xp);
     }
 
     public function test_soft_delete_preserves_photo_but_removes_from_public_queries(): void
@@ -451,15 +451,15 @@ class MetricsPipelineIntegrationTest extends TestCase
         $u1Row = $this->getGlobalUserRow($user1->id);
         $u2Row = $this->getGlobalUserRow($user2->id);
 
-        $this->assertEquals(15, (int) $u1Row->xp);
-        $this->assertEquals(2, (int) $u1Row->litter);
+        $this->assertSame(15, (int) $u1Row->xp);
+        $this->assertSame(2, (int) $u1Row->litter);
 
-        $this->assertEquals(25, (int) $u2Row->xp);
-        $this->assertEquals(4, (int) $u2Row->litter);
+        $this->assertSame(25, (int) $u2Row->xp);
+        $this->assertSame(4, (int) $u2Row->litter);
 
         // Redis: user-specific stats isolated
-        $this->assertEquals(15, (int) Redis::hGet(RedisKeys::stats(RedisKeys::user($user1->id)), 'xp'));
-        $this->assertEquals(25, (int) Redis::hGet(RedisKeys::stats(RedisKeys::user($user2->id)), 'xp'));
+        $this->assertSame(15, (int) Redis::hGet(RedisKeys::stats(RedisKeys::user($user1->id)), 'xp'));
+        $this->assertSame(25, (int) Redis::hGet(RedisKeys::stats(RedisKeys::user($user2->id)), 'xp'));
 
         // Redis: both on global leaderboard
         $globalScope = RedisKeys::global();
@@ -472,8 +472,8 @@ class MetricsPipelineIntegrationTest extends TestCase
         $u1Row = $this->getGlobalUserRow($user1->id);
         $u2Row = $this->getGlobalUserRow($user2->id);
 
-        $this->assertEquals(0, (int) $u1Row->xp);
-        $this->assertEquals(25, (int) $u2Row->xp);
+        $this->assertSame(0, (int) $u1Row->xp);
+        $this->assertSame(25, (int) $u2Row->xp);
 
         $this->assertFalse(Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user1->id));
         $this->assertEquals(25.0, Redis::zScore(RedisKeys::xpRanking($globalScope), (string) $user2->id));
@@ -507,8 +507,8 @@ class MetricsPipelineIntegrationTest extends TestCase
                 ->first();
 
             $this->assertNotNull($row, "Missing global aggregate row for timescale $timescale");
-            $this->assertEquals(15, (int) $row->xp);
-            $this->assertEquals(2, (int) $row->litter);
+            $this->assertSame(15, (int) $row->xp);
+            $this->assertSame(2, (int) $row->litter);
         }
 
         // Check each timescale exists for per-user row
@@ -521,7 +521,7 @@ class MetricsPipelineIntegrationTest extends TestCase
                 ->first();
 
             $this->assertNotNull($row, "Missing per-user row for timescale $timescale");
-            $this->assertEquals(15, (int) $row->xp);
+            $this->assertSame(15, (int) $row->xp);
         }
     }
 

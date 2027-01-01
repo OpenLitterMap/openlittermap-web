@@ -244,7 +244,7 @@ class SchoolApprovalPipelineTest extends TestCase
         $verifiedValue = $photo->verified instanceof VerificationStatus
             ? $photo->verified->value
             : (int) $photo->verified;
-        $this->assertEquals(
+        $this->assertSame(
             VerificationStatus::ADMIN_APPROVED->value,
             $verifiedValue,
             'Photo must be ADMIN_APPROVED after teacher approval'
