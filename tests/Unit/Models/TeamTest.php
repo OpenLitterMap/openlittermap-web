@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 class TeamTest extends TestCase
 {
-    public function test_teams_database_has_expected_columns()
+    public function test_teams_database_has_expected_columns(): void
     {
         $this->assertEqualsCanonicalizing(
             [
@@ -39,7 +39,7 @@ class TeamTest extends TestCase
         );
     }
 
-    public function test_a_team_belongs_to_many_users()
+    public function test_a_team_belongs_to_many_users(): void
     {
         $team = Team::factory()->create();
         $users = User::factory(3)->create();

@@ -241,7 +241,7 @@ class LocationControllerTest extends TestCase
      * Regression test: GET /api/v1/locations returned countries: 0
      * because of a manual_verify filter that excluded all countries.
      */
-    public function test_locations_index_returns_countries_with_metrics()
+    public function test_locations_index_returns_countries_with_metrics(): void
     {
         $country = Country::factory()->create();
         $state = State::factory()->create(['country_id' => $country->id]);
@@ -280,7 +280,7 @@ class LocationControllerTest extends TestCase
         $this->assertGreaterThan(0, $locations[0]['total_tags']);
     }
 
-    public function test_locations_index_returns_correct_structure()
+    public function test_locations_index_returns_correct_structure(): void
     {
         $response = $this->getJson('/api/v1/locations');
 

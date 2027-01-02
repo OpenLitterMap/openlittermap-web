@@ -17,7 +17,7 @@ class LitterCategoryTest extends TestCase
     }
 
     #[DataProvider('getCategories')]
-    public function test_categories_have_identical_types_as_their_schema($category)
+    public function test_categories_have_identical_types_as_their_schema($category): void
     {
         $photo = Photo::factory()->make();
         $model = $photo->$category()->make([]);
@@ -32,7 +32,7 @@ class LitterCategoryTest extends TestCase
     }
 
     #[DataProvider('getCategories')]
-    public function test_categories_have_no_guarded_properties($category)
+    public function test_categories_have_no_guarded_properties($category): void
     {
         $photo = Photo::factory()->make();
         $model = $photo->$category()->make([]);
@@ -41,7 +41,7 @@ class LitterCategoryTest extends TestCase
     }
 
     #[DataProvider('getCategories')]
-    public function test_a_photo_has_a_translated_string_of_its_categories($category)
+    public function test_a_photo_has_a_translated_string_of_its_categories($category): void
     {
         $photo = Photo::factory()->make();
         $types = $photo->$category()->make()->types();

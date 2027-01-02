@@ -45,7 +45,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_correct_counts_for_basic_aggregation()
+    public function it_returns_correct_counts_for_basic_aggregation(): void
     {
         // Arrange
         $user1 = User::factory()->create();
@@ -89,7 +89,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_correctly_aggregates_photo_tags_without_double_counting()
+    public function it_correctly_aggregates_photo_tags_without_double_counting(): void
     {
         // Arrange
         $photo = $this->createPhotoWithLocation(User::factory()->create(), 0.0, 51.5);
@@ -147,7 +147,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_correctly_sums_brand_quantities()
+    public function it_correctly_sums_brand_quantities(): void
     {
         // Arrange
         $photo = $this->createPhotoWithLocation(User::factory()->create(), 0.0, 51.5);
@@ -207,7 +207,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_by_categories_correctly()
+    public function it_filters_by_categories_correctly(): void
     {
         // Arrange
         $photo1 = $this->createPhotoWithLocation(User::factory()->create(), 0.0, 51.5);
@@ -251,7 +251,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_by_date_range()
+    public function it_filters_by_date_range(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -277,7 +277,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_generates_time_histogram()
+    public function it_generates_time_histogram(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -321,7 +321,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_by_username_with_visibility()
+    public function it_filters_by_username_with_visibility(): void
     {
         // Arrange
         $visibleUser = User::factory()->create([
@@ -358,7 +358,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_spatial_filtering()
+    public function it_handles_spatial_filtering(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -377,7 +377,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_custom_tags()
+    public function it_handles_custom_tags(): void
     {
         // Arrange
         $photo = $this->createPhotoWithLocation(User::factory()->create(), 0.0, 51.5);
@@ -414,7 +414,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_empty_stats_when_no_photos_found()
+    public function it_returns_empty_stats_when_no_photos_found(): void
     {
         // Act
         $stats = $this->service->getStats([
@@ -437,7 +437,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_indicates_truncation_at_max_results()
+    public function it_indicates_truncation_at_max_results(): void
     {
         $user = User::factory()->create();
         $country = \App\Models\Location\Country::factory()->create();
@@ -463,7 +463,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_by_material_correctly()
+    public function it_filters_by_material_correctly(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -512,7 +512,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_by_brand_correctly()
+    public function it_filters_by_brand_correctly(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -564,7 +564,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_filters_by_custom_tag_correctly()
+    public function it_filters_by_custom_tag_correctly(): void
     {
         // Arrange
         $user = User::factory()->create();
@@ -611,7 +611,7 @@ class PointsStatsTest extends TestCase
     }
 
     #[Test]
-    public function it_includes_top_contributors_in_stats()
+    public function it_includes_top_contributors_in_stats(): void
     {
         // Arrange
         $user = User::factory()->create([

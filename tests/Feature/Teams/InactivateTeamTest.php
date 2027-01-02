@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class InactivateTeamTest extends TestCase
 {
-    public function test_a_user_can_inactivate_their_active_team()
+    public function test_a_user_can_inactivate_their_active_team(): void
     {
         /** @var Team $team */
         $team = Team::factory()->create();

@@ -20,7 +20,7 @@ class SubscriptionsSchemaTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_can_save_subscription_with_cashier_v15_columns()
+    public function test_can_save_subscription_with_cashier_v15_columns(): void
     {
         $user = User::factory()->create();
 
@@ -41,7 +41,7 @@ class SubscriptionsSchemaTest extends TestCase
         ]);
     }
 
-    public function test_can_update_subscription_status_like_webhook_does()
+    public function test_can_update_subscription_status_like_webhook_does(): void
     {
         // Mirror Cashier WebhookController::handleCustomerSubscriptionUpdated() line 183
         $user = User::factory()->create();
@@ -65,7 +65,7 @@ class SubscriptionsSchemaTest extends TestCase
         $this->assertSame('price_startup', $sub->fresh()->stripe_price);
     }
 
-    public function test_can_create_subscription_item_with_stripe_product()
+    public function test_can_create_subscription_item_with_stripe_product(): void
     {
         $user = User::factory()->create();
         $sub = Subscription::create([
@@ -96,7 +96,7 @@ class SubscriptionsSchemaTest extends TestCase
         ]);
     }
 
-    public function test_can_create_subscription_item_with_cashier_v16_meter_columns()
+    public function test_can_create_subscription_item_with_cashier_v16_meter_columns(): void
     {
         $user = User::factory()->create();
         $sub = Subscription::create([
@@ -124,7 +124,7 @@ class SubscriptionsSchemaTest extends TestCase
         ]);
     }
 
-    public function test_subscription_item_quantity_is_nullable()
+    public function test_subscription_item_quantity_is_nullable(): void
     {
         // Cashier v13+ allows null quantity for metered prices
         $user = User::factory()->create();

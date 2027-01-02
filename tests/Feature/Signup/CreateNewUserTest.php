@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class CreateNewUserTest extends TestCase
 {
-    public function test_user_can_create_account_with_valid_password()
+    public function test_user_can_create_account_with_valid_password(): void
     {
         $response = $this->postJson('/api/register', [
             'email' => 'test_' . time() . '@example.com',
@@ -17,7 +17,7 @@ class CreateNewUserTest extends TestCase
         $response->assertOk();
     }
 
-    public function test_new_user_can_create_one_team_on_signup()
+    public function test_new_user_can_create_one_team_on_signup(): void
     {
         $email = 'test_' . time() . '@example.com';
 
@@ -29,7 +29,7 @@ class CreateNewUserTest extends TestCase
         $this->assertEquals(1, User::where('email', $email)->value('remaining_teams'));
     }
 
-    public function test_user_cannot_create_account_with_short_password()
+    public function test_user_cannot_create_account_with_short_password(): void
     {
         $response = $this->postJson('/api/register', [
             'email' => 'test_' . time() . '@example.com',

@@ -109,7 +109,7 @@ class SchoolApprovalPipelineTest extends TestCase
     /**
      * STEP 1: Student tags a photo → summary generated, photo private.
      */
-    public function test_step1_student_tags_photo_and_it_stays_private()
+    public function test_step1_student_tags_photo_and_it_stays_private(): void
     {
         $photo = Photo::factory()->create([
             'user_id' => $this->student->id,
@@ -161,7 +161,7 @@ class SchoolApprovalPipelineTest extends TestCase
     /**
      * STEP 2: Photo does NOT appear in public points API.
      */
-    public function test_step2_private_photo_excluded_from_points_api()
+    public function test_step2_private_photo_excluded_from_points_api(): void
     {
         $photo = $this->createTaggedSchoolPhoto();
 
@@ -179,7 +179,7 @@ class SchoolApprovalPipelineTest extends TestCase
      * This proves no MetricsService processing happens before approval.
      * Aggregate data does not leak.
      */
-    public function test_step3_metrics_not_triggered_before_approval()
+    public function test_step3_metrics_not_triggered_before_approval(): void
     {
         Event::fake([TagsVerifiedByAdmin::class]);
 
@@ -218,7 +218,7 @@ class SchoolApprovalPipelineTest extends TestCase
     /**
      * STEP 4: Teacher approves → photo becomes public, metrics fire.
      */
-    public function test_step4_approval_triggers_metrics_and_publishes()
+    public function test_step4_approval_triggers_metrics_and_publishes(): void
     {
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
 
@@ -275,7 +275,7 @@ class SchoolApprovalPipelineTest extends TestCase
     /**
      * STEP 5: After approval, photo appears in public points API.
      */
-    public function test_step5_approved_photo_visible_in_points_api()
+    public function test_step5_approved_photo_visible_in_points_api(): void
     {
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
 
@@ -305,7 +305,7 @@ class SchoolApprovalPipelineTest extends TestCase
     /**
      * STEP 6: Approving the same photo twice is idempotent.
      */
-    public function test_step6_double_approval_is_idempotent()
+    public function test_step6_double_approval_is_idempotent(): void
     {
         Event::fake([TagsVerifiedByAdmin::class, SchoolDataApproved::class]);
 
@@ -337,7 +337,7 @@ class SchoolApprovalPipelineTest extends TestCase
     /**
      * STEP 7: Safeguarding — student names masked in photo list.
      */
-    public function test_step7_student_names_masked_in_team_photo_list()
+    public function test_step7_student_names_masked_in_team_photo_list(): void
     {
         $this->createTaggedSchoolPhoto();
 

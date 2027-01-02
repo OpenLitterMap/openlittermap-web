@@ -6,7 +6,7 @@ use Tests\TestCase;
 
 class MobileAppVersionControllerTest extends TestCase
 {
-    public function test_it_returns_mobile_app_versions()
+    public function test_it_returns_mobile_app_versions(): void
     {
         $response = $this->get('/api/mobile-app-version')
             ->assertOk()

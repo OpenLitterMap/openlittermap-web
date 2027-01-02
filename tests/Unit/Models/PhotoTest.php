@@ -32,7 +32,7 @@ class PhotoTest extends TestCase
 {
     // ─── Schema ───
 
-    public function test_photos_database_has_expected_columns()
+    public function test_photos_database_has_expected_columns(): void
     {
         $this->assertTrue(
             Schema::hasColumns('photos', [
@@ -82,7 +82,7 @@ class PhotoTest extends TestCase
         );
     }
 
-    public function test_photos_table_does_not_have_dropped_columns()
+    public function test_photos_table_does_not_have_dropped_columns(): void
     {
         $droppedColumns = [
             'display_name', 'location', 'road',
@@ -103,7 +103,7 @@ class PhotoTest extends TestCase
 
     // ─── Casts ───
 
-    public function test_a_photo_has_proper_casts()
+    public function test_a_photo_has_proper_casts(): void
     {
         $casts = Photo::factory()->create()->getCasts();
 
@@ -115,14 +115,14 @@ class PhotoTest extends TestCase
 
     // ─── Accessors ───
 
-    public function test_a_photo_has_selected_attribute()
+    public function test_a_photo_has_selected_attribute(): void
     {
         $photo = Photo::factory()->create();
 
         $this->assertFalse($photo->selected);
     }
 
-    public function test_picked_up_is_derived_from_first_tag_not_remaining()
+    public function test_picked_up_is_derived_from_first_tag_not_remaining(): void
     {
         // Untagged (no summary) → null, regardless of the deprecated `remaining` column.
         $untagged = Photo::factory()->create(['remaining' => true]);
@@ -142,7 +142,7 @@ class PhotoTest extends TestCase
         $this->assertFalse($notPickedUp->picked_up);
     }
 
-    public function test_a_photo_display_name_is_null_without_address_array()
+    public function test_a_photo_display_name_is_null_without_address_array(): void
     {
         $photo = Photo::factory()->create([
             'address_array' => null,
@@ -153,7 +153,7 @@ class PhotoTest extends TestCase
 
     // ─── v5 Relationships ───
 
-    public function test_a_photo_has_photo_tags_relationship()
+    public function test_a_photo_has_photo_tags_relationship(): void
     {
         $photo = Photo::factory()->create();
 
@@ -161,7 +161,7 @@ class PhotoTest extends TestCase
         $this->assertCount(0, $photo->photoTags);
     }
 
-    public function test_a_photo_has_a_user()
+    public function test_a_photo_has_a_user(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create([
@@ -172,7 +172,7 @@ class PhotoTest extends TestCase
         $this->assertTrue($user->is($photo->user));
     }
 
-    public function test_a_photo_has_a_country_relation()
+    public function test_a_photo_has_a_country_relation(): void
     {
         $country = Country::factory()->create();
         $photo = Photo::factory()->create([
@@ -183,7 +183,7 @@ class PhotoTest extends TestCase
         $this->assertTrue($country->is($photo->countryRelation));
     }
 
-    public function test_a_photo_has_a_state_relation()
+    public function test_a_photo_has_a_state_relation(): void
     {
         $state = State::factory()->create();
         $photo = Photo::factory()->create([
@@ -194,7 +194,7 @@ class PhotoTest extends TestCase
         $this->assertTrue($state->is($photo->stateRelation));
     }
 
-    public function test_a_photo_has_a_city_relation()
+    public function test_a_photo_has_a_city_relation(): void
     {
         $city = City::factory()->create();
         $photo = Photo::factory()->create([
@@ -205,7 +205,7 @@ class PhotoTest extends TestCase
         $this->assertTrue($city->is($photo->cityRelation));
     }
 
-    public function test_a_photo_has_a_team_relationship()
+    public function test_a_photo_has_a_team_relationship(): void
     {
         $team = Team::factory()->create();
         $photo = Photo::factory()->create([
@@ -216,7 +216,7 @@ class PhotoTest extends TestCase
         $this->assertTrue($team->is($photo->team));
     }
 
-    public function test_a_photo_has_many_boxes()
+    public function test_a_photo_has_many_boxes(): void
     {
         $photo = Photo::factory()->create();
 
@@ -232,7 +232,7 @@ class PhotoTest extends TestCase
     // ─── Deprecated (needed for v5 migration — delete post-migration) ───
 
     /** @deprecated Remove after v5 migration - tests Photo::categories() */
-    public function test_photos_have_categories()
+    public function test_photos_have_categories(): void
     {
         $this->assertNotEmpty(Photo::categories());
         $this->assertEqualsCanonicalizing(
@@ -246,14 +246,14 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration - tests Photo::getBrands() */
-    public function test_photos_have_brands()
+    public function test_photos_have_brands(): void
     {
         $this->assertNotEmpty(Photo::getBrands());
         $this->assertEquals(Brand::types(), Photo::getBrands());
     }
 
     /** @deprecated Remove after v5 migration - tests $photo->translate() */
-    public function test_a_photo_has_a_translated_string_of_its_categories()
+    public function test_a_photo_has_a_translated_string_of_its_categories(): void
     {
         $smoking = Smoking::factory()->create();
         $food = Food::factory()->create();
@@ -271,7 +271,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration - tests $photo->tags() */
-    public function test_a_photo_removes_empty_tags_from_categories()
+    public function test_a_photo_removes_empty_tags_from_categories(): void
     {
         $smoking = Smoking::factory([
             'butts' => 1, 'lighters' => null,
@@ -308,7 +308,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_smoking_relationship()
+    public function test_a_photo_has_a_smoking_relationship(): void
     {
         $smoking = Smoking::factory()->create();
         $photo = Photo::factory()->create(['smoking_id' => $smoking->id]);
@@ -318,7 +318,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_food_relationship()
+    public function test_a_photo_has_a_food_relationship(): void
     {
         $food = Food::factory()->create();
         $photo = Photo::factory()->create(['food_id' => $food->id]);
@@ -328,7 +328,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_coffee_relationship()
+    public function test_a_photo_has_a_coffee_relationship(): void
     {
         $coffee = Coffee::factory()->create();
         $photo = Photo::factory()->create(['coffee_id' => $coffee->id]);
@@ -338,7 +338,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_softdrinks_relationship()
+    public function test_a_photo_has_a_softdrinks_relationship(): void
     {
         $softdrinks = SoftDrinks::factory()->create();
         $photo = Photo::factory()->create(['softdrinks_id' => $softdrinks->id]);
@@ -348,7 +348,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_an_alcohol_relationship()
+    public function test_a_photo_has_an_alcohol_relationship(): void
     {
         $alcohol = Alcohol::factory()->create();
         $photo = Photo::factory()->create(['alcohol_id' => $alcohol->id]);
@@ -358,7 +358,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_sanitary_relationship()
+    public function test_a_photo_has_a_sanitary_relationship(): void
     {
         $sanitary = Sanitary::factory()->create();
         $photo = Photo::factory()->create(['sanitary_id' => $sanitary->id]);
@@ -368,7 +368,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_dumping_relationship()
+    public function test_a_photo_has_a_dumping_relationship(): void
     {
         $dumping = Dumping::factory()->create();
         $photo = Photo::factory()->create(['dumping_id' => $dumping->id]);
@@ -378,7 +378,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_an_other_relationship()
+    public function test_a_photo_has_an_other_relationship(): void
     {
         $other = Other::factory()->create();
         $photo = Photo::factory()->create(['other_id' => $other->id]);
@@ -388,7 +388,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_an_industrial_relationship()
+    public function test_a_photo_has_an_industrial_relationship(): void
     {
         $industrial = Industrial::factory()->create();
         $photo = Photo::factory()->create(['industrial_id' => $industrial->id]);
@@ -398,7 +398,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_coastal_relationship()
+    public function test_a_photo_has_a_coastal_relationship(): void
     {
         $coastal = Coastal::factory()->create();
         $photo = Photo::factory()->create(['coastal_id' => $coastal->id]);
@@ -408,7 +408,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_an_art_relationship()
+    public function test_a_photo_has_an_art_relationship(): void
     {
         $art = Art::factory()->create();
         $photo = Photo::factory()->create(['art_id' => $art->id]);
@@ -418,7 +418,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_brands_relationship()
+    public function test_a_photo_has_a_brands_relationship(): void
     {
         $brands = Brand::factory()->create();
         $photo = Photo::factory()->create(['brands_id' => $brands->id]);
@@ -428,7 +428,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_trashdog_relationship()
+    public function test_a_photo_has_a_trashdog_relationship(): void
     {
         $trashdog = TrashDog::factory()->create();
         $photo = Photo::factory()->create(['trashdog_id' => $trashdog->id]);
@@ -438,7 +438,7 @@ class PhotoTest extends TestCase
     }
 
     /** @deprecated Remove after v5 migration */
-    public function test_a_photo_has_a_dogshit_relationship()
+    public function test_a_photo_has_a_dogshit_relationship(): void
     {
         $dogshit = Dogshit::factory()->create();
         $photo = Photo::factory()->create(['dogshit_id' => $dogshit->id]);

@@ -27,7 +27,7 @@ class ListLeaderboardsTest extends TestCase
         ]);
     }
 
-    public function test_it_can_list_the_global_teams_leaderboards()
+    public function test_it_can_list_the_global_teams_leaderboards(): void
     {
         /** @var User $user */
         $user = User::factory()->create();
@@ -63,7 +63,7 @@ class ListLeaderboardsTest extends TestCase
         $this->assertEquals([3, 2, 1], array_column($result['data'], 'total_tags'));
     }
 
-    public function test_it_does_not_include_teams_that_dont_want_to_be_in_leaderboards()
+    public function test_it_does_not_include_teams_that_dont_want_to_be_in_leaderboards(): void
     {
         /** @var User $user */
         $user = User::factory()->create();
@@ -88,7 +88,7 @@ class ListLeaderboardsTest extends TestCase
         $this->assertEquals([3, 1], array_column($result['data'], 'total_tags'));
     }
 
-    public function test_leaderboard_is_paginated()
+    public function test_leaderboard_is_paginated(): void
     {
         /** @var User $user */
         $user = User::factory()->create();
@@ -113,7 +113,7 @@ class ListLeaderboardsTest extends TestCase
             ->assertJsonCount(5, 'data');
     }
 
-    public function test_school_teams_are_hidden_from_leaderboard_by_default()
+    public function test_school_teams_are_hidden_from_leaderboard_by_default(): void
     {
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
@@ -155,7 +155,7 @@ class ListLeaderboardsTest extends TestCase
         $this->assertNotContains('Hidden School', $names);
     }
 
-    public function test_community_teams_are_hidden_from_leaderboard_by_default()
+    public function test_community_teams_are_hidden_from_leaderboard_by_default(): void
     {
         $communityType = TeamType::create([
             'team' => 'community', 'price' => 0, 'description' => 'Community',

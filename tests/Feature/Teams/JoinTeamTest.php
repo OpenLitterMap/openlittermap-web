@@ -35,7 +35,7 @@ class JoinTeamTest extends TestCase
         $this->leader->teams()->attach($this->team->id);
     }
 
-    public function test_a_user_can_join_a_team_by_identifier()
+    public function test_a_user_can_join_a_team_by_identifier(): void
     {
         $user = User::factory()->create();
 
@@ -50,7 +50,7 @@ class JoinTeamTest extends TestCase
         $this->assertTrue($user->fresh()->isMemberOfTeam($this->team->id));
     }
 
-    public function test_joining_a_team_increments_member_count()
+    public function test_joining_a_team_increments_member_count(): void
     {
         $user = User::factory()->create();
 
@@ -63,7 +63,7 @@ class JoinTeamTest extends TestCase
         $this->assertEquals(2, $this->team->fresh()->members);
     }
 
-    public function test_a_user_cannot_join_the_same_team_twice()
+    public function test_a_user_cannot_join_the_same_team_twice(): void
     {
         $user = User::factory()->create();
         $user->teams()->attach($this->team->id);
@@ -77,7 +77,7 @@ class JoinTeamTest extends TestCase
             ->assertJsonPath('msg', 'already-joined');
     }
 
-    public function test_join_fails_with_invalid_identifier()
+    public function test_join_fails_with_invalid_identifier(): void
     {
         $user = User::factory()->create();
 
@@ -89,7 +89,7 @@ class JoinTeamTest extends TestCase
             ->assertJsonValidationErrors(['identifier']);
     }
 
-    public function test_join_validates_identifier_is_required()
+    public function test_join_validates_identifier_is_required(): void
     {
         $user = User::factory()->create();
 
@@ -99,14 +99,14 @@ class JoinTeamTest extends TestCase
             ->assertJsonValidationErrors(['identifier']);
     }
 
-    public function test_unauthenticated_users_cannot_join_teams()
+    public function test_unauthenticated_users_cannot_join_teams(): void
     {
         $this->postJson('/api/teams/join', [
             'identifier' => 'TestTeam2026',
         ])->assertStatus(401);
     }
 
-    public function test_a_user_can_leave_a_team()
+    public function test_a_user_can_leave_a_team(): void
     {
         $user = User::factory()->create();
         $user->teams()->attach($this->team->id);
@@ -122,7 +122,7 @@ class JoinTeamTest extends TestCase
         $this->assertFalse($user->fresh()->isMemberOfTeam($this->team->id));
     }
 
-    public function test_the_last_member_cannot_leave_a_team()
+    public function test_the_last_member_cannot_leave_a_team(): void
     {
         // Leader is the only member (members=1)
         $response = $this->actingAs($this->leader)->postJson('/api/teams/leave', [
@@ -132,7 +132,7 @@ class JoinTeamTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_a_user_can_set_active_team()
+    public function test_a_user_can_set_active_team(): void
     {
         $user = User::factory()->create();
         $user->teams()->attach($this->team->id);
@@ -147,7 +147,7 @@ class JoinTeamTest extends TestCase
         $this->assertEquals($this->team->id, $user->fresh()->active_team);
     }
 
-    public function test_a_user_cannot_activate_a_team_they_have_not_joined()
+    public function test_a_user_cannot_activate_a_team_they_have_not_joined(): void
     {
         $user = User::factory()->create();
 

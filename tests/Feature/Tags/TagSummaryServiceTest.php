@@ -31,7 +31,7 @@ class TagSummaryServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_generates_basic_summary_with_object_only()
+    public function it_generates_basic_summary_with_object_only(): void
     {
         $photo = Photo::factory()->create();
         $category = Category::firstWhere('key', CategoryKey::Alcohol->value);
@@ -54,7 +54,7 @@ class TagSummaryServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_counts_brands_and_materials_correctly()
+    public function it_counts_brands_and_materials_correctly(): void
     {
         $photo = Photo::factory()->create();
         $category = Category::firstWhere('key', CategoryKey::Softdrinks->value);
@@ -93,7 +93,7 @@ class TagSummaryServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_custom_tags_without_objects()
+    public function it_handles_custom_tags_without_objects(): void
     {
         $photo = Photo::factory()->create();
 
@@ -130,7 +130,7 @@ class TagSummaryServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_populates_metadata_correctly()
+    public function it_populates_metadata_correctly(): void
     {
         $photo = Photo::factory()->create([
             'user_id' => User::factory()->create()->id,
@@ -147,7 +147,7 @@ class TagSummaryServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_multiple_tags_in_one_category()
+    public function it_handles_multiple_tags_in_one_category(): void
     {
         $photo = Photo::factory()->create();
         $category = Category::firstWhere('key', CategoryKey::Alcohol->value);
@@ -167,7 +167,7 @@ class TagSummaryServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_multiple_categories()
+    public function it_handles_multiple_categories(): void
     {
         $photo = Photo::factory()->create();
         $alcohol = Category::firstWhere('key', CategoryKey::Alcohol->value);
@@ -187,7 +187,7 @@ class TagSummaryServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_empty_photo_summary()
+    public function it_handles_empty_photo_summary(): void
     {
         $photo = Photo::factory()->create();
 
@@ -200,7 +200,7 @@ class TagSummaryServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_handles_duplicate_extras_with_different_indexes()
+    public function it_handles_duplicate_extras_with_different_indexes(): void
     {
         $photo = Photo::factory()->create();
         $category = Category::firstWhere('key', CategoryKey::Alcohol->value);

@@ -20,7 +20,7 @@ class SettingsTest extends TestCase
         ];
     }
 
-    public function test_a_user_can_update_their_settings()
+    public function test_a_user_can_update_their_settings(): void
     {
         $user = User::factory()->create();
 
@@ -35,7 +35,7 @@ class SettingsTest extends TestCase
     }
 
     #[DataProvider('settingsDataProvider')]
-    public function test_it_validates_settings_updates($settings, $errors)
+    public function test_it_validates_settings_updates($settings, $errors): void
     {
         $user = User::factory()->create();
 

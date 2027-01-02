@@ -39,7 +39,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Happy path ───
 
-    public function test_a_user_can_add_tags_to_a_photo()
+    public function test_a_user_can_add_tags_to_a_photo(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -72,7 +72,7 @@ class AddTagsToPhotoTest extends TestCase
         $this->assertGreaterThan(0, $photo->xp);
     }
 
-    public function test_a_user_can_add_multiple_tags_to_a_photo()
+    public function test_a_user_can_add_multiple_tags_to_a_photo(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -105,7 +105,7 @@ class AddTagsToPhotoTest extends TestCase
         $this->assertGreaterThanOrEqual(8, $photo->xp);
     }
 
-    public function test_a_user_can_add_tags_with_materials()
+    public function test_a_user_can_add_tags_with_materials(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -141,7 +141,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Picked up ───
 
-    public function test_a_photo_can_be_marked_as_picked_up()
+    public function test_a_photo_can_be_marked_as_picked_up(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create([
@@ -167,7 +167,7 @@ class AddTagsToPhotoTest extends TestCase
         $this->assertTrue((bool) $photoTag->picked_up);
     }
 
-    public function test_a_photo_can_be_marked_as_not_picked_up()
+    public function test_a_photo_can_be_marked_as_not_picked_up(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -192,7 +192,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── XP & Summary ───
 
-    public function test_xp_is_calculated_from_tags()
+    public function test_xp_is_calculated_from_tags(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -218,7 +218,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Verification & events ───
 
-    public function test_it_fires_tags_verified_by_admin_event_for_trusted_user()
+    public function test_it_fires_tags_verified_by_admin_event_for_trusted_user(): void
     {
         Event::fake(TagsVerifiedByAdmin::class);
 
@@ -250,7 +250,7 @@ class AddTagsToPhotoTest extends TestCase
         );
     }
 
-    public function test_untrusted_user_tags_require_verification()
+    public function test_untrusted_user_tags_require_verification(): void
     {
         Event::fake(TagsVerifiedByAdmin::class);
 
@@ -281,7 +281,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Authorization ───
 
-    public function test_it_forbids_adding_tags_to_a_verified_photo()
+    public function test_it_forbids_adding_tags_to_a_verified_photo(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create([
@@ -306,7 +306,7 @@ class AddTagsToPhotoTest extends TestCase
         $this->assertCount(0, PhotoTag::where('photo_id', $photo->id)->get());
     }
 
-    public function test_it_forbids_tagging_another_users_photo()
+    public function test_it_forbids_tagging_another_users_photo(): void
     {
         $user = User::factory()->create();
         $otherPhoto = Photo::factory()->create();
@@ -326,7 +326,7 @@ class AddTagsToPhotoTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_unauthenticated_user_cannot_add_tags()
+    public function test_unauthenticated_user_cannot_add_tags(): void
     {
         $photo = Photo::factory()->create();
 
@@ -344,7 +344,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Validation ───
 
-    public function test_request_photo_id_is_validated()
+    public function test_request_photo_id_is_validated(): void
     {
         $user = User::factory()->create();
         $this->actingAs($user);
@@ -365,7 +365,7 @@ class AddTagsToPhotoTest extends TestCase
             ->assertJsonValidationErrors(['photo_id']);
     }
 
-    public function test_request_tags_are_validated()
+    public function test_request_tags_are_validated(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -391,7 +391,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Category auto-resolution ───
 
-    public function test_category_is_auto_resolved_from_object_when_not_sent()
+    public function test_category_is_auto_resolved_from_object_when_not_sent(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -418,7 +418,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Custom tags ───
 
-    public function test_custom_tag_uses_key_not_boolean()
+    public function test_custom_tag_uses_key_not_boolean(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -450,7 +450,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Brand-only tags ───
 
-    public function test_brand_only_tag_creates_photo_tag_with_brand()
+    public function test_brand_only_tag_creates_photo_tag_with_brand(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);
@@ -483,7 +483,7 @@ class AddTagsToPhotoTest extends TestCase
 
     // ─── Material-only tags ───
 
-    public function test_tagging_photo_with_null_state_id_fires_event_without_error()
+    public function test_tagging_photo_with_null_state_id_fires_event_without_error(): void
     {
         Event::fake(TagsVerifiedByAdmin::class);
 
@@ -518,7 +518,7 @@ class AddTagsToPhotoTest extends TestCase
         );
     }
 
-    public function test_material_only_tag_creates_photo_tag_with_material()
+    public function test_material_only_tag_creates_photo_tag_with_material(): void
     {
         $user = User::factory()->create();
         $photo = Photo::factory()->create(['user_id' => $user->id]);

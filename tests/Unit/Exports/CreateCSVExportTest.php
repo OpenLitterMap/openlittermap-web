@@ -28,7 +28,7 @@ class CreateCSVExportTest extends TestCase
         $this->seed(GenerateTagsSeeder::class);
     }
 
-    public function test_empty_export_has_only_fixed_columns()
+    public function test_empty_export_has_only_fixed_columns(): void
     {
         $expected = ['id', 'verification', 'phone', 'date_taken', 'date_uploaded', 'lat', 'lon', 'picked up', 'address', 'total_tags'];
 
@@ -37,7 +37,7 @@ class CreateCSVExportTest extends TestCase
         $this->assertEquals($expected, $export->headings());
     }
 
-    public function test_headings_include_only_columns_with_data()
+    public function test_headings_include_only_columns_with_data(): void
     {
         $category = Category::with(['litterObjects' => fn ($q) => $q->orderBy('litter_objects.id')])
             ->orderBy('id')
@@ -96,7 +96,7 @@ class CreateCSVExportTest extends TestCase
         }
     }
 
-    public function test_it_has_correct_mappings()
+    public function test_it_has_correct_mappings(): void
     {
         $category = Category::with(['litterObjects' => fn ($q) => $q->orderBy('litter_objects.id')])
             ->orderBy('id')
@@ -181,7 +181,7 @@ class CreateCSVExportTest extends TestCase
         $this->assertEquals('my_custom_3', $mapped[$ct1Index + 2]);
     }
 
-    public function test_it_maps_to_null_values_for_empty_tags()
+    public function test_it_maps_to_null_values_for_empty_tags(): void
     {
         $category = Category::with(['litterObjects' => fn ($q) => $q->orderBy('litter_objects.id')])
             ->orderBy('id')
@@ -220,7 +220,7 @@ class CreateCSVExportTest extends TestCase
         $this->assertNotContains('custom_tag_1', $headings);
     }
 
-    public function test_materials_are_aggregated_across_multiple_tags()
+    public function test_materials_are_aggregated_across_multiple_tags(): void
     {
         $category = Category::with(['litterObjects' => fn ($q) => $q->orderBy('litter_objects.id')])
             ->orderBy('id')
@@ -276,7 +276,7 @@ class CreateCSVExportTest extends TestCase
         $this->assertEquals(10, $mapped[$materialIndex]); // 3 + 7
     }
 
-    public function test_brands_formatted_as_delimited_string()
+    public function test_brands_formatted_as_delimited_string(): void
     {
         $category = Category::with(['litterObjects' => fn ($q) => $q->orderBy('litter_objects.id')])
             ->orderBy('id')
@@ -322,7 +322,7 @@ class CreateCSVExportTest extends TestCase
         $this->assertStringContainsString(';', $brandsValue);
     }
 
-    public function test_mapped_cells_are_all_stringifiable_for_phpspreadsheet()
+    public function test_mapped_cells_are_all_stringifiable_for_phpspreadsheet(): void
     {
         // Regression: PhpSpreadsheet's DefaultValueBinder casts every cell to string.
         // A raw backed enum (e.g. VerificationStatus) has no __toString() and fatals the export.
@@ -360,7 +360,7 @@ class CreateCSVExportTest extends TestCase
         }
     }
 
-    public function test_failed_method_exists_with_throwable_signature()
+    public function test_failed_method_exists_with_throwable_signature(): void
     {
         // Maatwebsite's ProxyFailures trait calls $this->sheetExport->failed($e) via direct
         // method invocation. If someone renames or removes the method, the regression test
@@ -375,7 +375,7 @@ class CreateCSVExportTest extends TestCase
         $this->assertSame('Throwable', (string) $params[0]->getType());
     }
 
-    public function test_failed_hook_emails_the_user()
+    public function test_failed_hook_emails_the_user(): void
     {
         Mail::fake();
 
@@ -387,7 +387,7 @@ class CreateCSVExportTest extends TestCase
         Mail::assertSent(ExportFailed::class, fn ($mail) => $mail->hasTo('user@example.com'));
     }
 
-    public function test_failed_hook_is_noop_without_notify_email()
+    public function test_failed_hook_is_noop_without_notify_email(): void
     {
         Mail::fake();
 
@@ -397,7 +397,7 @@ class CreateCSVExportTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_migrated_alcohol_bottle_with_subtype_and_inferred_material_populates_columns()
+    public function test_migrated_alcohol_bottle_with_subtype_and_inferred_material_populates_columns(): void
     {
         // Regression: pre-Apr-12 CSV export iterated summary as a nested {catId:{objId:...}}
         // structure, but the v5.1 summary is a flat array. Migrated alcohol/softdrinks photos
@@ -515,7 +515,7 @@ class CreateCSVExportTest extends TestCase
         $this->assertEquals(3, $mapped[$aluminiumIndex], 'MATERIALS.aluminium column should equal beer can parent qty');
     }
 
-    public function test_total_tags_column_includes_custom_only_brand_only_and_material_extras()
+    public function test_total_tags_column_includes_custom_only_brand_only_and_material_extras(): void
     {
         // Regression: CSV `total_tags` column previously read summary.totals.litter, which is
         // objects-only. Custom-only and brand-only photos showed 0 even though they have tags.
@@ -603,7 +603,7 @@ class CreateCSVExportTest extends TestCase
         $this->assertSame(10, $export->map($mixedPhoto->fresh())[9], 'Mixed photo should have total_tags = 10 (3 objects + 3 materials + 1 brand + 3 custom)');
     }
 
-    public function test_types_are_mapped_from_summary()
+    public function test_types_are_mapped_from_summary(): void
     {
         $category = Category::with(['litterObjects' => fn ($q) => $q->orderBy('litter_objects.id')])
             ->orderBy('id')

@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class DisplayTagsOnMapTest extends TestCase
 {
-    public function test_a_user_can_filter_photos_by_their_custom_tag()
+    public function test_a_user_can_filter_photos_by_their_custom_tag(): void
     {
         for ($i = 0; $i < 10; $i++) {
             /** @var Photo $photo */
@@ -26,7 +26,7 @@ class DisplayTagsOnMapTest extends TestCase
         ]);
     }
 
-    public function test_a_user_can_filter_photos_by_many_custom_tags()
+    public function test_a_user_can_filter_photos_by_many_custom_tags(): void
     {
         $photo1 = Photo::factory()->create(['verified' => 2]);
         $photo1->customTags()->create(['tag' => "tag_1"]);
@@ -44,7 +44,7 @@ class DisplayTagsOnMapTest extends TestCase
         $response->assertJsonCount(4, 'features');
     }
 
-    public function test_tag_search_returns_verified_photos_only()
+    public function test_tag_search_returns_verified_photos_only(): void
     {
         $unverified = Photo::factory()->create(['verified' => 0]);
         $unverified->customTags()->create(['tag' => 'shared_tag']);

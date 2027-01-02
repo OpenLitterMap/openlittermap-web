@@ -56,7 +56,7 @@ class TeamsTest extends TestCase
 
     // ── Events ──
 
-    public function test_team_created_event_is_fired()
+    public function test_team_created_event_is_fired(): void
     {
         Event::fake([TeamCreated::class]);
 
@@ -74,7 +74,7 @@ class TeamsTest extends TestCase
         });
     }
 
-    public function test_community_team_created_broadcasts_on_public_teams_channel()
+    public function test_community_team_created_broadcasts_on_public_teams_channel(): void
     {
         $team = Team::create([
             'name' => 'Community Broadcast Team',
@@ -95,7 +95,7 @@ class TeamsTest extends TestCase
         ], $event->broadcastWith());
     }
 
-    public function test_school_team_created_broadcasts_on_private_channel_without_name()
+    public function test_school_team_created_broadcasts_on_private_channel_without_name(): void
     {
         $schoolType = TeamType::create([
             'team' => 'school', 'price' => 0, 'description' => 'School',
@@ -118,7 +118,7 @@ class TeamsTest extends TestCase
 
     // ── Inactivate Team ──
 
-    public function test_user_can_inactivate_their_active_team()
+    public function test_user_can_inactivate_their_active_team(): void
     {
         $this->assertEquals($this->team->id, $this->leader->active_team);
 
@@ -133,7 +133,7 @@ class TeamsTest extends TestCase
 
     // ── Leave Clears Active Team ──
 
-    public function test_leaving_active_team_clears_active_team()
+    public function test_leaving_active_team_clears_active_team(): void
     {
         $member = User::factory()->create();
         $member->teams()->attach($this->team->id);
@@ -148,7 +148,7 @@ class TeamsTest extends TestCase
         $this->assertNotEquals($this->team->id, $member->fresh()->active_team);
     }
 
-    public function test_user_cannot_leave_team_they_are_not_in()
+    public function test_user_cannot_leave_team_they_are_not_in(): void
     {
         $outsider = User::factory()->create();
 
@@ -159,7 +159,7 @@ class TeamsTest extends TestCase
 
     // ── Update Team ──
 
-    public function test_leader_can_update_team_name_and_identifier()
+    public function test_leader_can_update_team_name_and_identifier(): void
     {
         $response = $this->actingAs($this->leader)
             ->patchJson('/api/teams/update/' . $this->team->id, [
@@ -178,7 +178,7 @@ class TeamsTest extends TestCase
         ]);
     }
 
-    public function test_non_leader_cannot_update_team()
+    public function test_non_leader_cannot_update_team(): void
     {
         $member = User::factory()->create();
         $member->teams()->attach($this->team->id);
@@ -194,7 +194,7 @@ class TeamsTest extends TestCase
         $this->assertEquals('Test Team', $this->team->fresh()->name);
     }
 
-    public function test_update_validates_unique_name()
+    public function test_update_validates_unique_name(): void
     {
         Team::create([
             'name' => 'Other Team',
@@ -215,7 +215,7 @@ class TeamsTest extends TestCase
 
     // ── Team Types ──
 
-    public function test_authenticated_user_can_fetch_team_types()
+    public function test_authenticated_user_can_fetch_team_types(): void
     {
         $user = User::factory()->create();
 
@@ -232,7 +232,7 @@ class TeamsTest extends TestCase
 
     // ── Joined Teams ──
 
-    public function test_user_can_fetch_their_joined_teams()
+    public function test_user_can_fetch_their_joined_teams(): void
     {
         $response = $this->actingAs($this->leader)
             ->getJson('/api/teams/joined');
@@ -242,7 +242,7 @@ class TeamsTest extends TestCase
         $this->assertEquals('Test Team', $response->json()[0]['name']);
     }
 
-    public function test_user_with_no_teams_gets_empty_array()
+    public function test_user_with_no_teams_gets_empty_array(): void
     {
         $user = User::factory()->create();
 
@@ -255,7 +255,7 @@ class TeamsTest extends TestCase
 
     // ── Members (non-safeguarding) ──
 
-    public function test_member_can_view_team_members()
+    public function test_member_can_view_team_members(): void
     {
         $response = $this->actingAs($this->leader)
             ->getJson('/api/teams/members?' . http_build_query([
@@ -268,7 +268,7 @@ class TeamsTest extends TestCase
         $this->assertGreaterThanOrEqual(1, count($response->json('result.data')));
     }
 
-    public function test_non_member_cannot_view_team_members()
+    public function test_non_member_cannot_view_team_members(): void
     {
         $outsider = User::factory()->create();
 
@@ -284,7 +284,7 @@ class TeamsTest extends TestCase
 
     // ── Dashboard Stats ──
 
-    public function test_member_can_fetch_dashboard_data()
+    public function test_member_can_fetch_dashboard_data(): void
     {
         $response = $this->actingAs($this->leader)
             ->getJson('/api/teams/data?' . http_build_query([
@@ -300,7 +300,7 @@ class TeamsTest extends TestCase
             ]);
     }
 
-    public function test_dashboard_filters_by_period()
+    public function test_dashboard_filters_by_period(): void
     {
         $response = $this->actingAs($this->leader)
             ->getJson('/api/teams/data?' . http_build_query([
@@ -315,7 +315,7 @@ class TeamsTest extends TestCase
         $this->assertEquals(0, $response->json('litter_count'));
     }
 
-    public function test_non_member_cannot_access_dashboard_of_specific_team()
+    public function test_non_member_cannot_access_dashboard_of_specific_team(): void
     {
         $outsider = User::factory()->create();
 
@@ -332,7 +332,7 @@ class TeamsTest extends TestCase
 
     // ── Privacy Settings ──
 
-    public function test_member_can_update_privacy_settings_for_one_team()
+    public function test_member_can_update_privacy_settings_for_one_team(): void
     {
         $response = $this->actingAs($this->leader)
             ->postJson('/api/teams/settings', [
@@ -356,7 +356,7 @@ class TeamsTest extends TestCase
         $this->assertFalse((bool) $pivot->show_username_leaderboards);
     }
 
-    public function test_member_can_apply_privacy_settings_to_all_teams()
+    public function test_member_can_apply_privacy_settings_to_all_teams(): void
     {
         // Join a second team
         $team2 = Team::create([
@@ -393,7 +393,7 @@ class TeamsTest extends TestCase
 
     // ── School Team Privacy Enforcement ──
 
-    public function test_school_team_privacy_settings_always_force_names_hidden()
+    public function test_school_team_privacy_settings_always_force_names_hidden(): void
     {
         $schoolType = TeamType::create([
             'team' => 'school', 'price' => 0, 'description' => 'School',
@@ -432,7 +432,7 @@ class TeamsTest extends TestCase
         $this->assertFalse((bool) $pivot->show_username_leaderboards);
     }
 
-    public function test_apply_all_respects_safeguarding_per_team()
+    public function test_apply_all_respects_safeguarding_per_team(): void
     {
         $schoolType = TeamType::create([
             'team' => 'school', 'price' => 0, 'description' => 'School',
