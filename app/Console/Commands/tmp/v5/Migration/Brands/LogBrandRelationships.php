@@ -238,7 +238,7 @@ class LogBrandRelationships extends Command
             'Brand_Photo_Count',
             'Percentage',
             'Rank_In_Brand'
-        ]);
+        ], escape: '\\');
 
         $minCount = (int) $this->option('min-count');
 
@@ -291,7 +291,7 @@ class LogBrandRelationships extends Command
                     $brandPhotoCount,
                     $percentage,
                     $rank
-                ]);
+                ], escape: '\\');
 
                 $rank++;
                 $totalExported++;
@@ -380,7 +380,7 @@ class LogBrandRelationships extends Command
         $filename = storage_path("app/objects-catalog-{$timestamp}.csv");
 
         $handle = fopen($filename, 'w');
-        fputcsv($handle, ['Category', 'Object', 'Global_Count', 'Global_Percentage']);
+        fputcsv($handle, ['Category', 'Object', 'Global_Count', 'Global_Percentage'], escape: '\\');
 
         // Sort by count descending
         arsort($this->objectGlobalCounts);
@@ -400,7 +400,7 @@ class LogBrandRelationships extends Command
                 $object,
                 $count,
                 $percentage
-            ]);
+            ], escape: '\\');
         }
 
         fclose($handle);

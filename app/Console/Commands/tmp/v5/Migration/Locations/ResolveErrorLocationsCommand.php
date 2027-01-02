@@ -191,7 +191,7 @@ class ResolveErrorLocationsCommand extends Command
     private function handleExport(string $path): int
     {
         $fp = fopen($path, 'w');
-        fputcsv($fp, ['photo_id', 'country_shortcode', 'country', 'state', 'city']);
+        fputcsv($fp, ['photo_id', 'country_shortcode', 'country', 'state', 'city'], escape: '\\');
 
         $exported = 0;
 
@@ -257,7 +257,7 @@ class ResolveErrorLocationsCommand extends Command
                 $country->country,
                 $state,
                 $city,
-            ]);
+            ], escape: '\\');
 
             $exported++;
         }
@@ -316,7 +316,7 @@ class ResolveErrorLocationsCommand extends Command
         }
 
         $fp = fopen($path, 'r');
-        $header = fgetcsv($fp);
+        $header = fgetcsv($fp, escape: '\\');
 
         if ($header !== ['photo_id', 'country_shortcode', 'country', 'state', 'city']) {
             $this->error('Invalid CSV header. Expected: photo_id,country_shortcode,country,state,city');
@@ -329,7 +329,7 @@ class ResolveErrorLocationsCommand extends Command
         $skipped = 0;
         $notFound = 0;
 
-        while (($row = fgetcsv($fp)) !== false) {
+        while (($row = fgetcsv($fp, escape: '\\')) !== false) {
             [$photoId, $shortcode, $countryName, $stateName, $cityName] = $row;
 
             $photo = DB::table('photos')

@@ -770,10 +770,10 @@ class MigrateTagTest extends TestCase
             $stream = fopen('php://memory', 'r+');
             fwrite($stream, $csv);
             rewind($stream);
-            $headers = fgetcsv($stream);
+            $headers = fgetcsv($stream, escape: '\\');
             $quantity = 0;
             $photoIds = [];
-            while (($cells = fgetcsv($stream)) !== false) {
+            while (($cells = fgetcsv($stream, escape: '\\')) !== false) {
                 $row = array_combine($headers, $cells);
                 $photoIds[] = $row[$layout === 'long' ? 'photo_id' : 'id'];
                 if ($layout === 'wide') {
