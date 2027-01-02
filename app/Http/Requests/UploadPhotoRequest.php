@@ -134,7 +134,7 @@ class UploadPhotoRequest extends FormRequest
                     return;
                 }
 
-                if (empty($exif)) {
+                if ($exif === []) {
                     $validator->errors()->add('photo', 'The uploaded image does not contain EXIF data.');
                     return;
                 }

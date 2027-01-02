@@ -294,7 +294,7 @@ class AutoCreateBrandRelationships extends Command
         $photoIds = array_unique($photoIds);
         $context['total_photos'] = count($photoIds);
 
-        if (empty($photoIds)) {
+        if ($photoIds === []) {
             return $context;
         }
 
@@ -450,7 +450,7 @@ class AutoCreateBrandRelationships extends Command
 
     protected function exportProposedRelationships(array $relationships): void
     {
-        if (empty($relationships)) {
+        if ($relationships === []) {
             $this->warn('No relationships to export.');
             return;
         }
@@ -494,7 +494,7 @@ class AutoCreateBrandRelationships extends Command
 
     protected function exportCreatedRelationships(array $relationships): void
     {
-        if (empty($relationships)) {
+        if ($relationships === []) {
             return;
         }
 

@@ -698,7 +698,7 @@ class User extends Authenticatable
                             $extras[] = "custom: " . implode(', ', $customList);
                         }
 
-                        if (!empty($extras)) {
+                        if ($extras !== []) {
                             echo " - " . implode(' | ', $extras);
                         }
                         echo "\n";

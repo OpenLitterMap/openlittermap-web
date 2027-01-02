@@ -66,7 +66,7 @@ class Twitter
     {
         $result = ['first_id' => null, 'sent' => 0, 'total' => count($messages)];
 
-        if (empty($messages)) {
+        if ($messages === []) {
             return $result;
         }
 

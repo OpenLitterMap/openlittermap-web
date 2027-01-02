@@ -484,7 +484,7 @@ final class MetricsService
      */
     private function upsertTimeSeriesRows(array $rows): void
     {
-        if (empty($rows)) {
+        if ($rows === []) {
             return;
         }
 

@@ -311,7 +311,7 @@ class UpdateTagsService
                             }
                         }
 
-                        if (!empty($materialsToAttach)) {
+                        if ($materialsToAttach !== []) {
                             $photoTag->attachExtraTags($materialsToAttach, Dimension::MATERIAL->value);
                         }
                     }
@@ -380,7 +380,7 @@ class UpdateTagsService
      */
     private function createBrandsOnlyTag(Photo $photo, array $brands): void
     {
-        if (empty($brands)) {
+        if ($brands === []) {
             return;
         }
 
@@ -398,7 +398,7 @@ class UpdateTagsService
      */
     private function createMaterialsOnlyTag(Photo $photo, array $materials): void
     {
-        if (empty($materials)) {
+        if ($materials === []) {
             return;
         }
 
@@ -413,7 +413,7 @@ class UpdateTagsService
 
     private function createCustomOnlyTag(Photo $photo, array $customTags): void
     {
-        if (empty($customTags)) {
+        if ($customTags === []) {
             return;
         }
 

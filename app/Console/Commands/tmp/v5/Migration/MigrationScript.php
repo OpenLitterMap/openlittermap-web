@@ -210,7 +210,7 @@ class MigrationScript extends Command
                 }
 
                 // Mark photos as migrated
-                if (!empty($successfulPhotos)) {
+                if ($successfulPhotos !== []) {
                     Photo::whereIn('id', $successfulPhotos)->update(['migrated_at' => now()]);
                 }
 

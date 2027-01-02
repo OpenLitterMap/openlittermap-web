@@ -25,7 +25,7 @@ class TeamsDataController extends Controller
     {
         $teamIds = $this->getTeamIds();
 
-        if (empty($teamIds)) {
+        if ($teamIds === []) {
             return response()->json([
                 'photos_count' => 0,
                 'litter_count' => 0,

@@ -127,7 +127,7 @@ class GenerateTagsSeeder extends Seeder
             $materialIds[] = $material->id;
         }
 
-        if (!empty($materialIds)) {
+        if ($materialIds !== []) {
             $pivot->materials()->syncWithoutDetaching($materialIds);
         }
     }

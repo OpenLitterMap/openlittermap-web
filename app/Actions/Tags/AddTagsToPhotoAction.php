@@ -282,7 +282,7 @@ class AddTagsToPhotoAction
      */
     protected function attachMaterials(PhotoTag $photoTag, array $materialIds): void
     {
-        if (empty($materialIds)) {
+        if ($materialIds === []) {
             return;
         }
 
@@ -305,7 +305,7 @@ class AddTagsToPhotoAction
      */
     protected function attachBrands(PhotoTag $photoTag, array $brands): void
     {
-        if (empty($brands)) {
+        if ($brands === []) {
             return;
         }
 
@@ -329,7 +329,7 @@ class AddTagsToPhotoAction
      */
     protected function attachCustomTags(int $userId, PhotoTag $photoTag, array $customTags): void
     {
-        if (empty($customTags)) {
+        if ($customTags === []) {
             return;
         }
 

@@ -111,7 +111,7 @@ class CategoryObject extends Pivot
      */
     public function attachTaggables(array $taggables, string $class): void
     {
-        if (empty($taggables)) {
+        if ($taggables === []) {
             return;
         }
 
@@ -133,7 +133,7 @@ class CategoryObject extends Pivot
             ];
         }
 
-        if (!empty($rows)) {
+        if ($rows !== []) {
             // Composite key: category_litter_object_id + taggable_type + taggable_id
             Taggable::upsert(
                 $rows,

@@ -280,14 +280,14 @@ class PointsController extends Controller
                 }
 
                 // Extra tags: apply as AND constraints if provided
-                if (!empty($materialIds)) {
+                if ($materialIds !== []) {
                     $row->whereHas('extraTags', function ($q) use ($materialIds): void {
                         $q->where('tag_type', 'material')
                             ->whereIn('tag_type_id', $materialIds);
                     });
                 }
 
-                if (!empty($brandIds)) {
+                if ($brandIds !== []) {
                     $row->whereHas('extraTags', function ($q) use ($brandIds): void {
                         $q->where('tag_type', 'brand')
                             ->whereIn('tag_type_id', $brandIds);
@@ -307,7 +307,7 @@ class PointsController extends Controller
 
     private function prefetchIds(string $table, array $keys): array
     {
-        if (empty($keys)) {
+        if ($keys === []) {
             return [];
         }
 

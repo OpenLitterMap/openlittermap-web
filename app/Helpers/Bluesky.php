@@ -61,7 +61,7 @@ class Bluesky
     {
         $result = ['first_id' => null, 'sent' => 0, 'total' => count($messages)];
 
-        if (empty($messages) || ! self::isEnabled()) {
+        if ($messages === [] || ! self::isEnabled()) {
             return $result;
         }
 

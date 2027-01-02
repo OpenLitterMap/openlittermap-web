@@ -49,7 +49,7 @@ class SyncQuickTagsAction
                 ];
             }
 
-            if (!empty($rows)) {
+            if ($rows !== []) {
                 UserQuickTag::insert($rows);
             }
 
