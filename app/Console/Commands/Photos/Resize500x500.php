@@ -5,7 +5,8 @@ namespace App\Console\Commands\Photos;
 use App\Models\Photo;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
-use Image;
+use Illuminate\Support\Facades\Storage;
+use Intervention\Image\Facades\Image;
 
 class Resize500x500 extends Command
 {
@@ -69,7 +70,7 @@ class Resize500x500 extends Command
                 $filename = $x[sizeof($x) -1];
                 $filepath = $year.'/'.$month.'/'.$day.'/'.$filename;
 
-                $s3 = \Storage::disk('bbox');
+                $s3 = Storage::disk('bbox');
                 $s3->put($filepath, $img, 'public');
 
                 $imageName = $s3->url($filepath);
@@ -78,5 +79,7 @@ class Resize500x500 extends Command
                 $photo->save();
             }
         });
+
+        return self::SUCCESS;
     }
 }

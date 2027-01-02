@@ -21,6 +21,6 @@ class UsersChannel
      */
     public function join(User $user)
     {
-        //
+        return false;
     }
 }

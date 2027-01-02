@@ -11,6 +11,28 @@ on:
       - upgrade/tagging-2025
 
 jobs:
+  phpstan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.5
+          extensions: mbstring, dom, fileinfo, mysql, pdo_mysql
+          coverage: none
+
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@4.0.0
+        with:
+          composer-options: --no-scripts
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress
+
   tests:
     runs-on: ubuntu-latest
 

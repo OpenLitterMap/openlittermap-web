@@ -5,6 +5,7 @@ namespace Tests\Feature\User;
 use App\Models\Teams\Team;
 use App\Models\Teams\TeamType;
 use App\Models\Users\User;
+use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -289,7 +290,7 @@ class SettingsProfileTest extends TestCase
 
         $response->assertOk();
         $this->assertEquals('success', $response->json('message'));
-        $this->assertTrue(\Hash::check('newpassword123', $user->fresh()->password));
+        $this->assertTrue(Hash::check('newpassword123', $user->fresh()->password));
     }
 
     #[Test]

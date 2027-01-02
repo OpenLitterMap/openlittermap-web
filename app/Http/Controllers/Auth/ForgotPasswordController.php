@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Users\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 
 class ForgotPasswordController extends Controller
@@ -32,7 +33,7 @@ class ForgotPasswordController extends Controller
             try {
                 Password::sendResetLink(['email' => $user->email]);
             } catch (\Exception $e) {
-                \Log::info($e->getMessage());
+                Log::info($e->getMessage());
                 report($e); // logs it without exposing to user
             }
         }

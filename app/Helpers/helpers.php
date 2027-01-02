@@ -4,6 +4,7 @@ use Carbon\Carbon;
 use App\Models\Photo;
 use App\Actions\LogAdminVerificationAction;
 use App\Services\Redis\RedisKeys;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 
 if (!function_exists('array_diff_assoc_recursive'))
@@ -112,7 +113,7 @@ if (!function_exists('getDateTimeForPhoto'))
         }
 
         if (!$dateTime) {
-            \Log::warning('DateTime not found in EXIF data', [
+            Log::warning('DateTime not found in EXIF data', [
                 'user_id' => auth()->id(),
                 'exif' => $exif
             ]);

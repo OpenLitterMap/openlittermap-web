@@ -420,7 +420,7 @@ class MigrateTagTest extends TestCase
         CategoryObject::create(['category_id' => $otherCategory->id, 'litter_object_id' => $this->new->id]);
         $clo = $this->oldClo();
         $user = User::factory()->create();
-        $quick = UserQuickTag::create(['materials' => [], 'brands' => [], 'sort_order' => 0, 'user_id' => $user->id, 'clo_id' => $clo->id, 'type_id' => $wrong->id, 'quantity' => 4, 'picked_up' => false, 'brands' => [['id' => 9, 'quantity' => 3]]]);
+        $quick = UserQuickTag::create(['materials' => [], 'sort_order' => 0, 'user_id' => $user->id, 'clo_id' => $clo->id, 'type_id' => $wrong->id, 'quantity' => 4, 'picked_up' => false, 'brands' => [['id' => 9, 'quantity' => 3]]]);
         $before = $quick->fresh()->getRawOriginal();
         $tag = $this->observation();
         app(GeneratePhotoSummaryService::class)->run($tag->photo);

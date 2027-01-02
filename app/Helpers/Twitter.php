@@ -51,7 +51,7 @@ class Twitter
             }
             catch (\Exception $exception)
             {
-                \Log::info(['Twitter.sendMessage', $exception->getMessage()]);
+                Log::info(['Twitter.sendMessage', $exception->getMessage()]);
             }
         }
     }
@@ -140,7 +140,7 @@ class Twitter
                     $media_id = $media->media_id_string;
                 }
             } catch (\Exception $exception) {
-                \Log::error(['Twitter.sendTweetWithMedia - Media Upload', $exception->getMessage()]);
+                Log::error(['Twitter.sendTweetWithMedia - Media Upload', $exception->getMessage()]);
             }
         }
 
@@ -167,12 +167,12 @@ class Twitter
             $response = $v2_connection->post("tweets", $tweet_data, true);
 
             if ($v2_connection->getLastHttpCode() == 201) {
-                \Log::info('Tweet with media posted successfully.');
+                Log::info('Tweet with media posted successfully.');
             } else {
-                \Log::error('Error posting tweet: ' . json_encode($response));
+                Log::error('Error posting tweet: ' . json_encode($response));
             }
         } catch (\Exception $exception) {
-            \Log::error(['Twitter.sendTweetWithMedia', $exception->getMessage()]);
+            Log::error(['Twitter.sendTweetWithMedia', $exception->getMessage()]);
         }
         }
     }

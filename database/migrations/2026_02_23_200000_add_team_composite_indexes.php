@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -21,7 +22,7 @@ return new class extends Migration
         // These indexes may already exist from 2026_02_22_202000_add_photo_privacy.
         // Only add indexes that don't already exist.
         $existingIndexes = collect(
-            \DB::select("SHOW INDEX FROM photos")
+            DB::select("SHOW INDEX FROM photos")
         )->pluck('Key_name')->unique()->toArray();
 
         Schema::table('photos', function (Blueprint $table) use ($existingIndexes): void {
@@ -40,7 +41,7 @@ return new class extends Migration
         // Unique constraint on pivot — prevents duplicate joins
         Schema::table('team_user', function (Blueprint $table): void {
             $tuIndexes = collect(
-                \DB::select("SHOW INDEX FROM team_user")
+                DB::select("SHOW INDEX FROM team_user")
             )->pluck('Key_name')->unique()->toArray();
 
             if (! in_array('team_user_team_id_user_id_unique', $tuIndexes)) {
@@ -57,7 +58,7 @@ return new class extends Migration
     {
         Schema::table('photos', function (Blueprint $table): void {
             $existingIndexes = collect(
-                \DB::select("SHOW INDEX FROM photos")
+                DB::select("SHOW INDEX FROM photos")
             )->pluck('Key_name')->unique()->toArray();
 
             if (in_array('photos_team_public_created_idx', $existingIndexes)) {
@@ -70,7 +71,7 @@ return new class extends Migration
 
         Schema::table('team_user', function (Blueprint $table): void {
             $tuIndexes = collect(
-                \DB::select("SHOW INDEX FROM team_user")
+                DB::select("SHOW INDEX FROM team_user")
             )->pluck('Key_name')->unique()->toArray();
 
             if (in_array('team_user_team_id_user_id_unique', $tuIndexes)) {

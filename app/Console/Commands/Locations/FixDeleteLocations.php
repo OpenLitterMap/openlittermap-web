@@ -91,5 +91,7 @@ class FixDeleteLocations extends Command
                 }
             }
         }
+
+        return self::SUCCESS;
     }
 }

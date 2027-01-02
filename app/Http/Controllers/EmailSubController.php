@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use Log;
-use Auth;
+use Illuminate\Support\Facades\Auth;
 use App\Models\Users\User;
 use App\Subscriber;
 use Illuminate\Http\Request;
